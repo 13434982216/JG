@@ -329,7 +329,7 @@ local function BuildEquipment(root, mats, atlas)
     -- 灶台右侧的圆筒形大电饭煲（开盖，米饭堆成凸包，冒蒸汽）
     local riceCz = -2.1
     local riceCx = BACK_X
-    local bodyR = 0.38
+    local bodyR = 0.395
 
     local base = root:CreateChild("RiceCookerBase")
     base.position = Vector3(riceCx, 0.99, riceCz)
@@ -356,7 +356,7 @@ local function BuildEquipment(root, mats, atlas)
     local pot = root:CreateChild("RicePot")
     pot.position = Vector3(riceCx, 1.55, riceCz)
     local potModel = pot:CreateComponent("StaticModel")
-    potModel.model = CylinderGeometry(0.34, 0.31, 0.09, 32):ToModel()
+    potModel.model = CylinderGeometry(0.39, 0.35, 0.09, 40):ToModel()
     potModel.material = mats.stainless
     potModel.castShadows = true
 
@@ -364,26 +364,26 @@ local function BuildEquipment(root, mats, atlas)
     local riceBase = root:CreateChild("RiceBase")
     riceBase.position = Vector3(riceCx, 1.575, riceCz)
     local riceBaseModel = riceBase:CreateComponent("StaticModel")
-    riceBaseModel.model = CylinderGeometry(0.3, 0.3, 0.05, 32):ToModel()
+    riceBaseModel.model = CylinderGeometry(0.37, 0.37, 0.05, 36):ToModel()
     riceBaseModel.material = mats.rice
     riceBaseModel.castShadows = true
-    Decals.Place(root, atlas, "rice", 0.58, Vector3(riceCx, 1.602, riceCz), Vector3(0, 1, 0))
+    Decals.Place(root, atlas, "rice", 0.72, Vector3(riceCx, 1.602, riceCz), Vector3(0, 1, 0))
 
     -- 中间堆起来的米饭包
     local mound = root:CreateChild("RiceMound")
     mound.position = Vector3(riceCx, 1.61, riceCz)
-    mound.scale = Vector3(1.0, 0.55, 1.0)
+    mound.scale = Vector3(1.0, 0.5, 1.0)
     local moundModel = mound:CreateComponent("StaticModel")
-    moundModel.model = SphereGeometry(0.24, 24, 16):ToModel()
+    moundModel.model = SphereGeometry(0.32, 28, 18):ToModel()
     moundModel.material = mats.rice
     moundModel.castShadows = true
 
     ---@type { x: number, z: number, r: number }[]
     local lumps = {
-        { x = -0.13, z = -0.08, r = 0.1 },
-        { x = 0.12, z = -0.1, r = 0.11 },
-        { x = 0.08, z = 0.12, r = 0.09 },
-        { x = -0.1, z = 0.12, r = 0.08 },
+        { x = -0.17, z = -0.1, r = 0.12 },
+        { x = 0.16, z = -0.12, r = 0.13 },
+        { x = 0.1, z = 0.15, r = 0.11 },
+        { x = -0.13, z = 0.14, r = 0.1 },
     }
     for i, l in ipairs(lumps) do
         local n = root:CreateChild("RiceLump" .. i)
@@ -480,11 +480,41 @@ local function BuildEquipment(root, mats, atlas)
     AddSteamPlane(riceCx + 0.02, 1.95, riceCz - 0.06, 0.55, 0.32)
 
     -- 正面控制面板
-    U.Box(root, "RicePanel", Vector3(0.1, 0.24, 0.4), mats.blackMetal, Vector3(riceCx - 0.33, 1.27, riceCz))
-    Decals.Place(root, atlas, "ricepanel", 0.18, Vector3(riceCx - 0.383, 1.27, riceCz), Vector3(-1, 0, 0))
+    U.Box(root, "RicePanel", Vector3(0.1, 0.24, 0.4), mats.blackMetal, Vector3(riceCx - 0.35, 1.27, riceCz))
+    Decals.Place(root, atlas, "ricepanel", 0.18, Vector3(riceCx - 0.403, 1.27, riceCz), Vector3(-1, 0, 0))
 
     -- 墙面厨具挂板：用贴图表现，整体贴在墙上，不再有悬空的 3D 工具
     Decals.Place(root, atlas, "utensils", 0.9, Vector3(11.97, 1.9, 4.2), Vector3(-1, 0, 0))
+
+    -- 墙上的磁性刀架 + 带贴图的三把刀（叶片金属贴图、刀柄木纹贴图）
+    U.Box(root, "KnifeStrip", Vector3(0.03, 0.05, 1.15), mats.blackMetal, Vector3(11.965, 1.75, 6.05))
+    local bladeProfile = {
+        Vector2(-0.04, 0.0),
+        Vector2(0.04, 0.0),
+        Vector2(0.04, -0.22),
+        Vector2(0.0, -0.27),
+        Vector2(-0.04, -0.22),
+    }
+    local bladeModel = ExtrudeGeometry(bladeProfile, 0.008):ToModel()
+    local handleModel = RoundedBoxGeometry(0.045, 0.13, 0.055, 4, 0.015):ToModel()
+    for i, kz in ipairs({ 5.76, 6.05, 6.34 }) do
+        local blade = root:CreateChild("KnifeBlade" .. i)
+        blade.position = Vector3(11.96, 1.76, kz)
+        blade.rotation = Quaternion(-90, Vector3.UP)
+        local bm = blade:CreateComponent("StaticModel")
+        bm.model = bladeModel
+        bm.material = mats.steel
+        bm.castShadows = true
+
+        U.Box(root, "KnifeBolster" .. i, Vector3(0.04, 0.03, 0.05), mats.steelDark, Vector3(11.96, 1.775, kz))
+
+        local handle = root:CreateChild("KnifeHandle" .. i)
+        handle.position = Vector3(11.96, 1.84, kz)
+        local hm = handle:CreateComponent("StaticModel")
+        hm.model = handleModel
+        hm.material = mats.woodDark
+        hm.castShadows = true
+    end
 end
 
 --- 厨房右侧（北端靠里墙）的双槽洗碗台，台面朝向厨房内

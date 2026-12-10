@@ -333,27 +333,6 @@ function Decals.Create()
             end
         end
 
-        -- 磁性刀架 + 三把刀
-        nvgBeginPath(vg)
-        nvgRoundedRect(vg, 1004, 100, 150, 14, 7)
-        nvgFillColor(vg, steelDark)
-        nvgFill(vg)
-        for i = 0, 2 do
-            local kx = 1035 + i * 50
-            nvgBeginPath(vg)
-            nvgMoveTo(vg, kx - 11, 118)
-            nvgLineTo(vg, kx + 11, 118)
-            nvgLineTo(vg, kx + 11, 330)
-            nvgLineTo(vg, kx, 352)
-            nvgLineTo(vg, kx - 11, 330)
-            nvgClosePath(vg)
-            nvgFillColor(vg, steelLight)
-            nvgFill(vg)
-            nvgBeginPath(vg)
-            nvgRoundedRect(vg, kx - 12, 118, 24, 64, 8)
-            nvgFillColor(vg, steel)
-            nvgFill(vg)
-        end
     end)
 
     -- 电饭煲控制面板
