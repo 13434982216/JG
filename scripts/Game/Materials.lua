@@ -64,7 +64,7 @@ function Materials.Create()
     ---@diagnostic disable-next-line: missing-fields
     local m = {} --[[@as GameMaterials]]
 
-    m.floor = Solid(Color(0.56, 0.555, 0.54), 0.0, 0.32)
+    m.floor = Solid(Color(0.46, 0.455, 0.44), 0.0, 0.38)
     m.plaza = Solid(Color(0.58, 0.58, 0.575), 0.0, 0.55)
     m.roofSlab = Solid(Color(0.30, 0.31, 0.32), 0.0, 0.8)
     m.wallWhite = Solid(Color(0.92, 0.92, 0.90), 0.0, 0.75)
@@ -78,7 +78,12 @@ function Materials.Create()
     m.woodDark = TextureBaker.CreateMaterial("wood_dark", { macro = false })
     m.steel = TextureBaker.CreateMaterial("steel_galv", { macro = false })
     m.steelDark = TextureBaker.CreateMaterial("steel_dark", { macro = false })
-    m.glass = TextureBaker.CreateMaterial("glass")
+    m.glass = Material:new()
+    m.glass:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
+    m.glass:SetShaderParameter("MatDiffColor", Variant(Color(0.74, 0.84, 0.88, 0.16)))
+    m.glass:SetShaderParameter("MatSpecColor", Variant(Color(1.0, 1.0, 1.0, 1.0)))
+    m.glass:SetShaderParameter("Metallic", Variant(0.0))
+    m.glass:SetShaderParameter("Roughness", Variant(0.04))
     m.whitePaint = TextureBaker.CreateMaterial("paint_white", { macro = false })
     m.accentYellow = TextureBaker.CreateMaterial("paint_yellow", {
         color = Color(0.95, 0.68, 0.10),

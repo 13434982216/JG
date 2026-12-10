@@ -149,7 +149,8 @@ local function BuildNorthWall(root, mats, atlas)
     U.Box(root, "NorthWall", Vector3(24.48, WALL_H, 0.24), mats.wallWhite, Vector3(0, WALL_H / 2, z))
     U.Box(root, "NorthBaseboard", Vector3(24, 0.1, 0.06), mats.blackMetal, Vector3(0, 0.05, -HALF_Z + 0.04))
 
-    Decals.Place(root, atlas, "logo", 1.25, Vector3(0, 2.95, -HALF_Z + 0.02), Vector3(0, 0, 1))
+    U.Box(root, "LogoPanel", Vector3(1.75, 1.75, 0.08), mats.blackMetal, Vector3(0, 2.95, -HALF_Z + 0.045))
+    Decals.Place(root, atlas, "logo", 1.25, Vector3(0, 2.95, -HALF_Z + 0.095), Vector3(0, 0, 1))
 
     for _, x in ipairs({ -4.8, 4.8 }) do
         U.Box(root, "MenuFrameTop" .. tostring(x), Vector3(2.0, 1.15, 0.06), mats.blackMetal,
