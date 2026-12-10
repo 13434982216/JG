@@ -137,15 +137,17 @@ local function BuildGlassWall(root, mats, atlas)
     U.Box(root, "CardReader", Vector3(0.16, 0.12, 0.12), mats.blackMetal, Vector3(GLASS_X - 0.48, 1.17, 3.4))
     U.Box(root, "CardFace", Vector3(0.01, 0.08, 0.08), mats.whiteGlow, Vector3(GLASS_X - 0.565, 1.19, 3.4), nil, false)
 
-    -- 员工侧收银机（面向餐厅）
+    -- 收银机屏幕（面片略微外移，避免与机身深度共面闪烁）
     U.Box(root, "RegisterBase", Vector3(0.42, 0.12, 0.34), mats.blackMetal, Vector3(BASE_X, 1.17, 0.7))
     U.Box(root, "RegisterStand", Vector3(0.1, 0.28, 0.1), mats.blackMetal, Vector3(BASE_X, 1.36, 0.7))
     U.Box(root, "RegisterScreen", Vector3(0.06, 0.36, 0.5), mats.blackMetal, Vector3(BASE_X, 1.53, 0.7))
-    U.Box(root, "RegisterFace", Vector3(0.01, 0.28, 0.42), mats.whiteGlow, Vector3(BASE_X - 0.035, 1.53, 0.7), nil, false)
+    U.Box(root, "RegisterFace", Vector3(0.01, 0.28, 0.42), mats.whiteGlow, Vector3(BASE_X - 0.038, 1.53, 0.7), nil, false)
 
-    -- 点餐台上方菜单灯箱
-    U.Box(root, "ServiceMenuFrame", Vector3(0.1, 1.25, 2.2), mats.blackMetal, Vector3(GLASS_X - 0.08, 3.35, 2.0))
-    Decals.Place(root, atlas, "menu", 1.08, Vector3(GLASS_X - 0.14, 3.35, 2.0), Vector3(-1, 0, 0))
+    -- 点餐台上方菜单灯箱（画框与屏幕表面留 8mm 间隙，避免深度共面闪烁）
+    U.Box(root, "ServiceMenuFrame", Vector3(0.10, 1.25, 2.2), mats.blackMetal, Vector3(GLASS_X - 0.08, 3.35, 2.0))
+    U.Box(root, "ServiceMenuScreen", Vector3(0.02, 1.13, 2.08), mats.wallWhite,
+        Vector3(GLASS_X - 0.135, 3.35, 2.0), nil, false)
+    Decals.Place(root, atlas, "menu", 1.08, Vector3(GLASS_X - 0.152, 3.35, 2.0), Vector3(-1, 0, 0))
     U.Box(root, "ServiceMenuHangerL", Vector3(0.02, 0.6, 0.02), mats.steelDark, Vector3(GLASS_X - 0.08, 3.9, 1.1))
     U.Box(root, "ServiceMenuHangerR", Vector3(0.02, 0.6, 0.02), mats.steelDark, Vector3(GLASS_X - 0.08, 3.9, 2.9))
 

@@ -176,6 +176,9 @@ function CreateTouchControls()
         alignment = { HA_LEFT, VA_BOTTOM },
         baseRadius = 76,
         knobRadius = 30,
+        -- 满速拖动距离跟底座半径对齐，手感才和视觉一致
+        moveRadius = 76,
+        deadZone = 0.12,
         on_move = function(x, y)
             touchMoveX_ = x
             touchMoveY_ = y
