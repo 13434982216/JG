@@ -65,7 +65,7 @@ function Materials.Create()
     ---@diagnostic disable-next-line: missing-fields
     local m = {} --[[@as GameMaterials]]
 
-    m.floor = Solid(Color(0.46, 0.455, 0.44), 0.0, 0.38)
+    m.floor = Solid(Color(0.38, 0.375, 0.36), 0.0, 0.72)
     m.plaza = Solid(Color(0.58, 0.58, 0.575), 0.0, 0.55)
     m.roofSlab = Solid(Color(0.30, 0.31, 0.32), 0.0, 0.8)
     m.wallWhite = Solid(Color(0.92, 0.92, 0.90), 0.0, 0.75)
