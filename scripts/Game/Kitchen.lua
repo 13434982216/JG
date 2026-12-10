@@ -10,11 +10,11 @@ local SERVICE_X = GLASS_X - 0.35
 local BACK_X = 11.5
 
 -- 收银台面上一排餐盘槽（横向：z 方向更长），槽口与台面齐平，槽体下沉
-local SLOT_COUNT = 4
+local SLOT_COUNT = 8
 local SLOT_HOLE_W = 0.55 -- 沿 x（进深）
 local SLOT_HOLE_D = 0.62 -- 沿 z（左右横向）
 local SLOT_PITCH = 0.72
-local SLOT_FIRST_CZ = 1.3
+local SLOT_FIRST_CZ = -0.2
 local SLOT_BOTTOM_Y = 0.82 -- 槽底上表面高度（台面为 1.11，约下沉 29cm）
 local SLOT_WALL_T = 0.02
 
@@ -179,9 +179,9 @@ local function BuildGlassWall(root, mats, atlas)
     -- 不锈钢台面：按洞口分块，槽口与台面齐平
     BuildSlabWithHoles(root, "KitchenBaseTop", 5.95, 6.95, -6.05, 6.05, 1.08, 0.06, mats.stainless, holeX0, holeX1)
 
-    -- 立柱（点餐/取餐区留出 4m 宽开口）
+    -- 立柱（点餐/取餐区留出 8m 宽开口，z -2~6 之间不放立柱）
     for z = -6, 6, 2 do
-        if z ~= 2 then
+        if z ~= 0 and z ~= 2 and z ~= 4 then
             U.Box(root, "KitchenPost" .. tostring(z), Vector3(0.12, 1.95, 0.12), mats.blackMetal,
                 Vector3(GLASS_X + 0.02, 2.08, z))
         end
@@ -191,9 +191,9 @@ local function BuildGlassWall(root, mats, atlas)
     U.Box(root, "KitchenTopRail", Vector3(0.16, 0.1, 16.2), mats.blackMetal,
         Vector3(GLASS_X + 0.02, 3.06, 0.0))
 
-    -- 玻璃面板：z = 1、3 两格做点餐/取餐窗口，只保留上部玻璃
+    -- 玻璃面板：z = -1、1、3、5 四格做点餐/取餐窗口，只保留上部玻璃
     for z = -5, 5, 2 do
-        if z == 1 or z == 3 then
+        if z == -1 or z == 1 or z == 3 or z == 5 then
             U.Box(root, "KitchenGlass" .. tostring(z), Vector3(0.03, 0.6, 1.9), mats.glass,
                 Vector3(GLASS_X + 0.02, 2.72, z), nil, false)
         else
@@ -202,12 +202,12 @@ local function BuildGlassWall(root, mats, atlas)
         end
     end
 
-    -- 点餐/取餐台：与厨房连成一体，向餐厅侧伸出
-    U.Box(root, "ServiceCounter", Vector3(0.7, 1.05, 4.0), mats.wallWhite, Vector3(SERVICE_X, 0.525, 2.0))
-    U.Box(root, "ServiceKick", Vector3(0.72, 0.14, 4.0), mats.blackMetal, Vector3(SERVICE_X, 0.07, 2.0))
+    -- 点餐/取餐台：与厨房连成一体，向餐厅侧伸出（对应 z -2~6 的 8m 窗口）
+    U.Box(root, "ServiceCounter", Vector3(0.7, 1.05, 8.0), mats.wallWhite, Vector3(SERVICE_X, 0.525, 2.0))
+    U.Box(root, "ServiceKick", Vector3(0.72, 0.14, 8.0), mats.blackMetal, Vector3(SERVICE_X, 0.07, 2.0))
     -- 木台面只铺到厨房台面内沿（x=5.95）为止，避免与 KitchenBaseTop 共面重叠产生 Z-fighting
-    U.Box(root, "ServiceTop", Vector3(0.7, 0.06, 4.1), mats.woodLight, Vector3(SERVICE_X - 0.05, 1.08, 2.0))
-    U.Box(root, "ServiceStripe", Vector3(0.04, 0.06, 3.9), mats.accentYellow, Vector3(GLASS_X - 0.7, 0.48, 2.0))
+    U.Box(root, "ServiceTop", Vector3(0.7, 0.06, 8.1), mats.woodLight, Vector3(SERVICE_X - 0.05, 1.08, 2.0))
+    U.Box(root, "ServiceStripe", Vector3(0.04, 0.06, 7.9), mats.accentYellow, Vector3(GLASS_X - 0.7, 0.48, 2.0))
 
     -- 取餐托盘位
     U.Box(root, "ServiceTray", Vector3(0.5, 0.03, 0.38), mats.porcelain, Vector3(GLASS_X - 0.38, 1.125, 0.7))
@@ -215,22 +215,25 @@ local function BuildGlassWall(root, mats, atlas)
     -- 前台左侧快餐槽
     BuildFastFoodSlot(root, mats)
 
+    -- 收银台右移（顾客侧看往 -z 方向），让出 z 方向的快餐槽位
+    local REGISTER_CZ = -1.55
+
     -- 顾客侧刷卡机（屏幕面外移 2cm，避免与机身共面闪烁）
-    U.Box(root, "CardReader", Vector3(0.16, 0.12, 0.12), mats.blackMetal, Vector3(GLASS_X - 0.48, 1.17, 0.2))
+    U.Box(root, "CardReader", Vector3(0.16, 0.12, 0.12), mats.blackMetal, Vector3(GLASS_X - 0.48, 1.17, -1.15))
     U.Box(root, "CardFace", Vector3(0.01, 0.08, 0.08), mats.whiteGlow,
-        Vector3(GLASS_X - 0.585, 1.19, 0.2), nil, false)
+        Vector3(GLASS_X - 0.585, 1.19, -1.15), nil, false)
 
     -- 收银机屏幕（两面都发光：顾客侧和厨房侧都能看到屏幕）
-    U.Box(root, "RegisterBase", Vector3(0.42, 0.12, 0.34), mats.blackMetal, Vector3(BASE_X, 1.17, 0.7))
-    U.Box(root, "RegisterStand", Vector3(0.1, 0.28, 0.1), mats.blackMetal, Vector3(BASE_X, 1.36, 0.7))
-    U.Box(root, "RegisterScreen", Vector3(0.06, 0.36, 0.5), mats.blackMetal, Vector3(BASE_X, 1.53, 0.7))
+    U.Box(root, "RegisterBase", Vector3(0.42, 0.12, 0.34), mats.blackMetal, Vector3(BASE_X, 1.17, REGISTER_CZ))
+    U.Box(root, "RegisterStand", Vector3(0.1, 0.28, 0.1), mats.blackMetal, Vector3(BASE_X, 1.36, REGISTER_CZ))
+    U.Box(root, "RegisterScreen", Vector3(0.06, 0.36, 0.5), mats.blackMetal, Vector3(BASE_X, 1.53, REGISTER_CZ))
     U.Box(root, "RegisterFace", Vector3(0.01, 0.27, 0.4), mats.whiteGlow,
-        Vector3(BASE_X - 0.055, 1.53, 0.7), nil, false)
+        Vector3(BASE_X - 0.055, 1.53, REGISTER_CZ), nil, false)
     U.Box(root, "RegisterFaceBack", Vector3(0.01, 0.27, 0.4), mats.whiteGlow,
-        Vector3(BASE_X + 0.055, 1.53, 0.7), nil, false)
+        Vector3(BASE_X + 0.055, 1.53, REGISTER_CZ), nil, false)
     -- 屏幕界面（前后两面）
-    Decals.Place(root, atlas, "pos", 0.26, Vector3(BASE_X - 0.062, 1.53, 0.7), Vector3(-1, 0, 0))
-    Decals.Place(root, atlas, "pos", 0.26, Vector3(BASE_X + 0.062, 1.53, 0.7), Vector3(1, 0, 0))
+    Decals.Place(root, atlas, "pos", 0.26, Vector3(BASE_X - 0.062, 1.53, REGISTER_CZ), Vector3(-1, 0, 0))
+    Decals.Place(root, atlas, "pos", 0.26, Vector3(BASE_X + 0.062, 1.53, REGISTER_CZ), Vector3(1, 0, 0))
 
     -- 点餐台上方菜单灯箱：画框 → 发光屏 → 贴图，三者各留 25mm 以上间距
     -- （WebGL/移动端深度缓冲精度在 6m 处只有几毫米，贴太近会持续抖动）
@@ -244,16 +247,48 @@ local function BuildGlassWall(root, mats, atlas)
     -- 取餐窗口标识
     Decals.Place(root, atlas, "service", 0.26, Vector3(GLASS_X - 0.05, 2.62, 2.0), Vector3(-1, 0, 0))
 
-    -- 点餐窗口的票据夹
-    U.Box(root, "TicketRail", Vector3(0.04, 0.04, 3.8), mats.darkSteel, Vector3(GLASS_X + 0.05, 2.36, 2.0))
-    for i = 0, 3 do
+    -- 点餐窗口的票据夹（沿 8m 窗口铺开）
+    U.Box(root, "TicketRail", Vector3(0.04, 0.04, 7.8), mats.darkSteel, Vector3(GLASS_X + 0.05, 2.36, 2.0))
+    for i = 0, 4 do
         U.Box(root, "Ticket" .. i, Vector3(0.01, 0.24, 0.16), mats.whitePaint,
-            Vector3(GLASS_X + 0.06, 2.2, 0.5 + i * 0.95))
+            Vector3(GLASS_X + 0.06, 2.2, -1.0 + i * 1.5))
     end
 
     -- 两端挡板门
     BuildSwingFlap(root, mats, -7.0)
     BuildSwingFlap(root, mats, 7.0)
+end
+
+--- 厨房后墙装饰：暖色壁纸面板 + 上下木压边 + 竖向分隔条
+---@param root Node
+---@param mats GameMaterials
+---@param atlas DecalAtlas
+local function BuildKitchenWallpaper(root, mats, atlas)
+    local wallX = 11.98 -- 后墙内表面在 x = 12.0，贴花前移 2cm 避免闪烁
+    local y0, y1 = 1.22, 3.92
+    local panelH = y1 - y0
+    local panelW = panelH * 2.0 -- wallpaper 贴图是 1024x512（2:1）
+    local cy = (y0 + y1) / 2
+    local panelCount = 3
+    local totalW = panelW * panelCount
+
+    for i = 1, panelCount do
+        local cz = -totalW / 2 + panelW / 2 + (i - 1) * panelW
+        Decals.Place(root, atlas, "wallpaper", panelH, Vector3(wallX, cy, cz), Vector3(-1, 0, 0))
+    end
+
+    -- 面板接缝处的竖向木条
+    for i = 1, panelCount - 1 do
+        local cz = -totalW / 2 + i * panelW
+        U.Box(root, "WallpaperSeam" .. i, Vector3(0.05, panelH + 0.08, 0.07), mats.woodDark,
+            Vector3(wallX - 0.02, cy, cz))
+    end
+
+    -- 上下木压边
+    U.Box(root, "WallpaperTrimTop", Vector3(0.05, 0.07, totalW + 0.16), mats.woodDark,
+        Vector3(wallX - 0.02, y1 + 0.035, 0))
+    U.Box(root, "WallpaperTrimBottom", Vector3(0.05, 0.07, totalW + 0.16), mats.woodDark,
+        Vector3(wallX - 0.02, y0 - 0.035, 0))
 end
 
 --- 厨房设备
@@ -815,6 +850,7 @@ end
 function Kitchen.Build(root, mats, atlas)
     flaps_ = {}
     BuildGlassWall(root, mats, atlas)
+    BuildKitchenWallpaper(root, mats, atlas)
     BuildEquipment(root, mats, atlas)
     BuildDishStation(root, mats)
 end

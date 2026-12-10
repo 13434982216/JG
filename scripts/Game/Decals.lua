@@ -289,6 +289,40 @@ function Decals.Create()
         nvgFill(vg)
     end)
 
+    -- 厨房后墙壁纸：暖米色底 + 细竖条纹 + 极淡菱形暗纹
+    atlas:Add("wallpaper", 1024, 512, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(237, 231, 218, 255))
+        nvgFill(vg)
+
+        -- 竖条纹底色
+        for x = 0, w, 32 do
+            nvgBeginPath(vg)
+            nvgRect(vg, x, 0, 8, h)
+            nvgFillColor(vg, nvgRGBA(226, 218, 201, 255))
+            nvgFill(vg)
+            nvgBeginPath(vg)
+            nvgRect(vg, x + 10, 0, 2, h)
+            nvgFillColor(vg, nvgRGBA(246, 241, 231, 255))
+            nvgFill(vg)
+        end
+
+        -- 条带上的小菱形暗纹
+        for x = 20, w, 64 do
+            for y = 48, h, 96 do
+                nvgBeginPath(vg)
+                nvgMoveTo(vg, x, y - 7)
+                nvgLineTo(vg, x + 7, y)
+                nvgLineTo(vg, x, y + 7)
+                nvgLineTo(vg, x - 7, y)
+                nvgClosePath(vg)
+                nvgFillColor(vg, nvgRGBA(214, 203, 182, 150))
+                nvgFill(vg)
+            end
+        end
+    end)
+
     -- 电饭煲里的熟米饭
     atlas:Add("rice", 512, 512, function(vg, w, h)
         local cxp, cyp = w / 2, h / 2
