@@ -644,8 +644,9 @@ local function BuildEquipment(root, mats, atlas)
         bm.castShadows = true
     end
 
-    -- 墙面挂杆 + 厨具模型（金属件和木柄都用带贴图的材质）
-    local railX = 11.97
+    -- 墙面挂杆 + 厨具模型（挂件离开墙面一段，避免被墙面/壁纸裁切）
+    local railX = 11.94
+    local utensilX = 11.88
     U.Box(root, "UtensilRail", Vector3(0.03, 0.03, 2.8), mats.steel, Vector3(railX, 1.95, 4.0))
 
     ---@param z number
@@ -659,65 +660,118 @@ local function BuildEquipment(root, mats, atlas)
         rm.castShadows = true
     end
 
+    --- 挂墙的圆形锅具：扁压球体做锅背，圆环做边沿
     ---@param name string
-    ---@param z number
-    ---@param y number
-    ---@param r number
-    ---@param h number
-    ---@param mat Material
-    local function AddWallDisc(name, z, y, r, h, mat)
-        local n = root:CreateChild(name)
-        n.position = Vector3(railX - 0.02, y, z)
-        n.rotation = Quaternion(90, Vector3.FORWARD)
-        local m = n:CreateComponent("StaticModel")
-        m.model = CylinderGeometry(r, r, h, 24):ToModel()
-        m.material = mat
-        m.castShadows = true
+    ---@param cz number
+    ---@param cy number
+    ---@param radius number
+    ---@param depth number
+    ---@param bodyMat Material
+    ---@param rimMat Material
+    local function AddHangingDiscBody(name, cz, cy, radius, depth, bodyMat, rimMat)
+        local potBody = root:CreateChild(name)
+        potBody.position = Vector3(utensilX, cy, cz)
+        potBody.scale = Vector3(depth / (2 * radius), 1.0, 1.0)
+        local potBodyModel = potBody:CreateComponent("StaticModel")
+        potBodyModel.model = SphereGeometry(radius, 24, 18):ToModel()
+        potBodyModel.material = bodyMat
+        potBodyModel.castShadows = true
+
+        local rim = root:CreateChild(name .. "Rim")
+        rim.position = Vector3(utensilX, cy, cz)
+        rim.rotation = Quaternion(90, Vector3.FORWARD)
+        local rimModel = rim:CreateComponent("StaticModel")
+        rimModel.model = TorusGeometry(radius, 0.01, 10, 30):ToModel()
+        rimModel.material = rimMat
+        rimModel.castShadows = true
     end
 
-    -- 炒锅
+    -- 炒锅：锅背 + 锅沿 + 木柄
     AddHangerRing(2.95)
-    U.Box(root, "WallPanHandle", Vector3(0.03, 0.18, 0.03), mats.woodLight, Vector3(railX - 0.02, 1.86, 2.95))
-    AddWallDisc("WallPan", 2.95, 1.72, 0.16, 0.03, mats.steelDark)
-    -- 锅盖
+    U.Box(root, "WallPanHandle", Vector3(0.03, 0.18, 0.03), mats.woodLight, Vector3(utensilX, 1.86, 2.95))
+    AddHangingDiscBody("WallPan", 2.95, 1.72, 0.16, 0.12, mats.steelDark, mats.steel)
+
+    -- 锅盖：拱形盖面 + 盖沿 + 提钮
     AddHangerRing(3.35)
-    U.Box(root, "WallLidStem", Vector3(0.02, 0.18, 0.02), mats.steel, Vector3(railX - 0.02, 1.84, 3.35))
-    AddWallDisc("WallLid", 3.35, 1.75, 0.12, 0.02, mats.steel)
+    U.Box(root, "WallLidStem", Vector3(0.02, 0.18, 0.02), mats.steel, Vector3(utensilX, 1.84, 3.35))
+    AddHangingDiscBody("WallLid", 3.35, 1.75, 0.12, 0.07, mats.steel, mats.steelDark)
     local lidKnob = root:CreateChild("WallLidKnob")
-    lidKnob.position = Vector3(railX - 0.045, 1.75, 3.35)
+    lidKnob.position = Vector3(utensilX - 0.045, 1.75, 3.35)
     local lkm = lidKnob:CreateComponent("StaticModel")
     lkm.model = SphereGeometry(0.03, 12, 10):ToModel()
     lkm.material = mats.blackMetal
     lkm.castShadows = true
+
     -- 锅铲
     AddHangerRing(3.75)
-    U.Box(root, "WallSpatulaHandle", Vector3(0.025, 0.24, 0.03), mats.woodLight, Vector3(railX - 0.02, 1.81, 3.75))
-    U.Box(root, "WallSpatulaBlade", Vector3(0.012, 0.17, 0.12), mats.steel, Vector3(railX - 0.02, 1.6, 3.75))
-    -- 汤勺
+    U.Box(root, "WallSpatulaHandle", Vector3(0.025, 0.24, 0.03), mats.woodLight, Vector3(utensilX, 1.81, 3.75))
+    U.Box(root, "WallSpatulaBlade", Vector3(0.02, 0.17, 0.12), mats.steel, Vector3(utensilX, 1.6, 3.75))
+
+    -- 汤勺：压扁的勺斗 + 勺口边沿
     AddHangerRing(4.15)
-    U.Box(root, "WallLadleHandle", Vector3(0.02, 0.26, 0.02), mats.woodLight, Vector3(railX - 0.02, 1.8, 4.15))
+    U.Box(root, "WallLadleHandle", Vector3(0.02, 0.26, 0.02), mats.woodLight, Vector3(utensilX, 1.8, 4.15))
     local ladle = root:CreateChild("WallLadleBowl")
-    ladle.position = Vector3(railX - 0.03, 1.62, 4.15)
+    ladle.position = Vector3(utensilX, 1.62, 4.15)
+    ladle.scale = Vector3(0.7, 1.0, 1.0)
     local ladleModel = ladle:CreateComponent("StaticModel")
-    ladleModel.model = SphereGeometry(0.075, 16, 12):ToModel()
+    ladleModel.model = SphereGeometry(0.075, 18, 14):ToModel()
     ladleModel.material = mats.steel
     ladleModel.castShadows = true
-    -- 打蛋器
+    local ladleRim = root:CreateChild("WallLadleRim")
+    ladleRim.position = Vector3(utensilX, 1.62, 4.15)
+    ladleRim.rotation = Quaternion(90, Vector3.FORWARD)
+    local ladleRimModel = ladleRim:CreateComponent("StaticModel")
+    ladleRimModel.model = TorusGeometry(0.075, 0.006, 8, 24):ToModel()
+    ladleRimModel.material = mats.steelDark
+    ladleRimModel.castShadows = true
+
+    -- 打蛋器：木柄 + 中央杆 + 三圈钢丝
     AddHangerRing(4.55)
-    U.Box(root, "WallWhiskHandle", Vector3(0.02, 0.18, 0.02), mats.woodLight, Vector3(railX - 0.02, 1.84, 4.55))
-    local whisk = root:CreateChild("WallWhiskHead")
-    whisk.position = Vector3(railX - 0.02, 1.66, 4.55)
-    local whiskModel = whisk:CreateComponent("StaticModel")
-    whiskModel.model = CylinderGeometry(0.02, 0.085, 0.16, 14):ToModel()
-    whiskModel.material = mats.steelDark
-    whiskModel.castShadows = true
-    -- 漏勺
+    U.Box(root, "WallWhiskHandle", Vector3(0.02, 0.2, 0.02), mats.woodLight, Vector3(utensilX, 1.85, 4.55))
+    U.Box(root, "WallWhiskStem", Vector3(0.012, 0.16, 0.012), mats.steel, Vector3(utensilX, 1.69, 4.55))
+    for i, wr in ipairs({ 0.062, 0.046, 0.028 }) do
+        local loop = root:CreateChild("WallWhiskLoop" .. i)
+        loop.position = Vector3(utensilX, 1.65, 4.55)
+        loop.rotation = Quaternion(90, Vector3.FORWARD)
+        local lm = loop:CreateComponent("StaticModel")
+        lm.model = TorusGeometry(wr, 0.004, 6, 20):ToModel()
+        lm.material = mats.steel
+        lm.castShadows = true
+    end
+
+    -- 漏勺：勺盘 + 包边 + 漏水孔
     AddHangerRing(4.95)
-    U.Box(root, "WallSkimmerHandle", Vector3(0.02, 0.26, 0.02), mats.woodLight, Vector3(railX - 0.02, 1.8, 4.95))
-    AddWallDisc("WallSkimmer", 4.95, 1.6, 0.1, 0.015, mats.steel)
+    U.Box(root, "WallSkimmerHandle", Vector3(0.02, 0.26, 0.02), mats.woodLight, Vector3(utensilX, 1.8, 4.95))
+    local skimmer = root:CreateChild("WallSkimmer")
+    skimmer.position = Vector3(utensilX, 1.6, 4.95)
+    skimmer.rotation = Quaternion(90, Vector3.FORWARD)
+    local skimmerModel = skimmer:CreateComponent("StaticModel")
+    skimmerModel.model = CylinderGeometry(0.1, 0.1, 0.016, 24):ToModel()
+    skimmerModel.material = mats.steel
+    skimmerModel.castShadows = true
+
+    local skimmerRim = root:CreateChild("WallSkimmerRim")
+    skimmerRim.position = Vector3(utensilX, 1.6, 4.95)
+    skimmerRim.rotation = Quaternion(90, Vector3.FORWARD)
+    local skimmerRimModel = skimmerRim:CreateComponent("StaticModel")
+    skimmerRimModel.model = TorusGeometry(0.1, 0.008, 8, 26):ToModel()
+    skimmerRimModel.material = mats.steelDark
+    skimmerRimModel.castShadows = true
+
+    for i = 0, 6 do
+        local a = i * (math.pi * 2 / 7)
+        local rr = (i == 0) and 0.0 or 0.05
+        local hole = root:CreateChild("WallSkimmerHole" .. i)
+        hole.position = Vector3(utensilX - 0.01, 1.6 + math.sin(a) * rr, 4.95 + math.cos(a) * rr)
+        hole.rotation = Quaternion(90, Vector3.FORWARD)
+        local hm = hole:CreateComponent("StaticModel")
+        hm.model = CylinderGeometry(0.011, 0.011, 0.006, 12):ToModel()
+        hm.material = mats.blackMetal
+        hm.castShadows = false
+    end
 
     -- 墙上的磁性刀架 + 三把厨师刀（刀身钢纹贴图、刀柄木纹贴图）
-    U.Box(root, "KnifeStrip", Vector3(0.03, 0.05, 1.15), mats.blackMetal, Vector3(11.965, 1.75, 6.05))
+    U.Box(root, "KnifeStrip", Vector3(0.03, 0.05, 1.15), mats.blackMetal, Vector3(11.92, 1.75, 6.05))
     -- 中式菜刀：宽刀身、平直刀背、略带弧度的刀刃
     local bladeProfile = {
         Vector2(-0.045, 0.0),
@@ -731,17 +785,17 @@ local function BuildEquipment(root, mats, atlas)
     local handleModel = RoundedBoxGeometry(0.045, 0.11, 0.05, 4, 0.014):ToModel()
     for i, kz in ipairs({ 5.76, 6.05, 6.34 }) do
         local blade = root:CreateChild("KnifeBlade" .. i)
-        blade.position = Vector3(11.96, 1.76, kz)
+        blade.position = Vector3(11.90, 1.76, kz)
         blade.rotation = Quaternion(-90, Vector3.UP)
         local bm = blade:CreateComponent("StaticModel")
         bm.model = bladeModel
         bm.material = mats.steel
         bm.castShadows = true
 
-        U.Box(root, "KnifeBolster" .. i, Vector3(0.04, 0.025, 0.05), mats.steelDark, Vector3(11.96, 1.775, kz))
+        U.Box(root, "KnifeBolster" .. i, Vector3(0.04, 0.025, 0.05), mats.steelDark, Vector3(11.90, 1.775, kz))
 
         local handle = root:CreateChild("KnifeHandle" .. i)
-        handle.position = Vector3(11.96, 1.83, kz)
+        handle.position = Vector3(11.90, 1.83, kz)
         local hm = handle:CreateComponent("StaticModel")
         hm.model = handleModel
         hm.material = mats.woodLight
