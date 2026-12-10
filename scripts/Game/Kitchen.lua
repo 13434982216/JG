@@ -342,7 +342,7 @@ local function BuildEquipment(root, mats, atlas)
     body.position = Vector3(riceCx, 1.27, riceCz)
     local bodyModel = body:CreateComponent("StaticModel")
     bodyModel.model = CylinderGeometry(bodyR, bodyR - 0.02, 0.5, 36):ToModel()
-    bodyModel.material = mats.whitePaint
+    bodyModel.material = mats.porcelain
     bodyModel.castShadows = true
 
     local trim = root:CreateChild("RiceCookerTrim")
@@ -404,7 +404,7 @@ local function BuildEquipment(root, mats, atlas)
     lid.position = Vector3(-bodyR, 0.03, 0)
     local lidModel = lid:CreateComponent("StaticModel")
     lidModel.model = CylinderGeometry(bodyR + 0.02, bodyR + 0.02, 0.05, 36):ToModel()
-    lidModel.material = mats.whitePaint
+    lidModel.material = mats.porcelain
     lidModel.castShadows = true
 
     local lidInner = lidPivot:CreateChild("RiceLidInner")
