@@ -489,23 +489,20 @@ local function BuildEquipment(root, mats, atlas)
 
     local stewPot = root:CreateChild("StewPot")
     stewPot.position = Vector3(stewCx, 1.16, stewCz)
-    stewPot.scale = Vector3(1.0, 1.0, 2.4)
     local stewPotModel = stewPot:CreateComponent("StaticModel")
-    stewPotModel.model = CylinderGeometry(0.3, 0.27, 0.4, 36):ToModel()
+    -- 长方形圆角大长锅
+    stewPotModel.model = RoundedBoxGeometry(0.6, 0.4, 1.44, 6, 0.06):ToModel()
     stewPotModel.material = mats.steel
     stewPotModel.castShadows = true
 
-    local stewRim = root:CreateChild("StewPotRim")
-    stewRim.position = Vector3(stewCx, 1.37, stewCz)
-    stewRim.scale = Vector3(1.0, 1.0, 2.4)
-    local stewRimModel = stewRim:CreateComponent("StaticModel")
-    -- 开口圆筒，只做锅沿，不封住汤面
-    stewRimModel.model = CylinderGeometry(0.315, 0.315, 0.04, 36, 1, true):ToModel()
-    stewRimModel.material = mats.steelDark
-    stewRimModel.castShadows = true
+    -- 锅沿（四条边）
+    U.Box(root, "StewLipA", Vector3(0.04, 0.04, 1.44), mats.steelDark, Vector3(stewCx - 0.28, 1.38, stewCz))
+    U.Box(root, "StewLipB", Vector3(0.04, 0.04, 1.44), mats.steelDark, Vector3(stewCx + 0.28, 1.38, stewCz))
+    U.Box(root, "StewLipC", Vector3(0.6, 0.04, 0.04), mats.steelDark, Vector3(stewCx, 1.38, stewCz - 0.7))
+    U.Box(root, "StewLipD", Vector3(0.6, 0.04, 0.04), mats.steelDark, Vector3(stewCx, 1.38, stewCz + 0.7))
 
-    U.Box(root, "StewHandleL", Vector3(0.06, 0.09, 0.05), mats.steelDark, Vector3(stewCx, 1.22, stewCz - 0.74))
-    U.Box(root, "StewHandleR", Vector3(0.06, 0.09, 0.05), mats.steelDark, Vector3(stewCx, 1.22, stewCz + 0.74))
+    U.Box(root, "StewHandleL", Vector3(0.06, 0.09, 0.05), mats.steelDark, Vector3(stewCx, 1.22, stewCz - 0.75))
+    U.Box(root, "StewHandleR", Vector3(0.06, 0.09, 0.05), mats.steelDark, Vector3(stewCx, 1.22, stewCz + 0.75))
 
     -- 猪脚汤贴图
     local bw, bh = 128, 320
@@ -525,11 +522,7 @@ local function BuildEquipment(root, mats, atlas)
                 local ddx = xx - px
                 local ddy = yy - py
                 if ddx * ddx + ddy * ddy < rad * rad then
-                    local ex = (xx - bcx) / (bw * 0.48)
-                    local ey = (yy - bcy) / (bh * 0.48)
-                    if ex * ex + ey * ey <= 1.0 then
-                        broth:SetPixel(xx, yy, Color(r, g, b, 1.0))
-                    end
+                    broth:SetPixel(xx, yy, Color(r, g, b, 1.0))
                 end
             end
         end
@@ -537,23 +530,22 @@ local function BuildEquipment(root, mats, atlas)
 
     for y = 0, bh - 1 do
         for x = 0, bw - 1 do
-            local ex = (x - bcx) / (bw * 0.48)
-            local ey = (y - bcy) / (bh * 0.48)
-            local d = ex * ex + ey * ey
-            local r, g, b, a = 0.3, 0.17, 0.1, 1.0
-            if d > 1.0 then
-                a = 0.0
-            else
-                local oil = math.sin(x * 0.28 + y * 0.11) + math.sin(y * 0.19 - x * 0.07)
-                if oil > 1.05 then
-                    r, g, b = 0.58, 0.34, 0.13
-                end
-                local grain = math.sin(x * 1.7 + y * 2.3) * 0.5 + 0.5
-                r = r + grain * 0.05
-                g = g + grain * 0.035
-                b = b + grain * 0.02
+            local r, g, b = 0.3, 0.17, 0.1
+            local oil = math.sin(x * 0.28 + y * 0.11) + math.sin(y * 0.19 - x * 0.07)
+            if oil > 1.05 then
+                r, g, b = 0.58, 0.34, 0.13
             end
-            broth:SetPixel(x, y, Color(r, g, b, a))
+            local grain = math.sin(x * 1.7 + y * 2.3) * 0.5 + 0.5
+            r = r + grain * 0.05
+            g = g + grain * 0.035
+            b = b + grain * 0.02
+            -- 靠锅边的暗边
+            local edge = math.min(x, y, bw - 1 - x, bh - 1 - y)
+            if edge < 7 then
+                local k = 0.72 + 0.04 * edge
+                r, g, b = r * k, g * k, b * k
+            end
+            broth:SetPixel(x, y, Color(r, g, b, 1.0))
         end
     end
 
@@ -576,12 +568,12 @@ local function BuildEquipment(root, mats, atlas)
     brothTex:SetNumLevels(1)
     brothTex:SetData(broth, true)
     local brothMat = Material:new()
-    brothMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
+    brothMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlit.xml"))
     brothMat:SetTexture(TU_DIFFUSE, brothTex)
 
     local stewSurface = root:CreateChild("StewSurface")
     stewSurface.position = Vector3(stewCx, 1.375, stewCz)
-    stewSurface.scale = Vector3(0.54, 1.0, 1.32)
+    stewSurface.scale = Vector3(0.52, 1.0, 1.36)
     local stewSurfaceModel = stewSurface:CreateComponent("StaticModel")
     stewSurfaceModel.model = cache:GetResource("Model", "Models/Plane.mdl")
     stewSurfaceModel.material = brothMat
