@@ -99,11 +99,8 @@ function Decor.Build(root, mats, atlas)
     -- 绿植
     local plantProp = BuildPlantProp()
     local plantMaterials = { pot = mats.potConcrete, leaf = mats.leaf }
+    -- 室内花盆已移除，只保留店外广场的绿植
     local plantSpots = {
-        Vector3(-11.2, 0, -7.1),
-        Vector3(-11.2, 0, 6.2),
-        Vector3(5.55, 0, -5.2),
-        Vector3(5.7, 0, 6.9),
         Vector3(-13.4, -0.04, 8.8),
         Vector3(13.4, -0.04, 8.8),
         Vector3(-4.8, -0.04, 9.7),

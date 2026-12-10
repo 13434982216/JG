@@ -71,12 +71,12 @@ local function BuildSwingFlap(root, mats, centerZ)
     }
 end
 
---- 前台左侧的炸物保温槽：顾客侧可见，厨房从后侧把快餐放上来
+--- 收银机所在台面左侧的炸物保温槽：厨房从后侧把快餐放进来
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildFastFoodSlot(root, mats)
-    local cx = SERVICE_X - 0.05
-    local cz = 3.55
+    local cx = BASE_X
+    local cz = 3.4
     local topY = 1.11
     local w, d = 0.56, 0.78
 
@@ -98,11 +98,6 @@ local function BuildFastFoodSlot(root, mats)
     U.Box(root, "FriesBoxB", Vector3(0.16, 0.24, 0.12), mats.foodYellow, Vector3(cx - 0.12, topY + 0.15, cz + 0.12))
     U.Box(root, "BurgerBoxA", Vector3(0.22, 0.09, 0.22), mats.accentRed, Vector3(cx + 0.12, topY + 0.12, cz - 0.1))
     U.Box(root, "BurgerBoxB", Vector3(0.22, 0.09, 0.22), mats.accentRed, Vector3(cx + 0.12, topY + 0.12, cz + 0.16))
-
-    -- 后侧备餐托盘：厨房把下一批快餐先放这里
-    U.Box(root, "FoodStageTray", Vector3(0.4, 0.03, 0.62), mats.stainless, Vector3(6.25, topY + 0.015, cz))
-    U.Box(root, "StageFries", Vector3(0.16, 0.22, 0.12), mats.foodYellow, Vector3(6.2, topY + 0.14, cz - 0.14))
-    U.Box(root, "StageBurger", Vector3(0.22, 0.09, 0.22), mats.accentRed, Vector3(6.26, topY + 0.08, cz + 0.14))
 end
 
 --- 玻璃隔断、点餐窗口、两端挡板门
