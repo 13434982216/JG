@@ -2,7 +2,8 @@
 -- 阻挡体在场景搭建后从实际几何自动生成，布局改动后无需手工维护坐标
 local Collision = {}
 
-Collision.PLAYER_RADIUS = 0.28
+-- 略大于近裁剪面对角范围，贴墙转动视角时也不会切进墙面
+Collision.PLAYER_RADIUS = 0.34
 
 --- 顶面低于此高度的贴地装饰不挡人
 local KNEE_HEIGHT = 0.30
@@ -112,6 +113,15 @@ function Collision.GetRects()
     return rects_
 end
 
+--- 追加一块不可见阻挡（用于封住广场两侧这类没有实体几何的边界）
+---@param minX number
+---@param maxX number
+---@param minZ number
+---@param maxZ number
+function Collision.AddBlock(minX, maxX, minZ, maxZ)
+    rects_[#rects_ + 1] = { minX = minX, maxX = maxX, minZ = minZ, maxZ = maxZ }
+end
+
 --- 分轴扫掠：沿单轴从 from 走到 to，遇到阻挡体停在表面（可沿墙滑动）
 ---@param from number
 ---@param to number
@@ -159,6 +169,37 @@ function Collision.SweepMove(from, to, radius)
     local x = SweepAxis(from.x, to.x, from.z, true, r)
     local z = SweepAxis(from.z, to.z, x, false, r)
     return Vector3(x, from.y, z)
+end
+
+--- 兜底：如果相机已经落在某个阻挡体内（窗口尺寸变化、门开合等极端情况），
+--- 沿穿透最浅的一侧推到表面上，保证任何一帧都不会停在几何体里面
+---@param pos Vector3
+---@param radius? number
+---@return Vector3
+function Collision.Resolve(pos, radius)
+    local r = radius or Collision.PLAYER_RADIUS
+    local x, z = pos.x, pos.z
+    for _, b in ipairs(rects_) do
+        local minX, maxX = b.minX - r, b.maxX + r
+        local minZ, maxZ = b.minZ - r, b.maxZ + r
+        if x > minX and x < maxX and z > minZ and z < maxZ then
+            local pushLeft = x - minX
+            local pushRight = maxX - x
+            local pushBack = z - minZ
+            local pushFront = maxZ - z
+            local minPush = math.min(pushLeft, pushRight, pushBack, pushFront)
+            if minPush == pushLeft then
+                x = minX
+            elseif minPush == pushRight then
+                x = maxX
+            elseif minPush == pushBack then
+                z = minZ
+            else
+                z = maxZ
+            end
+        end
+    end
+    return Vector3(x, pos.y, z)
 end
 
 return Collision

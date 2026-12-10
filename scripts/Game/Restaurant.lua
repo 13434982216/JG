@@ -25,6 +25,11 @@ function Restaurant.Build(scene)
     -- 在静态合批前采集几何，此时每个实体仍是独立世界包围盒
     Collision.BuildFromScene(root)
 
+    -- 外墙只到 z≈8，店外广场两侧目前是空的；封住这两条通道，
+    -- 避免玩家从大门绕到建筑侧面/背面后从外面看穿室内
+    Collision.AddBlock(-30.0, -11.7, 6.8, 18.0)
+    Collision.AddBlock(11.7, 30.0, 6.8, 18.0)
+
     -- 静态合批：减少 draw call（玻璃等半透明材质会自动跳过）
     local merger = root:CreateComponent("StaticModelMerger")
     merger.cellSize = 16

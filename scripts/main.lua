@@ -173,12 +173,13 @@ function CreateTouchControls()
     })
 
     VirtualControls.CreateJoystick({
-        position = Vector2(148, -148),
+        position = Vector2(176, -176),
         alignment = { HA_LEFT, VA_BOTTOM },
-        baseRadius = 96,
-        knobRadius = 40,
+        baseRadius = 126,
+        knobRadius = 54,
         -- 满速拖动距离跟底座半径对齐，手感才和视觉一致
-        moveRadius = 96,
+        moveRadius = 126,
+        pressRegionRadius = 210,
         deadZone = 0.12,
         on_move = function(x, y)
             touchMoveX_ = x
@@ -244,13 +245,15 @@ function HandleCamera(dt)
     -- 平面移动：锁定视高，用扫掠方式处理墙体与家具阻挡
     local pos = Collision.SweepMove(lastPos_, Vector3(cameraNode_.position.x, EYE_HEIGHT, cameraNode_.position.z))
 
-    -- 店外广场边界
+    -- 店外广场边界：只允许在门面正前方活动，防止绕过墙垛到建筑背面
     if pos.z > 8.2 then
-        if pos.x < -14.0 then pos.x = -14.0 end
-        if pos.x > 14.0 then pos.x = 14.0 end
-        if pos.z > 14.0 then pos.z = 14.0 end
+        if pos.x < -11.3 then pos.x = -11.3 end
+        if pos.x > 11.3 then pos.x = 11.3 end
+        if pos.z > 13.8 then pos.z = 13.8 end
     end
 
+    pos.y = EYE_HEIGHT
+    pos = Collision.Resolve(pos)
     pos.y = EYE_HEIGHT
     cameraNode_.position = pos
     lastPos_ = pos
