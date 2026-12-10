@@ -104,10 +104,10 @@ function Decor.Build(root, mats, atlas)
         Vector3(-11.2, 0, 6.2),
         Vector3(5.55, 0, -5.2),
         Vector3(5.55, 0, 4.7),
-        Vector3(-13.4, -0.1, 8.8),
-        Vector3(13.4, -0.1, 8.8),
-        Vector3(-4.8, -0.1, 9.7),
-        Vector3(4.8, -0.1, 9.7),
+        Vector3(-13.4, -0.04, 8.8),
+        Vector3(13.4, -0.04, 8.8),
+        Vector3(-4.8, -0.04, 9.7),
+        Vector3(4.8, -0.04, 9.7),
     }
     for _, pos in ipairs(plantSpots) do
         local node = root:CreateChild("Plant")

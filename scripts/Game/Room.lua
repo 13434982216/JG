@@ -74,8 +74,9 @@ end
 local function BuildSouthWall(root, mats, atlas)
     local z = HALF_Z
 
-    -- 落地黑色踢脚
-    U.Box(root, "StoreBase", Vector3(24, 0.18, 0.34), mats.blackMetal, Vector3(0, 0.09, z + 0.04))
+    -- 落地黑色踢脚（门洞处断开）
+    U.Box(root, "StoreBaseL", Vector3(10, 0.18, 0.34), mats.blackMetal, Vector3(-7, 0.09, z + 0.04))
+    U.Box(root, "StoreBaseR", Vector3(10, 0.18, 0.34), mats.blackMetal, Vector3(7, 0.09, z + 0.04))
 
     -- 两端墙垛
     U.Box(root, "SouthPierL", Vector3(0.6, WALL_H, 0.36), mats.wallWhite, Vector3(-11.7, WALL_H / 2, z))
@@ -99,7 +100,6 @@ local function BuildSouthWall(root, mats, atlas)
     -- 入口：4m 宽常开门洞 + 门头横梁 + 上方玻璃 + 自动感应器
     U.Box(root, "DoorHeader", Vector3(4.1, 0.16, 0.2), mats.blackMetal, Vector3(0, 2.66, z + 0.02))
     U.Box(root, "DoorTransom", Vector3(3.9, 1.1, 0.02), mats.glass, Vector3(0, 3.24, z + 0.02), nil, false)
-    U.Box(root, "DoorThreshold", Vector3(4.0, 0.06, 0.34), mats.blackMetal, Vector3(0, 0.03, z))
     U.Box(root, "DoorSensor", Vector3(0.5, 0.12, 0.14), mats.blackMetal, Vector3(0, 3.86, z + 0.1))
     U.Box(root, "DoorSensorEye", Vector3(0.3, 0.04, 0.02), mats.whiteGlow,
         Vector3(0, 3.86, z + 0.18), nil, false)
@@ -125,9 +125,6 @@ local function BuildSouthWall(root, mats, atlas)
     U.Box(root, "CanopyPostL", Vector3(0.09, 3.5, 0.09), mats.blackMetal, Vector3(-3.6, 1.75, 9.6))
     U.Box(root, "CanopyPostR", Vector3(0.09, 3.5, 0.09), mats.blackMetal, Vector3(3.6, 1.75, 9.6))
     U.Box(root, "CanopyLight", Vector3(7.2, 0.03, 0.1), mats.whiteGlow, Vector3(0, 3.43, 9.15), nil, false)
-
-    -- 入口台阶
-    U.Box(root, "EntranceStep", Vector3(6.4, 0.12, 1.2), mats.plaza, Vector3(0, -0.04, 8.72))
 
     -- 玻璃上的营业霓虹
     Decals.Place(root, atlas, "open", 0.32, Vector3(-6.0, 2.15, z - 0.015), Vector3(0, 0, -1))
@@ -209,7 +206,7 @@ end
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildExterior(root, mats)
-    U.Box(root, "Plaza", Vector3(46, 0.5, 34), mats.plaza, Vector3(0, -0.35, 0))
+    U.Box(root, "Plaza", Vector3(46, 0.5, 34), mats.plaza, Vector3(0, -0.29, 0))
 
     -- 外墙底部深色勒脚
     U.Box(root, "ExteriorBaseS", Vector3(25.0, 0.5, 0.1), mats.wallGrey, Vector3(0, 0.25, 8.26))

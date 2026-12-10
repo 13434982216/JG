@@ -9,8 +9,8 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 150.0
-local pitch_ = -3.0
+local yaw_ = 180.0
+local pitch_ = -8.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
@@ -26,7 +26,7 @@ local CONFIG = {
 local fpsLabel_
 local fpsTimer_ = 0.0
 local EYE_HEIGHT = 1.7
-local lastZ_ = 6.5
+local lastZ_ = 10.5
 
 function Start()
     graphics.windowTitle = CONFIG.Title
@@ -77,7 +77,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(-3.0, EYE_HEIGHT, 6.5)
+    cameraNode_.position = Vector3(0, EYE_HEIGHT, 10.5)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 
     local camera = cameraNode_:CreateComponent("Camera")
@@ -234,19 +234,19 @@ function HandleCamera(dt)
         cameraNode_:Translate(Vector3(touchMoveX_, 0, -touchMoveY_) * dt * speed)
     end
 
-    -- 平面移动：锁定视高，处理墙体和点餐台边界
+    -- 平面移动：锁定视高，处理墙体、厨房和点餐台边界
     local pos = cameraNode_.position
 
     if pos.z < 8.3 then
         if pos.x < -11.3 then pos.x = -11.3 end
         if pos.z < -7.4 then pos.z = -7.4 end
 
-        if math.abs(pos.z) > 6.0 then
-            -- 厨房两端门洞：可穿过小挡板进入厨房
+        if math.abs(pos.z) > 6.0 and pos.x > 5.75 then
+            -- 厨房两端门洞：可以穿过小挡板，但不能越过外墙
             if pos.x > 11.05 then pos.x = 11.05 end
-            if pos.z > 8.0 then pos.z = 8.0 end
-            if pos.z < -8.0 then pos.z = -8.0 end
-        elseif pos.x > 5.75 then
+            if pos.z > 7.5 then pos.z = 7.5 end
+            if pos.z < -7.5 then pos.z = -7.5 end
+        elseif pos.x > 6.0 then
             -- 厨房操作通道（避开操作台和备餐岛台）
             if pos.x < 6.95 then pos.x = 6.95 end
             if pos.x > 11.05 then pos.x = 11.05 end
@@ -257,13 +257,16 @@ function HandleCamera(dt)
             end
         else
             if pos.x > 5.75 then pos.x = 5.75 end
-            if pos.z > -0.3 and pos.z < 4.3 and pos.x > 5.15 then
-                pos.x = 5.15
-            end
         end
     end
 
-    if pos.z > 7.55 and pos.z < 8.35 and math.abs(pos.x) > 1.95 and pos.x < 6.0 then
+    -- 收银/取餐台（只限制餐厅侧）
+    if pos.x < 6.0 and pos.z > -0.3 and pos.z < 4.3 and pos.x > 5.15 then
+        pos.x = 5.15
+    end
+
+    -- 南侧玻璃幕墙：只允许从中间大门进出
+    if pos.z > 7.55 and pos.z < 8.35 and math.abs(pos.x) > 1.95 and pos.x < 5.75 then
         if lastZ_ <= 7.55 then
             pos.z = 7.55
         else
