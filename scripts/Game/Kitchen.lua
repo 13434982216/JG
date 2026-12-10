@@ -950,8 +950,8 @@ local function BuildPantryCorner(root, mats, atlas)
     local catLight = catLightNode:CreateComponent("Light")
     catLight.lightType = LIGHT_POINT
     catLight.color = Color(1.0, 0.84, 0.64)
-    catLight.brightness = 1.0
-    catLight.range = 1.2
+    catLight.brightness = 0.25
+    catLight.range = 1.0
     catLight.castShadows = false
 end
 
