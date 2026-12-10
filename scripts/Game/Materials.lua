@@ -140,12 +140,14 @@ function Materials.Create()
         color = Color(0.56, 0.62, 0.69),
         tint = "mask",
         roughnessScale = 1.15,
+        uvMeters = 0.22,
         macro = false,
     })
     m.catFurLight = TextureBaker.CreateMaterial("glove_fabric", {
         color = Color(0.74, 0.79, 0.84),
         tint = "mask",
         roughnessScale = 1.15,
+        uvMeters = 0.22,
         macro = false,
     })
     m.catEye = Solid(Color(0.96, 0.74, 0.22), 0.0, 0.3)
