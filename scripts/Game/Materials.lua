@@ -66,43 +66,52 @@ function Materials.Create()
 
     m.floor = TextureBaker.CreateMaterial("floor_epoxy", {
         color = Color(0.60, 0.59, 0.57),
-        macro = { frequency = 0.12, grime = 0.08 },
+        macro = false,
     })
     m.plaza = TextureBaker.CreateMaterial("concrete", {
         color = Color(0.62, 0.62, 0.61),
-        macro = { frequency = 0.08, grime = 0.12 },
+        macro = false,
     })
     m.roofSlab = TextureBaker.CreateMaterial("concrete_dirty", {
         color = Color(0.34, 0.35, 0.36),
+        macro = false,
     })
     m.wallWhite = TextureBaker.CreateMaterial("concrete_painted", {
         color = Color(0.95, 0.95, 0.93),
+        macro = false,
     })
     m.wallGrey = TextureBaker.CreateMaterial("concrete_painted", {
         color = Color(0.52, 0.53, 0.55),
+        macro = false,
     })
     m.ceiling = TextureBaker.CreateMaterial("concrete_painted", {
         color = Color(0.96, 0.96, 0.95),
+        macro = false,
     })
     m.tileWhite = TextureBaker.CreateMaterial("brick", {
         color = Color(0.93, 0.94, 0.93),
+        macro = false,
     })
     m.woodLight = TextureBaker.CreateMaterial("wood_pallet", {
         color = Color(0.88, 0.71, 0.49),
+        macro = false,
     })
-    m.woodDark = TextureBaker.CreateMaterial("wood_dark")
-    m.steel = TextureBaker.CreateMaterial("steel_galv")
-    m.steelDark = TextureBaker.CreateMaterial("steel_dark")
+    m.woodDark = TextureBaker.CreateMaterial("wood_dark", { macro = false })
+    m.steel = TextureBaker.CreateMaterial("steel_galv", { macro = false })
+    m.steelDark = TextureBaker.CreateMaterial("steel_dark", { macro = false })
     m.glass = TextureBaker.CreateMaterial("glass")
-    m.whitePaint = TextureBaker.CreateMaterial("paint_white")
+    m.whitePaint = TextureBaker.CreateMaterial("paint_white", { macro = false })
     m.accentYellow = TextureBaker.CreateMaterial("paint_yellow", {
         color = Color(0.95, 0.68, 0.10),
+        macro = false,
     })
     m.accentRed = TextureBaker.CreateMaterial("paint_red", {
         color = Color(0.72, 0.10, 0.08),
+        macro = false,
     })
     m.blackMetal = TextureBaker.CreateMaterial("paint_grey", {
         color = Color(0.10, 0.10, 0.11),
+        macro = false,
     })
 
     m.clothDark = Solid(Color(0.06, 0.06, 0.07), 0.0, 0.85)
