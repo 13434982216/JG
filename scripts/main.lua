@@ -31,6 +31,7 @@ local EYE_HEIGHT = 1.7
 local lastPos_
 
 function Start()
+    input.touchEmulation = true -- TEMP: 移动端截帧验证
     graphics.windowTitle = CONFIG.Title
 
     UI.Init({
