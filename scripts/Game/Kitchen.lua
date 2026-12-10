@@ -300,6 +300,36 @@ local function BuildEquipment(root, mats, atlas)
     U.Box(root, "BackCounter", Vector3(0.8, 0.9, 14.0), mats.stainless, Vector3(11.5, 0.45, 0))
     U.Box(root, "BackCounterTop", Vector3(0.9, 0.06, 14.1), mats.stainless, Vector3(11.5, 0.93, 0))
 
+    -- 操作台下的柜体：踢脚 + 分格拉丝柜门 + 拉手（灶台正下方做通风格栅门）
+    local doorW, doorGap = 0.64, 0.014
+    local totalDoorW = 13.6
+    local doorCount = math.floor((totalDoorW + doorGap) / (doorW + doorGap))
+    local firstDoorZ = -(doorCount * doorW + (doorCount - 1) * doorGap) / 2 + doorW / 2
+
+    -- 底部踢脚线
+    U.Box(root, "CounterKick", Vector3(0.05, 0.1, 14.0), mats.blackMetal, Vector3(11.08, 0.05, 0.0))
+
+    for i = 0, doorCount - 1 do
+        local cz = firstDoorZ + i * (doorW + doorGap)
+        U.Box(root, "CounterDoor" .. i, Vector3(0.025, 0.68, doorW), mats.steelPanel,
+            Vector3(11.085, 0.47, cz))
+        -- 不锈钢横向拉手
+        U.Box(root, "CounterHandle" .. i, Vector3(0.03, 0.022, 0.3), mats.stainless,
+            Vector3(11.06, 0.71, cz))
+        U.Box(root, "CounterHandleFootL" .. i, Vector3(0.02, 0.045, 0.03), mats.stainless,
+            Vector3(11.075, 0.695, cz - 0.13))
+        U.Box(root, "CounterHandleFootR" .. i, Vector3(0.02, 0.045, 0.03), mats.stainless,
+            Vector3(11.075, 0.695, cz + 0.13))
+
+        -- 灶台正下方：三条横向通风格栅
+        if math.abs(cz) < 1.2 then
+            for k = 0, 2 do
+                U.Box(root, "CounterVent" .. i .. "_" .. k, Vector3(0.006, 0.018, doorW - 0.14),
+                    mats.blackMetal, Vector3(11.071, 0.55 + k * 0.06, cz), nil, false)
+            end
+        end
+    end
+
     -- 后墙不锈钢置物架（只保留冰箱一侧，避免挡住开盖的电饭煲和厨具挂板）
     local shelfYs = { 1.7, 2.25, 2.8 }
     for i, y in ipairs(shelfYs) do
