@@ -159,7 +159,7 @@ local function BuildEquipment(root, mats)
     for _, z in ipairs({ -3.0, 3.0 }) do
         local node = root:CreateChild("Chef" .. tostring(z))
         node.position = Vector3(9.45, 0, z)
-        node.rotation = Quaternion(-90, Vector3.UP)
+        node.rotation = Quaternion(90, Vector3.UP)
         PropBuilder.Attach(node, chefProp, chefMaterials)
     end
 end
