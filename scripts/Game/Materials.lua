@@ -35,10 +35,11 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field cardboard Material
 ---@field fabricCream Material
 ---@field plasticCrate Material
----@field catOrange Material
----@field catWhite Material
+---@field catFur Material
+---@field catFurLight Material
+---@field catEye Material
 ---@field catDark Material
----@field catPink Material
+---@field catNose Material
 
 local Materials = {}
 
@@ -134,11 +135,22 @@ function Materials.Create()
     })
     m.plasticCrate = TextureBaker.CreateMaterial("plastic_grey", { macro = false })
 
-    -- 小猫
-    m.catOrange = Solid(Color(0.86, 0.50, 0.24), 0.0, 0.85)
-    m.catWhite = Solid(Color(0.95, 0.92, 0.86), 0.0, 0.85)
-    m.catDark = Solid(Color(0.10, 0.09, 0.08), 0.0, 0.75)
-    m.catPink = Solid(Color(0.92, 0.56, 0.56), 0.0, 0.8)
+    -- 蓝猫：布纹贴图做短毛质感
+    m.catFur = TextureBaker.CreateMaterial("glove_fabric", {
+        color = Color(0.56, 0.62, 0.69),
+        tint = "mask",
+        roughnessScale = 1.15,
+        macro = false,
+    })
+    m.catFurLight = TextureBaker.CreateMaterial("glove_fabric", {
+        color = Color(0.74, 0.79, 0.84),
+        tint = "mask",
+        roughnessScale = 1.15,
+        macro = false,
+    })
+    m.catEye = Solid(Color(0.96, 0.74, 0.22), 0.0, 0.3)
+    m.catDark = Solid(Color(0.07, 0.06, 0.07), 0.0, 0.35)
+    m.catNose = Solid(Color(0.70, 0.52, 0.55), 0.0, 0.6)
 
     return m
 end
