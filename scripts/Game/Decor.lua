@@ -65,7 +65,7 @@ function Decor.Build(root, mats, atlas)
         { Vector3(-9.0, 3.0, -1.5), true },
         { Vector3(-5.0, 3.0, -1.5), false },
         { Vector3(1.5, 3.0, -1.5), true },
-        { Vector3(5.5, 3.0, -1.5), false },
+        { Vector3(5.5, 3.0, -1.5), true },
         { Vector3(1.5, 3.0, 3.0), true },
     }
     for _, spot in ipairs(pendantSpots) do

@@ -7,8 +7,8 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 150.0
-local pitch_ = -3.0
+local yaw_ = 180.0
+local pitch_ = 0.0
 
 local CONFIG = {
     Title = "444号快餐店",
@@ -60,7 +60,7 @@ function CreateScene()
         zone.depthFogStart = 80.0
         zone.depthFogEnd = 300.0
         zone.ambientSource = AMBIENT_COLOR
-        zone.ambientColor = Color(0.19, 0.19, 0.21)
+        zone.ambientColor = Color(0.22, 0.22, 0.24)
         zone.envTextureSpecIntensity = 0.18
     end
 
@@ -69,7 +69,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(-3.0, 1.8, 6.5)
+    cameraNode_.position = Vector3(0, 2.4, 16.0)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 
     local camera = cameraNode_:CreateComponent("Camera")
