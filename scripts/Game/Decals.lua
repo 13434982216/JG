@@ -408,6 +408,44 @@ function Decals.Create()
         nvgFill(vg)
     end)
 
+    -- 电饭煲里的熟米饭
+    atlas:Add("rice", 512, 512, function(vg, w, h)
+        local cxp, cyp = w / 2, h / 2
+
+        nvgBeginPath(vg)
+        nvgCircle(vg, cxp, cyp, 246)
+        nvgFillColor(vg, nvgRGBA(246, 242, 231, 255))
+        nvgFill(vg)
+
+        nvgBeginPath(vg)
+        nvgCircle(vg, cxp, cyp, 240)
+        nvgStrokeColor(vg, nvgRGBA(208, 202, 187, 255))
+        nvgStrokeWidth(vg, 8)
+        nvgStroke(vg)
+
+        -- 随机铺开的米粒
+        for i = 0, 220 do
+            local a = (i * 2.39996) % (math.pi * 2)
+            local rad = math.sqrt((i + 0.5) / 221) * 214
+            local px = cxp + math.cos(a) * rad
+            local py = cyp + math.sin(a) * rad
+            local shade = 255 - (i % 4) * 6
+            nvgBeginPath(vg)
+            nvgEllipse(vg, px, py, 13, 6)
+            nvgFillColor(vg, nvgRGBA(shade, shade - 5, shade - 18, 255))
+            nvgFill(vg)
+        end
+
+        -- 几粒黑芝麻
+        for i = 0, 7 do
+            local a = i * 0.785
+            nvgBeginPath(vg)
+            nvgCircle(vg, cxp + math.cos(a) * 150, cyp + math.sin(a) * 150, 5)
+            nvgFillColor(vg, nvgRGBA(44, 42, 38, 255))
+            nvgFill(vg)
+        end
+    end)
+
     atlas:Bake()
     return atlas
 end

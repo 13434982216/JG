@@ -298,24 +298,6 @@ local function BuildEquipment(root, mats, atlas)
             Vector3(BACK_X, 0.97, z), nil, false)
     end
 
-    -- 后墙台面上的炸炉
-    U.Box(root, "Fryer", Vector3(0.7, 0.24, 0.66), mats.darkSteel, Vector3(BACK_X, 1.05, 5.5))
-    for i = 0, 1 do
-        local z = 5.28 + i * 0.44
-        U.Box(root, "FryerBasket" .. i, Vector3(0.24, 0.26, 0.24), mats.stainless, Vector3(BACK_X, 1.27, z))
-        U.Box(root, "FryerHandle" .. i, Vector3(0.05, 0.05, 0.42), mats.darkSteel, Vector3(BACK_X - 0.2, 1.38, z))
-    end
-
-    -- 后柜台上的汤锅
-    for _, z in ipairs({ -4.3, 2.0 }) do
-        local pot = root:CreateChild("StockPot" .. tostring(z))
-        pot.position = Vector3(11.5, 1.11, z)
-        local potModel = pot:CreateComponent("StaticModel")
-        potModel.model = CylinderGeometry(0.22, 0.22, 0.3, 16):ToModel()
-        potModel.material = mats.stainless
-        potModel.castShadows = true
-    end
-
     -- 菜板放到后墙台面上（原来的独立备餐岛台已移除）
     U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(BACK_X, 0.985, 3.9))
 
@@ -330,22 +312,65 @@ local function BuildEquipment(root, mats, atlas)
     U.Box(root, "PrepFaucetSpout", Vector3(0.32, 0.05, 0.05), mats.stainless, Vector3(11.7, 1.4, prepSinkZ))
     U.Box(root, "PrepFaucetNozzle", Vector3(0.05, 0.12, 0.05), mats.stainless, Vector3(11.55, 1.33, prepSinkZ))
 
-    -- 灶台右侧的两台电饭煲（带贴图控制面板）
-    ---@param cz number
-    ---@param idx integer
-    local function BuildRiceCooker(cz, idx)
-        local cx = BACK_X
-        U.Box(root, "RiceCookerBase" .. idx, Vector3(0.54, 0.05, 0.54), mats.blackMetal, Vector3(cx, 0.985, cz))
-        U.Box(root, "RiceCookerBody" .. idx, Vector3(0.54, 0.34, 0.54), mats.whitePaint, Vector3(cx, 1.18, cz))
-        U.Box(root, "RiceCookerLid" .. idx, Vector3(0.56, 0.1, 0.56), mats.steelDark, Vector3(cx, 1.4, cz))
-        U.Box(root, "RiceCookerTop" .. idx, Vector3(0.44, 0.03, 0.44), mats.blackMetal, Vector3(cx, 1.465, cz))
-        U.Box(root, "RiceCookerHandle" .. idx, Vector3(0.2, 0.045, 0.06), mats.blackMetal, Vector3(cx, 1.505, cz))
-        U.Box(root, "RiceCookerVent" .. idx, Vector3(0.08, 0.03, 0.08), mats.steelDark, Vector3(cx + 0.12, 1.49, cz + 0.12))
-        U.Box(root, "RicePanel" .. idx, Vector3(0.02, 0.16, 0.3), mats.blackMetal, Vector3(cx - 0.27, 1.18, cz))
-        Decals.Place(root, atlas, "ricepanel", 0.14, Vector3(cx - 0.283, 1.18, cz), Vector3(-1, 0, 0))
+    -- 灶台右侧的一台大电饭煲（盖子打开，露出热腾腾的米饭）
+    local riceCz = -2.1
+    local riceCx = BACK_X
+    U.Box(root, "RiceCookerBase", Vector3(0.78, 0.06, 0.78), mats.blackMetal, Vector3(riceCx, 0.99, riceCz))
+    U.Box(root, "RiceCookerBody", Vector3(0.72, 0.5, 0.72), mats.whitePaint, Vector3(riceCx, 1.27, riceCz))
+    U.Box(root, "RiceCookerTrim", Vector3(0.74, 0.03, 0.74), mats.steelDark, Vector3(riceCx, 1.515, riceCz))
+
+    -- 内锅口和米饭
+    local pot = root:CreateChild("RicePot")
+    pot.position = Vector3(riceCx, 1.55, riceCz)
+    local potModel = pot:CreateComponent("StaticModel")
+    potModel.model = CylinderGeometry(0.33, 0.3, 0.09, 28):ToModel()
+    potModel.material = mats.stainless
+    potModel.castShadows = true
+
+    local rice = root:CreateChild("RiceSurface")
+    rice.position = Vector3(riceCx, 1.575, riceCz)
+    local riceModel = rice:CreateComponent("StaticModel")
+    riceModel.model = CylinderGeometry(0.29, 0.29, 0.05, 28):ToModel()
+    riceModel.material = mats.rice
+    riceModel.castShadows = true
+    Decals.Place(root, atlas, "rice", 0.56, Vector3(riceCx, 1.603, riceCz), Vector3(0, 1, 0))
+
+    -- 打开的后翻盖
+    local lidPivot = root:CreateChild("RiceLidPivot")
+    lidPivot.position = Vector3(riceCx + 0.36, 1.52, riceCz)
+    lidPivot.rotation = Quaternion(-80, Vector3.FORWARD)
+    U.Box(lidPivot, "RiceLid", Vector3(0.74, 0.05, 0.74), mats.whitePaint, Vector3(-0.37, 0.025, 0))
+    U.Box(lidPivot, "RiceLidInner", Vector3(0.66, 0.015, 0.66), mats.steelDark, Vector3(-0.37, -0.004, 0))
+    U.Box(lidPivot, "RiceLidHandle", Vector3(0.18, 0.04, 0.06), mats.blackMetal, Vector3(-0.37, 0.07, 0))
+
+    local hinge = root:CreateChild("RiceHinge")
+    hinge.position = Vector3(riceCx + 0.36, 1.52, riceCz)
+    hinge.rotation = Quaternion(90, Vector3.RIGHT)
+    local hingeModel = hinge:CreateComponent("StaticModel")
+    hingeModel.model = CylinderGeometry(0.035, 0.035, 0.5, 12):ToModel()
+    hingeModel.material = mats.steelDark
+    hingeModel.castShadows = true
+
+    -- 热腾腾的蒸汽
+    ---@type { x: number, y: number, z: number, r: number, sy: number }[]
+    local steamPuffs = {
+        { x = riceCx - 0.06, y = 1.7, z = riceCz - 0.05, r = 0.1, sy = 0.8 },
+        { x = riceCx + 0.05, y = 1.8, z = riceCz + 0.06, r = 0.12, sy = 0.7 },
+        { x = riceCx - 0.02, y = 1.92, z = riceCz - 0.02, r = 0.08, sy = 0.9 },
+    }
+    for i, p in ipairs(steamPuffs) do
+        local n = root:CreateChild("RiceSteam" .. i)
+        n.position = Vector3(p.x, p.y, p.z)
+        n.scale = Vector3(1.0, p.sy, 1.0)
+        local m = n:CreateComponent("StaticModel")
+        m.model = SphereGeometry(p.r, 14, 10):ToModel()
+        m.material = mats.steam
+        m.castShadows = false
     end
-    BuildRiceCooker(-1.75, 1)
-    BuildRiceCooker(-2.75, 2)
+
+    -- 正面控制面板
+    U.Box(root, "RicePanel", Vector3(0.02, 0.2, 0.36), mats.blackMetal, Vector3(riceCx - 0.36, 1.28, riceCz))
+    Decals.Place(root, atlas, "ricepanel", 0.16, Vector3(riceCx - 0.373, 1.28, riceCz), Vector3(-1, 0, 0))
 
     -- 墙面厨具挂板：用贴图表现，整体贴在墙上，不再有悬空的 3D 工具
     Decals.Place(root, atlas, "utensils", 0.9, Vector3(11.97, 1.9, 4.2), Vector3(-1, 0, 0))
