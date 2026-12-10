@@ -71,46 +71,48 @@ local function BuildSwingFlap(root, mats, centerZ)
     }
 end
 
---- 收银机所在台面左侧的炸物保温槽：厨房从后侧把快餐放进来
+--- 收银机台面左侧的餐盘槽：按快餐餐盘尺寸留口，后续把餐盘套进去即可
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildFastFoodSlot(root, mats)
     local cx = BASE_X
     local cz = 3.4
     local topY = 1.11
-    local w, d = 0.56, 0.78
 
-    -- 深色槽体（四壁 + 内底），和不锈钢台面形成明显对比
-    U.Box(root, "FoodSlotBottom", Vector3(w - 0.02, 0.02, d - 0.02), mats.darkSteel,
-        Vector3(cx, topY + 0.02, cz))
-    U.Box(root, "FoodSlotWallFront", Vector3(0.05, 0.16, d), mats.darkSteel,
-        Vector3(cx - w / 2 + 0.025, topY + 0.08, cz))
-    U.Box(root, "FoodSlotWallBack", Vector3(0.05, 0.16, d), mats.darkSteel,
-        Vector3(cx + w / 2 - 0.025, topY + 0.08, cz))
-    U.Box(root, "FoodSlotWallL", Vector3(w, 0.16, 0.05), mats.darkSteel,
-        Vector3(cx, topY + 0.08, cz - d / 2 + 0.025))
-    U.Box(root, "FoodSlotWallR", Vector3(w, 0.16, 0.05), mats.darkSteel,
-        Vector3(cx, topY + 0.08, cz + d / 2 - 0.025))
+    -- 槽口内尺寸比常见餐盘（约 45 x 35 cm）略小，餐盘边缘正好搭在槽沿上
+    local innerW, innerD = 0.42, 0.32
+    local wall = 0.04
+    local rimH = 0.06
+    local outerW = innerW + wall * 2
+    local outerD = innerD + wall * 2
 
-    -- 不锈钢槽口沿
-    U.Box(root, "FoodSlotLipFront", Vector3(0.07, 0.03, d), mats.stainless,
-        Vector3(cx - w / 2 + 0.03, topY + 0.175, cz))
-    U.Box(root, "FoodSlotLipBack", Vector3(0.07, 0.03, d), mats.stainless,
-        Vector3(cx + w / 2 - 0.03, topY + 0.175, cz))
-    U.Box(root, "FoodSlotLipL", Vector3(w, 0.03, 0.07), mats.stainless,
-        Vector3(cx, topY + 0.175, cz - d / 2 + 0.03))
-    U.Box(root, "FoodSlotLipR", Vector3(w, 0.03, 0.07), mats.stainless,
-        Vector3(cx, topY + 0.175, cz + d / 2 - 0.03))
+    -- 槽底（深色）
+    U.Box(root, "TraySlotBottom", Vector3(innerW, 0.012, innerD), mats.darkSteel,
+        Vector3(cx, topY + 0.006, cz))
+
+    -- 深色槽壁
+    U.Box(root, "TraySlotWallFront", Vector3(wall, rimH, outerD), mats.darkSteel,
+        Vector3(cx - innerW / 2 - wall / 2, topY + rimH / 2, cz))
+    U.Box(root, "TraySlotWallBack", Vector3(wall, rimH, outerD), mats.darkSteel,
+        Vector3(cx + innerW / 2 + wall / 2, topY + rimH / 2, cz))
+    U.Box(root, "TraySlotWallL", Vector3(outerW, rimH, wall), mats.darkSteel,
+        Vector3(cx, topY + rimH / 2, cz - innerD / 2 - wall / 2))
+    U.Box(root, "TraySlotWallR", Vector3(outerW, rimH, wall), mats.darkSteel,
+        Vector3(cx, topY + rimH / 2, cz + innerD / 2 + wall / 2))
+
+    -- 不锈钢槽沿（餐盘搭在这里）
+    U.Box(root, "TraySlotLipFront", Vector3(wall + 0.03, 0.015, outerD + 0.03), mats.stainless,
+        Vector3(cx - innerW / 2 - wall / 2, topY + rimH, cz))
+    U.Box(root, "TraySlotLipBack", Vector3(wall + 0.03, 0.015, outerD + 0.03), mats.stainless,
+        Vector3(cx + innerW / 2 + wall / 2, topY + rimH, cz))
+    U.Box(root, "TraySlotLipL", Vector3(outerW + 0.03, 0.015, wall + 0.03), mats.stainless,
+        Vector3(cx, topY + rimH, cz - innerD / 2 - wall / 2))
+    U.Box(root, "TraySlotLipR", Vector3(outerW + 0.03, 0.015, wall + 0.03), mats.stainless,
+        Vector3(cx, topY + rimH, cz + innerD / 2 + wall / 2))
 
     -- 顾客侧黄色标识条
-    U.Box(root, "FoodSlotStripe", Vector3(0.02, 0.07, d - 0.12), mats.accentYellow,
-        Vector3(cx - w / 2 - 0.005, topY + 0.09, cz), nil, false)
-
-    -- 槽里的快餐：薯条盒高出槽沿
-    U.Box(root, "FriesBoxA", Vector3(0.16, 0.28, 0.12), mats.foodYellow, Vector3(cx - 0.12, topY + 0.19, cz - 0.18))
-    U.Box(root, "FriesBoxB", Vector3(0.16, 0.26, 0.12), mats.foodYellow, Vector3(cx - 0.12, topY + 0.18, cz + 0.12))
-    U.Box(root, "BurgerBoxA", Vector3(0.22, 0.09, 0.22), mats.accentRed, Vector3(cx + 0.12, topY + 0.17, cz - 0.1))
-    U.Box(root, "BurgerBoxB", Vector3(0.22, 0.09, 0.22), mats.accentRed, Vector3(cx + 0.12, topY + 0.17, cz + 0.16))
+    U.Box(root, "TraySlotStripe", Vector3(0.02, 0.05, outerD - 0.08), mats.accentYellow,
+        Vector3(cx - outerW / 2 - 0.005, topY + 0.035, cz), nil, false)
 end
 
 --- 玻璃隔断、点餐窗口、两端挡板门
