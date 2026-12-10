@@ -106,11 +106,25 @@ function Decor.Build(root, mats, atlas)
         Vector3(7.1, 0, 6.8),
         Vector3(-13.4, -0.1, 8.8),
         Vector3(13.4, -0.1, 8.8),
+        Vector3(-4.8, -0.1, 9.7),
+        Vector3(4.8, -0.1, 9.7),
     }
     for _, pos in ipairs(plantSpots) do
         local node = root:CreateChild("Plant")
         node.position = pos
         PropBuilder.Attach(node, plantProp, plantMaterials)
+    end
+
+    -- 门面补光
+    for _, pos in ipairs({ Vector3(-4.6, 3.1, 10.4), Vector3(4.6, 3.1, 10.4) }) do
+        local node = root:CreateChild("FacadeLight")
+        node.position = pos
+        local light = node:CreateComponent("Light")
+        light.lightType = LIGHT_POINT
+        light.color = Color(1.0, 0.92, 0.80)
+        light.brightness = 7.0
+        light.range = 11.0
+        light.castShadows = false
     end
 
     -- 分类垃圾桶

@@ -27,6 +27,7 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field porcelain Material
 ---@field warmGlow Material
 ---@field whiteGlow Material
+---@field signGlow Material
 ---@field fireGlow Material
 ---@field foodGreen Material
 ---@field foodRed Material
@@ -110,6 +111,7 @@ function Materials.Create()
 
     m.warmGlow = Glow(Color(1.0, 0.80, 0.55), Color(2.2, 1.4, 0.7))
     m.whiteGlow = Glow(Color(1.0, 0.98, 0.94), Color(2.4, 2.3, 2.1))
+    m.signGlow = Glow(Color(0.96, 0.96, 0.93), Color(1.35, 1.33, 1.28))
     m.fireGlow = Glow(Color(1.0, 0.55, 0.15), Color(2.2, 0.9, 0.2))
 
     m.foodGreen = Solid(Color(0.25, 0.55, 0.20), 0.0, 0.6)
