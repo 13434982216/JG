@@ -103,9 +103,9 @@ local function BuildFastFoodSlot(root, mats)
     U.Box(root, "TraySlotWallS", Vector3(SLOT_HOLE_W, 0.06, t), mats.darkSteel,
         Vector3(cx, 1.08, holeMaxZ - t / 2))
 
-    -- 顾客侧槽壁上的黄色标识（在槽内，不凸出台面）
+    -- 靠里侧槽壁上的黄色标识（朝顾客，且不凸出台面）
     U.Box(root, "TraySlotStripe", Vector3(0.002, 0.03, SLOT_HOLE_D - 2 * t), mats.accentYellow,
-        Vector3(holeMinX + t + 0.001, 1.075, cz), nil, false)
+        Vector3(holeMaxX - t - 0.001, 1.08, cz), nil, false)
 end
 
 --- 玻璃隔断、点餐窗口、两端挡板门
