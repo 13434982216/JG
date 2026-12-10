@@ -61,7 +61,7 @@ local runtime_
 
 -- 临时调试：原地播放走路动画，便于检查步态
 local DEBUG_WALK = true
-local DEBUG_BIND = false
+local DEBUG_BIND = true
 local DEBUG_PHASE = 1.5707963
 local debugTicks_ = 0
 
@@ -334,10 +334,14 @@ function Cat.Update(cameraNode, dt)
         return math.max(0.0, math.sin(p + quarter))
     end
 
-    SetBoneAngle(c, "L_Thigh", LegSwing(pLH, swingHind))
-    SetBoneAngle(c, "R_Thigh", LegSwing(pRH, swingHind))
-    SetBoneAngle(c, "L_Upperarm", LegSwing(pLF, swingFront))
-    SetBoneAngle(c, "R_Upperarm", LegSwing(pRF, swingFront))
+    -- 绑定姿势本身是一步迈开的：把伸得过远的右侧腿收回身下，再叠加步态
+    local baseLH, baseRH = 0.0, -0.32
+    local baseLF, baseRF = 0.06, 0.42
+
+    SetBoneAngle(c, "L_Thigh", baseLH + LegSwing(pLH, swingHind))
+    SetBoneAngle(c, "R_Thigh", baseRH + LegSwing(pRH, swingHind))
+    SetBoneAngle(c, "L_Upperarm", baseLF + LegSwing(pLF, swingFront))
+    SetBoneAngle(c, "R_Upperarm", baseRF + LegSwing(pRF, swingFront))
 
     -- 抬腿相屈膝；爪子回正，落脚时贴地
     local kneeHind = 0.35
