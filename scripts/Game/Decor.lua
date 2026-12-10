@@ -116,14 +116,14 @@ function Decor.Build(root, mats, atlas)
     end
 
     -- 门面补光
-    for _, pos in ipairs({ Vector3(-4.6, 3.1, 10.4), Vector3(4.6, 3.1, 10.4) }) do
+    for _, pos in ipairs({ Vector3(-3.0, 3.25, 9.5), Vector3(3.0, 3.25, 9.5) }) do
         local node = root:CreateChild("FacadeLight")
         node.position = pos
         local light = node:CreateComponent("Light")
         light.lightType = LIGHT_POINT
         light.color = Color(1.0, 0.92, 0.80)
-        light.brightness = 7.0
-        light.range = 11.0
+        light.brightness = 16.0
+        light.range = 9.0
         light.castShadows = false
     end
 
