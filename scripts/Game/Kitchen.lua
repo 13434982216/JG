@@ -283,14 +283,19 @@ local function BuildEquipment(root, mats, atlas)
     U.Box(root, "RangeHoodDuct", Vector3(0.5, 0.24, 0.5), mats.steelDark, Vector3(11.35, 4.02, 0))
     U.Box(root, "RangeHoodLight", Vector3(0.9, 0.02, 1.5), mats.warmGlow, Vector3(11.33, 3.21, 0), nil, false)
 
-    -- 后柜台上的汤锅
-    for _, z in ipairs({ -2.0, 2.0 }) do
-        local pot = root:CreateChild("StockPot" .. tostring(z))
-        pot.position = Vector3(11.5, 1.11, z)
-        local potModel = pot:CreateComponent("StaticModel")
-        potModel.model = CylinderGeometry(0.22, 0.22, 0.3, 16):ToModel()
-        potModel.material = mats.stainless
-        potModel.castShadows = true
+    -- 后墙台面上并排的两口炒锅（灶台不再占用面向顾客的前台面）
+    for _, z in ipairs({ -0.45, 0.45 }) do
+        U.Box(root, "Burner" .. tostring(z), Vector3(0.4, 0.1, 0.4), mats.darkSteel, Vector3(BACK_X, 1.01, z))
+        local wokNode = root:CreateChild("Wok" .. tostring(z))
+        wokNode.position = Vector3(BACK_X, 1.13, z)
+        local wokModel = wokNode:CreateComponent("StaticModel")
+        wokModel.model = CylinderGeometry(0.36, 0.2, 0.18, 20):ToModel()
+        wokModel.material = mats.darkSteel
+        wokModel.castShadows = true
+        U.Box(root, "WokHandle" .. tostring(z), Vector3(0.5, 0.04, 0.04), mats.clothDark,
+            Vector3(BACK_X - 0.43, 1.19, z))
+        U.Box(root, "FireGlow" .. tostring(z), Vector3(0.5, 0.03, 0.5), mats.fireGlow,
+            Vector3(BACK_X, 0.97, z), nil, false)
     end
 
     -- 菜板放到后墙台面上（原来的独立备餐岛台已移除）
@@ -298,10 +303,6 @@ local function BuildEquipment(root, mats, atlas)
 
     -- 墙面厨具挂板：用贴图表现，整体贴在墙上，不再有悬空的 3D 工具
     Decals.Place(root, atlas, "utensils", 0.95, Vector3(11.97, 1.6, 4.2), Vector3(-1, 0, 0))
-
-    -- 水槽
-    U.Box(root, "Sink", Vector3(0.55, 0.08, 0.9), mats.clothDark, Vector3(11.5, 0.96, -2.0))
-    U.Box(root, "Faucet", Vector3(0.06, 0.42, 0.06), mats.stainless, Vector3(11.5, 1.18, -2.45))
 end
 
 --- 厨房右侧（北端靠里墙）的双槽洗碗台，台面朝向厨房内
