@@ -21,7 +21,6 @@ local HOOD_X = GLASS_X + 0.55
 
 ---@type SwingFlap[]
 local flaps_ = {}
-local dbgOnce_ = false
 
 --- 现代厨师模型（白 T + 黑围裙 + 黑帽）
 ---@return PropBuilderProp
@@ -268,10 +267,6 @@ end
 ---@param position Vector3
 ---@param dt number
 function Kitchen.UpdateDoors(position, dt)
-    if not dbgOnce_ then
-        dbgOnce_ = true
-        print(string.format("[FLAPDBG] flaps=%d pos=%.1f,%.1f", #flaps_, position.x, position.z))
-    end
     for _, flap in ipairs(flaps_) do
         local dx = position.x - flap.center.x
         local dz = position.z - flap.center.z
