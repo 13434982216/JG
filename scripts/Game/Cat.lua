@@ -4,7 +4,7 @@ local Cat = {}
 local MEOW_PATH = "audio/sfx/cat_meow.mp3"
 
 local TEX_SIZE = 512
-local QUAD_SIZE = 0.55
+local QUAD_SIZE = 0.62
 local FEET_PX = 468
 local BASE_Y = (FEET_PX / TEX_SIZE - 0.5) * QUAD_SIZE
 
@@ -610,6 +610,7 @@ function Cat.Build(root)
     tex:SetNumLevels(1)
     tex:SetSize(TEX_SIZE, TEX_SIZE, Graphics:GetRGBAFormat(), TEXTURE_RENDERTARGET)
     tex:SetFilterMode(FILTER_BILINEAR)
+    tex:SetSRGB(true)
 
     local vg = nvgCreate(1)
     if vg == nil then
