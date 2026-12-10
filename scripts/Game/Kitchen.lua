@@ -275,12 +275,15 @@ local function BuildEquipment(root, mats)
     U.Box(root, "FridgeDoor", Vector3(0.06, 1.84, 1.24), mats.steelDark, Vector3(11.06, 1.02, -6.7))
     U.Box(root, "FridgeHandle", Vector3(0.05, 0.7, 0.05), mats.blackMetal, Vector3(11.01, 1.05, -6.25))
 
-    -- 抽油烟罩：罩在后墙灶台上方
-    U.Box(root, "RangeHood", Vector3(1.3, 0.8, 12.6), mats.stainless, Vector3(BACK_X, 3.62, -0.2))
-    U.Box(root, "RangeHoodRim", Vector3(1.5, 0.08, 13.0), mats.darkSteel, Vector3(BACK_X, 3.2, -0.2))
+    -- 油烟机：只在并排的两口灶台上方
+    U.Box(root, "RangeHoodRim", Vector3(1.3, 0.06, 2.3), mats.darkSteel, Vector3(11.35, 3.18, 0))
+    U.Box(root, "RangeHoodCanopy", Vector3(1.2, 0.28, 2.12), mats.stainless, Vector3(11.35, 3.34, 0))
+    U.Box(root, "RangeHoodBody", Vector3(0.9, 0.42, 1.7), mats.stainless, Vector3(11.35, 3.69, 0))
+    U.Box(root, "RangeHoodDuct", Vector3(0.5, 0.24, 0.5), mats.steelDark, Vector3(11.35, 4.02, 0))
+    U.Box(root, "RangeHoodLight", Vector3(0.9, 0.02, 1.5), mats.warmGlow, Vector3(11.33, 3.21, 0), nil, false)
 
-    -- 后墙台面上的两口炒锅（灶台不再占用面向顾客的前台面）
-    for _, z in ipairs({ -3.0, 3.0 }) do
+    -- 后墙台面上并排的两口炒锅（灶台不再占用面向顾客的前台面）
+    for _, z in ipairs({ -0.45, 0.45 }) do
         U.Box(root, "Burner" .. tostring(z), Vector3(0.4, 0.1, 0.4), mats.darkSteel, Vector3(BACK_X, 1.01, z))
         local wokNode = root:CreateChild("Wok" .. tostring(z))
         wokNode.position = Vector3(BACK_X, 1.13, z)
