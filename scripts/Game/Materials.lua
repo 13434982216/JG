@@ -31,6 +31,7 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field foodRed Material
 ---@field foodYellow Material
 ---@field rice Material
+---@field pork Material
 
 local Materials = {}
 
@@ -115,6 +116,7 @@ function Materials.Create()
     m.foodRed = Solid(Color(0.75, 0.18, 0.12), 0.0, 0.6)
     m.foodYellow = Solid(Color(0.90, 0.72, 0.25), 0.0, 0.6)
     m.rice = Solid(Color(0.97, 0.94, 0.86), 0.0, 0.9)
+    m.pork = Solid(Color(0.46, 0.27, 0.16), 0.0, 0.7)
 
     return m
 end
