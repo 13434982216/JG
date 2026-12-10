@@ -59,6 +59,10 @@ local WAYPOINTS = {
 ---@type CatRuntime|nil
 local runtime_
 
+-- 临时调试：原地播放走路动画，便于检查步态
+local DEBUG_WALK = true
+local debugPhase_ = 0.0
+
 ---@param from number
 ---@param to number
 ---@return number
@@ -286,29 +290,58 @@ function Cat.Update(cameraNode, dt)
         end
     end
 
-    c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
+    if DEBUG_WALK then
+        debugPhase_ = debugPhase_ + dt * 6.0
+        c.walkPhase = debugPhase_
+        c.moveBlend = 1.0
+        moving = true
+        pos.x, pos.z = 9.9, 6.9
+        c.heading = math.pi
+    else
+        c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
+    end
 
-    -- 行走：对角步态
+    -- 猫的横向序列步态：左后 → 左前 → 右后 → 右前，四拍错开
     local walk = c.moveBlend
     local phase = c.walkPhase
-    local swingA = math.sin(phase) * 0.5 * walk
-    local swingB = math.sin(phase + math.pi) * 0.5 * walk
-    SetBoneAngle(c, "L_Thigh", swingA)
-    SetBoneAngle(c, "R_Upperarm", swingB)
-    SetBoneAngle(c, "R_Thigh", swingB)
-    SetBoneAngle(c, "L_Upperarm", swingA)
+    local quarter = math.pi * 0.5
+    local pLH = phase
+    local pLF = phase + quarter
+    local pRH = phase + math.pi
+    local pRF = phase + math.pi * 1.5
 
-    -- 小腿/前臂在摆动相弯曲，脚掌回正
-    local bendA = math.max(0.0, math.sin(phase + 1.0)) * 0.75 * walk
-    local bendB = math.max(0.0, math.sin(phase + math.pi + 1.0)) * 0.75 * walk
-    SetBoneAngle(c, "L_Calf", -bendA)
-    SetBoneAngle(c, "R_Calf", -bendB)
-    SetBoneAngle(c, "L_Forearm", bendB)
-    SetBoneAngle(c, "R_Forearm", bendA)
-    SetBoneAngle(c, "L_Foot", bendA * 0.5)
-    SetBoneAngle(c, "R_Foot", bendB * 0.5)
-    SetBoneAngle(c, "L_Hand", -bendB * 0.5)
-    SetBoneAngle(c, "R_Hand", -bendA * 0.5)
+    -- 关于模型侧向轴旋转：负角度为向前迈
+    local swing = 0.38
+    ---@param p number
+    ---@return number
+    local function LegSwing(p)
+        return -math.sin(p) * swing * walk
+    end
+    ---@param p number
+    ---@return number
+    local function LegLift(p)
+        return math.max(0.0, math.sin(p + quarter))
+    end
+
+    SetBoneAngle(c, "L_Thigh", LegSwing(pLH))
+    SetBoneAngle(c, "R_Thigh", LegSwing(pRH))
+    SetBoneAngle(c, "L_Upperarm", LegSwing(pLF))
+    SetBoneAngle(c, "R_Upperarm", LegSwing(pRF))
+
+    -- 抬腿相屈膝；爪子回正，落脚时贴地
+    local knee = 0.42
+    local liftLH = LegLift(pLH)
+    local liftLF = LegLift(pLF)
+    local liftRH = LegLift(pRH)
+    local liftRF = LegLift(pRF)
+    SetBoneAngle(c, "L_Calf", liftLH * knee * walk)
+    SetBoneAngle(c, "R_Calf", liftRH * knee * walk)
+    SetBoneAngle(c, "L_Forearm", liftLF * knee * 0.9 * walk)
+    SetBoneAngle(c, "R_Forearm", liftRF * knee * 0.9 * walk)
+    SetBoneAngle(c, "L_Foot", -liftLH * knee * 0.55 * walk)
+    SetBoneAngle(c, "R_Foot", -liftRH * knee * 0.55 * walk)
+    SetBoneAngle(c, "L_Hand", -liftLF * knee * 0.5 * walk)
+    SetBoneAngle(c, "R_Hand", -liftRF * knee * 0.5 * walk)
 
     -- 身体起伏与头部动作
     local bob = math.abs(math.sin(phase)) * 0.012 * walk
