@@ -10,8 +10,8 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 97.0
-local pitch_ = -6.0
+local yaw_ = 150.0
+local pitch_ = -3.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
