@@ -61,7 +61,7 @@ local runtime_
 
 -- 临时调试：原地播放走路动画，便于检查步态
 local DEBUG_WALK = true
-local DEBUG_PHASE = 1.5707963
+local DEBUG_PHASE = 0.0
 local debugTicks_ = 0
 
 ---@param from number
