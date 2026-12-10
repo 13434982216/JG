@@ -315,11 +315,47 @@ local function BuildEquipment(root, mats)
         potModel.castShadows = true
     end
 
-    -- 备餐岛台
-    U.Box(root, "PrepTable", Vector3(0.9, 0.9, 2.6), mats.stainless, Vector3(10.35, 0.45, 5.5))
-    U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(10.35, 0.93, 5.5))
-    U.Box(root, "VegGreen", Vector3(0.3, 0.12, 0.3), mats.foodGreen, Vector3(10.35, 1.02, 5.25))
-    U.Box(root, "VegRed", Vector3(0.28, 0.12, 0.28), mats.foodRed, Vector3(10.35, 1.02, 5.75))
+    -- 菜板移到后墙台面上（原来的独立备餐岛台已移除）
+    local prepZ = 3.9
+    U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(BACK_X, 0.985, prepZ))
+    U.Box(root, "VegGreen", Vector3(0.3, 0.12, 0.3), mats.foodGreen, Vector3(BACK_X, 1.06, prepZ - 0.25))
+    U.Box(root, "VegRed", Vector3(0.28, 0.12, 0.28), mats.foodRed, Vector3(BACK_X, 1.06, prepZ + 0.25))
+
+    -- 后墙上挂厨房工具：挂杆 + 锅铲/汤勺/打蛋器/夹子/漏勺 + 磁性刀架
+    U.Box(root, "UtensilRail", Vector3(0.03, 0.03, 2.0), mats.stainless, Vector3(11.95, 1.52, 3.7))
+    local toolX = 11.93
+    local toolZ = { 3.0, 3.45, 3.9, 4.35, 4.7 }
+    -- 挂钩
+    for i, z in ipairs(toolZ) do
+        U.Box(root, "UtensilHook" .. i, Vector3(0.02, 0.05, 0.02), mats.stainless, Vector3(11.94, 1.49, z))
+    end
+    -- 锅铲
+    U.Box(root, "ToolSpatulaHandle", Vector3(0.025, 0.2, 0.025), mats.darkSteel, Vector3(toolX, 1.38, 3.0))
+    U.Box(root, "ToolSpatulaBlade", Vector3(0.025, 0.16, 0.12), mats.darkSteel, Vector3(toolX, 1.16, 3.0))
+    -- 汤勺
+    U.Box(root, "ToolLadleHandle", Vector3(0.02, 0.26, 0.02), mats.stainless, Vector3(toolX, 1.35, 3.45))
+    local ladle = root:CreateChild("ToolLadleBowl")
+    ladle.position = Vector3(toolX, 1.17, 3.45)
+    local ladleModel = ladle:CreateComponent("StaticModel")
+    ladleModel.model = CylinderGeometry(0.09, 0.07, 0.07, 14):ToModel()
+    ladleModel.material = mats.stainless
+    ladleModel.castShadows = true
+    -- 打蛋器
+    U.Box(root, "ToolWhiskHandle", Vector3(0.02, 0.18, 0.02), mats.stainless, Vector3(toolX, 1.39, 3.9))
+    U.Box(root, "ToolWhiskHead", Vector3(0.05, 0.12, 0.05), mats.steelDark, Vector3(toolX, 1.19, 3.9))
+    -- 夹子
+    U.Box(root, "ToolTongsA", Vector3(0.015, 0.3, 0.02), mats.steelDark, Vector3(toolX - 0.02, 1.32, 4.35))
+    U.Box(root, "ToolTongsB", Vector3(0.015, 0.3, 0.02), mats.steelDark, Vector3(toolX + 0.02, 1.32, 4.35))
+    -- 漏勺
+    U.Box(root, "ToolSkimmerHandle", Vector3(0.02, 0.24, 0.02), mats.stainless, Vector3(toolX, 1.36, 4.7))
+    U.Box(root, "ToolSkimmerHead", Vector3(0.12, 0.03, 0.12), mats.steelDark, Vector3(toolX, 1.2, 4.7))
+    -- 磁性刀架
+    U.Box(root, "KnifeStrip", Vector3(0.02, 0.03, 1.2), mats.blackMetal, Vector3(11.96, 1.5, 5.3))
+    for i = 0, 2 do
+        local kz = 5.0 + i * 0.3
+        U.Box(root, "KnifeBlade" .. i, Vector3(0.01, 0.18, 0.05), mats.stainless, Vector3(11.95, 1.36, kz))
+        U.Box(root, "KnifeHandle" .. i, Vector3(0.015, 0.1, 0.035), mats.blackMetal, Vector3(11.95, 1.23, kz))
+    end
 
     -- 水槽
     U.Box(root, "Sink", Vector3(0.55, 0.08, 0.9), mats.clothDark, Vector3(11.5, 0.96, -2.0))
