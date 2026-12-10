@@ -9,8 +9,8 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 150.0
-local pitch_ = -3.0
+local yaw_ = 45.0
+local pitch_ = 0.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
@@ -26,7 +26,7 @@ local CONFIG = {
 local fpsLabel_
 local fpsTimer_ = 0.0
 local EYE_HEIGHT = 1.7
-local lastZ_ = 6.5
+local lastZ_ = 6.2
 
 function Start()
     graphics.windowTitle = CONFIG.Title
@@ -77,7 +77,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(-3.0, EYE_HEIGHT, 6.5)
+    cameraNode_.position = Vector3(5.4, EYE_HEIGHT, 6.2)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 
     local camera = cameraNode_:CreateComponent("Camera")
