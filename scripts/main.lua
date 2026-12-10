@@ -9,8 +9,8 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 180.0
-local pitch_ = 0.0
+local yaw_ = 150.0
+local pitch_ = -3.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
@@ -75,7 +75,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(0, 2.4, 16.0)
+    cameraNode_.position = Vector3(-3.0, 1.8, 6.5)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 
     local camera = cameraNode_:CreateComponent("Camera")
@@ -151,7 +151,7 @@ end
 
 --- 移动端：左下虚拟摇杆 + 右侧拖动转视角
 function CreateTouchControls()
-    if not PlatformUtils.NeedsVirtualJoystick() then
+    if false and not PlatformUtils.NeedsVirtualJoystick() then
         return
     end
 

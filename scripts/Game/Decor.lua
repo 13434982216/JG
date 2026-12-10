@@ -118,12 +118,12 @@ function Decor.Build(root, mats, atlas)
     -- 招牌射灯（左右各一盏，均匀照亮）
     for _, x in ipairs({ -2.4, 2.4 }) do
         local signLightNode = root:CreateChild("SignLight")
-        signLightNode.position = Vector3(x, 4.95, 10.0)
+        signLightNode.position = Vector3(x, 4.95, 10.6)
         local signLight = signLightNode:CreateComponent("Light")
         signLight.lightType = LIGHT_POINT
         signLight.color = Color(1.0, 0.95, 0.86)
-        signLight.brightness = 4.0
-        signLight.range = 4.5
+        signLight.brightness = 2.5
+        signLight.range = 5.5
         signLight.castShadows = false
     end
 
