@@ -9,7 +9,7 @@ local MATERIAL_PATH = "model/e9b22d01aead42e9894b92749bb717c0/Materials/rig-1-04
 local TARGET_LENGTH = 0.62
 local MOVE_SPEED = 0.30
 local TURN_RATE = 3.4
-local NEAR_DISTANCE = 3.6
+local NEAR_DISTANCE = 1.0
 local MEOW_DISTANCE = 6.0
 local WAYPOINT_REACH = 0.28
 

@@ -944,15 +944,6 @@ local function BuildPantryCorner(root, mats, atlas)
     cushionModel.material = mats.fabricCream
     cushionModel.castShadows = true
 
-    -- 猫窝暖光：让货架底层的猫窝有暖意
-    local catLightNode = root:CreateChild("CatBedLight")
-    catLightNode.position = Vector3(catX, 0.68, catZ - 0.55)
-    local catLight = catLightNode:CreateComponent("Light")
-    catLight.lightType = LIGHT_POINT
-    catLight.color = Color(1.0, 0.84, 0.64)
-    catLight.brightness = 0.25
-    catLight.range = 1.0
-    catLight.castShadows = false
 end
 
 --- 厨房右侧（北端靠里墙）的双槽洗碗台，台面朝向厨房内
