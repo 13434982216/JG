@@ -32,6 +32,13 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field foodYellow Material
 ---@field rice Material
 ---@field pork Material
+---@field cardboard Material
+---@field fabricCream Material
+---@field plasticCrate Material
+---@field catOrange Material
+---@field catWhite Material
+---@field catDark Material
+---@field catPink Material
 
 local Materials = {}
 
@@ -117,6 +124,21 @@ function Materials.Create()
     m.foodYellow = Solid(Color(0.90, 0.72, 0.25), 0.0, 0.6)
     m.rice = Solid(Color(0.97, 0.94, 0.86), 0.0, 0.9)
     m.pork = Solid(Color(0.46, 0.27, 0.16), 0.0, 0.7)
+
+    -- 储物区：纸箱、米袋布料、塑料周转箱
+    m.cardboard = TextureBaker.CreateMaterial("cardboard", { macro = false })
+    m.fabricCream = TextureBaker.CreateMaterial("glove_fabric", {
+        color = Color(0.90, 0.84, 0.70),
+        tint = "mask",
+        macro = false,
+    })
+    m.plasticCrate = TextureBaker.CreateMaterial("plastic_grey", { macro = false })
+
+    -- 小猫
+    m.catOrange = Solid(Color(0.86, 0.50, 0.24), 0.0, 0.85)
+    m.catWhite = Solid(Color(0.95, 0.92, 0.86), 0.0, 0.85)
+    m.catDark = Solid(Color(0.10, 0.09, 0.08), 0.0, 0.75)
+    m.catPink = Solid(Color(0.92, 0.56, 0.56), 0.0, 0.8)
 
     return m
 end

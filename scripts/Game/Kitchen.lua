@@ -803,6 +803,216 @@ local function BuildEquipment(root, mats, atlas)
     end
 end
 
+--- 厨房左端储物角：多层货架、米袋纸箱，底层留作猫窝
+---@param root Node
+---@param mats GameMaterials
+local function BuildPantryCorner(root, mats)
+    local cx, cz = 10.0, 7.72
+    local W, D = 2.4, 0.46
+    local shelfYs = { 0.80, 1.30, 1.80 }
+    local postH = 2.05
+
+    -- 立柱
+    for _, dx in ipairs({ -1.16, 1.16 }) do
+        for _, dz in ipairs({ -0.19, 0.19 }) do
+            U.Box(root, "PantryPost", Vector3(0.045, postH, 0.045), mats.blackMetal,
+                Vector3(cx + dx, postH / 2, cz + dz))
+        end
+    end
+
+    -- 层板 + 背板
+    for i, y in ipairs(shelfYs) do
+        U.Box(root, "PantryBoard" .. i, Vector3(W, 0.05, D), mats.woodDark, Vector3(cx, y, cz))
+    end
+    U.Box(root, "PantryBack", Vector3(W, postH, 0.02), mats.woodDark, Vector3(cx, postH / 2, cz + 0.225))
+
+    --- 米袋：布袋 + 顶部收口 + 红色束带 + 白色标牌
+    ---@param sx number
+    ---@param sy number
+    ---@param sz number
+    ---@param tilt number
+    local function AddRiceSack(sx, sy, sz, tilt)
+        local sack = root:CreateChild("RiceSack")
+        sack.position = Vector3(sx, sy, sz)
+        sack.rotation = Quaternion(tilt, Vector3.FORWARD)
+        local bagModel = sack:CreateComponent("StaticModel")
+        bagModel.model = CylinderGeometry(0.16, 0.19, 0.34, 16):ToModel()
+        bagModel.material = mats.fabricCream
+        bagModel.castShadows = true
+
+        -- 顶部收口
+        local neck = sack:CreateChild("SackNeck")
+        neck.position = Vector3(0, 0.19, 0)
+        neck.scale = Vector3(1, 0.55, 1)
+        local neckModel = neck:CreateComponent("StaticModel")
+        neckModel.model = SphereGeometry(0.1, 14, 10):ToModel()
+        neckModel.material = mats.fabricCream
+        neckModel.castShadows = true
+
+        -- 红色束带
+        local band = sack:CreateChild("SackBand")
+        band.position = Vector3(0, 0.115, 0)
+        local bandModel = band:CreateComponent("StaticModel")
+        bandModel.model = CylinderGeometry(0.172, 0.176, 0.035, 16):ToModel()
+        bandModel.material = mats.accentRed
+        bandModel.castShadows = true
+
+        -- 正面白色标牌（朝 -X）
+        U.Box(sack, "SackLabel", Vector3(0.004, 0.1, 0.12), mats.whitePaint,
+            Vector3(-0.175, 0.0, 0), nil, false)
+    end
+
+    --- 纸箱：箱体 + 顶部胶带 + 侧面标签
+    ---@param sx number
+    ---@param sy number
+    ---@param sz number
+    ---@param sw number
+    ---@param sh number
+    ---@param sd number
+    local function AddCarton(sx, sy, sz, sw, sh, sd)
+        U.Box(root, "Carton", Vector3(sw, sh, sd), mats.cardboard, Vector3(sx, sy, sz))
+        -- 顶部封箱胶带
+        U.Box(root, "CartonTape", Vector3(sw * 0.24, 0.006, sd + 0.004), mats.whitePaint,
+            Vector3(sx, sy + sh / 2 + 0.002, sz), nil, false)
+        -- 顶盖接缝
+        U.Box(root, "CartonSeam", Vector3(0.005, 0.004, sd), mats.blackMetal,
+            Vector3(sx, sy + sh / 2 + 0.004, sz), nil, false)
+        -- 侧面标签（朝 -X）
+        U.Box(root, "CartonTag", Vector3(0.004, 0.1, sw * 0.32), mats.accentYellow,
+            Vector3(sx - sw / 2 - 0.002, sy + 0.02, sz), nil, false)
+    end
+
+    --- 调料罐
+    ---@param sx number
+    ---@param sy number
+    ---@param sz number
+    ---@param capMat Material
+    local function AddJar(sx, sy, sz, capMat)
+        local jar = root:CreateChild("PantryJar")
+        jar.position = Vector3(sx, sy, sz)
+        local jarModel = jar:CreateComponent("StaticModel")
+        jarModel.model = CylinderGeometry(0.07, 0.07, 0.2, 16):ToModel()
+        jarModel.material = mats.porcelain
+        jarModel.castShadows = true
+        local cap = jar:CreateChild("JarCap")
+        cap.position = Vector3(0, 0.11, 0)
+        local capModel = cap:CreateComponent("StaticModel")
+        capModel.model = CylinderGeometry(0.075, 0.075, 0.035, 16):ToModel()
+        capModel.material = capMat
+        capModel.castShadows = true
+        U.Box(jar, "JarLabel", Vector3(0.004, 0.09, 0.07), mats.whitePaint,
+            Vector3(-0.068, -0.01, 0), nil, false)
+    end
+
+    -- 第一层：米袋 + 罐子 + 一叠碗
+    AddRiceSack(9.15, 0.995, 7.70, 0)
+    AddRiceSack(9.55, 1.00, 7.74, 6)
+    AddJar(9.95, 0.925, 7.72, mats.accentRed)
+    AddJar(10.24, 0.925, 7.72, mats.accentYellow)
+    for i = 0, 2 do
+        local bowl = root:CreateChild("PantryBowl" .. i)
+        bowl.position = Vector3(10.62, 0.855 + i * 0.035, 7.72)
+        local bowlModel = bowl:CreateComponent("StaticModel")
+        bowlModel.model = CylinderGeometry(0.1, 0.062, 0.05, 20):ToModel()
+        bowlModel.material = mats.porcelain
+        bowlModel.castShadows = true
+    end
+
+    -- 第二层：纸箱 + 塑料周转箱
+    AddCarton(9.35, 1.495, 7.72, 0.54, 0.34, 0.38)
+    AddCarton(10.0, 1.475, 7.72, 0.44, 0.30, 0.34)
+    U.Box(root, "PantryCrate", Vector3(0.52, 0.28, 0.36), mats.plasticCrate, Vector3(10.62, 1.465, 7.72))
+    U.Box(root, "PantryCrateRim", Vector3(0.54, 0.03, 0.38), mats.plasticCrate, Vector3(10.62, 1.59, 7.72))
+
+    -- 第三层：纸箱 + 斜靠米袋
+    AddCarton(9.45, 1.985, 7.72, 0.5, 0.32, 0.38)
+    AddRiceSack(10.32, 2.0, 7.72, -12)
+    AddJar(10.9, 1.925, 7.72, mats.accentYellow)
+
+    -- 底层猫窝：软垫 + 蜷着的小猫
+    local bed = root:CreateChild("CatBed")
+    bed.position = Vector3(9.42, 0.04, 7.72)
+    local bedModel = bed:CreateComponent("StaticModel")
+    bedModel.model = CylinderGeometry(0.38, 0.34, 0.08, 24):ToModel()
+    bedModel.material = mats.clothDark
+    bedModel.castShadows = true
+
+    local cushion = root:CreateChild("CatCushion")
+    cushion.position = Vector3(9.42, 0.075, 7.72)
+    local cushionModel = cushion:CreateComponent("StaticModel")
+    cushionModel.model = CylinderGeometry(0.31, 0.31, 0.05, 24):ToModel()
+    cushionModel.material = mats.fabricCream
+    cushionModel.castShadows = true
+
+    local catBody = root:CreateChild("CatBody")
+    catBody.position = Vector3(9.42, 0.255, 7.72)
+    catBody.scale = Vector3(1.4, 0.78, 1.0)
+    local catBodyModel = catBody:CreateComponent("StaticModel")
+    catBodyModel.model = SphereGeometry(0.22, 20, 14):ToModel()
+    catBodyModel.material = mats.catOrange
+    catBodyModel.castShadows = true
+
+    local catChest = root:CreateChild("CatChest")
+    catChest.position = Vector3(9.26, 0.29, 7.72)
+    catChest.scale = Vector3(0.9, 0.8, 0.82)
+    local catChestModel = catChest:CreateComponent("StaticModel")
+    catChestModel.model = SphereGeometry(0.13, 16, 12):ToModel()
+    catChestModel.material = mats.catWhite
+    catChestModel.castShadows = true
+
+    local catHead = root:CreateChild("CatHead")
+    catHead.position = Vector3(9.13, 0.37, 7.72)
+    local catHeadModel = catHead:CreateComponent("StaticModel")
+    catHeadModel.model = SphereGeometry(0.14, 20, 14):ToModel()
+    catHeadModel.material = mats.catOrange
+    catHeadModel.castShadows = true
+
+    local catMuzzle = root:CreateChild("CatMuzzle")
+    catMuzzle.position = Vector3(9.05, 0.345, 7.72)
+    catMuzzle.scale = Vector3(0.75, 0.6, 0.8)
+    local catMuzzleModel = catMuzzle:CreateComponent("StaticModel")
+    catMuzzleModel.model = SphereGeometry(0.1, 16, 12):ToModel()
+    catMuzzleModel.material = mats.catWhite
+    catMuzzleModel.castShadows = true
+
+    for _, dz in ipairs({ -0.07, 0.07 }) do
+        local ear = root:CreateChild("CatEar")
+        ear.position = Vector3(9.13, 0.49, 7.72 + dz)
+        ear.rotation = Quaternion(dz > 0 and 14.0 or -14.0, Vector3.RIGHT)
+        local earModel = ear:CreateComponent("StaticModel")
+        earModel.model = CylinderGeometry(0.006, 0.055, 0.09, 8):ToModel()
+        earModel.material = mats.catOrange
+        earModel.castShadows = true
+    end
+
+    for _, dz in ipairs({ -0.052, 0.052 }) do
+        local eye = root:CreateChild("CatEye")
+        eye.position = Vector3(8.99, 0.395, 7.72 + dz)
+        local eyeModel = eye:CreateComponent("StaticModel")
+        eyeModel.model = SphereGeometry(0.018, 10, 8):ToModel()
+        eyeModel.material = mats.catDark
+        eyeModel.castShadows = false
+    end
+
+    local catNose = root:CreateChild("CatNose")
+    catNose.position = Vector3(9.0, 0.36, 7.72)
+    local catNoseModel = catNose:CreateComponent("StaticModel")
+    catNoseModel.model = SphereGeometry(0.016, 10, 8):ToModel()
+    catNoseModel.material = mats.catPink
+    catNoseModel.castShadows = false
+
+    for i = 0, 4 do
+        local t = i / 4
+        local ang = t * math.pi
+        local tail = root:CreateChild("CatTail" .. i)
+        tail.position = Vector3(9.44 + math.cos(ang) * 0.21, 0.13, 7.72 + math.sin(ang) * 0.21)
+        local tailModel = tail:CreateComponent("StaticModel")
+        tailModel.model = SphereGeometry(0.045 - t * 0.008, 10, 8):ToModel()
+        tailModel.material = mats.catOrange
+        tailModel.castShadows = true
+    end
+end
+
 --- 厨房右侧（北端靠里墙）的双槽洗碗台，台面朝向厨房内
 ---@param root Node
 ---@param mats GameMaterials
@@ -906,6 +1116,7 @@ function Kitchen.Build(root, mats, atlas)
     BuildGlassWall(root, mats, atlas)
     BuildKitchenWallpaper(root, mats, atlas)
     BuildEquipment(root, mats, atlas)
+    BuildPantryCorner(root, mats)
     BuildDishStation(root, mats)
 end
 
