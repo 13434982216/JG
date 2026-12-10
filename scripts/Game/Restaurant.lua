@@ -1,0 +1,33 @@
+-- 444号快餐店：场景总装
+local Materials = require("Game.Materials")
+local Decals = require("Game.Decals")
+local Room = require("Game.Room")
+local Furniture = require("Game.Furniture")
+local Kitchen = require("Game.Kitchen")
+local Decor = require("Game.Decor")
+
+local Restaurant = {}
+
+--- 搭建整间快餐店
+---@param scene Scene
+function Restaurant.Build(scene)
+    local mats = Materials.Create()
+    local atlas = Decals.Create()
+
+    local root = scene:CreateChild("Restaurant")
+
+    Room.Build(root, mats, atlas)
+    Furniture.Build(root, mats, atlas)
+    Kitchen.Build(root, mats, atlas)
+    Decor.Build(root, mats, atlas)
+
+    -- 静态合批：减少 draw call（玻璃等半透明材质会自动跳过）
+    local merger = root:CreateComponent("StaticModelMerger")
+    merger.cellSize = 16
+    merger.instanceThreshold = 8
+    merger:Merge()
+    print(string.format("[444] 场景搭建完成：合并 %d 个模型为 %d 个批次，%d 个保持原样",
+        merger.numSourceDrawables, merger.numMergedDrawables, merger.numSkipped))
+end
+
+return Restaurant

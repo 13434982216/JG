@@ -1,0 +1,190 @@
+-- 444号快餐店 —— 3D 场景漫游
+local UI = require("urhox-libs/UI")
+local Restaurant = require("Game.Restaurant")
+local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
+
+---@type Scene
+local scene_
+---@type Node
+local cameraNode_
+local yaw_ = 180.0
+local pitch_ = -2.0
+
+local CONFIG = {
+    Title = "444号快餐店",
+    Speed = 6.0,
+    FastSpeed = 14.0,
+    MouseSensitivity = 0.12,
+}
+
+---@type Label
+local fpsLabel_
+local fpsTimer_ = 0.0
+
+function Start()
+    graphics.windowTitle = CONFIG.Title
+
+    UI.Init({
+        fonts = {
+            { family = "sans", weights = {
+                normal = "Fonts/MiSans-Regular.ttf",
+            } },
+        },
+        scale = UI.Scale.DEFAULT,
+    })
+
+    CreateScene()
+    SetupCamera()
+    Restaurant.Build(scene_)
+    CreateUI()
+
+    SubscribeToEvent("Update", "HandleUpdate")
+    print("=== 444号快餐店 场景已加载 ===")
+end
+
+function Stop()
+    UI.Shutdown()
+end
+
+function CreateScene()
+    scene_ = Scene()
+    scene_:CreateComponent("Octree")
+    scene_:CreateComponent("DebugRenderer")
+
+    local lightGroup = scene_:CreateChild("LightGroup")
+    lightGroup:LoadXML(cache:GetResource("XMLFile", "LightGroup/Dusk.xml"):GetRoot())
+    local zone = lightGroup:GetComponent("Zone", true)
+    if zone ~= nil then
+        zone.vignetteEnabled = true
+        zone.vignetteIntensity = 1.1
+        zone.depthFogStart = 60.0
+        zone.depthFogEnd = 260.0
+    end
+
+    SkyUtils.CreateGradientSky(scene_, SkyUtils.Presets.Sunset)
+end
+
+function SetupCamera()
+    cameraNode_ = scene_:CreateChild("Camera")
+    cameraNode_.position = Vector3(0, 1.85, 6.3)
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
+
+    local camera = cameraNode_:CreateComponent("Camera")
+    camera.fov = 70.0
+    camera.nearClip = 0.08
+    camera.farClip = 300.0
+
+    renderer:SetViewport(0, Viewport:new(scene_, camera))
+end
+
+function CreateUI()
+    fpsLabel_ = UI.Label {
+        text = "FPS: --",
+        fontSize = 11,
+        fontColor = { 255, 240, 200, 160 },
+        position = "absolute",
+        top = 20,
+        right = 20,
+    }
+
+    local uiRoot = UI.Panel {
+        id = "sceneUI",
+        width = "100%",
+        height = "100%",
+        pointerEvents = "box-none",
+        children = {
+            UI.Panel {
+                position = "absolute",
+                left = 18,
+                top = 18,
+                padding = 14,
+                flexDirection = "column",
+                gap = 3,
+                backgroundColor = { 32, 19, 13, 185 },
+                borderColor = { 214, 168, 88, 210 },
+                borderWidth = 1,
+                borderRadius = 10,
+                children = {
+                    UI.Label {
+                        text = "444号快餐店",
+                        fontSize = 24,
+                        fontWeight = "bold",
+                        fontColor = { 255, 213, 120, 255 },
+                    },
+                    UI.Label {
+                        text = "中式快餐 · 开放式厨房",
+                        fontSize = 12,
+                        fontColor = { 234, 212, 178, 200 },
+                    },
+                },
+            },
+            UI.Label {
+                text = "WASD 移动  ·  右键拖动视角  ·  Space / C 升降  ·  Shift 加速",
+                fontSize = 13,
+                fontColor = { 255, 246, 214, 200 },
+                position = "absolute",
+                left = 0,
+                right = 0,
+                bottom = 16,
+                textAlign = "center",
+            },
+            fpsLabel_,
+        },
+    }
+
+    UI.SetRoot(uiRoot)
+end
+
+---@param eventType string
+---@param eventData UpdateEventData
+function HandleUpdate(eventType, eventData)
+    local dt = eventData["TimeStep"]:GetFloat()
+    HandleCamera(dt)
+
+    fpsTimer_ = fpsTimer_ + dt
+    if fpsLabel_ ~= nil and fpsTimer_ >= 0.3 and dt > 0 then
+        fpsLabel_:SetText(string.format("FPS: %d", math.floor(1.0 / dt)))
+        fpsTimer_ = fpsTimer_ - 0.3
+    end
+end
+
+---@param dt number
+function HandleCamera(dt)
+    if input:GetMouseButtonDown(MOUSEB_RIGHT) then
+        yaw_ = yaw_ + input.mouseMoveX * CONFIG.MouseSensitivity
+        pitch_ = pitch_ + input.mouseMoveY * CONFIG.MouseSensitivity
+        if pitch_ > 85.0 then pitch_ = 85.0 end
+        if pitch_ < -85.0 then pitch_ = -85.0 end
+        cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
+    end
+
+    local speed = CONFIG.Speed
+    if input:GetKeyDown(KEY_SHIFT) then
+        speed = CONFIG.FastSpeed
+    end
+
+    if input:GetKeyDown(KEY_W) then
+        cameraNode_:Translate(Vector3(0, 0, 1) * dt * speed)
+    end
+    if input:GetKeyDown(KEY_S) then
+        cameraNode_:Translate(Vector3(0, 0, -1) * dt * speed)
+    end
+    if input:GetKeyDown(KEY_A) then
+        cameraNode_:Translate(Vector3(-1, 0, 0) * dt * speed)
+    end
+    if input:GetKeyDown(KEY_D) then
+        cameraNode_:Translate(Vector3(1, 0, 0) * dt * speed)
+    end
+    if input:GetKeyDown(KEY_SPACE) then
+        cameraNode_:Translate(Vector3(0, 1, 0) * dt * speed, TS_WORLD)
+    end
+    if input:GetKeyDown(KEY_C) then
+        cameraNode_:Translate(Vector3(0, -1, 0) * dt * speed, TS_WORLD)
+    end
+
+    local pos = cameraNode_.position
+    if pos.y < 0.35 then
+        pos.y = 0.35
+        cameraNode_.position = pos
+    end
+end
