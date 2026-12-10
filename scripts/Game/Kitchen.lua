@@ -961,7 +961,6 @@ local function BuildPantryCorner(root, mats, atlas)
         catNode.scale = Vector3(s, s, s)
         -- 模型底面贴到软垫顶面，正面朝向货架外
         catNode.position = Vector3(catX, 0.1 - bb.min.y * s, catZ)
-        catNode.rotation = Quaternion(180.0, Vector3.UP)
     else
         print("[清馨] 蓝猫模型加载失败")
     end
@@ -972,8 +971,8 @@ local function BuildPantryCorner(root, mats, atlas)
     local catLight = catLightNode:CreateComponent("Light")
     catLight.lightType = LIGHT_POINT
     catLight.color = Color(1.0, 0.84, 0.64)
-    catLight.brightness = 1.8
-    catLight.range = 1.4
+    catLight.brightness = 1.0
+    catLight.range = 1.2
     catLight.castShadows = false
 end
 
