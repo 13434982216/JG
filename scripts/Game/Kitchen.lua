@@ -283,29 +283,6 @@ local function BuildEquipment(root, mats, atlas)
     U.Box(root, "RangeHoodDuct", Vector3(0.5, 0.24, 0.5), mats.steelDark, Vector3(11.35, 4.02, 0))
     U.Box(root, "RangeHoodLight", Vector3(0.9, 0.02, 1.5), mats.warmGlow, Vector3(11.33, 3.21, 0), nil, false)
 
-    -- 后墙台面上并排的两口炒锅（灶台不再占用面向顾客的前台面）
-    for _, z in ipairs({ -0.45, 0.45 }) do
-        U.Box(root, "Burner" .. tostring(z), Vector3(0.4, 0.1, 0.4), mats.darkSteel, Vector3(BACK_X, 1.01, z))
-        local wokNode = root:CreateChild("Wok" .. tostring(z))
-        wokNode.position = Vector3(BACK_X, 1.13, z)
-        local wokModel = wokNode:CreateComponent("StaticModel")
-        wokModel.model = CylinderGeometry(0.36, 0.2, 0.18, 20):ToModel()
-        wokModel.material = mats.darkSteel
-        wokModel.castShadows = true
-        U.Box(root, "WokHandle" .. tostring(z), Vector3(0.5, 0.04, 0.04), mats.clothDark,
-            Vector3(BACK_X - 0.43, 1.19, z))
-        U.Box(root, "FireGlow" .. tostring(z), Vector3(0.5, 0.03, 0.5), mats.fireGlow,
-            Vector3(BACK_X, 0.97, z), nil, false)
-    end
-
-    -- 后墙台面上的炸炉
-    U.Box(root, "Fryer", Vector3(0.7, 0.24, 0.66), mats.darkSteel, Vector3(BACK_X, 1.05, 5.5))
-    for i = 0, 1 do
-        local z = 5.28 + i * 0.44
-        U.Box(root, "FryerBasket" .. i, Vector3(0.24, 0.26, 0.24), mats.stainless, Vector3(BACK_X, 1.27, z))
-        U.Box(root, "FryerHandle" .. i, Vector3(0.05, 0.05, 0.42), mats.darkSteel, Vector3(BACK_X - 0.2, 1.38, z))
-    end
-
     -- 后柜台上的汤锅
     for _, z in ipairs({ -2.0, 2.0 }) do
         local pot = root:CreateChild("StockPot" .. tostring(z))
