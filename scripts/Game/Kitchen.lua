@@ -944,88 +944,25 @@ local function BuildPantryCorner(root, mats, atlas)
     cushionModel.material = mats.fabricCream
     cushionModel.castShadows = true
 
-    -- 胖蓝猫：圆滚滚的身体 + 大圆脸
-    local catBody = root:CreateChild("CatBody")
-    catBody.position = Vector3(catX, 0.29, catZ)
-    catBody.scale = Vector3(1.28, 0.92, 1.06)
-    local catBodyModel = catBody:CreateComponent("StaticModel")
-    catBodyModel.model = SphereGeometry(0.24, 22, 16):ToModel()
-    catBodyModel.material = mats.catFur
-    catBodyModel.castShadows = true
+    -- 蜷着睡觉的写实蓝猫（Tripo 生成的静态模型）
+    local catMeshPath = "model/d984d513aef247688a2b201c2ce4b722/Meshes/d984d513aef247688a2b201c2ce4b722.mdl"
+    local catMatPath = "model/d984d513aef247688a2b201c2ce4b722/Materials/d984d513aef247688a2b201c2ce4b722_00_tripo_material_b6161fec-e1d0-4765-a8f4-18aafc7df241.xml"
+    ---@type Model
+    local catMesh = cache:GetResource("Model", catMeshPath)
+    if catMesh ~= nil then
+        local catNode = root:CreateChild("BlueCat")
+        local catModel = catNode:CreateComponent("StaticModel")
+        catModel.model = catMesh
+        catModel.material = cache:GetResource("Material", catMatPath)
+        catModel.castShadows = true
 
-    local catHead = root:CreateChild("CatHead")
-    catHead.position = Vector3(catX - 0.30, 0.41, catZ)
-    local catHeadModel = catHead:CreateComponent("StaticModel")
-    catHeadModel.model = SphereGeometry(0.16, 22, 16):ToModel()
-    catHeadModel.material = mats.catFur
-    catHeadModel.castShadows = true
-
-    -- 浅色下巴
-    local catChin = root:CreateChild("CatChin")
-    catChin.position = Vector3(catX - 0.41, 0.34, catZ)
-    catChin.scale = Vector3(0.65, 0.55, 0.85)
-    local catChinModel = catChin:CreateComponent("StaticModel")
-    catChinModel.model = SphereGeometry(0.11, 16, 12):ToModel()
-    catChinModel.material = mats.catFurLight
-    catChinModel.castShadows = true
-
-    -- 耳朵 + 浅色内耳
-    for _, dz in ipairs({ -0.085, 0.085 }) do
-        local ear = root:CreateChild("CatEar")
-        ear.position = Vector3(catX - 0.30, 0.545, catZ + dz)
-        ear.rotation = Quaternion(dz > 0 and 16.0 or -16.0, Vector3.RIGHT)
-        local earModel = ear:CreateComponent("StaticModel")
-        earModel.model = CylinderGeometry(0.008, 0.07, 0.11, 10):ToModel()
-        earModel.material = mats.catFur
-        earModel.castShadows = true
-
-        local inner = root:CreateChild("CatEarInner")
-        inner.position = Vector3(catX - 0.315, 0.54, catZ + dz)
-        inner.rotation = ear.rotation
-        inner.scale = Vector3(1, 0.7, 1)
-        local innerModel = inner:CreateComponent("StaticModel")
-        innerModel.model = CylinderGeometry(0.005, 0.045, 0.08, 10):ToModel()
-        innerModel.material = mats.catNose
-        innerModel.castShadows = false
-    end
-
-    -- 琥珀色眼睛 + 黑瞳
-    for _, dz in ipairs({ -0.062, 0.062 }) do
-        local eyeBall = root:CreateChild("CatEye")
-        eyeBall.position = Vector3(catX - 0.445, 0.44, catZ + dz)
-        local eyeBallModel = eyeBall:CreateComponent("StaticModel")
-        eyeBallModel.model = SphereGeometry(0.028, 12, 10):ToModel()
-        eyeBallModel.material = mats.catEye
-        eyeBallModel.castShadows = false
-
-        local pupil = root:CreateChild("CatPupil")
-        pupil.position = Vector3(catX - 0.464, 0.44, catZ + dz)
-        pupil.scale = Vector3(0.6, 1.0, 1.0)
-        local pupilModel = pupil:CreateComponent("StaticModel")
-        pupilModel.model = SphereGeometry(0.014, 10, 8):ToModel()
-        pupilModel.material = mats.catDark
-        pupilModel.castShadows = false
-    end
-
-    -- 鼻子
-    local catNose = root:CreateChild("CatNose")
-    catNose.position = Vector3(catX - 0.47, 0.385, catZ)
-    catNose.scale = Vector3(0.8, 0.7, 1.0)
-    local catNoseModel = catNose:CreateComponent("StaticModel")
-    catNoseModel.model = SphereGeometry(0.02, 10, 8):ToModel()
-    catNoseModel.material = mats.catNose
-    catNoseModel.castShadows = false
-
-    -- 粗短尾巴绕在身侧
-    for i = 0, 4 do
-        local t = i / 4
-        local ang = t * math.pi
-        local tail = root:CreateChild("CatTail" .. i)
-        tail.position = Vector3(catX + 0.03 + math.cos(ang) * 0.24, 0.17, catZ + math.sin(ang) * 0.24)
-        local tailModel = tail:CreateComponent("StaticModel")
-        tailModel.model = SphereGeometry(0.06 - t * 0.009, 12, 10):ToModel()
-        tailModel.material = mats.catFur
-        tailModel.castShadows = true
+        local bb = catMesh.boundingBox
+        local s = 0.5 / math.max(bb.size.x, bb.size.z)
+        catNode.scale = Vector3(s, s, s)
+        -- 模型底面贴到软垫顶面
+        catNode.position = Vector3(catX, 0.1 - bb.min.y * s, catZ)
+    else
+        print("[清馨] 蓝猫模型加载失败")
     end
 end
 
