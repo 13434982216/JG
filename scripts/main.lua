@@ -79,9 +79,9 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(-0.5, EYE_HEIGHT, 5.2)
-    yaw_ = 62.0
-    pitch_ = -7.0
+    cameraNode_.position = Vector3(-2.0, EYE_HEIGHT, 2.0)
+    yaw_ = 90.0
+    pitch_ = -4.0
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
