@@ -34,16 +34,24 @@ local function IsMoving(name)
     return false
 end
 
---- 把世界包围盒压成 XZ 矩形
+--- 薄板的最小碰撞厚度：玻璃只有 0.02m 厚，直接用它做扫掠会漏判
+local MIN_THICKNESS = 0.14
+
+--- 把世界包围盒压成 XZ 矩形，薄板按最小厚度膨胀
 ---@param bb BoundingBox
 ---@return CollisionRect|nil
 local function ToRect(bb)
-    local w = bb.max.x - bb.min.x
-    local d = bb.max.z - bb.min.z
-    if w < 0.12 or d < 0.12 then
-        return nil
+    local minX, maxX = bb.min.x, bb.max.x
+    local minZ, maxZ = bb.min.z, bb.max.z
+    if maxX - minX < MIN_THICKNESS then
+        local c = (minX + maxX) * 0.5
+        minX, maxX = c - MIN_THICKNESS * 0.5, c + MIN_THICKNESS * 0.5
     end
-    return { minX = bb.min.x, maxX = bb.max.x, minZ = bb.min.z, maxZ = bb.max.z }
+    if maxZ - minZ < MIN_THICKNESS then
+        local c = (minZ + maxZ) * 0.5
+        minZ, maxZ = c - MIN_THICKNESS * 0.5, c + MIN_THICKNESS * 0.5
+    end
+    return { minX = minX, maxX = maxX, minZ = minZ, maxZ = maxZ }
 end
 
 --- 去掉被其他矩形完全包含的重复项，减少判定次数
