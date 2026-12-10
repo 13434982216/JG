@@ -239,15 +239,31 @@ function HandleCamera(dt)
 
     if pos.z < 8.3 then
         if pos.x < -11.3 then pos.x = -11.3 end
-        if pos.x > 6.55 then pos.x = 6.55 end
         if pos.z < -7.4 then pos.z = -7.4 end
+
+        if math.abs(pos.z) > 6.0 then
+            -- 厨房两端门洞：可穿过小挡板进入厨房
+            if pos.x > 11.05 then pos.x = 11.05 end
+            if pos.z > 8.0 then pos.z = 8.0 end
+            if pos.z < -8.0 then pos.z = -8.0 end
+        elseif pos.x > 6.55 then
+            -- 厨房操作通道（避开操作台和备餐岛台）
+            if pos.x < 7.75 then pos.x = 7.75 end
+            if pos.x > 11.05 then pos.x = 11.05 end
+            if pos.z < -6.0 then pos.z = -6.0 end
+            if pos.z > 6.0 then pos.z = 6.0 end
+            if pos.x > 9.8 and pos.x < 10.9 and pos.z > 4.1 and pos.z < 6.9 then
+                pos.z = 6.9
+            end
+        else
+            if pos.x > 6.55 then pos.x = 6.55 end
+            if pos.z > -0.3 and pos.z < 4.3 and pos.x > 5.95 then
+                pos.x = 5.95
+            end
+        end
     end
 
-    if pos.z > -0.3 and pos.z < 4.3 and pos.x > 5.95 then
-        pos.x = 5.95
-    end
-
-    if pos.z > 7.55 and pos.z < 8.35 and math.abs(pos.x) > 1.95 then
+    if pos.z > 7.55 and pos.z < 8.35 and math.abs(pos.x) > 1.95 and pos.x < 6.8 then
         if lastZ_ <= 7.55 then
             pos.z = 7.55
         else
