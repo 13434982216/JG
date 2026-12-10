@@ -1,37 +1,106 @@
--- 漫游碰撞：XZ 平面轴对齐矩形阻挡 + 分轴扫掠（低帧率下也不会穿墙）
+-- 漫游碰撞：XZ 平面矩形阻挡 + 分轴扫掠（低帧率下也不会穿墙）
+-- 阻挡体在场景搭建后从实际几何自动生成，布局改动后无需手工维护坐标
 local Collision = {}
 
 Collision.PLAYER_RADIUS = 0.28
 
----@class CollisionBlocker
+--- 顶面低于此高度的贴地装饰不挡人
+local KNEE_HEIGHT = 0.30
+--- 底面高于此高度的东西（吊灯、灯带、菜单灯箱、屋檐）不挡人
+local CLEARANCE = 1.55
+--- 高度小于此值的薄片（桌面、台面、标牌）不单独作为障碍，其支撑体已覆盖
+local MIN_HEIGHT = 0.28
+
+---@class CollisionRect
 ---@field minX number
 ---@field maxX number
 ---@field minZ number
 ---@field maxZ number
 
---- 步行阻挡体，按建筑与厨房的实际尺寸整理
----@type CollisionBlocker[]
-Collision.BLOCKERS = {
-    -- 西墙
-    { minX = -12.30, maxX = -11.95, minZ = -8.12, maxZ = 8.12 },
-    -- 北墙
-    { minX = -12.30, maxX = 12.30, minZ = -8.20, maxZ = -7.95 },
-    -- 东墙（厨房后墙）
-    { minX = 11.95, maxX = 12.30, minZ = -8.12, maxZ = 8.12 },
+---@type CollisionRect[]
+local rects_ = {}
 
-    -- 南立面玻璃幕墙（中间 -2 ~ 2 是自动门洞口）
-    { minX = -12.00, maxX = -2.00, minZ = 7.90, maxZ = 8.20 },
-    { minX = 2.00, maxX = 12.00, minZ = 7.90, maxZ = 8.20 },
+--- 会移动的门不参与静态碰撞（自动门滑开、挡板门摆动时玩家可以直接通过）
+local MOVING_PREFIX = { "AutoDoor", "FlapLeft", "FlapRight" }
 
-    -- 厨房玻璃隔断 + 操作台（两端 |z| > 6 为挡板门洞）
-    { minX = 5.95, maxX = 6.90, minZ = -6.00, maxZ = 6.00 },
-    -- 点餐 / 取餐台
-    { minX = 5.30, maxX = 6.00, minZ = -0.05, maxZ = 4.05 },
-    -- 厨房后墙操作台（含冰箱一角）
-    { minX = 11.05, maxX = 11.95, minZ = -7.45, maxZ = 7.00 },
-    -- 备餐岛台
-    { minX = 9.90, maxX = 10.80, minZ = 4.20, maxZ = 6.80 },
-}
+---@param name string
+---@return boolean
+local function IsMoving(name)
+    for _, p in ipairs(MOVING_PREFIX) do
+        if name:sub(1, #p) == p then
+            return true
+        end
+    end
+    return false
+end
+
+--- 把世界包围盒压成 XZ 矩形
+---@param bb BoundingBox
+---@return CollisionRect|nil
+local function ToRect(bb)
+    local w = bb.max.x - bb.min.x
+    local d = bb.max.z - bb.min.z
+    if w < 0.12 or d < 0.12 then
+        return nil
+    end
+    return { minX = bb.min.x, maxX = bb.max.x, minZ = bb.min.z, maxZ = bb.max.z }
+end
+
+--- 去掉被其他矩形完全包含的重复项，减少判定次数
+---@param list CollisionRect[]
+---@return CollisionRect[]
+local function Dedupe(list)
+    local out = {}
+    for _, r in ipairs(list) do
+        local dup = false
+        for _, o in ipairs(out) do
+            if r.minX >= o.minX - 0.02 and r.maxX <= o.maxX + 0.02
+                and r.minZ >= o.minZ - 0.02 and r.maxZ <= o.maxZ + 0.02 then
+                dup = true
+                break
+            end
+        end
+        if not dup then
+            out[#out + 1] = r
+        end
+    end
+    return out
+end
+
+--- 扫描场景实际几何生成碰撞矩形。必须在静态合批前调用
+---@param root Node
+function Collision.BuildFromScene(root)
+    local list = {}
+
+    ---@param node Node
+    local function scan(node)
+        if not IsMoving(node.name) then
+            local sm = node:GetComponent("StaticModel")
+            if sm ~= nil then
+                local bb = sm:GetWorldBoundingBox()
+                local height = bb.max.y - bb.min.y
+                if bb.min.y < CLEARANCE and bb.max.y > KNEE_HEIGHT and height >= MIN_HEIGHT then
+                    local rect = ToRect(bb)
+                    if rect ~= nil then
+                        list[#list + 1] = rect
+                    end
+                end
+            end
+        end
+        for i = 0, node.numChildren - 1 do
+            scan(node:GetChild(i))
+        end
+    end
+    scan(root)
+
+    rects_ = Dedupe(list)
+    print(string.format("[碰撞] 自动生成 %d 个阻挡体", #rects_))
+end
+
+---@return CollisionRect[]
+function Collision.GetRects()
+    return rects_
+end
 
 --- 分轴扫掠：沿单轴从 from 走到 to，遇到阻挡体停在表面（可沿墙滑动）
 ---@param from number
@@ -46,7 +115,7 @@ local function SweepAxis(from, to, other, isX, radius)
     end
     local limit = to
     local positive = to > from
-    for _, b in ipairs(Collision.BLOCKERS) do
+    for _, b in ipairs(rects_) do
         local oMin, oMax, aMin, aMax
         if isX then
             oMin, oMax = b.minZ - radius, b.maxZ + radius

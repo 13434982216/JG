@@ -5,6 +5,7 @@ local Room = require("Game.Room")
 local Furniture = require("Game.Furniture")
 local Kitchen = require("Game.Kitchen")
 local Decor = require("Game.Decor")
+local Collision = require("Game.Collision")
 
 local Restaurant = {}
 
@@ -20,6 +21,9 @@ function Restaurant.Build(scene)
     Furniture.Build(root, mats, atlas)
     Kitchen.Build(root, mats, atlas)
     Decor.Build(root, mats, atlas)
+
+    -- 在静态合批前采集几何，此时每个实体仍是独立世界包围盒
+    Collision.BuildFromScene(root)
 
     -- 静态合批：减少 draw call（玻璃等半透明材质会自动跳过）
     local merger = root:CreateComponent("StaticModelMerger")
