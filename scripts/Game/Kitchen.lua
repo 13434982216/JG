@@ -959,11 +959,22 @@ local function BuildPantryCorner(root, mats, atlas)
         local bb = catMesh.boundingBox
         local s = 0.5 / math.max(bb.size.x, bb.size.z)
         catNode.scale = Vector3(s, s, s)
-        -- 模型底面贴到软垫顶面
+        -- 模型底面贴到软垫顶面，正面朝向货架外
         catNode.position = Vector3(catX, 0.1 - bb.min.y * s, catZ)
+        catNode.rotation = Quaternion(180.0, Vector3.UP)
     else
         print("[清馨] 蓝猫模型加载失败")
     end
+
+    -- 猫窝暖光：让底层货架里的猫能看清
+    local catLightNode = root:CreateChild("CatBedLight")
+    catLightNode.position = Vector3(catX, 0.68, catZ - 0.55)
+    local catLight = catLightNode:CreateComponent("Light")
+    catLight.lightType = LIGHT_POINT
+    catLight.color = Color(1.0, 0.84, 0.64)
+    catLight.brightness = 1.8
+    catLight.range = 1.4
+    catLight.castShadows = false
 end
 
 --- 厨房右侧（北端靠里墙）的双槽洗碗台，台面朝向厨房内
