@@ -594,7 +594,7 @@ function Cat.Render(eventType, eventData)
     elseif debugFrames_ == 10 then
         local img = c.tex:GetImage()
         if img ~= nil then
-            img:SavePNG("/workspace/.tmp/cat_tex.png")
+            img:SavePNG("/workspace/.tmp/cat_tex_gl.png")
             print("[清馨][DEBUG] 猫纹理已导出")
         else
             print("[清馨][DEBUG] 猫纹理 GetImage 失败")
