@@ -61,7 +61,7 @@ local runtime_
 
 -- 临时调试：原地播放走路动画，便于检查步态
 local DEBUG_WALK = true
-local debugPhase_ = 0.0
+local DEBUG_PHASE = 0.0
 local debugTicks_ = 0
 
 ---@param from number
@@ -297,8 +297,7 @@ function Cat.Update(cameraNode, dt)
     end
 
     if DEBUG_WALK then
-        debugPhase_ = debugPhase_ + dt * 6.0
-        c.walkPhase = debugPhase_
+        c.walkPhase = DEBUG_PHASE
         c.moveBlend = 1.0
         moving = true
         pos.x, pos.z = 9.9, 6.9
