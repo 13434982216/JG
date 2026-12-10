@@ -499,7 +499,8 @@ local function BuildEquipment(root, mats, atlas)
     stewRim.position = Vector3(stewCx, 1.37, stewCz)
     stewRim.scale = Vector3(1.0, 1.0, 2.4)
     local stewRimModel = stewRim:CreateComponent("StaticModel")
-    stewRimModel.model = CylinderGeometry(0.315, 0.315, 0.04, 36):ToModel()
+    -- 开口圆筒，只做锅沿，不封住汤面
+    stewRimModel.model = CylinderGeometry(0.315, 0.315, 0.04, 36, 1, true):ToModel()
     stewRimModel.material = mats.steelDark
     stewRimModel.castShadows = true
 
@@ -579,7 +580,7 @@ local function BuildEquipment(root, mats, atlas)
     brothMat:SetTexture(TU_DIFFUSE, brothTex)
 
     local stewSurface = root:CreateChild("StewSurface")
-    stewSurface.position = Vector3(stewCx, 1.345, stewCz)
+    stewSurface.position = Vector3(stewCx, 1.375, stewCz)
     stewSurface.scale = Vector3(0.54, 1.0, 1.32)
     local stewSurfaceModel = stewSurface:CreateComponent("StaticModel")
     stewSurfaceModel.model = cache:GetResource("Model", "Models/Plane.mdl")
@@ -589,7 +590,7 @@ local function BuildEquipment(root, mats, atlas)
     -- 几块露出汤面的猪脚
     for i, pz in ipairs({ -2.55, -2.12, -1.68 }) do
         local n = root:CreateChild("StewPork" .. i)
-        n.position = Vector3(stewCx + ((i % 2 == 0) and 0.05 or -0.06), 1.37, pz)
+        n.position = Vector3(stewCx + ((i % 2 == 0) and 0.05 or -0.06), 1.395, pz)
         n.scale = Vector3(1.0, 0.55, 1.0)
         local nm = n:CreateComponent("StaticModel")
         nm.model = SphereGeometry(0.085, 14, 10):ToModel()
