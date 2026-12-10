@@ -32,6 +32,7 @@ local lastPos_
 
 function Start()
     graphics.windowTitle = CONFIG.Title
+    input.touchEmulation = true
 
     UI.Init({
         fonts = {
