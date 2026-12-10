@@ -646,13 +646,13 @@ local function BuildEquipment(root, mats, atlas)
 
     -- 墙面挂杆 + 厨具模型（挂件离开墙面一段，避免被墙面/壁纸裁切）
     local railX = 11.94
-    local utensilX = 11.88
+    local utensilX = 11.91
     U.Box(root, "UtensilRail", Vector3(0.03, 0.03, 2.8), mats.steel, Vector3(railX, 1.95, 4.0))
 
     ---@param z number
     local function AddHangerRing(z)
         local ring = root:CreateChild("UtensilRing")
-        ring.position = Vector3(railX, 1.925, z)
+        ring.position = Vector3(utensilX, 1.925, z)
         ring.rotation = Quaternion(90, Vector3.UP)
         local rm = ring:CreateComponent("StaticModel")
         rm.model = TorusGeometry(0.022, 0.006, 8, 16):ToModel()
@@ -681,7 +681,7 @@ local function BuildEquipment(root, mats, atlas)
         rim.position = Vector3(utensilX, cy, cz)
         rim.rotation = Quaternion(90, Vector3.FORWARD)
         local rimModel = rim:CreateComponent("StaticModel")
-        rimModel.model = TorusGeometry(radius, 0.01, 10, 30):ToModel()
+        rimModel.model = TorusGeometry(radius, 0.007, 10, 30):ToModel()
         rimModel.material = rimMat
         rimModel.castShadows = true
     end
@@ -689,12 +689,12 @@ local function BuildEquipment(root, mats, atlas)
     -- 炒锅：锅背 + 锅沿 + 木柄
     AddHangerRing(2.95)
     U.Box(root, "WallPanHandle", Vector3(0.03, 0.18, 0.03), mats.woodLight, Vector3(utensilX, 1.86, 2.95))
-    AddHangingDiscBody("WallPan", 2.95, 1.72, 0.16, 0.12, mats.steelDark, mats.steel)
+    AddHangingDiscBody("WallPan", 2.95, 1.72, 0.16, 0.10, mats.steelDark, mats.steelDark)
 
     -- 锅盖：拱形盖面 + 盖沿 + 提钮
     AddHangerRing(3.35)
     U.Box(root, "WallLidStem", Vector3(0.02, 0.18, 0.02), mats.steel, Vector3(utensilX, 1.84, 3.35))
-    AddHangingDiscBody("WallLid", 3.35, 1.75, 0.12, 0.07, mats.steel, mats.steelDark)
+    AddHangingDiscBody("WallLid", 3.35, 1.75, 0.12, 0.07, mats.steel, mats.steel)
     local lidKnob = root:CreateChild("WallLidKnob")
     lidKnob.position = Vector3(utensilX - 0.045, 1.75, 3.35)
     local lkm = lidKnob:CreateComponent("StaticModel")
@@ -705,7 +705,7 @@ local function BuildEquipment(root, mats, atlas)
     -- 锅铲
     AddHangerRing(3.75)
     U.Box(root, "WallSpatulaHandle", Vector3(0.025, 0.24, 0.03), mats.woodLight, Vector3(utensilX, 1.81, 3.75))
-    U.Box(root, "WallSpatulaBlade", Vector3(0.02, 0.17, 0.12), mats.steel, Vector3(utensilX, 1.6, 3.75))
+    U.Box(root, "WallSpatulaBlade", Vector3(0.02, 0.18, 0.12), mats.steel, Vector3(utensilX, 1.6, 3.75))
 
     -- 汤勺：压扁的勺斗 + 勺口边沿
     AddHangerRing(4.15)
@@ -721,8 +721,8 @@ local function BuildEquipment(root, mats, atlas)
     ladleRim.position = Vector3(utensilX, 1.62, 4.15)
     ladleRim.rotation = Quaternion(90, Vector3.FORWARD)
     local ladleRimModel = ladleRim:CreateComponent("StaticModel")
-    ladleRimModel.model = TorusGeometry(0.075, 0.006, 8, 24):ToModel()
-    ladleRimModel.material = mats.steelDark
+    ladleRimModel.model = TorusGeometry(0.075, 0.005, 8, 24):ToModel()
+    ladleRimModel.material = mats.steel
     ladleRimModel.castShadows = true
 
     -- 打蛋器：木柄 + 中央杆 + 三圈钢丝
@@ -754,8 +754,8 @@ local function BuildEquipment(root, mats, atlas)
     skimmerRim.position = Vector3(utensilX, 1.6, 4.95)
     skimmerRim.rotation = Quaternion(90, Vector3.FORWARD)
     local skimmerRimModel = skimmerRim:CreateComponent("StaticModel")
-    skimmerRimModel.model = TorusGeometry(0.1, 0.008, 8, 26):ToModel()
-    skimmerRimModel.material = mats.steelDark
+    skimmerRimModel.model = TorusGeometry(0.1, 0.006, 8, 26):ToModel()
+    skimmerRimModel.material = mats.steel
     skimmerRimModel.castShadows = true
 
     for i = 0, 6 do
