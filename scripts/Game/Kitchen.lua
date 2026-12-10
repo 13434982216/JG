@@ -254,7 +254,8 @@ end
 --- 厨房设备
 ---@param root Node
 ---@param mats GameMaterials
-local function BuildEquipment(root, mats)
+---@param atlas DecalAtlas
+local function BuildEquipment(root, mats, atlas)
     -- 后墙操作台
     U.Box(root, "BackCounter", Vector3(0.8, 0.9, 14.0), mats.stainless, Vector3(11.5, 0.45, 0))
     U.Box(root, "BackCounterTop", Vector3(0.9, 0.06, 14.1), mats.stainless, Vector3(11.5, 0.93, 0))
@@ -315,95 +316,11 @@ local function BuildEquipment(root, mats)
         potModel.castShadows = true
     end
 
-    --- 贴墙朝厨房方向的小圆盘（锅、锅盖、漏勺）
-    ---@param name string
-    ---@param x number
-    ---@param y number
-    ---@param z number
-    ---@param r number
-    ---@param h number
-    ---@param mat Material
-    local function WallDisc(name, x, y, z, r, h, mat)
-        local n = root:CreateChild(name)
-        n.position = Vector3(x, y, z)
-        n.rotation = Quaternion(90, Vector3.FORWARD)
-        local m = n:CreateComponent("StaticModel")
-        m.model = CylinderGeometry(r, r, h, 20):ToModel()
-        m.material = mat
-        m.castShadows = true
-    end
+    -- 菜板放到后墙台面上（原来的独立备餐岛台已移除）
+    U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(BACK_X, 0.985, 3.9))
 
-    --- 球形小物件（汤勺、锅盖钮、蔬菜）
-    ---@param name string
-    ---@param x number
-    ---@param y number
-    ---@param z number
-    ---@param r number
-    ---@param mat Material
-    local function WallBall(name, x, y, z, r, mat)
-        local n = root:CreateChild(name)
-        n.position = Vector3(x, y, z)
-        local m = n:CreateComponent("StaticModel")
-        m.model = SphereGeometry(r, 16, 12):ToModel()
-        m.material = mat
-        m.castShadows = true
-    end
-
-    -- 菜板移到后墙台面上（原来的独立备餐岛台已移除）
-    local prepZ = 3.9
-    U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(BACK_X, 0.985, prepZ))
-    WallBall("VegCabbage", BACK_X + 0.08, 1.14, prepZ - 0.26, 0.14, mats.foodGreen)
-    WallBall("VegTomatoA", BACK_X - 0.14, 1.08, prepZ + 0.18, 0.07, mats.foodRed)
-    WallBall("VegTomatoB", BACK_X - 0.02, 1.08, prepZ + 0.32, 0.07, mats.foodRed)
-    -- 菜刀平放在菜板上
-    U.Box(root, "BoardKnifeBlade", Vector3(0.05, 0.012, 0.24), mats.stainless, Vector3(BACK_X + 0.05, 1.022, prepZ + 0.22))
-    U.Box(root, "BoardKnifeHandle", Vector3(0.04, 0.02, 0.1), mats.blackMetal, Vector3(BACK_X + 0.05, 1.024, prepZ + 0.4))
-
-    -- 后墙上挂厨房工具（挂杆抬高，避开置物架，挂在右半段空墙面）
-    U.Box(root, "UtensilRail", Vector3(0.03, 0.03, 3.4), mats.stainless, Vector3(11.96, 1.86, 4.2))
-    local toolX = 11.94
-
-    -- 挂钩
-    for i, z in ipairs({ 2.9, 3.35, 3.8, 4.2, 4.6, 5.0, 5.4 }) do
-        U.Box(root, "UtensilHook" .. i, Vector3(0.02, 0.05, 0.02), mats.stainless, Vector3(11.95, 1.83, z))
-    end
-
-    -- 炒锅：挂起来的圆盘 + 把手
-    WallDisc("WallPan", toolX, 1.63, 2.9, 0.16, 0.03, mats.darkSteel)
-    U.Box(root, "WallPanHandle", Vector3(0.03, 0.16, 0.03), mats.darkSteel, Vector3(toolX, 1.8, 2.9))
-    -- 锅盖 + 盖钮
-    WallDisc("WallLid", 11.95, 1.67, 3.35, 0.12, 0.02, mats.steelDark)
-    WallBall("WallLidKnob", 11.93, 1.67, 3.35, 0.03, mats.blackMetal)
-    -- 锅铲
-    U.Box(root, "ToolSpatulaHandle", Vector3(0.022, 0.2, 0.025), mats.darkSteel, Vector3(toolX, 1.77, 3.8))
-    U.Box(root, "ToolSpatulaBlade", Vector3(0.012, 0.16, 0.12), mats.darkSteel, Vector3(toolX, 1.59, 3.8))
-    -- 汤勺
-    U.Box(root, "ToolLadleHandle", Vector3(0.02, 0.2, 0.02), mats.stainless, Vector3(toolX, 1.77, 4.2))
-    WallBall("ToolLadleBowl", 11.93, 1.6, 4.2, 0.08, mats.stainless)
-    -- 打蛋器
-    U.Box(root, "ToolWhiskHandle", Vector3(0.02, 0.18, 0.02), mats.stainless, Vector3(toolX, 1.78, 4.6))
-    local whisk = root:CreateChild("ToolWhiskHead")
-    whisk.position = Vector3(toolX, 1.57, 4.6)
-    local whiskModel = whisk:CreateComponent("StaticModel")
-    whiskModel.model = CylinderGeometry(0.02, 0.085, 0.16, 14):ToModel()
-    whiskModel.material = mats.steelDark
-    whiskModel.castShadows = true
-    -- 夹子（两根倾斜夹片）
-    U.Box(root, "ToolTongsA", Vector3(0.015, 0.3, 0.02), mats.steelDark,
-        Vector3(toolX, 1.72, 5.0), Quaternion(7, Vector3.RIGHT))
-    U.Box(root, "ToolTongsB", Vector3(0.015, 0.3, 0.02), mats.steelDark,
-        Vector3(toolX, 1.72, 5.0), Quaternion(-7, Vector3.RIGHT))
-    -- 漏勺
-    U.Box(root, "ToolSkimmerHandle", Vector3(0.02, 0.2, 0.02), mats.stainless, Vector3(toolX, 1.77, 5.4))
-    WallDisc("ToolSkimmerHead", 11.93, 1.6, 5.4, 0.1, 0.02, mats.steelDark)
-
-    -- 磁性刀架
-    U.Box(root, "KnifeStrip", Vector3(0.02, 0.03, 1.3), mats.blackMetal, Vector3(11.96, 1.82, 6.9))
-    for i = 0, 2 do
-        local kz = 6.5 + i * 0.4
-        U.Box(root, "KnifeBlade" .. i, Vector3(0.012, 0.22, 0.06), mats.stainless, Vector3(11.95, 1.66, kz))
-        U.Box(root, "KnifeHandle" .. i, Vector3(0.018, 0.1, 0.04), mats.blackMetal, Vector3(11.95, 1.5, kz))
-    end
+    -- 墙面厨具挂板：用贴图表现，整体贴在墙上，不再有悬空的 3D 工具
+    Decals.Place(root, atlas, "utensils", 0.95, Vector3(11.97, 1.6, 4.2), Vector3(-1, 0, 0))
 
     -- 水槽
     U.Box(root, "Sink", Vector3(0.55, 0.08, 0.9), mats.clothDark, Vector3(11.5, 0.96, -2.0))
@@ -511,7 +428,7 @@ end
 function Kitchen.Build(root, mats, atlas)
     flaps_ = {}
     BuildGlassWall(root, mats, atlas)
-    BuildEquipment(root, mats)
+    BuildEquipment(root, mats, atlas)
     BuildDishStation(root, mats)
 end
 

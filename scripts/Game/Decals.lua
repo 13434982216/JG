@@ -187,6 +187,192 @@ function Decals.Create()
         })
     end)
 
+    -- 厨房墙面厨具挂板：用图片表现，避免 3D 小模型不像
+    atlas:Add("utensils", 1200, 560, function(vg, w, h)
+        local steel = nvgRGBA(82, 86, 92, 255)
+        local steelLight = nvgRGBA(146, 150, 156, 255)
+        local steelDark = nvgRGBA(52, 55, 60, 255)
+
+        -- 不锈钢冲孔挂板
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 2, 2, w - 4, h - 4, 26)
+        nvgFillColor(vg, nvgRGBA(126, 130, 135, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 12, 12, w - 24, h - 24, 20)
+        nvgFillColor(vg, nvgRGBA(196, 199, 203, 255))
+        nvgFill(vg)
+
+        nvgFillColor(vg, nvgRGBA(170, 174, 179, 255))
+        for row = 0, 6 do
+            for col = 0, 17 do
+                nvgBeginPath(vg)
+                nvgCircle(vg, 52 + col * 64, 60 + row * 66, 5)
+                nvgFill(vg)
+            end
+        end
+
+        -- 顶部挂杆
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 44, 46, w - 88, 16, 8)
+        nvgFillColor(vg, nvgRGBA(92, 96, 102, 255))
+        nvgFill(vg)
+
+        -- 挂钩
+        nvgStrokeColor(vg, steelDark)
+        nvgStrokeWidth(vg, 5)
+        for _, hx in ipairs({ 150, 300, 440, 580, 700, 820, 960 }) do
+            nvgBeginPath(vg)
+            nvgMoveTo(vg, hx, 62)
+            nvgLineTo(vg, hx, 78)
+            nvgStroke(vg)
+        end
+
+        -- 炒锅
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 142, 70, 16, 170, 8)
+        nvgFillColor(vg, steel)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 150, 310, 96)
+        nvgFillColor(vg, steelDark)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 150, 310, 80)
+        nvgFillColor(vg, steelLight)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 150, 310, 46)
+        nvgFillColor(vg, steel)
+        nvgFill(vg)
+
+        -- 锅盖
+        nvgBeginPath(vg)
+        nvgCircle(vg, 300, 300, 84)
+        nvgFillColor(vg, steel)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 300, 300, 66)
+        nvgStrokeColor(vg, steelLight)
+        nvgStrokeWidth(vg, 12)
+        nvgStroke(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 300, 300, 22)
+        nvgFillColor(vg, steelDark)
+        nvgFill(vg)
+
+        -- 锅铲
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 432, 70, 16, 200, 8)
+        nvgFillColor(vg, steel)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 404, 268, 72, 132, 16)
+        nvgFillColor(vg, steelLight)
+        nvgFill(vg)
+        nvgStrokeColor(vg, steelDark)
+        nvgStrokeWidth(vg, 6)
+        for i = 0, 2 do
+            nvgBeginPath(vg)
+            nvgMoveTo(vg, 424 + i * 16, 300)
+            nvgLineTo(vg, 424 + i * 16, 368)
+            nvgStroke(vg)
+        end
+
+        -- 汤勺
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 572, 70, 16, 200, 8)
+        nvgFillColor(vg, steel)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 580, 326, 64)
+        nvgFillColor(vg, steelDark)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 580, 326, 50)
+        nvgFillColor(vg, steelLight)
+        nvgFill(vg)
+
+        -- 打蛋器
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 692, 70, 16, 150, 8)
+        nvgFillColor(vg, steel)
+        nvgFill(vg)
+        nvgStrokeColor(vg, steelDark)
+        nvgStrokeWidth(vg, 7)
+        nvgBeginPath(vg)
+        nvgMoveTo(vg, 690, 214)
+        nvgBezierTo(vg, 646, 312, 660, 420, 700, 442)
+        nvgBezierTo(vg, 740, 420, 754, 312, 710, 214)
+        nvgStroke(vg)
+        nvgBeginPath(vg)
+        nvgMoveTo(vg, 700, 218)
+        nvgBezierTo(vg, 676, 318, 680, 412, 700, 446)
+        nvgBezierTo(vg, 720, 412, 724, 318, 700, 218)
+        nvgStroke(vg)
+
+        -- 夹子
+        nvgFillColor(vg, steel)
+        nvgBeginPath(vg)
+        nvgMoveTo(vg, 802, 92)
+        nvgLineTo(vg, 772, 430)
+        nvgLineTo(vg, 792, 430)
+        nvgLineTo(vg, 824, 92)
+        nvgClosePath(vg)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgMoveTo(vg, 838, 92)
+        nvgLineTo(vg, 868, 430)
+        nvgLineTo(vg, 848, 430)
+        nvgLineTo(vg, 816, 92)
+        nvgClosePath(vg)
+        nvgFill(vg)
+
+        -- 漏勺
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 952, 70, 16, 200, 8)
+        nvgFillColor(vg, steel)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 960, 326, 70)
+        nvgFillColor(vg, steelDark)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 960, 326, 56)
+        nvgFillColor(vg, steelLight)
+        nvgFill(vg)
+        for i = 0, 2 do
+            for j = 0, 2 do
+                nvgBeginPath(vg)
+                nvgCircle(vg, 936 + i * 24, 302 + j * 24, 6)
+                nvgFillColor(vg, steelDark)
+                nvgFill(vg)
+            end
+        end
+
+        -- 磁性刀架 + 三把刀
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 1004, 100, 150, 14, 7)
+        nvgFillColor(vg, steelDark)
+        nvgFill(vg)
+        for i = 0, 2 do
+            local kx = 1035 + i * 50
+            nvgBeginPath(vg)
+            nvgMoveTo(vg, kx - 11, 118)
+            nvgLineTo(vg, kx + 11, 118)
+            nvgLineTo(vg, kx + 11, 330)
+            nvgLineTo(vg, kx, 352)
+            nvgLineTo(vg, kx - 11, 330)
+            nvgClosePath(vg)
+            nvgFillColor(vg, steelLight)
+            nvgFill(vg)
+            nvgBeginPath(vg)
+            nvgRoundedRect(vg, kx - 12, 118, 24, 64, 8)
+            nvgFillColor(vg, steel)
+            nvgFill(vg)
+        end
+    end)
+
     atlas:Bake()
     return atlas
 end
