@@ -625,7 +625,7 @@ function Cat.Build(root)
     node:AddTag("NoCollision")
 
     local material = Material:new()
-    material:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
+    material:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlit.xml"))
     material:SetTexture(TU_DIFFUSE, tex)
     material:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 1.0, 1.0, 1.0)))
     material.cullMode = CULL_NONE
