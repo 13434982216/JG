@@ -7,16 +7,14 @@ local Kitchen = {}
 
 local GLASS_X = 6.8
 
----@class StaffShutter
----@field panel Node
----@field base Vector3
+---@class SwingFlap
+---@field node Node
 ---@field center Vector3
+---@field openYaw number
 ---@field current number
 
----@type StaffShutter[]
-local shutters_ = {}
-
-local SHUTTER_OPEN_Y = 2.02
+---@type SwingFlap[]
+local flaps_ = {}
 
 --- 现代厨师模型（白 T + 黑围裙 + 黑帽）
 ---@return PropBuilderProp
@@ -42,37 +40,49 @@ local function BuildChefProp()
     return builder:Build()
 end
 
---- 厨房两端的可升降挡板门
+--- 厨房两端的酒吧式摆动小挡板（对开两扇，腰高）
 ---@param root Node
 ---@param mats GameMaterials
 ---@param centerZ number 门洞中心
-local function BuildShutter(root, mats, centerZ)
+local function BuildSwingFlap(root, mats, centerZ)
     local z0 = centerZ - 1.0
     local z1 = centerZ + 1.0
 
+    -- 门框
     U.Box(root, "DoorPostA" .. tostring(centerZ), Vector3(0.16, 3.1, 0.16), mats.blackMetal,
         Vector3(GLASS_X, 1.55, z0))
     U.Box(root, "DoorPostB" .. tostring(centerZ), Vector3(0.16, 3.1, 0.16), mats.blackMetal,
         Vector3(GLASS_X, 1.55, z1))
     U.Box(root, "DoorLintel" .. tostring(centerZ), Vector3(0.16, 0.18, 2.0), mats.blackMetal,
         Vector3(GLASS_X, 3.02, centerZ))
-    U.Box(root, "DoorHeaderBox" .. tostring(centerZ), Vector3(0.38, 0.3, 2.0), mats.blackMetal,
-        Vector3(GLASS_X, 2.3, centerZ))
 
-    local panel = root:CreateChild("StaffShutter" .. tostring(centerZ))
-    panel:AddTag("NoStaticMerge")
-    panel.position = Vector3(GLASS_X, 0, centerZ)
-
-    U.Box(panel, "ShutterBody", Vector3(0.06, 2.2, 1.86), mats.stainless, Vector3(0, 1.1, 0))
-    for i = 0, 3 do
-        U.Box(panel, "ShutterRib" .. i, Vector3(0.075, 0.06, 1.86), mats.darkSteel,
-            Vector3(0, 0.35 + i * 0.5, 0))
-    end
-
-    shutters_[#shutters_ + 1] = {
-        panel = panel,
-        base = Vector3(GLASS_X, 0, centerZ),
+    -- 左扇：铰链在 z0，向 +Z 伸出
+    local leftHinge = root:CreateChild("FlapLeft" .. tostring(centerZ))
+    leftHinge:AddTag("NoStaticMerge")
+    leftHinge.position = Vector3(GLASS_X, 0, z0)
+    U.Box(leftHinge, "LeafBody", Vector3(0.06, 0.72, 0.92), mats.woodLight, Vector3(0, 1.22, 0.48))
+    U.Box(leftHinge, "LeafKick", Vector3(0.075, 0.1, 0.92), mats.blackMetal, Vector3(0, 0.9, 0.48))
+    U.Box(leftHinge, "LeafTop", Vector3(0.075, 0.06, 0.92), mats.blackMetal, Vector3(0, 1.55, 0.48))
+    U.Box(leftHinge, "LeafPlate", Vector3(0.02, 0.22, 0.34), mats.stainless, Vector3(0.04, 1.28, 0.82))
+    flaps_[#flaps_ + 1] = {
+        node = leftHinge,
         center = Vector3(GLASS_X, 0, centerZ),
+        openYaw = -80.0,
+        current = 0.0,
+    }
+
+    -- 右扇：铰链在 z1，向 -Z 伸出
+    local rightHinge = root:CreateChild("FlapRight" .. tostring(centerZ))
+    rightHinge:AddTag("NoStaticMerge")
+    rightHinge.position = Vector3(GLASS_X, 0, z1)
+    U.Box(rightHinge, "LeafBody", Vector3(0.06, 0.72, 0.92), mats.woodLight, Vector3(0, 1.22, -0.48))
+    U.Box(rightHinge, "LeafKick", Vector3(0.075, 0.1, 0.92), mats.blackMetal, Vector3(0, 0.9, -0.48))
+    U.Box(rightHinge, "LeafTop", Vector3(0.075, 0.06, 0.92), mats.blackMetal, Vector3(0, 1.55, -0.48))
+    U.Box(rightHinge, "LeafPlate", Vector3(0.02, 0.22, 0.34), mats.stainless, Vector3(0.04, 1.28, -0.82))
+    flaps_[#flaps_ + 1] = {
+        node = rightHinge,
+        center = Vector3(GLASS_X, 0, centerZ),
+        openYaw = 80.0,
         current = 0.0,
     }
 end
@@ -146,8 +156,8 @@ local function BuildGlassWall(root, mats, atlas)
     end
 
     -- 两端挡板门
-    BuildShutter(root, mats, -7.0)
-    BuildShutter(root, mats, 7.0)
+    BuildSwingFlap(root, mats, -7.0)
+    BuildSwingFlap(root, mats, 7.0)
 end
 
 --- 厨房设备
@@ -236,19 +246,19 @@ local function BuildEquipment(root, mats)
     end
 end
 
---- 玩家靠近时升起挡板
+--- 玩家靠近时推开小挡板
 ---@param position Vector3
 ---@param dt number
 function Kitchen.UpdateDoors(position, dt)
-    for _, shutter in ipairs(shutters_) do
-        local dx = position.x - shutter.center.x
-        local dz = position.z - shutter.center.z
+    for _, flap in ipairs(flaps_) do
+        local dx = position.x - flap.center.x
+        local dz = position.z - flap.center.z
         local target = 0.0
         if dx * dx + dz * dz < 8.0 then
-            target = SHUTTER_OPEN_Y
+            target = flap.openYaw
         end
-        shutter.current = shutter.current + (target - shutter.current) * math.min(1.0, dt * 5.0)
-        shutter.panel.position = Vector3(shutter.base.x, shutter.current, shutter.base.z)
+        flap.current = flap.current + (target - flap.current) * math.min(1.0, dt * 6.0)
+        flap.node.rotation = Quaternion(flap.current, Vector3.UP)
     end
 end
 
@@ -256,7 +266,7 @@ end
 ---@param mats GameMaterials
 ---@param atlas DecalAtlas
 function Kitchen.Build(root, mats, atlas)
-    shutters_ = {}
+    flaps_ = {}
     BuildGlassWall(root, mats, atlas)
     BuildEquipment(root, mats)
 end
