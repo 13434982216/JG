@@ -10,7 +10,7 @@ function Decals.Create()
 
     -- 门头灯箱：黑底白字 + 红色细线
     atlas:Add("sign", 1400, 220, function(vg, w, h)
-        DecalAtlas.Text(vg, "444号快餐店", w / 2, 92, {
+        DecalAtlas.Text(vg, "清馨快餐店", w / 2, 92, {
             size = 126, maxWidth = w - 140, spacing = 6, color = nvgRGBA(248, 248, 246, 255),
         })
         DecalAtlas.Text(vg, "FAST  FOOD  ·  SINCE  2026", w / 2, 178, {
@@ -24,8 +24,8 @@ function Decals.Create()
 
     -- 墙面 LOGO
     atlas:Add("logo", 512, 512, function(vg, w, h)
-        DecalAtlas.Text(vg, "444", w / 2, 232, {
-            size = 210, spacing = 8, color = nvgRGBA(246, 246, 244, 255),
+        DecalAtlas.Text(vg, "清馨", w / 2, 232, {
+            size = 190, spacing = 18, color = nvgRGBA(246, 246, 244, 255),
         })
         nvgBeginPath(vg)
         nvgRect(vg, 96, 352, w - 192, 14)
@@ -105,6 +105,21 @@ function Decals.Create()
         nvgStrokeColor(vg, nvgRGBA(236, 40, 60, 180))
         nvgStrokeWidth(vg, 4)
         nvgStroke(vg)
+    end)
+
+    -- 点餐 / 取餐
+    atlas:Add("service", 720, 160, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 0, 0, w, h, 12)
+        nvgFillColor(vg, nvgRGBA(22, 22, 24, 255))
+        nvgFill(vg)
+
+        DecalAtlas.Text(vg, "点餐 · 取餐", w / 2, 72, {
+            size = 58, spacing = 8, color = nvgRGBA(250, 250, 248, 255),
+        })
+        DecalAtlas.Text(vg, "ORDER · PICK UP", w / 2, 126, {
+            size = 22, spacing = 6, color = nvgRGBA(200, 200, 196, 255),
+        })
     end)
 
     -- 传菜口

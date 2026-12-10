@@ -1,4 +1,4 @@
--- 444号快餐店 —— 3D 场景漫游
+-- 清馨快餐店 —— 3D 场景漫游
 local UI = require("urhox-libs/UI")
 local VirtualControls = require("urhox-libs/UI/VirtualControls")
 local PlatformUtils = require("urhox-libs/Platform/PlatformUtils")
@@ -16,15 +16,17 @@ local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
 
 local CONFIG = {
-    Title = "444号快餐店",
-    Speed = 6.0,
-    FastSpeed = 14.0,
+    Title = "清馨快餐店",
+    Speed = 4.5,
+    FastSpeed = 9.0,
     MouseSensitivity = 0.12,
 }
 
 ---@type Label
 local fpsLabel_
 local fpsTimer_ = 0.0
+local EYE_HEIGHT = 1.7
+local lastZ_ = 6.5
 
 function Start()
     graphics.windowTitle = CONFIG.Title
@@ -45,7 +47,7 @@ function Start()
     CreateTouchControls()
 
     SubscribeToEvent("Update", "HandleUpdate")
-    print("=== 444号快餐店 场景已加载 ===")
+    print("=== 清馨快餐店 场景已加载 ===")
 end
 
 function Stop()
@@ -75,7 +77,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(-3.0, 1.8, 6.5)
+    cameraNode_.position = Vector3(-3.0, EYE_HEIGHT, 6.5)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 
     local camera = cameraNode_:CreateComponent("Camera")
@@ -87,7 +89,7 @@ function SetupCamera()
 end
 
 function CreateUI()
-    local hintText = "WASD 移动  ·  右键拖动视角  ·  Space / C 升降  ·  Shift 加速"
+    local hintText = "WASD 移动  ·  右键拖动视角  ·  Shift 加速"
     if PlatformUtils.NeedsVirtualJoystick() then
         hintText = "左下摇杆移动  ·  右侧拖动转视角"
     end
@@ -120,7 +122,7 @@ function CreateUI()
                 borderRadius = 10,
                 children = {
                     UI.Label {
-                        text = "444号快餐店",
+                        text = "清馨快餐店",
                         fontSize = 24,
                         fontWeight = "bold",
                         fontColor = { 255, 213, 120, 255 },
@@ -181,7 +183,7 @@ function CreateTouchControls()
         end,
     })
 
-    print("[444] 触屏控制已启用")
+    print("[清馨] 触屏控制已启用")
 end
 
 ---@param eventType string
@@ -231,16 +233,34 @@ function HandleCamera(dt)
         cameraNode_:Translate(Vector3(touchMoveX_, 0, -touchMoveY_) * dt * speed)
     end
 
-    if input:GetKeyDown(KEY_SPACE) then
-        cameraNode_:Translate(Vector3(0, 1, 0) * dt * speed, TS_WORLD)
-    end
-    if input:GetKeyDown(KEY_C) then
-        cameraNode_:Translate(Vector3(0, -1, 0) * dt * speed, TS_WORLD)
+    -- 平面移动：锁定视高，处理墙体和点餐台边界
+    local pos = cameraNode_.position
+
+    if pos.z < 8.3 then
+        if pos.x < -11.3 then pos.x = -11.3 end
+        if pos.x > 7.55 then pos.x = 7.55 end
+        if pos.z < -7.4 then pos.z = -7.4 end
     end
 
-    local pos = cameraNode_.position
-    if pos.y < 0.35 then
-        pos.y = 0.35
-        cameraNode_.position = pos
+    if pos.z > -0.3 and pos.z < 4.3 and pos.x > 7.15 then
+        pos.x = 7.15
     end
+
+    if pos.z > 7.55 and pos.z < 8.35 and math.abs(pos.x) > 1.95 then
+        if lastZ_ <= 7.55 then
+            pos.z = 7.55
+        else
+            pos.z = 8.35
+        end
+    end
+
+    if pos.z >= 8.3 then
+        if pos.x < -14.0 then pos.x = -14.0 end
+        if pos.x > 14.0 then pos.x = 14.0 end
+        if pos.z > 14.0 then pos.z = 14.0 end
+    end
+
+    pos.y = EYE_HEIGHT
+    cameraNode_.position = pos
+    lastZ_ = pos.z
 end

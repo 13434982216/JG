@@ -99,43 +99,25 @@ function Furniture.Build(root, mats, atlas)
         end
     end
 
-    -- 收银 / 取餐台
-    U.Box(root, "CounterBody", Vector3(6.4, 1.05, 0.9), mats.wallWhite, Vector3(-8.6, 0.525, 6.9))
-    U.Box(root, "CounterKick", Vector3(6.42, 0.16, 0.92), mats.blackMetal, Vector3(-8.6, 0.08, 6.9))
-    U.Box(root, "CounterTop", Vector3(6.5, 0.06, 1.0), mats.woodLight, Vector3(-8.6, 1.08, 6.9))
-    U.Box(root, "CounterPanel", Vector3(6.2, 0.46, 0.03), mats.blackMetal, Vector3(-8.6, 0.72, 6.44))
-    U.Box(root, "CounterStripe", Vector3(6.2, 0.06, 0.035), mats.accentYellow, Vector3(-8.6, 0.5, 6.438))
+    -- 原收银位置改为自助餐具 / 饮料台
+    U.Box(root, "SelfServeCabinet", Vector3(3.4, 0.9, 0.62), mats.wallWhite, Vector3(-8.6, 0.45, 6.9))
+    U.Box(root, "SelfServeKick", Vector3(3.42, 0.14, 0.64), mats.blackMetal, Vector3(-8.6, 0.07, 6.9))
+    U.Box(root, "SelfServeTop", Vector3(3.5, 0.06, 0.7), mats.woodLight, Vector3(-8.6, 0.93, 6.9))
 
-    -- 收银机
-    U.Box(root, "CashBase", Vector3(0.5, 0.12, 0.34), mats.blackMetal, Vector3(-10.3, 1.17, 6.9))
-    U.Box(root, "CashStand", Vector3(0.12, 0.3, 0.12), mats.blackMetal, Vector3(-10.3, 1.35, 6.82))
-    local screenNode = U.Box(root, "CashScreen", Vector3(0.5, 0.34, 0.04), mats.blackMetal,
-        Vector3(-10.3, 1.58, 6.8), Quaternion(-14, Vector3.RIGHT))
-    local screenFace = screenNode:CreateChild("ScreenFace")
-    local screenModel = screenFace:CreateComponent("StaticModel")
-    screenModel.model = ChamferBoxGeometry(0.42, 0.26, 0.01, 0.003):Translate(0, 0, -0.026):ToModel()
-    screenModel.material = mats.whiteGlow
-    screenModel.castShadows = false
-
-    -- 玻璃冷藏展示柜
-    U.Box(root, "DisplayBase", Vector3(1.7, 0.12, 0.72), mats.stainless, Vector3(-6.3, 1.17, 6.9))
-    U.Box(root, "DisplayCase", Vector3(1.7, 0.56, 0.72), mats.glass, Vector3(-6.3, 1.51, 6.9), nil, false)
-    U.Box(root, "FoodTray1", Vector3(0.5, 0.1, 0.4), mats.foodYellow, Vector3(-6.7, 1.28, 6.9))
-    U.Box(root, "FoodTray2", Vector3(0.5, 0.1, 0.4), mats.foodRed, Vector3(-6.0, 1.28, 6.9))
-
-    -- 餐盘叠放
     for i = 0, 3 do
-        U.Box(root, "PlateStack" .. i, Vector3(0.4, 0.02, 0.4), mats.porcelain, Vector3(-8.0, 1.13 + i * 0.025, 6.9))
+        U.Box(root, "TrayStack" .. i, Vector3(0.5, 0.02, 0.38), mats.porcelain,
+            Vector3(-9.7, 0.97 + i * 0.025, 6.9))
     end
+    U.Box(root, "CutleryHolder", Vector3(0.16, 0.24, 0.16), mats.stainless, Vector3(-8.9, 1.08, 6.9))
+    U.Box(root, "NapkinHolder", Vector3(0.2, 0.18, 0.14), mats.porcelain, Vector3(-8.5, 1.05, 6.9))
 
-    -- 悬挂菜单灯箱
-    U.Box(root, "MenuBoard", Vector3(2.5, 1.35, 0.1), mats.blackMetal, Vector3(-8.6, 3.05, 6.75))
-    Decals.Place(root, atlas, "menu", 1.15, Vector3(-8.6, 3.05, 6.69), Vector3(0, 0, -1))
-    U.Box(root, "MenuHangerL", Vector3(0.02, 1.1, 0.02), mats.steelDark, Vector3(-9.4, 3.75, 6.75))
-    U.Box(root, "MenuHangerR", Vector3(0.02, 1.1, 0.02), mats.steelDark, Vector3(-7.8, 3.75, 6.75))
+    U.Box(root, "DrinkMachine", Vector3(0.46, 0.62, 0.4), mats.stainless, Vector3(-7.5, 1.27, 6.9))
+    U.Box(root, "DrinkPanel", Vector3(0.4, 0.26, 0.02), mats.blackMetal, Vector3(-7.5, 1.4, 6.69))
+    U.Box(root, "DrinkNozzle1", Vector3(0.05, 0.1, 0.05), mats.steelDark, Vector3(-7.58, 1.04, 6.74))
+    U.Box(root, "DrinkNozzle2", Vector3(0.05, 0.1, 0.05), mats.steelDark, Vector3(-7.42, 1.04, 6.74))
 
-    -- 自助点餐机（屏幕朝向入口）
-    local kiosk = U.Pivot(root, "Kiosk", Vector3(4.2, 0, 6.45))
+    -- 自助点餐机（靠近厨房点餐台）
+    local kiosk = U.Pivot(root, "Kiosk", Vector3(5.2, 0, 5.3))
     U.Box(kiosk, "KioskBase", Vector3(0.55, 1.0, 0.45), mats.blackMetal, Vector3(0, 0.5, 0))
     U.Box(kiosk, "KioskNeck", Vector3(0.16, 0.35, 0.16), mats.blackMetal, Vector3(0, 1.17, 0))
     U.Box(kiosk, "KioskScreen", Vector3(0.6, 0.86, 0.08), mats.blackMetal, Vector3(0, 1.62, 0))

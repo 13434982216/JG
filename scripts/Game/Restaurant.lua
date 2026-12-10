@@ -1,4 +1,4 @@
--- 444号快餐店：场景总装
+-- 清馨快餐店：场景总装
 local Materials = require("Game.Materials")
 local Decals = require("Game.Decals")
 local Room = require("Game.Room")
@@ -26,7 +26,7 @@ function Restaurant.Build(scene)
     merger.cellSize = 16
     merger.instanceThreshold = 8
     merger:Merge()
-    print(string.format("[444] 场景搭建完成：合并 %d 个模型为 %d 个批次，%d 个保持原样",
+    print(string.format("[清馨] 场景搭建完成：合并 %d 个模型为 %d 个批次，%d 个保持原样",
         merger.numSourceDrawables, merger.numMergedDrawables, merger.numSkipped))
 end
 
