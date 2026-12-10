@@ -124,11 +124,11 @@ function Decor.Build(root, mats, atlas)
         signLight.castShadows = false
     end
 
-    -- 分类垃圾桶（放在储物架左侧，避免挡住货架）
-    U.Box(root, "BinLeft", Vector3(0.46, 0.85, 0.46), mats.blackMetal, Vector3(7.95, 0.425, 7.05))
-    U.Box(root, "BinLeftLid", Vector3(0.48, 0.05, 0.48), mats.accentRed, Vector3(7.95, 0.87, 7.05))
-    U.Box(root, "BinRight", Vector3(0.46, 0.85, 0.46), mats.blackMetal, Vector3(8.5, 0.425, 7.05))
-    U.Box(root, "BinRightLid", Vector3(0.48, 0.05, 0.48), mats.accentYellow, Vector3(8.5, 0.87, 7.05))
+    -- 分类垃圾桶（放在北端洗碗台旁，不挡储物架）
+    U.Box(root, "BinLeft", Vector3(0.46, 0.85, 0.46), mats.blackMetal, Vector3(9.9, 0.425, -7.55))
+    U.Box(root, "BinLeftLid", Vector3(0.48, 0.05, 0.48), mats.accentRed, Vector3(9.9, 0.87, -7.55))
+    U.Box(root, "BinRight", Vector3(0.46, 0.85, 0.46), mats.blackMetal, Vector3(10.45, 0.425, -7.55))
+    U.Box(root, "BinRightLid", Vector3(0.48, 0.05, 0.48), mats.accentYellow, Vector3(10.45, 0.87, -7.55))
 end
 
 return Decor

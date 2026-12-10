@@ -806,63 +806,40 @@ end
 --- 厨房左端储物角：多层货架、米袋纸箱，底层留作猫窝
 ---@param root Node
 ---@param mats GameMaterials
-local function BuildPantryCorner(root, mats)
-    local cx, cz = 10.0, 7.72
-    local W, D = 2.4, 0.46
-    local shelfYs = { 0.80, 1.30, 1.80 }
-    local postH = 2.05
+---@param atlas DecalAtlas
+local function BuildPantryCorner(root, mats, atlas)
+    local cx, cz = 10.0, 7.68
+    local W, D = 3.2, 0.56
+    local shelfYs = { 0.85, 1.42, 1.99 }
+    local postH = 2.28
 
     -- 立柱
-    for _, dx in ipairs({ -1.16, 1.16 }) do
-        for _, dz in ipairs({ -0.19, 0.19 }) do
-            U.Box(root, "PantryPost", Vector3(0.045, postH, 0.045), mats.blackMetal,
+    for _, dx in ipairs({ -1.56, 1.56 }) do
+        for _, dz in ipairs({ -0.25, 0.25 }) do
+            U.Box(root, "PantryPost", Vector3(0.05, postH, 0.05), mats.blackMetal,
                 Vector3(cx + dx, postH / 2, cz + dz))
         end
     end
 
     -- 层板 + 背板
     for i, y in ipairs(shelfYs) do
-        U.Box(root, "PantryBoard" .. i, Vector3(W, 0.05, D), mats.woodDark, Vector3(cx, y, cz))
+        U.Box(root, "PantryBoard" .. i, Vector3(W, 0.06, D), mats.woodDark, Vector3(cx, y, cz))
     end
-    U.Box(root, "PantryBack", Vector3(W, postH, 0.02), mats.woodDark, Vector3(cx, postH / 2, cz + 0.225))
+    U.Box(root, "PantryBack", Vector3(W, postH, 0.02), mats.woodDark, Vector3(cx, postH / 2, cz + 0.275))
 
-    --- 米袋：布袋 + 顶部收口 + 红色束带 + 白色标牌
+    --- 方米袋：袋体 + 收口 + 束带 + 食材标签
     ---@param sx number
-    ---@param sy number
+    ---@param sy number 袋体中心高度
     ---@param sz number
-    ---@param tilt number
-    local function AddRiceSack(sx, sy, sz, tilt)
-        local sack = root:CreateChild("RiceSack")
-        sack.position = Vector3(sx, sy, sz)
-        sack.rotation = Quaternion(tilt, Vector3.FORWARD)
-        local bagModel = sack:CreateComponent("StaticModel")
-        bagModel.model = CylinderGeometry(0.16, 0.19, 0.34, 16):ToModel()
-        bagModel.material = mats.fabricCream
-        bagModel.castShadows = true
-
-        -- 顶部收口
-        local neck = sack:CreateChild("SackNeck")
-        neck.position = Vector3(0, 0.19, 0)
-        neck.scale = Vector3(1, 0.55, 1)
-        local neckModel = neck:CreateComponent("StaticModel")
-        neckModel.model = SphereGeometry(0.1, 14, 10):ToModel()
-        neckModel.material = mats.fabricCream
-        neckModel.castShadows = true
-
-        -- 红色束带
-        local band = sack:CreateChild("SackBand")
-        band.position = Vector3(0, 0.115, 0)
-        local bandModel = band:CreateComponent("StaticModel")
-        bandModel.model = CylinderGeometry(0.172, 0.176, 0.035, 16):ToModel()
-        bandModel.material = mats.accentRed
-        bandModel.castShadows = true
-
-        -- 正面白色标牌（朝 -X）
-        U.Box(sack, "SackLabel", Vector3(0.004, 0.1, 0.12), mats.whitePaint,
-            Vector3(-0.175, 0.0, 0), nil, false)
+    ---@param labelName string
+    local function AddRiceBag(sx, sy, sz, labelName)
+        U.Box(root, "RiceBagBase", Vector3(0.44, 0.38, 0.32), mats.fabricCream, Vector3(sx, sy, sz))
+        U.Box(root, "RiceBagTop", Vector3(0.36, 0.14, 0.26), mats.fabricCream, Vector3(sx, sy + 0.25, sz))
+        U.Box(root, "RiceBagBand", Vector3(0.46, 0.04, 0.34), mats.accentRed, Vector3(sx, sy + 0.16, sz))
+        Decals.Place(root, atlas, labelName, 0.2, Vector3(sx - 0.221, sy - 0.015, sz), Vector3(-1, 0, 0))
     end
 
-    --- 纸箱：箱体 + 顶部胶带 + 侧面标签
+    --- 纸箱：箱体 + 顶部胶带 + 食材标签
     ---@param sx number
     ---@param sy number
     ---@param sz number
@@ -877,60 +854,51 @@ local function BuildPantryCorner(root, mats)
         -- 顶盖接缝
         U.Box(root, "CartonSeam", Vector3(0.005, 0.004, sd), mats.blackMetal,
             Vector3(sx, sy + sh / 2 + 0.004, sz), nil, false)
-        -- 侧面标签（朝 -X）
-        U.Box(root, "CartonTag", Vector3(0.004, 0.1, sw * 0.32), mats.accentYellow,
-            Vector3(sx - sw / 2 - 0.002, sy + 0.02, sz), nil, false)
+        Decals.Place(root, atlas, "label_carton", math.min(sh * 0.6, 0.2),
+            Vector3(sx - sw / 2 - 0.004, sy, sz), Vector3(-1, 0, 0))
     end
 
-    --- 调料罐
+    --- 玻璃储物罐：内容物 + 玻璃罐 + 木盖 + 标签
     ---@param sx number
-    ---@param sy number
+    ---@param sy number 罐体中心高度
     ---@param sz number
-    ---@param capMat Material
-    local function AddJar(sx, sy, sz, capMat)
-        local jar = root:CreateChild("PantryJar")
+    ---@param contentMat Material
+    ---@param labelName string
+    local function AddCanister(sx, sy, sz, contentMat, labelName)
+        U.Box(root, "CanisterContent", Vector3(0.125, 0.17, 0.105), contentMat, Vector3(sx, sy - 0.01, sz))
+        local jar = root:CreateChild("Canister")
         jar.position = Vector3(sx, sy, sz)
         local jarModel = jar:CreateComponent("StaticModel")
-        jarModel.model = CylinderGeometry(0.07, 0.07, 0.2, 16):ToModel()
-        jarModel.material = mats.porcelain
-        jarModel.castShadows = true
-        local cap = jar:CreateChild("JarCap")
-        cap.position = Vector3(0, 0.11, 0)
-        local capModel = cap:CreateComponent("StaticModel")
-        capModel.model = CylinderGeometry(0.075, 0.075, 0.035, 16):ToModel()
-        capModel.material = capMat
-        capModel.castShadows = true
-        U.Box(jar, "JarLabel", Vector3(0.004, 0.09, 0.07), mats.whitePaint,
-            Vector3(-0.068, -0.01, 0), nil, false)
+        jarModel.model = ChamferBoxGeometry(0.16, 0.24, 0.14, 0.02):ToModel()
+        jarModel.material = mats.glass
+        jarModel.castShadows = false
+        U.Box(root, "CanisterLid", Vector3(0.17, 0.03, 0.15), mats.woodDark, Vector3(sx, sy + 0.135, sz))
+        Decals.Place(root, atlas, labelName, 0.07, Vector3(sx - 0.082, sy - 0.01, sz), Vector3(-1, 0, 0))
     end
 
-    -- 第一层：米袋 + 罐子 + 一叠碗
-    AddRiceSack(9.15, 0.995, 7.70, 0)
-    AddRiceSack(9.55, 1.00, 7.74, 6)
-    AddJar(9.95, 0.925, 7.72, mats.accentRed)
-    AddJar(10.24, 0.925, 7.72, mats.accentYellow)
-    for i = 0, 2 do
-        local bowl = root:CreateChild("PantryBowl" .. i)
-        bowl.position = Vector3(10.62, 0.855 + i * 0.035, 7.72)
-        local bowlModel = bowl:CreateComponent("StaticModel")
-        bowlModel.model = CylinderGeometry(0.1, 0.062, 0.05, 20):ToModel()
-        bowlModel.material = mats.porcelain
-        bowlModel.castShadows = true
-    end
+    -- 第一层：大米 / 面粉 / 黄豆 / 糖 / 盐
+    AddRiceBag(8.95, 1.07, 7.68, "label_rice")
+    AddRiceBag(9.45, 1.07, 7.68, "label_rice")
+    AddRiceBag(9.95, 1.07, 7.68, "label_flour")
+    AddRiceBag(10.45, 1.07, 7.68, "label_soy")
+    AddCanister(10.95, 0.98, 7.68, mats.rice, "label_sugar")
+    AddCanister(11.25, 0.98, 7.68, mats.porcelain, "label_salt")
 
-    -- 第二层：纸箱 + 塑料周转箱
-    AddCarton(9.35, 1.495, 7.72, 0.54, 0.34, 0.38)
-    AddCarton(10.0, 1.475, 7.72, 0.44, 0.30, 0.34)
-    U.Box(root, "PantryCrate", Vector3(0.52, 0.28, 0.36), mats.plasticCrate, Vector3(10.62, 1.465, 7.72))
-    U.Box(root, "PantryCrateRim", Vector3(0.54, 0.03, 0.38), mats.plasticCrate, Vector3(10.62, 1.59, 7.72))
+    -- 第二层：生鲜纸箱 + 周转箱 + 红豆罐
+    AddCarton(9.1, 1.65, 7.68, 0.62, 0.4, 0.42)
+    AddCarton(9.95, 1.63, 7.68, 0.5, 0.36, 0.38)
+    U.Box(root, "PantryCrate", Vector3(0.6, 0.32, 0.4), mats.plasticCrate, Vector3(10.75, 1.61, 7.68))
+    U.Box(root, "PantryCrateRim", Vector3(0.62, 0.035, 0.42), mats.plasticCrate, Vector3(10.75, 1.78, 7.68))
+    AddCanister(11.35, 1.57, 7.68, mats.foodRed, "label_bean")
 
-    -- 第三层：纸箱 + 斜靠米袋
-    AddCarton(9.45, 1.985, 7.72, 0.5, 0.32, 0.38)
-    AddRiceSack(10.32, 2.0, 7.72, -12)
-    AddJar(10.9, 1.925, 7.72, mats.accentYellow)
+    -- 第三层：米袋 + 纸箱 + 备用罐
+    AddRiceBag(9.15, 2.21, 7.68, "label_rice")
+    AddCarton(10.0, 2.19, 7.68, 0.56, 0.34, 0.4)
+    AddCanister(10.75, 2.13, 7.68, mats.rice, "label_sugar")
+    AddCanister(11.1, 2.13, 7.68, mats.foodRed, "label_bean")
 
     -- 底层猫窝：软垫 + 蜷着的小猫（收在货架进深内，避免穿过玻璃墙）
-    local catX, catZ = 9.8, 7.62
+    local catX, catZ = 10.0, 7.60
 
     local bed = root:CreateChild("CatBed")
     bed.position = Vector3(catX, 0.04, catZ)
@@ -1118,7 +1086,7 @@ function Kitchen.Build(root, mats, atlas)
     BuildGlassWall(root, mats, atlas)
     BuildKitchenWallpaper(root, mats, atlas)
     BuildEquipment(root, mats, atlas)
-    BuildPantryCorner(root, mats)
+    BuildPantryCorner(root, mats, atlas)
     BuildDishStation(root, mats)
 end
 

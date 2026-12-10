@@ -323,6 +323,31 @@ function Decals.Create()
         end
     end)
 
+    -- 储物架上的食材标签
+    local function AddPantryLabel(name, title, subtitle, bg, fg)
+        atlas:Add(name, 256, 128, function(vg, w, h)
+            nvgBeginPath(vg)
+            nvgRoundedRect(vg, 0, 0, w, h, 12)
+            nvgFillColor(vg, bg)
+            nvgFill(vg)
+            nvgBeginPath(vg)
+            nvgRoundedRect(vg, 9, 9, w - 18, h - 18, 7)
+            nvgStrokeColor(vg, fg)
+            nvgStrokeWidth(vg, 3)
+            nvgStroke(vg)
+            DecalAtlas.Text(vg, title, w / 2, h / 2 - 10, { size = 44, spacing = 2, color = fg })
+            DecalAtlas.Text(vg, subtitle, w / 2, h / 2 + 32, { size = 18, spacing = 1, color = fg })
+        end)
+    end
+
+    AddPantryLabel("label_rice", "东北大米", "RICE  25KG", nvgRGBA(242, 236, 222, 255), nvgRGBA(150, 30, 24, 255))
+    AddPantryLabel("label_flour", "高筋面粉", "FLOUR  10KG", nvgRGBA(245, 244, 240, 255), nvgRGBA(34, 82, 140, 255))
+    AddPantryLabel("label_soy", "精选黄豆", "SOYBEAN", nvgRGBA(238, 226, 190, 255), nvgRGBA(110, 74, 28, 255))
+    AddPantryLabel("label_carton", "生鲜食材", "FOOD · CHILLED", nvgRGBA(214, 184, 138, 255), nvgRGBA(140, 32, 26, 255))
+    AddPantryLabel("label_sugar", "白砂糖", "SUGAR", nvgRGBA(246, 244, 238, 255), nvgRGBA(80, 80, 84, 255))
+    AddPantryLabel("label_salt", "食用盐", "SALT", nvgRGBA(246, 246, 244, 255), nvgRGBA(68, 96, 120, 255))
+    AddPantryLabel("label_bean", "红豆", "RED BEAN", nvgRGBA(238, 226, 208, 255), nvgRGBA(128, 40, 30, 255))
+
     -- 电饭煲里的熟米饭
     atlas:Add("rice", 512, 512, function(vg, w, h)
         local cxp, cyp = w / 2, h / 2
