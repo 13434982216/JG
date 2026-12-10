@@ -122,10 +122,20 @@ function Decor.Build(root, mats, atlas)
         local light = node:CreateComponent("Light")
         light.lightType = LIGHT_POINT
         light.color = Color(1.0, 0.92, 0.80)
-        light.brightness = 10.0
+        light.brightness = 6.0
         light.range = 10.0
         light.castShadows = false
     end
+
+    -- 招牌射灯
+    local signLightNode = root:CreateChild("SignLight")
+    signLightNode.position = Vector3(0, 4.35, 9.75)
+    local signLight = signLightNode:CreateComponent("Light")
+    signLight.lightType = LIGHT_POINT
+    signLight.color = Color(1.0, 0.95, 0.86)
+    signLight.brightness = 12.0
+    signLight.range = 5.0
+    signLight.castShadows = false
 
     -- 分类垃圾桶
     U.Box(root, "BinLeft", Vector3(0.46, 0.85, 0.46), mats.blackMetal, Vector3(9.7, 0.425, 7.05))
