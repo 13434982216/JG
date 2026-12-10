@@ -16,6 +16,8 @@ local HOOD_X = GLASS_X + 0.55
 ---@field center Vector3
 ---@field openYaw number
 ---@field current number
+---@field side number
+---@field active boolean
 
 ---@type SwingFlap[]
 local flaps_ = {}
@@ -73,6 +75,8 @@ local function BuildSwingFlap(root, mats, centerZ)
         center = Vector3(GLASS_X, 0, centerZ),
         openYaw = -80.0,
         current = 0.0,
+        side = 1.0,
+        active = false,
     }
 
     -- 右扇：铰链在 z1，向 -Z 伸出
@@ -88,6 +92,8 @@ local function BuildSwingFlap(root, mats, centerZ)
         center = Vector3(GLASS_X, 0, centerZ),
         openYaw = 80.0,
         current = 0.0,
+        side = 1.0,
+        active = false,
     }
 end
 
@@ -256,22 +262,38 @@ local function BuildEquipment(root, mats)
 end
 
 --- 玩家靠近时推开小挡板
+--- 感应圈做迟滞（0~2.83m 进入、超过 3.46m 才退出），开启方向在进入时锁一次；
+--- 否则站在门口左右微动时方向每帧翻转，挡板会高频来回摆
 ---@param position Vector3
 ---@param dt number
 function Kitchen.UpdateDoors(position, dt)
     for _, flap in ipairs(flaps_) do
         local dx = position.x - flap.center.x
         local dz = position.z - flap.center.z
-        local target = 0.0
-        if dx * dx + dz * dz < 8.0 then
-            -- 朝玩家所在一侧打开
-            local side = 1.0
-            if position.x < flap.center.x then
-                side = -1.0
+        local distSq = dx * dx + dz * dz
+
+        if flap.active then
+            if distSq > 12.0 then
+                flap.active = false
             end
-            target = flap.openYaw * side
+        elseif distSq < 8.0 then
+            flap.active = true
+            if dx > 0.2 then
+                flap.side = 1.0
+            elseif dx < -0.2 then
+                flap.side = -1.0
+            end
         end
+
+        local target = 0.0
+        if flap.active then
+            target = flap.openYaw * flap.side
+        end
+
         flap.current = flap.current + (target - flap.current) * math.min(1.0, dt * 6.0)
+        if math.abs(flap.current) < 0.05 then
+            flap.current = 0.0
+        end
         flap.node.rotation = Quaternion(flap.current, Vector3.UP)
     end
 end
