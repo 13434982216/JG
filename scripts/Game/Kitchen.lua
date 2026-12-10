@@ -9,6 +9,12 @@ local BASE_X = GLASS_X + 0.45
 local SERVICE_X = GLASS_X - 0.35
 local BACK_X = 11.5
 
+-- 收银台面上的餐盘槽（横向：z 方向更长），槽口与台面齐平
+local SLOT_CZ = 3.4
+local SLOT_HOLE_W = 0.45 -- 沿 x（进深）
+local SLOT_HOLE_D = 0.57 -- 沿 z（左右横向）
+local SLOT_LINING = 0.015
+
 ---@class SwingFlap
 ---@field node Node
 ---@field center Vector3
@@ -71,48 +77,35 @@ local function BuildSwingFlap(root, mats, centerZ)
     }
 end
 
---- 收银机台面左侧的餐盘槽：按快餐餐盘尺寸留口，后续把餐盘套进去即可
+--- 收银台面上的餐盘槽：在台面开洞下凹，槽口与台面齐平，横向更宽
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildFastFoodSlot(root, mats)
     local cx = BASE_X
-    local cz = 3.4
-    local topY = 1.11
+    local cz = SLOT_CZ
+    local holeMinX = cx - SLOT_HOLE_W / 2
+    local holeMaxX = cx + SLOT_HOLE_W / 2
+    local holeMinZ = cz - SLOT_HOLE_D / 2
+    local holeMaxZ = cz + SLOT_HOLE_D / 2
+    local t = SLOT_LINING
 
-    -- 槽口内尺寸比常见餐盘（约 45 x 35 cm）略小，餐盘边缘正好搭在槽沿上
-    local innerW, innerD = 0.42, 0.32
-    local wall = 0.04
-    local rimH = 0.06
-    local outerW = innerW + wall * 2
-    local outerD = innerD + wall * 2
+    -- 槽底：比台面低约 5cm
+    U.Box(root, "TraySlotBottom", Vector3(SLOT_HOLE_W - 2 * t, 0.01, SLOT_HOLE_D - 2 * t), mats.darkSteel,
+        Vector3(cx, 1.055, cz))
 
-    -- 槽底（深色）
-    U.Box(root, "TraySlotBottom", Vector3(innerW, 0.012, innerD), mats.darkSteel,
-        Vector3(cx, topY + 0.006, cz))
+    -- 槽内壁，顶部与台面齐平，不凸出台面
+    U.Box(root, "TraySlotWallW", Vector3(t, 0.06, SLOT_HOLE_D), mats.darkSteel,
+        Vector3(holeMinX + t / 2, 1.08, cz))
+    U.Box(root, "TraySlotWallE", Vector3(t, 0.06, SLOT_HOLE_D), mats.darkSteel,
+        Vector3(holeMaxX - t / 2, 1.08, cz))
+    U.Box(root, "TraySlotWallN", Vector3(SLOT_HOLE_W, 0.06, t), mats.darkSteel,
+        Vector3(cx, 1.08, holeMinZ + t / 2))
+    U.Box(root, "TraySlotWallS", Vector3(SLOT_HOLE_W, 0.06, t), mats.darkSteel,
+        Vector3(cx, 1.08, holeMaxZ - t / 2))
 
-    -- 深色槽壁
-    U.Box(root, "TraySlotWallFront", Vector3(wall, rimH, outerD), mats.darkSteel,
-        Vector3(cx - innerW / 2 - wall / 2, topY + rimH / 2, cz))
-    U.Box(root, "TraySlotWallBack", Vector3(wall, rimH, outerD), mats.darkSteel,
-        Vector3(cx + innerW / 2 + wall / 2, topY + rimH / 2, cz))
-    U.Box(root, "TraySlotWallL", Vector3(outerW, rimH, wall), mats.darkSteel,
-        Vector3(cx, topY + rimH / 2, cz - innerD / 2 - wall / 2))
-    U.Box(root, "TraySlotWallR", Vector3(outerW, rimH, wall), mats.darkSteel,
-        Vector3(cx, topY + rimH / 2, cz + innerD / 2 + wall / 2))
-
-    -- 不锈钢槽沿（餐盘搭在这里）
-    U.Box(root, "TraySlotLipFront", Vector3(wall + 0.03, 0.015, outerD + 0.03), mats.stainless,
-        Vector3(cx - innerW / 2 - wall / 2, topY + rimH, cz))
-    U.Box(root, "TraySlotLipBack", Vector3(wall + 0.03, 0.015, outerD + 0.03), mats.stainless,
-        Vector3(cx + innerW / 2 + wall / 2, topY + rimH, cz))
-    U.Box(root, "TraySlotLipL", Vector3(outerW + 0.03, 0.015, wall + 0.03), mats.stainless,
-        Vector3(cx, topY + rimH, cz - innerD / 2 - wall / 2))
-    U.Box(root, "TraySlotLipR", Vector3(outerW + 0.03, 0.015, wall + 0.03), mats.stainless,
-        Vector3(cx, topY + rimH, cz + innerD / 2 + wall / 2))
-
-    -- 顾客侧黄色标识条
-    U.Box(root, "TraySlotStripe", Vector3(0.02, 0.05, outerD - 0.08), mats.accentYellow,
-        Vector3(cx - outerW / 2 - 0.005, topY + 0.035, cz), nil, false)
+    -- 顾客侧槽壁上的黄色标识（在槽内，不凸出台面）
+    U.Box(root, "TraySlotStripe", Vector3(0.002, 0.03, SLOT_HOLE_D - 2 * t), mats.accentYellow,
+        Vector3(holeMinX + t + 0.001, 1.075, cz), nil, false)
 end
 
 --- 玻璃隔断、点餐窗口、两端挡板门
@@ -123,7 +116,22 @@ local function BuildGlassWall(root, mats, atlas)
     -- 玻璃下的操作台（两端门洞处断开）
     U.Box(root, "KitchenBase", Vector3(0.9, 1.05, 12.0), mats.wallWhite, Vector3(BASE_X, 0.525, 0.0))
     U.Box(root, "KitchenBaseKick", Vector3(0.92, 0.14, 12.0), mats.blackMetal, Vector3(BASE_X, 0.07, 0.0))
-    U.Box(root, "KitchenBaseTop", Vector3(1.0, 0.06, 12.1), mats.stainless, Vector3(BASE_X, 1.08, 0.0))
+
+    -- 台面：在餐盘槽处留出方形洞口（槽口与台面齐平）
+    local topZ0, topZ1 = -6.05, 6.05
+    local topX0, topX1 = BASE_X - 0.5, BASE_X + 0.5
+    local holeMinX = BASE_X - SLOT_HOLE_W / 2
+    local holeMaxX = BASE_X + SLOT_HOLE_W / 2
+    local holeMinZ = SLOT_CZ - SLOT_HOLE_D / 2
+    local holeMaxZ = SLOT_CZ + SLOT_HOLE_D / 2
+    U.Box(root, "KitchenBaseTopN", Vector3(1.0, 0.06, holeMinZ - topZ0), mats.stainless,
+        Vector3(BASE_X, 1.08, (topZ0 + holeMinZ) / 2))
+    U.Box(root, "KitchenBaseTopS", Vector3(1.0, 0.06, topZ1 - holeMaxZ), mats.stainless,
+        Vector3(BASE_X, 1.08, (holeMaxZ + topZ1) / 2))
+    U.Box(root, "KitchenBaseTopW", Vector3(holeMinX - topX0, 0.06, SLOT_HOLE_D), mats.stainless,
+        Vector3((topX0 + holeMinX) / 2, 1.08, SLOT_CZ))
+    U.Box(root, "KitchenBaseTopE", Vector3(topX1 - holeMaxX, 0.06, SLOT_HOLE_D), mats.stainless,
+        Vector3((holeMaxX + topX1) / 2, 1.08, SLOT_CZ))
 
     -- 立柱（点餐/取餐区留出 4m 宽开口）
     for z = -6, 6, 2 do
