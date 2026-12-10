@@ -220,12 +220,14 @@ local function BuildGlassWall(root, mats, atlas)
     U.Box(root, "CardFace", Vector3(0.01, 0.08, 0.08), mats.whiteGlow,
         Vector3(GLASS_X - 0.585, 1.19, 0.2), nil, false)
 
-    -- 收银机屏幕（面片外移 2cm，避免与机身深度共面闪烁）
+    -- 收银机屏幕（两面都发光：顾客侧和厨房侧都能看到屏幕）
     U.Box(root, "RegisterBase", Vector3(0.42, 0.12, 0.34), mats.blackMetal, Vector3(BASE_X, 1.17, 0.7))
     U.Box(root, "RegisterStand", Vector3(0.1, 0.28, 0.1), mats.blackMetal, Vector3(BASE_X, 1.36, 0.7))
     U.Box(root, "RegisterScreen", Vector3(0.06, 0.36, 0.5), mats.blackMetal, Vector3(BASE_X, 1.53, 0.7))
     U.Box(root, "RegisterFace", Vector3(0.01, 0.28, 0.42), mats.whiteGlow,
         Vector3(BASE_X - 0.055, 1.53, 0.7), nil, false)
+    U.Box(root, "RegisterFaceBack", Vector3(0.01, 0.28, 0.42), mats.whiteGlow,
+        Vector3(BASE_X + 0.055, 1.53, 0.7), nil, false)
 
     -- 点餐台上方菜单灯箱：画框 → 发光屏 → 贴图，三者各留 25mm 以上间距
     -- （WebGL/移动端深度缓冲精度在 6m 处只有几毫米，贴太近会持续抖动）
