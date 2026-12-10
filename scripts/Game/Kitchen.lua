@@ -312,65 +312,130 @@ local function BuildEquipment(root, mats, atlas)
     U.Box(root, "PrepFaucetSpout", Vector3(0.32, 0.05, 0.05), mats.stainless, Vector3(11.7, 1.4, prepSinkZ))
     U.Box(root, "PrepFaucetNozzle", Vector3(0.05, 0.12, 0.05), mats.stainless, Vector3(11.55, 1.33, prepSinkZ))
 
-    -- 灶台右侧的一台大电饭煲（盖子打开，露出热腾腾的米饭）
+    -- 灶台边的放料夹子（插在不锈钢筒里）
+    local tongsX, tongsZ = 11.3, 1.45
+    local tongsHolder = root:CreateChild("TongsHolder")
+    tongsHolder.position = Vector3(tongsX, 1.06, tongsZ)
+    local tongsHolderModel = tongsHolder:CreateComponent("StaticModel")
+    tongsHolderModel.model = CylinderGeometry(0.1, 0.095, 0.2, 18):ToModel()
+    tongsHolderModel.material = mats.stainless
+    tongsHolderModel.castShadows = true
+    U.Box(root, "TongsA", Vector3(0.02, 0.4, 0.02), mats.darkSteel,
+        Vector3(tongsX - 0.02, 1.34, tongsZ + 0.035), Quaternion(10, Vector3.RIGHT))
+    U.Box(root, "TongsB", Vector3(0.02, 0.4, 0.02), mats.darkSteel,
+        Vector3(tongsX + 0.02, 1.34, tongsZ - 0.035), Quaternion(-10, Vector3.RIGHT))
+    U.Box(root, "TongsJoint", Vector3(0.07, 0.04, 0.06), mats.blackMetal, Vector3(tongsX, 1.15, tongsZ))
+
+    -- 灶台右侧的圆筒形大电饭煲（开盖，米饭堆成凸包，冒蒸汽）
     local riceCz = -2.1
     local riceCx = BACK_X
-    U.Box(root, "RiceCookerBase", Vector3(0.78, 0.06, 0.78), mats.blackMetal, Vector3(riceCx, 0.99, riceCz))
-    U.Box(root, "RiceCookerBody", Vector3(0.72, 0.5, 0.72), mats.whitePaint, Vector3(riceCx, 1.27, riceCz))
-    U.Box(root, "RiceCookerTrim", Vector3(0.74, 0.03, 0.74), mats.stainless, Vector3(riceCx, 1.515, riceCz))
+    local bodyR = 0.38
 
-    -- 内锅口和米饭
+    local base = root:CreateChild("RiceCookerBase")
+    base.position = Vector3(riceCx, 0.99, riceCz)
+    local baseModel = base:CreateComponent("StaticModel")
+    baseModel.model = CylinderGeometry(0.4, 0.4, 0.06, 36):ToModel()
+    baseModel.material = mats.blackMetal
+    baseModel.castShadows = true
+
+    local body = root:CreateChild("RiceCookerBody")
+    body.position = Vector3(riceCx, 1.27, riceCz)
+    local bodyModel = body:CreateComponent("StaticModel")
+    bodyModel.model = CylinderGeometry(bodyR, bodyR - 0.02, 0.5, 36):ToModel()
+    bodyModel.material = mats.whitePaint
+    bodyModel.castShadows = true
+
+    local trim = root:CreateChild("RiceCookerTrim")
+    trim.position = Vector3(riceCx, 1.515, riceCz)
+    local trimModel = trim:CreateComponent("StaticModel")
+    trimModel.model = CylinderGeometry(bodyR + 0.015, bodyR + 0.015, 0.03, 36):ToModel()
+    trimModel.material = mats.stainless
+    trimModel.castShadows = true
+
+    -- 内锅口
     local pot = root:CreateChild("RicePot")
     pot.position = Vector3(riceCx, 1.55, riceCz)
     local potModel = pot:CreateComponent("StaticModel")
-    potModel.model = CylinderGeometry(0.33, 0.3, 0.09, 28):ToModel()
+    potModel.model = CylinderGeometry(0.34, 0.31, 0.09, 32):ToModel()
     potModel.material = mats.stainless
     potModel.castShadows = true
 
-    local rice = root:CreateChild("RiceSurface")
-    rice.position = Vector3(riceCx, 1.575, riceCz)
-    local riceModel = rice:CreateComponent("StaticModel")
-    riceModel.model = CylinderGeometry(0.29, 0.29, 0.05, 28):ToModel()
-    riceModel.material = mats.rice
-    riceModel.castShadows = true
-    Decals.Place(root, atlas, "rice", 0.56, Vector3(riceCx, 1.603, riceCz), Vector3(0, 1, 0))
+    -- 米饭底 + 贴图
+    local riceBase = root:CreateChild("RiceBase")
+    riceBase.position = Vector3(riceCx, 1.575, riceCz)
+    local riceBaseModel = riceBase:CreateComponent("StaticModel")
+    riceBaseModel.model = CylinderGeometry(0.3, 0.3, 0.05, 32):ToModel()
+    riceBaseModel.material = mats.rice
+    riceBaseModel.castShadows = true
+    Decals.Place(root, atlas, "rice", 0.58, Vector3(riceCx, 1.602, riceCz), Vector3(0, 1, 0))
 
-    -- 打开的后翻盖
+    -- 中间堆起来的米饭包
+    local mound = root:CreateChild("RiceMound")
+    mound.position = Vector3(riceCx, 1.61, riceCz)
+    mound.scale = Vector3(1.0, 0.55, 1.0)
+    local moundModel = mound:CreateComponent("StaticModel")
+    moundModel.model = SphereGeometry(0.24, 24, 16):ToModel()
+    moundModel.material = mats.rice
+    moundModel.castShadows = true
+
+    ---@type { x: number, z: number, r: number }[]
+    local lumps = {
+        { x = -0.13, z = -0.08, r = 0.1 },
+        { x = 0.12, z = -0.1, r = 0.11 },
+        { x = 0.08, z = 0.12, r = 0.09 },
+        { x = -0.1, z = 0.12, r = 0.08 },
+    }
+    for i, l in ipairs(lumps) do
+        local n = root:CreateChild("RiceLump" .. i)
+        n.position = Vector3(riceCx + l.x, 1.6, riceCz + l.z)
+        n.scale = Vector3(1.0, 0.5, 1.0)
+        local m = n:CreateComponent("StaticModel")
+        m.model = SphereGeometry(l.r, 14, 10):ToModel()
+        m.material = mats.rice
+        m.castShadows = true
+    end
+
+    -- 打开的后翻圆盖
     local lidPivot = root:CreateChild("RiceLidPivot")
-    lidPivot.position = Vector3(riceCx + 0.36, 1.52, riceCz)
+    lidPivot.position = Vector3(riceCx + bodyR, 1.52, riceCz)
     lidPivot.rotation = Quaternion(-80, Vector3.FORWARD)
-    U.Box(lidPivot, "RiceLid", Vector3(0.74, 0.05, 0.74), mats.whitePaint, Vector3(-0.37, 0.025, 0))
-    U.Box(lidPivot, "RiceLidInner", Vector3(0.66, 0.015, 0.66), mats.stainless, Vector3(-0.37, -0.004, 0))
-    U.Box(lidPivot, "RiceLidHandle", Vector3(0.18, 0.04, 0.06), mats.blackMetal, Vector3(-0.37, 0.07, 0))
+
+    local lid = lidPivot:CreateChild("RiceLid")
+    lid.position = Vector3(-bodyR, 0.03, 0)
+    local lidModel = lid:CreateComponent("StaticModel")
+    lidModel.model = CylinderGeometry(bodyR + 0.02, bodyR + 0.02, 0.05, 36):ToModel()
+    lidModel.material = mats.whitePaint
+    lidModel.castShadows = true
+
+    local lidInner = lidPivot:CreateChild("RiceLidInner")
+    lidInner.position = Vector3(-bodyR, 0.0, 0)
+    local lidInnerModel = lidInner:CreateComponent("StaticModel")
+    lidInnerModel.model = CylinderGeometry(bodyR - 0.01, bodyR - 0.01, 0.015, 36):ToModel()
+    lidInnerModel.material = mats.stainless
+    lidInnerModel.castShadows = true
+
+    local knob = lidPivot:CreateChild("RiceLidKnob")
+    knob.position = Vector3(-bodyR, 0.08, 0)
+    local knobModel = knob:CreateComponent("StaticModel")
+    knobModel.model = CylinderGeometry(0.07, 0.07, 0.05, 18):ToModel()
+    knobModel.material = mats.blackMetal
+    knobModel.castShadows = true
 
     local hinge = root:CreateChild("RiceHinge")
-    hinge.position = Vector3(riceCx + 0.36, 1.52, riceCz)
+    hinge.position = Vector3(riceCx + bodyR, 1.52, riceCz)
     hinge.rotation = Quaternion(90, Vector3.RIGHT)
     local hingeModel = hinge:CreateComponent("StaticModel")
     hingeModel.model = CylinderGeometry(0.035, 0.035, 0.5, 12):ToModel()
     hingeModel.material = mats.steelDark
     hingeModel.castShadows = true
 
-    -- 热腾腾的蒸汽
-    ---@type { x: number, y: number, z: number, r: number, sy: number }[]
-    local steamPuffs = {
-        { x = riceCx - 0.06, y = 1.7, z = riceCz - 0.05, r = 0.1, sy = 0.8 },
-        { x = riceCx + 0.05, y = 1.8, z = riceCz + 0.06, r = 0.12, sy = 0.7 },
-        { x = riceCx - 0.02, y = 1.92, z = riceCz - 0.02, r = 0.08, sy = 0.9 },
-    }
-    for i, p in ipairs(steamPuffs) do
-        local n = root:CreateChild("RiceSteam" .. i)
-        n.position = Vector3(p.x, p.y, p.z)
-        n.scale = Vector3(1.0, p.sy, 1.0)
-        local m = n:CreateComponent("StaticModel")
-        m.model = SphereGeometry(p.r, 14, 10):ToModel()
-        m.material = mats.steam
-        m.castShadows = false
-    end
+    -- 柔和的蒸汽贴图
+    Decals.Place(root, atlas, "steam", 0.62, Vector3(riceCx - 0.02, 1.99, riceCz), Vector3(-1, 0, 0))
+    Decals.Place(root, atlas, "steam", 0.52, Vector3(riceCx + 0.02, 1.93, riceCz + 0.06), Vector3(-1, 0, 0))
 
     -- 正面控制面板
-    U.Box(root, "RicePanel", Vector3(0.02, 0.2, 0.36), mats.blackMetal, Vector3(riceCx - 0.36, 1.28, riceCz))
-    Decals.Place(root, atlas, "ricepanel", 0.16, Vector3(riceCx - 0.373, 1.28, riceCz), Vector3(-1, 0, 0))
+    U.Box(root, "RicePanel", Vector3(0.1, 0.24, 0.4), mats.blackMetal, Vector3(riceCx - 0.33, 1.27, riceCz))
+    Decals.Place(root, atlas, "ricepanel", 0.18, Vector3(riceCx - 0.383, 1.27, riceCz), Vector3(-1, 0, 0))
 
     -- 墙面厨具挂板：用贴图表现，整体贴在墙上，不再有悬空的 3D 工具
     Decals.Place(root, atlas, "utensils", 0.9, Vector3(11.97, 1.9, 4.2), Vector3(-1, 0, 0))

@@ -31,7 +31,6 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field foodRed Material
 ---@field foodYellow Material
 ---@field rice Material
----@field steam Material
 
 local Materials = {}
 
@@ -116,14 +115,6 @@ function Materials.Create()
     m.foodRed = Solid(Color(0.75, 0.18, 0.12), 0.0, 0.6)
     m.foodYellow = Solid(Color(0.90, 0.72, 0.25), 0.0, 0.6)
     m.rice = Solid(Color(0.97, 0.94, 0.86), 0.0, 0.9)
-
-    -- 半透明蒸汽
-    m.steam = Material:new()
-    m.steam:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
-    m.steam:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 1.0, 1.0, 0.16)))
-    m.steam:SetShaderParameter("MatEmissiveColor", Variant(Color(0.5, 0.5, 0.5)))
-    m.steam:SetShaderParameter("Metallic", Variant(0.0))
-    m.steam:SetShaderParameter("Roughness", Variant(1.0))
 
     return m
 end

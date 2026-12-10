@@ -221,7 +221,7 @@ function Decals.Create()
         -- 挂钩
         nvgStrokeColor(vg, steelDark)
         nvgStrokeWidth(vg, 5)
-        for _, hx in ipairs({ 150, 300, 440, 580, 700, 820, 960 }) do
+        for _, hx in ipairs({ 150, 300, 440, 580, 700, 960 }) do
             nvgBeginPath(vg)
             nvgMoveTo(vg, hx, 62)
             nvgLineTo(vg, hx, 78)
@@ -310,23 +310,6 @@ function Decals.Create()
         nvgBezierTo(vg, 676, 318, 680, 412, 700, 446)
         nvgBezierTo(vg, 720, 412, 724, 318, 700, 218)
         nvgStroke(vg)
-
-        -- 夹子
-        nvgFillColor(vg, steel)
-        nvgBeginPath(vg)
-        nvgMoveTo(vg, 802, 92)
-        nvgLineTo(vg, 772, 430)
-        nvgLineTo(vg, 792, 430)
-        nvgLineTo(vg, 824, 92)
-        nvgClosePath(vg)
-        nvgFill(vg)
-        nvgBeginPath(vg)
-        nvgMoveTo(vg, 838, 92)
-        nvgLineTo(vg, 868, 430)
-        nvgLineTo(vg, 848, 430)
-        nvgLineTo(vg, 816, 92)
-        nvgClosePath(vg)
-        nvgFill(vg)
 
         -- 漏勺
         nvgBeginPath(vg)
@@ -442,6 +425,27 @@ function Decals.Create()
             nvgBeginPath(vg)
             nvgCircle(vg, cxp + math.cos(a) * 150, cyp + math.sin(a) * 150, 5)
             nvgFillColor(vg, nvgRGBA(44, 42, 38, 255))
+            nvgFill(vg)
+        end
+    end)
+
+    -- 柔和的蒸汽（径向渐变，避免一粒粒假球）
+    atlas:Add("steam", 256, 512, function(vg, w, h)
+        ---@type { x: number, y: number, r: number, a: number }[]
+        local puffs = {
+            { x = 128, y = 440, r = 54, a = 120 },
+            { x = 110, y = 372, r = 64, a = 96 },
+            { x = 140, y = 300, r = 58, a = 88 },
+            { x = 116, y = 228, r = 50, a = 76 },
+            { x = 136, y = 158, r = 42, a = 60 },
+            { x = 124, y = 92, r = 32, a = 42 },
+        }
+        for _, p in ipairs(puffs) do
+            local grad = nvgRadialGradient(vg, p.x, p.y, 0, p.r,
+                nvgRGBA(255, 255, 255, p.a), nvgRGBA(255, 255, 255, 0))
+            nvgBeginPath(vg)
+            nvgCircle(vg, p.x, p.y, p.r)
+            nvgFillPaint(vg, grad)
             nvgFill(vg)
         end
     end)
