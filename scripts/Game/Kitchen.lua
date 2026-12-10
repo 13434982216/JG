@@ -75,27 +75,34 @@ end
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildFastFoodSlot(root, mats)
-    local cx = SERVICE_X - 0.1
-    local cz = 3.35
+    local cx = SERVICE_X - 0.05
+    local cz = 3.55
     local topY = 1.11
+    local w, d = 0.56, 0.78
 
-    -- 保温槽外壳
-    U.Box(root, "FoodSlotBase", Vector3(0.54, 0.06, 0.74), mats.darkSteel, Vector3(cx, topY + 0.03, cz))
-    U.Box(root, "FoodSlotRimFront", Vector3(0.05, 0.16, 0.74), mats.stainless, Vector3(cx - 0.245, topY + 0.11, cz))
-    U.Box(root, "FoodSlotRimBack", Vector3(0.05, 0.16, 0.74), mats.stainless, Vector3(cx + 0.245, topY + 0.11, cz))
-    U.Box(root, "FoodSlotRimL", Vector3(0.54, 0.16, 0.05), mats.stainless, Vector3(cx, topY + 0.11, cz - 0.345))
-    U.Box(root, "FoodSlotRimR", Vector3(0.54, 0.16, 0.05), mats.stainless, Vector3(cx, topY + 0.11, cz + 0.345))
-    U.Box(root, "FoodSlotStripe", Vector3(0.56, 0.04, 0.76), mats.accentYellow, Vector3(cx, topY + 0.06, cz))
+    -- 深色内胆，让槽口看起来是凹进去的
+    U.Box(root, "FoodSlotInner", Vector3(w - 0.12, 0.1, d - 0.12), mats.darkSteel, Vector3(cx, topY + 0.05, cz))
 
-    -- 槽里的快餐
-    U.Box(root, "FriesBoxA", Vector3(0.16, 0.18, 0.11), mats.foodYellow, Vector3(cx - 0.11, topY + 0.16, cz - 0.15))
-    U.Box(root, "FriesBoxB", Vector3(0.16, 0.16, 0.11), mats.foodYellow, Vector3(cx - 0.11, topY + 0.15, cz + 0.1))
-    U.Box(root, "BurgerBox", Vector3(0.2, 0.08, 0.2), mats.accentRed, Vector3(cx + 0.1, topY + 0.11, cz))
+    -- 四边不锈钢围沿
+    U.Box(root, "FoodSlotRimFront", Vector3(0.06, 0.14, d), mats.stainless, Vector3(cx - w / 2 + 0.03, topY + 0.07, cz))
+    U.Box(root, "FoodSlotRimBack", Vector3(0.06, 0.14, d), mats.stainless, Vector3(cx + w / 2 - 0.03, topY + 0.07, cz))
+    U.Box(root, "FoodSlotRimL", Vector3(w, 0.14, 0.06), mats.stainless, Vector3(cx, topY + 0.07, cz - d / 2 + 0.03))
+    U.Box(root, "FoodSlotRimR", Vector3(w, 0.14, 0.06), mats.stainless, Vector3(cx, topY + 0.07, cz + d / 2 - 0.03))
 
-    -- 后侧备餐托盘：厨房把快餐放上来再推入槽内
+    -- 顾客侧黄色标识条，远处也能认出是快餐槽
+    U.Box(root, "FoodSlotStripe", Vector3(0.04, 0.05, d - 0.1), mats.accentYellow,
+        Vector3(cx - w / 2 - 0.01, topY + 0.1, cz), nil, false)
+
+    -- 槽里的快餐：薯条盒高出槽沿
+    U.Box(root, "FriesBoxA", Vector3(0.16, 0.26, 0.12), mats.foodYellow, Vector3(cx - 0.12, topY + 0.16, cz - 0.18))
+    U.Box(root, "FriesBoxB", Vector3(0.16, 0.24, 0.12), mats.foodYellow, Vector3(cx - 0.12, topY + 0.15, cz + 0.12))
+    U.Box(root, "BurgerBoxA", Vector3(0.22, 0.09, 0.22), mats.accentRed, Vector3(cx + 0.12, topY + 0.12, cz - 0.1))
+    U.Box(root, "BurgerBoxB", Vector3(0.22, 0.09, 0.22), mats.accentRed, Vector3(cx + 0.12, topY + 0.12, cz + 0.16))
+
+    -- 后侧备餐托盘：厨房把下一批快餐先放这里
     U.Box(root, "FoodStageTray", Vector3(0.4, 0.03, 0.62), mats.stainless, Vector3(6.25, topY + 0.015, cz))
-    U.Box(root, "StageFries", Vector3(0.16, 0.16, 0.11), mats.foodYellow, Vector3(6.2, topY + 0.11, cz - 0.14))
-    U.Box(root, "StageBurger", Vector3(0.2, 0.08, 0.2), mats.accentRed, Vector3(6.25, topY + 0.07, cz + 0.14))
+    U.Box(root, "StageFries", Vector3(0.16, 0.22, 0.12), mats.foodYellow, Vector3(6.2, topY + 0.14, cz - 0.14))
+    U.Box(root, "StageBurger", Vector3(0.22, 0.09, 0.22), mats.accentRed, Vector3(6.26, topY + 0.08, cz + 0.14))
 end
 
 --- 玻璃隔断、点餐窗口、两端挡板门
@@ -145,9 +152,9 @@ local function BuildGlassWall(root, mats, atlas)
     BuildFastFoodSlot(root, mats)
 
     -- 顾客侧刷卡机（屏幕面外移 2cm，避免与机身共面闪烁）
-    U.Box(root, "CardReader", Vector3(0.16, 0.12, 0.12), mats.blackMetal, Vector3(GLASS_X - 0.48, 1.17, 3.9))
+    U.Box(root, "CardReader", Vector3(0.16, 0.12, 0.12), mats.blackMetal, Vector3(GLASS_X - 0.48, 1.17, 0.2))
     U.Box(root, "CardFace", Vector3(0.01, 0.08, 0.08), mats.whiteGlow,
-        Vector3(GLASS_X - 0.585, 1.19, 3.9), nil, false)
+        Vector3(GLASS_X - 0.585, 1.19, 0.2), nil, false)
 
     -- 收银机屏幕（面片外移 2cm，避免与机身深度共面闪烁）
     U.Box(root, "RegisterBase", Vector3(0.42, 0.12, 0.34), mats.blackMetal, Vector3(BASE_X, 1.17, 0.7))
