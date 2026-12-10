@@ -320,8 +320,8 @@ function Cat.Update(cameraNode, dt)
 
     -- 关于模型侧向轴旋转：负角度为向前迈
     -- 后腿骨链略短，摆幅单独配平，避免前后腿一快一慢
-    local swingHind = 1.2
-    local swingFront = 1.0
+    local swingHind = 0.45
+    local swingFront = 0.32
     ---@param p number
     ---@param amp number
     ---@return number
@@ -340,8 +340,8 @@ function Cat.Update(cameraNode, dt)
     SetBoneAngle(c, "R_Upperarm", LegSwing(pRF, swingFront))
 
     -- 抬腿相屈膝；爪子回正，落脚时贴地
-    local kneeHind = 0.9
-    local kneeFront = 0.7
+    local kneeHind = 0.35
+    local kneeFront = 0.28
     local liftLH = LegLift(pLH)
     local liftLF = LegLift(pLF)
     local liftRH = LegLift(pRH)
