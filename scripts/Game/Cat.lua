@@ -95,12 +95,12 @@ local function Approach(current, target, rate, dt)
     return math.max(target, current - step)
 end
 
---- 模型默认朝 +Z，因此 yaw = atan2(x, z)
+--- 模型默认朝 -Z，因此 yaw = atan2(-x, -z)
 ---@param dx number
 ---@param dz number
 ---@return number
 local function YawTo(dx, dz)
-    return math.atan(dx, dz)
+    return math.atan(-dx, -dz)
 end
 
 ---@param c CatRuntime
@@ -282,8 +282,8 @@ function Cat.Update(cameraNode, dt)
             else
                 c.heading = TurnToward(c.heading, YawTo(wx, wz), TURN_RATE * dt)
                 local step = math.min(MOVE_SPEED * dt, d)
-                pos.x = pos.x + math.sin(c.heading) * step
-                pos.z = pos.z + math.cos(c.heading) * step
+                pos.x = pos.x + (wx / d) * step
+                pos.z = pos.z + (wz / d) * step
                 c.walkPhase = c.walkPhase + dt * 9.0
                 moving = true
             end
@@ -296,7 +296,7 @@ function Cat.Update(cameraNode, dt)
         c.moveBlend = 1.0
         moving = true
         pos.x, pos.z = 9.9, 6.9
-        c.heading = math.pi
+        c.heading = 0.0
     else
         c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
     end
