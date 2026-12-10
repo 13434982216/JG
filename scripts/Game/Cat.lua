@@ -174,8 +174,9 @@ function Cat.Build(root)
         return
     end
 
-    material:SetShaderParameter("MatDiffColor", Variant(Color(0.92, 0.92, 0.92, 1)))
-    material:SetShaderParameter("MatSpecColor", Variant(Color(0.08, 0.08, 0.08, 8)))
+    -- 把偏白的毛发往蓝灰方向压，融进夜景
+    material:SetShaderParameter("MatDiffColor", Variant(Color(0.64, 0.70, 0.84, 1)))
+    material:SetShaderParameter("MatSpecColor", Variant(Color(0.06, 0.06, 0.07, 6)))
 
     local node = root:CreateChild("BlueCat")
     node:AddTag("NoStaticMerge")
@@ -316,11 +317,14 @@ function Cat.Update(cameraNode, dt)
     local pRF = phase + math.pi * 1.5
 
     -- 关于模型侧向轴旋转：负角度为向前迈
-    local swing = 0.38
+    -- 后腿骨链略短，摆幅单独配平，避免前后腿一快一慢
+    local swingHind = 0.28
+    local swingFront = 0.20
     ---@param p number
+    ---@param amp number
     ---@return number
-    local function LegSwing(p)
-        return -math.sin(p) * swing * walk
+    local function LegSwing(p, amp)
+        return -math.sin(p) * amp * walk
     end
     ---@param p number
     ---@return number
@@ -328,28 +332,29 @@ function Cat.Update(cameraNode, dt)
         return math.max(0.0, math.sin(p + quarter))
     end
 
-    SetBoneAngle(c, "L_Thigh", LegSwing(pLH))
-    SetBoneAngle(c, "R_Thigh", LegSwing(pRH))
-    SetBoneAngle(c, "L_Upperarm", LegSwing(pLF))
-    SetBoneAngle(c, "R_Upperarm", LegSwing(pRF))
+    SetBoneAngle(c, "L_Thigh", LegSwing(pLH, swingHind))
+    SetBoneAngle(c, "R_Thigh", LegSwing(pRH, swingHind))
+    SetBoneAngle(c, "L_Upperarm", LegSwing(pLF, swingFront))
+    SetBoneAngle(c, "R_Upperarm", LegSwing(pRF, swingFront))
 
     -- 抬腿相屈膝；爪子回正，落脚时贴地
-    local knee = 0.42
+    local kneeHind = 0.22
+    local kneeFront = 0.18
     local liftLH = LegLift(pLH)
     local liftLF = LegLift(pLF)
     local liftRH = LegLift(pRH)
     local liftRF = LegLift(pRF)
-    SetBoneAngle(c, "L_Calf", liftLH * knee * walk)
-    SetBoneAngle(c, "R_Calf", liftRH * knee * walk)
-    SetBoneAngle(c, "L_Forearm", liftLF * knee * 0.9 * walk)
-    SetBoneAngle(c, "R_Forearm", liftRF * knee * 0.9 * walk)
-    SetBoneAngle(c, "L_Foot", -liftLH * knee * 0.55 * walk)
-    SetBoneAngle(c, "R_Foot", -liftRH * knee * 0.55 * walk)
-    SetBoneAngle(c, "L_Hand", -liftLF * knee * 0.5 * walk)
-    SetBoneAngle(c, "R_Hand", -liftRF * knee * 0.5 * walk)
+    SetBoneAngle(c, "L_Calf", liftLH * kneeHind * walk)
+    SetBoneAngle(c, "R_Calf", liftRH * kneeHind * walk)
+    SetBoneAngle(c, "L_Forearm", liftLF * kneeFront * walk)
+    SetBoneAngle(c, "R_Forearm", liftRF * kneeFront * walk)
+    SetBoneAngle(c, "L_Foot", -liftLH * kneeHind * 0.55 * walk)
+    SetBoneAngle(c, "R_Foot", -liftRH * kneeHind * 0.55 * walk)
+    SetBoneAngle(c, "L_Hand", -liftLF * kneeFront * 0.5 * walk)
+    SetBoneAngle(c, "R_Hand", -liftRF * kneeFront * 0.5 * walk)
 
     -- 身体起伏与头部动作
-    local bob = math.abs(math.sin(phase)) * 0.012 * walk
+    local bob = math.abs(math.sin(phase)) * 0.006 * walk
     local breathe = math.sin(c.idleTime * 2.2) * 0.006 * c.lookBlend
     c.node.position = Vector3(pos.x, c.baseY + bob + breathe, pos.z)
     c.node.rotation = Quaternion(math.deg(c.heading), Vector3.UP)
