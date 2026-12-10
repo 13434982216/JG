@@ -122,8 +122,8 @@ function Decor.Build(root, mats, atlas)
         local light = node:CreateComponent("Light")
         light.lightType = LIGHT_POINT
         light.color = Color(1.0, 0.92, 0.80)
-        light.brightness = 16.0
-        light.range = 9.0
+        light.brightness = 10.0
+        light.range = 10.0
         light.castShadows = false
     end
 

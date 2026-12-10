@@ -104,8 +104,6 @@ local function BuildSouthWall(root, mats, atlas)
 
     -- 门头灯箱
     U.Box(root, "SignBox", Vector3(7.0, 0.95, 0.2), mats.blackMetal, Vector3(0, 4.22, z + 0.36))
-    U.Box(root, "SignLightFront", Vector3(6.8, 0.85, 0.02), mats.signGlow, Vector3(0, 4.22, z + 0.451), nil, false)
-    U.Box(root, "SignLightBack", Vector3(6.8, 0.85, 0.02), mats.signGlow, Vector3(0, 4.22, z + 0.249), nil, false)
     Decals.Place(root, atlas, "sign", 0.68, Vector3(0, 4.22, z + 0.467), Vector3(0, 0, 1))
     Decals.Place(root, atlas, "sign", 0.4, Vector3(0, 4.22, z + 0.233), Vector3(0, 0, -1))
 

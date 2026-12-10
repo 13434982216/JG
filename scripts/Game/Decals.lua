@@ -11,10 +11,10 @@ function Decals.Create()
     -- 门头灯箱：黑底白字 + 红色细线
     atlas:Add("sign", 1400, 220, function(vg, w, h)
         DecalAtlas.Text(vg, "444号快餐店", w / 2, 92, {
-            size = 126, maxWidth = w - 140, spacing = 6, color = nvgRGBA(16, 16, 18, 255),
+            size = 126, maxWidth = w - 140, spacing = 6, color = nvgRGBA(248, 248, 246, 255),
         })
         DecalAtlas.Text(vg, "FAST  FOOD  ·  SINCE  2026", w / 2, 178, {
-            size = 40, maxWidth = w - 240, spacing = 6, color = nvgRGBA(70, 70, 74, 255),
+            size = 40, maxWidth = w - 240, spacing = 6, color = nvgRGBA(214, 214, 210, 255),
         })
         nvgBeginPath(vg)
         nvgRect(vg, w / 2 - 260, 128, 520, 5)
