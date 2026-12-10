@@ -62,6 +62,7 @@ local runtime_
 -- 临时调试：原地播放走路动画，便于检查步态
 local DEBUG_WALK = true
 local debugPhase_ = 0.0
+local debugTicks_ = 0
 
 ---@param from number
 ---@param to number
@@ -206,6 +207,11 @@ function Cat.Build(root)
     for _, name in ipairs(names) do
         CaptureBone(skel, name, bones)
     end
+    local captured = 0
+    for _ in pairs(bones) do
+        captured = captured + 1
+    end
+    print(string.format("[清馨] 蓝猫可控骨骼：%d / %d", captured, #names))
 
     ---@type Sound
     local sound = cache:GetResource("Sound", MEOW_PATH)
@@ -348,6 +354,19 @@ function Cat.Update(cameraNode, dt)
     local breathe = math.sin(c.idleTime * 2.2) * 0.006 * c.lookBlend
     c.node.position = Vector3(pos.x, c.baseY + bob + breathe, pos.z)
     c.node.rotation = Quaternion(math.deg(c.heading), Vector3.UP)
+
+    if DEBUG_WALK then
+        debugTicks_ = debugTicks_ + 1
+        if debugTicks_ % 40 == 0 then
+            local thigh = c.bones["L_Thigh"]
+            if thigh ~= nil then
+                print(string.format("[清馨][DEBUG] phase=%.2f thighW=%.3f rot=(%.2f,%.2f,%.2f)",
+                    phase, thigh.node.rotation.w, thigh.node.rotation.x, thigh.node.rotation.y, thigh.node.rotation.z))
+            else
+                print("[清馨][DEBUG] L_Thigh 未捕获")
+            end
+        end
+    end
 
     local headNod = math.sin(phase * 2.0) * 0.04 * walk - 0.22 * c.lookBlend
     SetBoneAngle(c, "Head", headNod)
