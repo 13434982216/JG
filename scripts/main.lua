@@ -10,8 +10,8 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 90.0
-local pitch_ = 29.0
+local yaw_ = 150.0
+local pitch_ = -3.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
@@ -115,12 +115,12 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(7.4, EYE_HEIGHT, 6.9)
+    cameraNode_.position = Vector3(0, EYE_HEIGHT, 6.3)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
     local camera = cameraNode_:CreateComponent("Camera")
-    camera.fov = 30.0
+    camera.fov = 70.0
     -- 近裁剪面从 0.08 提到 0.15：深度缓冲精度约提升一倍，避免近距离面片闪烁
     camera.nearClip = 0.15
     camera.farClip = 300.0

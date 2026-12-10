@@ -9,7 +9,7 @@ local MATERIAL_PATH = "model/e9b22d01aead42e9894b92749bb717c0/Materials/rig-1-04
 local TARGET_LENGTH = 0.62
 local MOVE_SPEED = 0.30
 local TURN_RATE = 3.4
-local NEAR_DISTANCE = 1.0
+local NEAR_DISTANCE = 3.6
 local MEOW_DISTANCE = 6.0
 local WAYPOINT_REACH = 0.28
 
@@ -58,12 +58,6 @@ local WAYPOINTS = {
 
 ---@type CatRuntime|nil
 local runtime_
-
--- 临时调试：原地播放走路动画，便于检查步态
-local DEBUG_WALK = true
-local DEBUG_BIND = false
-local DEBUG_PHASE = 1.5707963
-local debugTicks_ = 0
 
 ---@param from number
 ---@param to number
@@ -210,12 +204,6 @@ function Cat.Build(root)
     for _, name in ipairs(names) do
         CaptureBone(skel, name, bones)
     end
-    local captured = 0
-    for _ in pairs(bones) do
-        captured = captured + 1
-    end
-    print(string.format("[清馨] 蓝猫可控骨骼：%d / %d", captured, #names))
-
     ---@type Sound
     local sound = cache:GetResource("Sound", MEOW_PATH)
     local source = node:CreateComponent("SoundSource")
@@ -299,18 +287,10 @@ function Cat.Update(cameraNode, dt)
         end
     end
 
-    if DEBUG_WALK then
-        c.walkPhase = DEBUG_PHASE
-        c.moveBlend = 1.0
-        moving = true
-        pos.x, pos.z = 9.9, 6.9
-        c.heading = math.pi
-    else
-        c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
-    end
+    c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
 
     -- 猫的横向序列步态：左后 → 左前 → 右后 → 右前，四拍错开
-    local walk = DEBUG_BIND and 0.0 or c.moveBlend
+    local walk = c.moveBlend
     local phase = c.walkPhase
     local quarter = math.pi * 0.5
     local pLH = phase
@@ -364,19 +344,6 @@ function Cat.Update(cameraNode, dt)
     local breathe = math.sin(c.idleTime * 2.2) * 0.006 * c.lookBlend
     c.node.position = Vector3(pos.x, c.baseY + bob + breathe, pos.z)
     c.node.rotation = Quaternion(math.deg(c.heading), Vector3.UP)
-
-    if DEBUG_WALK then
-        debugTicks_ = debugTicks_ + 1
-        if debugTicks_ % 40 == 0 then
-            local thigh = c.bones["L_Thigh"]
-            if thigh ~= nil then
-                print(string.format("[清馨][DEBUG] phase=%.2f thighW=%.3f rot=(%.2f,%.2f,%.2f)",
-                    phase, thigh.node.rotation.w, thigh.node.rotation.x, thigh.node.rotation.y, thigh.node.rotation.z))
-            else
-                print("[清馨][DEBUG] L_Thigh 未捕获")
-            end
-        end
-    end
 
     local headNod = math.sin(phase * 2.0) * 0.04 * walk - 0.22 * c.lookBlend
     SetBoneAngle(c, "Head", headNod)
