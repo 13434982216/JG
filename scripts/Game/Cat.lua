@@ -61,8 +61,8 @@ local runtime_
 
 -- 临时调试：原地播放走路动画，便于检查步态
 local DEBUG_WALK = true
-local DEBUG_BIND = true
-local DEBUG_PHASE = 0.0
+local DEBUG_BIND = false
+local DEBUG_PHASE = 1.5707963
 local debugTicks_ = 0
 
 ---@param from number
@@ -145,6 +145,7 @@ local function CaptureBone(skel, name, bones)
         return
     end
     local axis, sign = PickSideAxis(bone.node)
+    bone.animated = false
     bones[name] = {
         node = bone.node,
         bind = bone.initialRotation,
