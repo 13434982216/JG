@@ -30,6 +30,11 @@ local EYE_HEIGHT = 1.7
 ---@type Vector3
 local lastPos_
 
+---@type CascadeParticleSystemInstance|nil
+local rainInstance_
+---@type Material|nil
+local rainMaterial_
+
 function Start()
     graphics.windowTitle = CONFIG.Title
 
@@ -45,11 +50,12 @@ function Start()
     CreateScene()
     SetupCamera()
     Restaurant.Build(scene_)
+    CreateRain()
     CreateUI()
     CreateTouchControls()
 
     SubscribeToEvent("Update", "HandleUpdate")
-    print("=== 清馨快餐店 场景已加载 ===")
+    print("=== 清馨快餐店（雨夜）场景已加载 ===")
 end
 
 function Stop()
@@ -62,19 +68,49 @@ function CreateScene()
     scene_:CreateComponent("DebugRenderer")
 
     local lightGroup = scene_:CreateChild("LightGroup")
-    lightGroup:LoadXML(cache:GetResource("XMLFile", "LightGroup/Daytime.xml"):GetRoot())
+    lightGroup:LoadXML(cache:GetResource("XMLFile", "LightGroup/Night.xml"):GetRoot())
     local zone = lightGroup:GetComponent("Zone", true)
     if zone ~= nil then
         zone.vignetteEnabled = true
-        zone.vignetteIntensity = 0.8
-        zone.depthFogStart = 80.0
-        zone.depthFogEnd = 300.0
+        zone.vignetteIntensity = 1.15
+        -- 雨夜能见度低：雾更近、更浓，色偏冷蓝
+        zone.fogColor = Color(0.045, 0.055, 0.08)
+        zone.depthFogStart = 22.0
+        zone.depthFogEnd = 170.0
+        zone.depthFogDensity = 1.0
         zone.ambientSource = AMBIENT_COLOR
-        zone.ambientColor = Color(0.22, 0.22, 0.24)
-        zone.envTextureSpecIntensity = 0.18
+        zone.ambientColor = Color(0.07, 0.085, 0.12)
+        zone.envTextureSpecIntensity = 0.45
     end
 
-    SkyUtils.CreateGradientSky(scene_, SkyUtils.Presets.Day)
+    -- 夜雨天空：天顶近黑，地平线带一点城市冷光
+    SkyUtils.CreateGradientSky(scene_, {
+        zenith  = Color(0.008, 0.012, 0.032),
+        horizon = Color(0.06, 0.075, 0.115),
+        ground  = Color(0.012, 0.014, 0.02),
+        skyExp  = 0.7,
+        hdrBoost = 1.2,
+    })
+end
+
+--- 店前广场的雨幕（只覆盖室外，避免室内穿模）
+function CreateRain()
+    local rainSystem = cache:GetResource("CascadeParticleSystem", "Effects/Rain/Rain.effect")
+    rainMaterial_ = cache:GetResource("Material", "Effects/Rain/Rain.material")
+    if rainSystem == nil or rainMaterial_ == nil then
+        print("[清馨] 雨效资源加载失败")
+        return
+    end
+
+    rainInstance_ = CascadeParticle.SpawnEmitterAtLocation(
+        scene_, rainSystem, Vector3(0, 14.0, 0), Quaternion(), Vector3.ONE)
+    if rainInstance_ == nil then
+        print("[清馨] 雨效实例创建失败")
+        return
+    end
+    rainInstance_:SetFloatParameter("Rain", 1.0)
+    rainMaterial_:SetShaderParameter("rain_level", Variant(0.5))
+    print("[清馨] 夜雨已开启")
 end
 
 function SetupCamera()
@@ -132,9 +168,9 @@ function CreateUI()
                         fontColor = { 255, 213, 120, 255 },
                     },
                     UI.Label {
-                        text = "现代快餐 · 开放式厨房",
+                        text = "雨夜 · 现代快餐 · 开放式厨房",
                         fontSize = 12,
-                        fontColor = { 234, 212, 178, 200 },
+                        fontColor = { 200, 214, 238, 200 },
                     },
                 },
             },

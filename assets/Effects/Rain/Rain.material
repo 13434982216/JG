@@ -1,0 +1,3 @@
+<material>
+    <surfaceshader name="Effects/Rain/Rain.shader"/>
+</material>
