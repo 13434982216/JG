@@ -64,34 +64,13 @@ function Materials.Create()
     ---@diagnostic disable-next-line: missing-fields
     local m = {} --[[@as GameMaterials]]
 
-    m.floor = TextureBaker.CreateMaterial("floor_epoxy", {
-        color = Color(0.60, 0.59, 0.57),
-        macro = false,
-    })
-    m.plaza = TextureBaker.CreateMaterial("concrete", {
-        color = Color(0.62, 0.62, 0.61),
-        macro = false,
-    })
-    m.roofSlab = TextureBaker.CreateMaterial("concrete_dirty", {
-        color = Color(0.34, 0.35, 0.36),
-        macro = false,
-    })
-    m.wallWhite = TextureBaker.CreateMaterial("concrete_painted", {
-        color = Color(0.95, 0.95, 0.93),
-        macro = false,
-    })
-    m.wallGrey = TextureBaker.CreateMaterial("concrete_painted", {
-        color = Color(0.52, 0.53, 0.55),
-        macro = false,
-    })
-    m.ceiling = TextureBaker.CreateMaterial("concrete_painted", {
-        color = Color(0.96, 0.96, 0.95),
-        macro = false,
-    })
-    m.tileWhite = TextureBaker.CreateMaterial("brick", {
-        color = Color(0.93, 0.94, 0.93),
-        macro = false,
-    })
+    m.floor = Solid(Color(0.56, 0.555, 0.54), 0.0, 0.32)
+    m.plaza = Solid(Color(0.58, 0.58, 0.575), 0.0, 0.55)
+    m.roofSlab = Solid(Color(0.30, 0.31, 0.32), 0.0, 0.8)
+    m.wallWhite = Solid(Color(0.92, 0.92, 0.90), 0.0, 0.75)
+    m.wallGrey = Solid(Color(0.50, 0.51, 0.53), 0.0, 0.7)
+    m.ceiling = Solid(Color(0.94, 0.94, 0.93), 0.0, 0.85)
+    m.tileWhite = Solid(Color(0.90, 0.91, 0.90), 0.0, 0.45)
     m.woodLight = TextureBaker.CreateMaterial("wood_pallet", {
         color = Color(0.88, 0.71, 0.49),
         macro = false,
