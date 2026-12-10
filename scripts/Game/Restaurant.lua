@@ -50,10 +50,10 @@ function Restaurant.UpdateDoors(position, dt)
 end
 
 --- 更新猫的巡逻与看人行为
----@param position Vector3
+---@param cameraNode Node
 ---@param dt number
-function Restaurant.UpdateCat(position, dt)
-    Cat.Update(position, dt)
+function Restaurant.UpdateCat(cameraNode, dt)
+    Cat.Update(cameraNode, dt)
 end
 
 return Restaurant

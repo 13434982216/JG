@@ -10,8 +10,8 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 90.0
-local pitch_ = -6.0
+local yaw_ = 150.0
+local pitch_ = -3.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
@@ -115,7 +115,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(4.6, EYE_HEIGHT, 5.8)
+    cameraNode_.position = Vector3(0, EYE_HEIGHT, 6.3)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
@@ -237,7 +237,7 @@ function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
-    Restaurant.UpdateCat(cameraNode_.position, dt)
+    Restaurant.UpdateCat(cameraNode_, dt)
 
     fpsTimer_ = fpsTimer_ + dt
     if fpsLabel_ ~= nil and fpsTimer_ >= 0.3 and dt > 0 then
