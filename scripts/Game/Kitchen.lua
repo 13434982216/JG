@@ -836,7 +836,7 @@ local function BuildPantryCorner(root, mats, atlas)
         U.Box(root, "RiceBagBase", Vector3(0.44, 0.38, 0.32), mats.fabricCream, Vector3(sx, sy, sz))
         U.Box(root, "RiceBagTop", Vector3(0.36, 0.14, 0.26), mats.fabricCream, Vector3(sx, sy + 0.25, sz))
         U.Box(root, "RiceBagBand", Vector3(0.46, 0.04, 0.34), mats.accentRed, Vector3(sx, sy + 0.16, sz))
-        Decals.Place(root, atlas, labelName, 0.2, Vector3(sx - 0.221, sy - 0.015, sz), Vector3(-1, 0, 0))
+        Decals.Place(root, atlas, labelName, 0.2, Vector3(sx, sy - 0.015, sz - 0.161), Vector3(0, 0, -1))
     end
 
     --- 纸箱：箱体 + 顶部胶带 + 食材标签
@@ -855,7 +855,7 @@ local function BuildPantryCorner(root, mats, atlas)
         U.Box(root, "CartonSeam", Vector3(0.005, 0.004, sd), mats.blackMetal,
             Vector3(sx, sy + sh / 2 + 0.004, sz), nil, false)
         Decals.Place(root, atlas, "label_carton", math.min(sh * 0.6, 0.2),
-            Vector3(sx - sw / 2 - 0.004, sy, sz), Vector3(-1, 0, 0))
+            Vector3(sx, sy, sz - sd / 2 - 0.004), Vector3(0, 0, -1))
     end
 
     --- 玻璃储物罐：内容物 + 玻璃罐 + 木盖 + 标签
@@ -873,7 +873,7 @@ local function BuildPantryCorner(root, mats, atlas)
         jarModel.material = mats.glass
         jarModel.castShadows = false
         U.Box(root, "CanisterLid", Vector3(0.17, 0.03, 0.15), mats.woodDark, Vector3(sx, sy + 0.135, sz))
-        Decals.Place(root, atlas, labelName, 0.07, Vector3(sx - 0.082, sy - 0.01, sz), Vector3(-1, 0, 0))
+        Decals.Place(root, atlas, labelName, 0.07, Vector3(sx, sy - 0.01, sz - 0.072), Vector3(0, 0, -1))
     end
 
     -- 第一层：大米 / 面粉 / 黄豆 / 糖 / 盐
