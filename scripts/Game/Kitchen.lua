@@ -38,7 +38,7 @@ local function BuildGlassWall(root, mats)
     -- 玻璃下的操作台（员工门处断开）
     U.Box(root, "KitchenBase", Vector3(0.9, 1.05, 14.0), mats.wallWhite, Vector3(8.45, 0.525, 1.0))
     U.Box(root, "KitchenBaseKick", Vector3(0.92, 0.14, 14.0), mats.blackMetal, Vector3(8.45, 0.07, 1.0))
-    U.Box(root, "KitchenBaseTop", Vector3(1.0, 0.06, 14.1), mats.steel, Vector3(8.45, 1.08, 1.0))
+    U.Box(root, "KitchenBaseTop", Vector3(1.0, 0.06, 14.1), mats.stainless, Vector3(8.45, 1.08, 1.0))
 
     -- 立柱
     for z = -6, 8, 2 do
@@ -68,10 +68,10 @@ local function BuildGlassWall(root, mats)
     U.Box(root, "StaffDoorPostB", Vector3(0.16, 3.1, 0.16), mats.blackMetal, Vector3(GLASS_X, 1.55, -6.0))
     U.Box(root, "StaffDoorLintel", Vector3(0.16, 0.16, 2.0), mats.blackMetal, Vector3(GLASS_X, 3.08, -7.0))
     local door = U.Pivot(root, "StaffDoor", Vector3(GLASS_X, 0, -6.0), Quaternion(85, Vector3.UP))
-    U.Box(door, "StaffDoorPanel", Vector3(0.05, 2.2, 0.95), mats.steel, Vector3(0, 1.1, -0.48))
+    U.Box(door, "StaffDoorPanel", Vector3(0.05, 2.2, 0.95), mats.stainless, Vector3(0, 1.1, -0.48))
 
     -- 传菜口的票据夹
-    U.Box(root, "TicketRail", Vector3(0.04, 0.04, 1.9), mats.steelDark, Vector3(GLASS_X + 0.05, 2.32, 1.0))
+    U.Box(root, "TicketRail", Vector3(0.04, 0.04, 1.9), mats.darkSteel, Vector3(GLASS_X + 0.05, 2.32, 1.0))
     for i = 0, 2 do
         U.Box(root, "Ticket" .. i, Vector3(0.01, 0.24, 0.16), mats.whitePaint,
             Vector3(GLASS_X + 0.06, 2.16, 0.55 + i * 0.45))
@@ -104,16 +104,16 @@ local function BuildEquipment(root, mats)
 
     -- 抽油烟罩
     U.Box(root, "RangeHood", Vector3(1.15, 0.8, 11.0), mats.stainless, Vector3(8.6, 3.62, -1.0))
-    U.Box(root, "RangeHoodRim", Vector3(1.35, 0.08, 11.4), mats.steelDark, Vector3(8.6, 3.2, -1.0))
+    U.Box(root, "RangeHoodRim", Vector3(1.35, 0.08, 11.4), mats.darkSteel, Vector3(8.6, 3.2, -1.0))
 
     -- 两口炒锅
     for _, z in ipairs({ -3.0, 3.0 }) do
-        U.Box(root, "Burner" .. tostring(z), Vector3(0.4, 0.1, 0.4), mats.steelDark, Vector3(8.45, 1.16, z))
+        U.Box(root, "Burner" .. tostring(z), Vector3(0.4, 0.1, 0.4), mats.darkSteel, Vector3(8.45, 1.16, z))
         local wokNode = root:CreateChild("Wok" .. tostring(z))
         wokNode.position = Vector3(8.45, 1.28, z)
         local wokModel = wokNode:CreateComponent("StaticModel")
         wokModel.model = CylinderGeometry(0.36, 0.2, 0.18, 20):ToModel()
-        wokModel.material = mats.steelDark
+        wokModel.material = mats.darkSteel
         wokModel.castShadows = true
         U.Box(root, "WokHandle" .. tostring(z), Vector3(0.5, 0.04, 0.04), mats.clothDark,
             Vector3(8.88, 1.34, z))
@@ -122,11 +122,11 @@ local function BuildEquipment(root, mats)
     end
 
     -- 炸炉
-    U.Box(root, "Fryer", Vector3(0.7, 0.24, 0.66), mats.steelDark, Vector3(8.45, 1.2, 5.5))
+    U.Box(root, "Fryer", Vector3(0.7, 0.24, 0.66), mats.darkSteel, Vector3(8.45, 1.2, 5.5))
     for i = 0, 1 do
         local z = 5.28 + i * 0.44
         U.Box(root, "FryerBasket" .. i, Vector3(0.24, 0.26, 0.24), mats.stainless, Vector3(8.45, 1.42, z))
-        U.Box(root, "FryerHandle" .. i, Vector3(0.05, 0.05, 0.42), mats.steelDark, Vector3(8.6, 1.53, z))
+        U.Box(root, "FryerHandle" .. i, Vector3(0.05, 0.05, 0.42), mats.darkSteel, Vector3(8.6, 1.53, z))
     end
 
     -- 后柜台上的汤锅
@@ -135,7 +135,7 @@ local function BuildEquipment(root, mats)
         pot.position = Vector3(11.5, 1.11, z)
         local potModel = pot:CreateComponent("StaticModel")
         potModel.model = CylinderGeometry(0.22, 0.22, 0.3, 16):ToModel()
-        potModel.material = mats.steel
+        potModel.material = mats.stainless
         potModel.castShadows = true
     end
 
