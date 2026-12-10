@@ -5,6 +5,7 @@ local Room = require("Game.Room")
 local Furniture = require("Game.Furniture")
 local Kitchen = require("Game.Kitchen")
 local Decor = require("Game.Decor")
+local Cat = require("Game.Cat")
 local Collision = require("Game.Collision")
 
 local Restaurant = {}
@@ -21,6 +22,7 @@ function Restaurant.Build(scene)
     Furniture.Build(root, mats, atlas)
     Kitchen.Build(root, mats, atlas)
     Decor.Build(root, mats, atlas)
+    Cat.Build(root)
 
     -- 在静态合批前采集几何，此时每个实体仍是独立世界包围盒
     Collision.BuildFromScene(root)
@@ -45,6 +47,13 @@ end
 function Restaurant.UpdateDoors(position, dt)
     Room.UpdateDoors(position, dt)
     Kitchen.UpdateDoors(position, dt)
+end
+
+--- 更新猫的巡逻与看人行为
+---@param position Vector3
+---@param dt number
+function Restaurant.UpdateCat(position, dt)
+    Cat.Update(position, dt)
 end
 
 return Restaurant

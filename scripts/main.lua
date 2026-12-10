@@ -237,6 +237,7 @@ function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
+    Restaurant.UpdateCat(cameraNode_.position, dt)
 
     fpsTimer_ = fpsTimer_ + dt
     if fpsLabel_ ~= nil and fpsTimer_ >= 0.3 and dt > 0 then

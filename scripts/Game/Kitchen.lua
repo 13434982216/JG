@@ -927,7 +927,7 @@ local function BuildPantryCorner(root, mats, atlas)
     AddCanister(10.75, 2.13, 7.68, mats.rice, "label_sugar")
     AddCanister(11.1, 2.13, 7.68, mats.foodRed, "label_bean")
 
-    -- 底层猫窝：软垫 + 蜷着的小猫（收在货架进深内，避免穿过玻璃墙）
+    -- 底层猫窝：软垫（蓝猫的床，猫由 Cat 模块驱动）
     local catX, catZ = 10.0, 7.60
 
     local bed = root:CreateChild("CatBed")
@@ -944,29 +944,7 @@ local function BuildPantryCorner(root, mats, atlas)
     cushionModel.material = mats.fabricCream
     cushionModel.castShadows = true
 
-    -- 蜷着睡觉的写实蓝猫（Tripo 生成的静态模型）
-    local catMeshPath = "model/d984d513aef247688a2b201c2ce4b722/Meshes/d984d513aef247688a2b201c2ce4b722.mdl"
-    local catMatPath = "model/d984d513aef247688a2b201c2ce4b722/Materials/d984d513aef247688a2b201c2ce4b722_00_tripo_material_b6161fec-e1d0-4765-a8f4-18aafc7df241.xml"
-    ---@type Model
-    local catMesh = cache:GetResource("Model", catMeshPath)
-    if catMesh ~= nil then
-        local catNode = root:CreateChild("BlueCat")
-        local catModel = catNode:CreateComponent("StaticModel")
-        catModel.model = catMesh
-        catModel.material = cache:GetResource("Material", catMatPath)
-        catModel.castShadows = true
-
-        local bb = catMesh.boundingBox
-        local s = 0.5 / math.max(bb.size.x, bb.size.z)
-        catNode.scale = Vector3(s, s, s)
-        -- 模型底面贴到软垫顶面，正面朝向货架外
-        catNode.position = Vector3(catX, 0.1 - bb.min.y * s, catZ)
-        catNode.rotation = Quaternion(90.0, Vector3.UP)
-    else
-        print("[清馨] 蓝猫模型加载失败")
-    end
-
-    -- 猫窝暖光：让底层货架里的猫能看清
+    -- 猫窝暖光：让货架底层的猫窝有暖意
     local catLightNode = root:CreateChild("CatBedLight")
     catLightNode.position = Vector3(catX, 0.68, catZ - 0.55)
     local catLight = catLightNode:CreateComponent("Light")

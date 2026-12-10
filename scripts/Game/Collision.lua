@@ -87,6 +87,10 @@ function Collision.BuildFromScene(root)
         if IsMoving(node.name) then
             return
         end
+        -- 会移动的活物（如猫）不生成静态阻挡
+        if node:HasTag("NoCollision") then
+            return
+        end
         local sm = node:GetComponent("StaticModel")
         if sm ~= nil then
             local bb = sm:GetWorldBoundingBox()
