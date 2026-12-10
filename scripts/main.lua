@@ -11,7 +11,7 @@ local scene_
 ---@type Node
 local cameraNode_
 local yaw_ = 0.0
-local pitch_ = -50.0
+local pitch_ = -6.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
@@ -26,7 +26,7 @@ local CONFIG = {
 ---@type Label
 local fpsLabel_
 local fpsTimer_ = 0.0
-local EYE_HEIGHT = 1.7
+local EYE_HEIGHT = 0.45
 ---@type Vector3
 local lastPos_
 
@@ -115,7 +115,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(10.0, EYE_HEIGHT, 6.3)
+    cameraNode_.position = Vector3(10.0, EYE_HEIGHT, 5.9)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
