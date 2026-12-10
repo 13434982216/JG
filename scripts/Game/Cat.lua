@@ -61,6 +61,7 @@ local runtime_
 
 -- 临时调试：原地播放走路动画，便于检查步态
 local DEBUG_WALK = true
+local DEBUG_BIND = true
 local DEBUG_PHASE = 0.0
 local debugTicks_ = 0
 
@@ -308,7 +309,7 @@ function Cat.Update(cameraNode, dt)
     end
 
     -- 猫的横向序列步态：左后 → 左前 → 右后 → 右前，四拍错开
-    local walk = c.moveBlend
+    local walk = DEBUG_BIND and 0.0 or c.moveBlend
     local phase = c.walkPhase
     local quarter = math.pi * 0.5
     local pLH = phase
