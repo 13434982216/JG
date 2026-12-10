@@ -174,14 +174,14 @@ function CreateTouchControls()
     })
 
     VirtualControls.CreateJoystick({
-        -- 中心离屏幕左下各 230，留出足够的拖动/拇指空间
-        position = Vector2(230, -230),
+        -- 中心离屏幕左下各 260，底座半径 180：既够大，又不贴边
+        position = Vector2(260, -260),
         alignment = { HA_LEFT, VA_BOTTOM },
-        baseRadius = 176,
-        knobRadius = 74,
+        baseRadius = 180,
+        knobRadius = 76,
         -- 满速拖动距离跟底座半径对齐，手感才和视觉一致
-        moveRadius = 176,
-        pressRegionRadius = 270,
+        moveRadius = 180,
+        pressRegionRadius = 280,
         deadZone = 0.12,
         on_move = function(x, y)
             touchMoveX_ = x
