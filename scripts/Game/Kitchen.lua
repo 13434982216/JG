@@ -133,7 +133,8 @@ local function BuildGlassWall(root, mats, atlas)
     -- 点餐/取餐台：与厨房连成一体，向餐厅侧伸出
     U.Box(root, "ServiceCounter", Vector3(0.7, 1.05, 4.0), mats.wallWhite, Vector3(SERVICE_X, 0.525, 2.0))
     U.Box(root, "ServiceKick", Vector3(0.72, 0.14, 4.0), mats.blackMetal, Vector3(SERVICE_X, 0.07, 2.0))
-    U.Box(root, "ServiceTop", Vector3(0.8, 0.06, 4.1), mats.woodLight, Vector3(SERVICE_X, 1.08, 2.0))
+    -- 木台面只铺到厨房台面内沿（x=5.95）为止，避免与 KitchenBaseTop 共面重叠产生 Z-fighting
+    U.Box(root, "ServiceTop", Vector3(0.7, 0.06, 4.1), mats.woodLight, Vector3(SERVICE_X - 0.05, 1.08, 2.0))
     U.Box(root, "ServiceStripe", Vector3(0.04, 0.06, 3.9), mats.accentYellow, Vector3(GLASS_X - 0.7, 0.48, 2.0))
 
     -- 取餐托盘位
