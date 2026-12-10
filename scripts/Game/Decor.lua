@@ -115,15 +115,17 @@ function Decor.Build(root, mats, atlas)
         PropBuilder.Attach(node, plantProp, plantMaterials)
     end
 
-    -- 招牌射灯
-    local signLightNode = root:CreateChild("SignLight")
-    signLightNode.position = Vector3(0, 4.95, 10.3)
-    local signLight = signLightNode:CreateComponent("Light")
-    signLight.lightType = LIGHT_POINT
-    signLight.color = Color(1.0, 0.95, 0.86)
-    signLight.brightness = 10.0
-    signLight.range = 6.0
-    signLight.castShadows = false
+    -- 招牌射灯（左右各一盏，均匀照亮）
+    for _, x in ipairs({ -2.4, 2.4 }) do
+        local signLightNode = root:CreateChild("SignLight")
+        signLightNode.position = Vector3(x, 4.45, 9.9)
+        local signLight = signLightNode:CreateComponent("Light")
+        signLight.lightType = LIGHT_POINT
+        signLight.color = Color(1.0, 0.95, 0.86)
+        signLight.brightness = 4.0
+        signLight.range = 4.5
+        signLight.castShadows = false
+    end
 
     -- 分类垃圾桶
     U.Box(root, "BinLeft", Vector3(0.46, 0.85, 0.46), mats.blackMetal, Vector3(9.7, 0.425, 7.05))
