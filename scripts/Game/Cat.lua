@@ -108,6 +108,8 @@ end
 ---@type CatRuntime|nil
 local runtime_
 
+local debugFrames_ = 0
+
 ---@param from number
 ---@param to number
 ---@return number
@@ -585,6 +587,19 @@ function Cat.Render(eventType, eventData)
     DrawCat(c.vg, c)
 
     nvgEndFrame(c.vg)
+
+    debugFrames_ = debugFrames_ + 1
+    if debugFrames_ == 1 then
+        print("[清馨][DEBUG] 猫纹理开始绘制")
+    elseif debugFrames_ == 10 then
+        local img = c.tex:GetImage()
+        if img ~= nil then
+            img:SavePNG("/workspace/.tmp/cat_tex.png")
+            print("[清馨][DEBUG] 猫纹理已导出")
+        else
+            print("[清馨][DEBUG] 猫纹理 GetImage 失败")
+        end
+    end
 end
 
 -- ───────────────────────────── 逻辑 ─────────────────────────────
