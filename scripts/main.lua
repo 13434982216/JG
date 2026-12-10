@@ -9,7 +9,7 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 150.0
+local yaw_ = 90.0
 local pitch_ = -3.0
 
 local touchMoveX_ = 0.0
@@ -26,7 +26,7 @@ local CONFIG = {
 local fpsLabel_
 local fpsTimer_ = 0.0
 local EYE_HEIGHT = 1.7
-local lastZ_ = 6.5
+local lastZ_ = 7.0
 
 function Start()
     graphics.windowTitle = CONFIG.Title
@@ -77,7 +77,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(-3.0, EYE_HEIGHT, 6.5)
+    cameraNode_.position = Vector3(4.2, EYE_HEIGHT, 7.0)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 
     local camera = cameraNode_:CreateComponent("Camera")
@@ -246,9 +246,9 @@ function HandleCamera(dt)
             if pos.x > 11.05 then pos.x = 11.05 end
             if pos.z > 8.0 then pos.z = 8.0 end
             if pos.z < -8.0 then pos.z = -8.0 end
-        elseif pos.x > 6.55 then
+        elseif pos.x > 5.75 then
             -- 厨房操作通道（避开操作台和备餐岛台）
-            if pos.x < 7.75 then pos.x = 7.75 end
+            if pos.x < 6.95 then pos.x = 6.95 end
             if pos.x > 11.05 then pos.x = 11.05 end
             if pos.z < -6.0 then pos.z = -6.0 end
             if pos.z > 6.0 then pos.z = 6.0 end
@@ -256,14 +256,14 @@ function HandleCamera(dt)
                 pos.z = 6.9
             end
         else
-            if pos.x > 6.55 then pos.x = 6.55 end
-            if pos.z > -0.3 and pos.z < 4.3 and pos.x > 5.95 then
-                pos.x = 5.95
+            if pos.x > 5.75 then pos.x = 5.75 end
+            if pos.z > -0.3 and pos.z < 4.3 and pos.x > 5.15 then
+                pos.x = 5.15
             end
         end
     end
 
-    if pos.z > 7.55 and pos.z < 8.35 and math.abs(pos.x) > 1.95 and pos.x < 6.8 then
+    if pos.z > 7.55 and pos.z < 8.35 and math.abs(pos.x) > 1.95 and pos.x < 6.0 then
         if lastZ_ <= 7.55 then
             pos.z = 7.55
         else

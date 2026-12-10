@@ -5,7 +5,11 @@ local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 
 local Kitchen = {}
 
-local GLASS_X = 6.8
+local GLASS_X = 6.0
+local BASE_X = GLASS_X + 0.45
+local SERVICE_X = GLASS_X - 0.35
+local CHEF_X = GLASS_X + 1.55
+local HOOD_X = GLASS_X + 0.55
 
 ---@class SwingFlap
 ---@field node Node
@@ -93,9 +97,9 @@ end
 ---@param atlas DecalAtlas
 local function BuildGlassWall(root, mats, atlas)
     -- 玻璃下的操作台（两端门洞处断开）
-    U.Box(root, "KitchenBase", Vector3(0.9, 1.05, 12.0), mats.wallWhite, Vector3(7.25, 0.525, 0.0))
-    U.Box(root, "KitchenBaseKick", Vector3(0.92, 0.14, 12.0), mats.blackMetal, Vector3(7.25, 0.07, 0.0))
-    U.Box(root, "KitchenBaseTop", Vector3(1.0, 0.06, 12.1), mats.stainless, Vector3(7.25, 1.08, 0.0))
+    U.Box(root, "KitchenBase", Vector3(0.9, 1.05, 12.0), mats.wallWhite, Vector3(BASE_X, 0.525, 0.0))
+    U.Box(root, "KitchenBaseKick", Vector3(0.92, 0.14, 12.0), mats.blackMetal, Vector3(BASE_X, 0.07, 0.0))
+    U.Box(root, "KitchenBaseTop", Vector3(1.0, 0.06, 12.1), mats.stainless, Vector3(BASE_X, 1.08, 0.0))
 
     -- 立柱（点餐/取餐区留出 4m 宽开口）
     for z = -6, 6, 2 do
@@ -121,32 +125,32 @@ local function BuildGlassWall(root, mats, atlas)
     end
 
     -- 点餐/取餐台：与厨房连成一体，向餐厅侧伸出
-    U.Box(root, "ServiceCounter", Vector3(0.7, 1.05, 4.0), mats.wallWhite, Vector3(6.45, 0.525, 2.0))
-    U.Box(root, "ServiceKick", Vector3(0.72, 0.14, 4.0), mats.blackMetal, Vector3(6.45, 0.07, 2.0))
-    U.Box(root, "ServiceTop", Vector3(0.8, 0.06, 4.1), mats.woodLight, Vector3(6.45, 1.08, 2.0))
-    U.Box(root, "ServiceStripe", Vector3(0.04, 0.06, 3.9), mats.accentYellow, Vector3(6.1, 0.48, 2.0))
+    U.Box(root, "ServiceCounter", Vector3(0.7, 1.05, 4.0), mats.wallWhite, Vector3(SERVICE_X, 0.525, 2.0))
+    U.Box(root, "ServiceKick", Vector3(0.72, 0.14, 4.0), mats.blackMetal, Vector3(SERVICE_X, 0.07, 2.0))
+    U.Box(root, "ServiceTop", Vector3(0.8, 0.06, 4.1), mats.woodLight, Vector3(SERVICE_X, 1.08, 2.0))
+    U.Box(root, "ServiceStripe", Vector3(0.04, 0.06, 3.9), mats.accentYellow, Vector3(GLASS_X - 0.7, 0.48, 2.0))
 
     -- 取餐托盘位
-    U.Box(root, "ServiceTray", Vector3(0.5, 0.03, 0.38), mats.porcelain, Vector3(6.42, 1.125, 0.7))
+    U.Box(root, "ServiceTray", Vector3(0.5, 0.03, 0.38), mats.porcelain, Vector3(GLASS_X - 0.38, 1.125, 0.7))
 
     -- 顾客侧刷卡机
-    U.Box(root, "CardReader", Vector3(0.16, 0.12, 0.12), mats.blackMetal, Vector3(6.32, 1.17, 3.4))
-    U.Box(root, "CardFace", Vector3(0.01, 0.08, 0.08), mats.whiteGlow, Vector3(6.235, 1.19, 3.4), nil, false)
+    U.Box(root, "CardReader", Vector3(0.16, 0.12, 0.12), mats.blackMetal, Vector3(GLASS_X - 0.48, 1.17, 3.4))
+    U.Box(root, "CardFace", Vector3(0.01, 0.08, 0.08), mats.whiteGlow, Vector3(GLASS_X - 0.565, 1.19, 3.4), nil, false)
 
     -- 员工侧收银机（面向餐厅）
-    U.Box(root, "RegisterBase", Vector3(0.42, 0.12, 0.34), mats.blackMetal, Vector3(7.25, 1.17, 0.7))
-    U.Box(root, "RegisterStand", Vector3(0.1, 0.28, 0.1), mats.blackMetal, Vector3(7.25, 1.36, 0.7))
-    U.Box(root, "RegisterScreen", Vector3(0.06, 0.36, 0.5), mats.blackMetal, Vector3(7.25, 1.53, 0.7))
-    U.Box(root, "RegisterFace", Vector3(0.01, 0.28, 0.42), mats.whiteGlow, Vector3(7.215, 1.53, 0.7), nil, false)
+    U.Box(root, "RegisterBase", Vector3(0.42, 0.12, 0.34), mats.blackMetal, Vector3(BASE_X, 1.17, 0.7))
+    U.Box(root, "RegisterStand", Vector3(0.1, 0.28, 0.1), mats.blackMetal, Vector3(BASE_X, 1.36, 0.7))
+    U.Box(root, "RegisterScreen", Vector3(0.06, 0.36, 0.5), mats.blackMetal, Vector3(BASE_X, 1.53, 0.7))
+    U.Box(root, "RegisterFace", Vector3(0.01, 0.28, 0.42), mats.whiteGlow, Vector3(BASE_X - 0.035, 1.53, 0.7), nil, false)
 
     -- 点餐台上方菜单灯箱
-    U.Box(root, "ServiceMenuFrame", Vector3(0.1, 1.25, 2.2), mats.blackMetal, Vector3(6.72, 3.35, 2.0))
-    Decals.Place(root, atlas, "menu", 1.08, Vector3(6.66, 3.35, 2.0), Vector3(-1, 0, 0))
-    U.Box(root, "ServiceMenuHangerL", Vector3(0.02, 0.6, 0.02), mats.steelDark, Vector3(6.72, 3.9, 1.1))
-    U.Box(root, "ServiceMenuHangerR", Vector3(0.02, 0.6, 0.02), mats.steelDark, Vector3(6.72, 3.9, 2.9))
+    U.Box(root, "ServiceMenuFrame", Vector3(0.1, 1.25, 2.2), mats.blackMetal, Vector3(GLASS_X - 0.08, 3.35, 2.0))
+    Decals.Place(root, atlas, "menu", 1.08, Vector3(GLASS_X - 0.14, 3.35, 2.0), Vector3(-1, 0, 0))
+    U.Box(root, "ServiceMenuHangerL", Vector3(0.02, 0.6, 0.02), mats.steelDark, Vector3(GLASS_X - 0.08, 3.9, 1.1))
+    U.Box(root, "ServiceMenuHangerR", Vector3(0.02, 0.6, 0.02), mats.steelDark, Vector3(GLASS_X - 0.08, 3.9, 2.9))
 
     -- 取餐窗口标识
-    Decals.Place(root, atlas, "service", 0.26, Vector3(6.75, 2.62, 2.0), Vector3(-1, 0, 0))
+    Decals.Place(root, atlas, "service", 0.26, Vector3(GLASS_X - 0.05, 2.62, 2.0), Vector3(-1, 0, 0))
 
     -- 点餐窗口的票据夹
     U.Box(root, "TicketRail", Vector3(0.04, 0.04, 3.8), mats.darkSteel, Vector3(GLASS_X + 0.05, 2.36, 2.0))
@@ -185,30 +189,30 @@ local function BuildEquipment(root, mats)
     U.Box(root, "FridgeHandle", Vector3(0.05, 0.7, 0.05), mats.blackMetal, Vector3(11.01, 1.05, -6.25))
 
     -- 抽油烟罩
-    U.Box(root, "RangeHood", Vector3(1.3, 0.8, 11.0), mats.stainless, Vector3(7.35, 3.62, -1.0))
-    U.Box(root, "RangeHoodRim", Vector3(1.5, 0.08, 11.4), mats.darkSteel, Vector3(7.35, 3.2, -1.0))
+    U.Box(root, "RangeHood", Vector3(1.3, 0.8, 11.0), mats.stainless, Vector3(HOOD_X, 3.62, -1.0))
+    U.Box(root, "RangeHoodRim", Vector3(1.5, 0.08, 11.4), mats.darkSteel, Vector3(HOOD_X, 3.2, -1.0))
 
     -- 两口炒锅
     for _, z in ipairs({ -3.0, 3.0 }) do
-        U.Box(root, "Burner" .. tostring(z), Vector3(0.4, 0.1, 0.4), mats.darkSteel, Vector3(7.25, 1.16, z))
+        U.Box(root, "Burner" .. tostring(z), Vector3(0.4, 0.1, 0.4), mats.darkSteel, Vector3(BASE_X, 1.16, z))
         local wokNode = root:CreateChild("Wok" .. tostring(z))
-        wokNode.position = Vector3(7.25, 1.28, z)
+        wokNode.position = Vector3(BASE_X, 1.28, z)
         local wokModel = wokNode:CreateComponent("StaticModel")
         wokModel.model = CylinderGeometry(0.36, 0.2, 0.18, 20):ToModel()
         wokModel.material = mats.darkSteel
         wokModel.castShadows = true
         U.Box(root, "WokHandle" .. tostring(z), Vector3(0.5, 0.04, 0.04), mats.clothDark,
-            Vector3(7.68, 1.34, z))
+            Vector3(BASE_X + 0.43, 1.34, z))
         U.Box(root, "FireGlow" .. tostring(z), Vector3(0.5, 0.03, 0.5), mats.fireGlow,
-            Vector3(7.25, 1.12, z), nil, false)
+            Vector3(BASE_X, 1.12, z), nil, false)
     end
 
     -- 炸炉
-    U.Box(root, "Fryer", Vector3(0.7, 0.24, 0.66), mats.darkSteel, Vector3(7.25, 1.2, 5.5))
+    U.Box(root, "Fryer", Vector3(0.7, 0.24, 0.66), mats.darkSteel, Vector3(BASE_X, 1.2, 5.5))
     for i = 0, 1 do
         local z = 5.28 + i * 0.44
-        U.Box(root, "FryerBasket" .. i, Vector3(0.24, 0.26, 0.24), mats.stainless, Vector3(7.25, 1.42, z))
-        U.Box(root, "FryerHandle" .. i, Vector3(0.05, 0.05, 0.42), mats.darkSteel, Vector3(7.4, 1.53, z))
+        U.Box(root, "FryerBasket" .. i, Vector3(0.24, 0.26, 0.24), mats.stainless, Vector3(BASE_X, 1.42, z))
+        U.Box(root, "FryerHandle" .. i, Vector3(0.05, 0.05, 0.42), mats.darkSteel, Vector3(BASE_X + 0.15, 1.53, z))
     end
 
     -- 后柜台上的汤锅
@@ -240,7 +244,7 @@ local function BuildEquipment(root, mats)
     }
     for _, z in ipairs({ -3.0, 3.0 }) do
         local node = root:CreateChild("Chef" .. tostring(z))
-        node.position = Vector3(8.35, 0, z)
+        node.position = Vector3(CHEF_X, 0, z)
         node.rotation = Quaternion(90, Vector3.UP)
         PropBuilder.Attach(node, chefProp, chefMaterials)
     end
@@ -255,7 +259,12 @@ function Kitchen.UpdateDoors(position, dt)
         local dz = position.z - flap.center.z
         local target = 0.0
         if dx * dx + dz * dz < 8.0 then
-            target = flap.openYaw
+            -- 朝玩家所在一侧打开
+            local side = 1.0
+            if position.x < flap.center.x then
+                side = -1.0
+            end
+            target = flap.openYaw * side
         end
         flap.current = flap.current + (target - flap.current) * math.min(1.0, dt * 6.0)
         flap.node.rotation = Quaternion(flap.current, Vector3.UP)

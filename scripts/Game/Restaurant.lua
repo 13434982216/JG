@@ -34,6 +34,7 @@ end
 ---@param position Vector3
 ---@param dt number
 function Restaurant.UpdateDoors(position, dt)
+    Room.UpdateDoors(position, dt)
     Kitchen.UpdateDoors(position, dt)
 end
 

@@ -4,6 +4,15 @@ local Decals = require("Game.Decals")
 
 local Room = {}
 
+---@class AutoDoorPanel
+---@field node Node
+---@field closedX number
+---@field dir number
+---@field current number
+
+---@type AutoDoorPanel[]
+local autoDoors_ = {}
+
 local HALF_X = 12.0
 local HALF_Z = 8.0
 local WALL_H = 4.2
@@ -38,7 +47,27 @@ function Room.Window(parent, name, width, height, position, rotation, mats)
     U.Box(node, "FrameMullion", Vector3(0.04, height - 2 * t, 0.06), mats.blackMetal, Vector3(0, 0, 0))
 end
 
---- 南立面：整面玻璃幕墙 + 双开玻璃门 + 门头灯箱 + 雨棚
+--- 一扇自动滑动玻璃门
+---@param root Node
+---@param mats GameMaterials
+---@param closedX number
+---@param dir number
+---@param z number
+local function BuildSlidingPanel(root, mats, closedX, dir, z)
+    local node = root:CreateChild("AutoDoor")
+    node:AddTag("NoStaticMerge")
+    node.position = Vector3(closedX, 0, z + 0.06)
+
+    U.Box(node, "FrameTop", Vector3(1.95, 0.1, 0.08), mats.blackMetal, Vector3(0, 2.5, 0))
+    U.Box(node, "FrameBottom", Vector3(1.95, 0.12, 0.08), mats.blackMetal, Vector3(0, 0.06, 0))
+    U.Box(node, "FrameLeft", Vector3(0.08, 2.5, 0.08), mats.blackMetal, Vector3(-0.94, 1.25, 0))
+    U.Box(node, "FrameRight", Vector3(0.08, 2.5, 0.08), mats.blackMetal, Vector3(0.94, 1.25, 0))
+    U.Box(node, "Glass", Vector3(1.86, 2.34, 0.02), mats.glass, Vector3(0, 1.29, 0), nil, false)
+
+    autoDoors_[#autoDoors_ + 1] = { node = node, closedX = closedX, dir = dir, current = 0.0 }
+end
+
+--- 南立面：整面玻璃幕墙 + 自动滑动玻璃门 + 门头灯箱 + 雨棚
 ---@param root Node
 ---@param mats GameMaterials
 ---@param atlas DecalAtlas
@@ -74,6 +103,12 @@ local function BuildSouthWall(root, mats, atlas)
     U.Box(root, "DoorSensor", Vector3(0.5, 0.12, 0.14), mats.blackMetal, Vector3(0, 3.86, z + 0.1))
     U.Box(root, "DoorSensorEye", Vector3(0.3, 0.04, 0.02), mats.whiteGlow,
         Vector3(0, 3.86, z + 0.18), nil, false)
+
+    -- 自动感应滑动玻璃门
+    U.Box(root, "DoorTrack", Vector3(4.2, 0.05, 0.12), mats.blackMetal, Vector3(0, 2.57, z + 0.06))
+    U.Box(root, "DoorFloorGuide", Vector3(4.0, 0.03, 0.08), mats.blackMetal, Vector3(0, 0.02, z + 0.06))
+    BuildSlidingPanel(root, mats, -0.98, -1.0, z)
+    BuildSlidingPanel(root, mats, 0.98, 1.0, z)
 
     -- 玻璃顶部的黑色檐口
     U.Box(root, "StoreFascia", Vector3(24.6, 0.5, 0.44), mats.blackMetal, Vector3(0, 4.0, z + 0.02))
@@ -162,7 +197,7 @@ local function BuildRoof(root, mats)
     end
 
     -- 厨房灯带
-    for _, x in ipairs({ 8.6, 10.4 }) do
+    for _, x in ipairs({ 7.8, 9.8 }) do
         U.Box(root, "KitchenLightBar" .. tostring(x), Vector3(0.16, 0.06, 13), mats.blackMetal,
             Vector3(x, 4.08, 0), nil, false)
         U.Box(root, "KitchenLightGlow" .. tostring(x), Vector3(0.1, 0.03, 12.8), mats.whiteGlow,
@@ -188,6 +223,7 @@ end
 ---@param mats GameMaterials
 ---@param atlas DecalAtlas
 function Room.Build(root, mats, atlas)
+    autoDoors_ = {}
     U.Box(root, "Floor", Vector3(24.6, 0.2, 16.6), mats.floor, Vector3(0, -0.1, 0))
 
     BuildSouthWall(root, mats, atlas)
@@ -197,6 +233,22 @@ function Room.Build(root, mats, atlas)
 
     BuildRoof(root, mats)
     BuildExterior(root, mats)
+end
+
+--- 玩家靠近大门时自动滑开
+---@param position Vector3
+---@param dt number
+function Room.UpdateDoors(position, dt)
+    local dx = position.x
+    local dz = position.z - HALF_Z
+    local target = 0.0
+    if dx * dx + dz * dz < 20.25 then
+        target = 1.0
+    end
+    for _, door in ipairs(autoDoors_) do
+        door.current = door.current + (target - door.current) * math.min(1.0, dt * 4.0)
+        door.node.position = Vector3(door.closedX + door.dir * 1.95 * door.current, 0, HALF_Z + 0.06)
+    end
 end
 
 return Room
