@@ -83,15 +83,15 @@ local function BuildFastFoodSlot(root, mats)
     -- 深色内胆，让槽口看起来是凹进去的
     U.Box(root, "FoodSlotInner", Vector3(w - 0.12, 0.1, d - 0.12), mats.darkSteel, Vector3(cx, topY + 0.05, cz))
 
-    -- 四边不锈钢围沿
-    U.Box(root, "FoodSlotRimFront", Vector3(0.06, 0.14, d), mats.stainless, Vector3(cx - w / 2 + 0.03, topY + 0.07, cz))
+    -- 围沿：顾客侧压低，露出槽口和里面的快餐
+    U.Box(root, "FoodSlotRimFront", Vector3(0.06, 0.05, d), mats.stainless, Vector3(cx - w / 2 + 0.03, topY + 0.025, cz))
     U.Box(root, "FoodSlotRimBack", Vector3(0.06, 0.14, d), mats.stainless, Vector3(cx + w / 2 - 0.03, topY + 0.07, cz))
     U.Box(root, "FoodSlotRimL", Vector3(w, 0.14, 0.06), mats.stainless, Vector3(cx, topY + 0.07, cz - d / 2 + 0.03))
     U.Box(root, "FoodSlotRimR", Vector3(w, 0.14, 0.06), mats.stainless, Vector3(cx, topY + 0.07, cz + d / 2 - 0.03))
 
     -- 顾客侧黄色标识条，远处也能认出是快餐槽
-    U.Box(root, "FoodSlotStripe", Vector3(0.04, 0.05, d - 0.1), mats.accentYellow,
-        Vector3(cx - w / 2 - 0.01, topY + 0.1, cz), nil, false)
+    U.Box(root, "FoodSlotStripe", Vector3(0.03, 0.04, d - 0.1), mats.accentYellow,
+        Vector3(cx - w / 2 - 0.005, topY + 0.03, cz), nil, false)
 
     -- 槽里的快餐：薯条盒高出槽沿
     U.Box(root, "FriesBoxA", Vector3(0.16, 0.26, 0.12), mats.foodYellow, Vector3(cx - 0.12, topY + 0.16, cz - 0.18))
