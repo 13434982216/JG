@@ -38,27 +38,6 @@ function Room.Window(parent, name, width, height, position, rotation, mats)
     U.Box(node, "FrameMullion", Vector3(0.04, height - 2 * t, 0.06), mats.blackMetal, Vector3(0, 0, 0))
 end
 
---- 一扇玻璃门
----@param parent Node
----@param name string
----@param centerX number
----@param mats GameMaterials
-local function GlassDoorPanel(parent, name, centerX, mats)
-    local node = parent:CreateChild(name)
-    node.position = Vector3(centerX, 1.3, HALF_Z + 0.02)
-
-    local glassNode = node:CreateChild("Glass")
-    local glassModel = glassNode:CreateComponent("StaticModel")
-    glassModel.model = ChamferBoxGeometry(1.34, 2.46, 0.02, 0.003):ToModel()
-    glassModel.material = mats.glass
-    glassModel.castShadows = false
-
-    U.Box(node, "Top", Vector3(1.42, 0.09, 0.08), mats.blackMetal, Vector3(0, 1.255, 0))
-    U.Box(node, "Bottom", Vector3(1.42, 0.12, 0.08), mats.blackMetal, Vector3(0, -1.19, 0))
-    U.Box(node, "Left", Vector3(0.08, 2.55, 0.08), mats.blackMetal, Vector3(-0.67, 0, 0))
-    U.Box(node, "Right", Vector3(0.08, 2.55, 0.08), mats.blackMetal, Vector3(0.67, 0, 0))
-end
-
 --- 南立面：整面玻璃幕墙 + 双开玻璃门 + 门头灯箱 + 雨棚
 ---@param root Node
 ---@param mats GameMaterials
@@ -73,31 +52,28 @@ local function BuildSouthWall(root, mats, atlas)
     U.Box(root, "SouthPierL", Vector3(0.6, WALL_H, 0.36), mats.wallWhite, Vector3(-11.7, WALL_H / 2, z))
     U.Box(root, "SouthPierR", Vector3(0.6, WALL_H, 0.36), mats.wallWhite, Vector3(11.7, WALL_H / 2, z))
 
-    -- 幕墙竖挺与玻璃
+    -- 幕墙竖挺与玻璃（中间留出 4m 宽入口）
     ---@type number[]
-    local mullions = {}
-    for x = -11.5, 11.5, 2.0 do
-        mullions[#mullions + 1] = x
+    local mullions = { -11.5, -9.5, -7.5, -5.5, -3.5, -2.0, 2.0, 3.5, 5.5, 7.5, 9.5, 11.5 }
+    for _, x in ipairs(mullions) do
         U.Box(root, "Mullion" .. tostring(math.floor(x * 10)), Vector3(0.09, 3.62, 0.16), mats.blackMetal,
             Vector3(x, 2.0, z + 0.02))
     end
     for i = 1, #mullions - 1 do
         local a = mullions[i] or 0
         local b = mullions[i + 1] or 0
-        local cx = (a + b) / 2
-        if math.abs(cx) > 1.5 then
-            U.Box(root, "StoreGlass" .. tostring(i), Vector3(1.9, 3.6, 0.02), mats.glass,
-                Vector3(cx, 2.0, z + 0.02), nil, false)
-        end
+        local width = b - a - 0.12
+        U.Box(root, "StoreGlass" .. tostring(i), Vector3(width, 3.6, 0.02), mats.glass,
+            Vector3((a + b) / 2, 2.0, z + 0.02), nil, false)
     end
 
-    -- 门区：玻璃门 + 门头横梁 + 上方玻璃
-    U.Box(root, "DoorHeader", Vector3(3.2, 0.16, 0.2), mats.blackMetal, Vector3(0, 2.62, z + 0.02))
-    U.Box(root, "DoorTransom", Vector3(2.9, 1.1, 0.02), mats.glass, Vector3(0, 3.22, z + 0.02), nil, false)
-    GlassDoorPanel(root, "DoorLeft", -0.74, mats)
-    GlassDoorPanel(root, "DoorRight", 0.74, mats)
-    U.Box(root, "DoorHandleL", Vector3(0.035, 0.5, 0.05), mats.steel, Vector3(-0.13, 1.25, z - 0.04))
-    U.Box(root, "DoorHandleR", Vector3(0.035, 0.5, 0.05), mats.steel, Vector3(0.13, 1.25, z - 0.04))
+    -- 入口：4m 宽常开门洞 + 门头横梁 + 上方玻璃 + 自动感应器
+    U.Box(root, "DoorHeader", Vector3(4.1, 0.16, 0.2), mats.blackMetal, Vector3(0, 2.66, z + 0.02))
+    U.Box(root, "DoorTransom", Vector3(3.9, 1.1, 0.02), mats.glass, Vector3(0, 3.24, z + 0.02), nil, false)
+    U.Box(root, "DoorThreshold", Vector3(4.0, 0.06, 0.34), mats.blackMetal, Vector3(0, 0.03, z))
+    U.Box(root, "DoorSensor", Vector3(0.5, 0.12, 0.14), mats.blackMetal, Vector3(0, 3.86, z + 0.1))
+    U.Box(root, "DoorSensorEye", Vector3(0.3, 0.04, 0.02), mats.whiteGlow,
+        Vector3(0, 3.86, z + 0.18), nil, false)
 
     -- 玻璃顶部的黑色檐口
     U.Box(root, "StoreFascia", Vector3(24.6, 0.5, 0.44), mats.blackMetal, Vector3(0, 4.0, z + 0.02))
@@ -186,7 +162,7 @@ local function BuildRoof(root, mats)
     end
 
     -- 厨房灯带
-    for _, x in ipairs({ 9.6, 11.0 }) do
+    for _, x in ipairs({ 8.6, 10.4 }) do
         U.Box(root, "KitchenLightBar" .. tostring(x), Vector3(0.16, 0.06, 13), mats.blackMetal,
             Vector3(x, 4.08, 0), nil, false)
         U.Box(root, "KitchenLightGlow" .. tostring(x), Vector3(0.1, 0.03, 12.8), mats.whiteGlow,

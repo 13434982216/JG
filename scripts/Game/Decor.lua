@@ -73,7 +73,7 @@ function Decor.Build(root, mats, atlas)
     end
 
     -- 厨房补光
-    for _, pos in ipairs({ Vector3(10.2, 3.2, -3.0), Vector3(10.2, 3.2, 3.0) }) do
+    for _, pos in ipairs({ Vector3(9.0, 3.2, -3.0), Vector3(9.0, 3.2, 3.0) }) do
         local node = root:CreateChild("KitchenLight")
         node.position = pos
         local light = node:CreateComponent("Light")

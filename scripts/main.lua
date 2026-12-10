@@ -191,6 +191,7 @@ end
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     HandleCamera(dt)
+    Restaurant.UpdateDoors(cameraNode_.position, dt)
 
     fpsTimer_ = fpsTimer_ + dt
     if fpsLabel_ ~= nil and fpsTimer_ >= 0.3 and dt > 0 then
@@ -238,12 +239,12 @@ function HandleCamera(dt)
 
     if pos.z < 8.3 then
         if pos.x < -11.3 then pos.x = -11.3 end
-        if pos.x > 7.55 then pos.x = 7.55 end
+        if pos.x > 6.55 then pos.x = 6.55 end
         if pos.z < -7.4 then pos.z = -7.4 end
     end
 
-    if pos.z > -0.3 and pos.z < 4.3 and pos.x > 7.15 then
-        pos.x = 7.15
+    if pos.z > -0.3 and pos.z < 4.3 and pos.x > 5.95 then
+        pos.x = 5.95
     end
 
     if pos.z > 7.55 and pos.z < 8.35 and math.abs(pos.x) > 1.95 then

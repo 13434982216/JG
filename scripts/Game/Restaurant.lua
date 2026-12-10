@@ -30,4 +30,11 @@ function Restaurant.Build(scene)
         merger.numSourceDrawables, merger.numMergedDrawables, merger.numSkipped))
 end
 
+--- 每帧更新厨房挡板门
+---@param position Vector3
+---@param dt number
+function Restaurant.UpdateDoors(position, dt)
+    Kitchen.UpdateDoors(position, dt)
+end
+
 return Restaurant
