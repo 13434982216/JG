@@ -587,15 +587,25 @@ local function BuildEquipment(root, mats, atlas)
     stewSurfaceModel.material = brothMat
     stewSurfaceModel.castShadows = false
 
-    -- 几块露出汤面的猪脚
+    -- 几块露出汤面的猪脚（带小骨头）
     for i, pz in ipairs({ -2.55, -2.12, -1.68 }) do
+        local px = stewCx + ((i % 2 == 0) and 0.05 or -0.06)
         local n = root:CreateChild("StewPork" .. i)
-        n.position = Vector3(stewCx + ((i % 2 == 0) and 0.05 or -0.06), 1.395, pz)
-        n.scale = Vector3(1.0, 0.55, 1.0)
+        n.position = Vector3(px, 1.385, pz)
+        n.scale = Vector3(1.25, 0.42, 0.9)
+        n.rotation = Quaternion(i * 37, Vector3.UP)
         local nm = n:CreateComponent("StaticModel")
         nm.model = SphereGeometry(0.085, 14, 10):ToModel()
         nm.material = mats.pork
         nm.castShadows = true
+
+        local bone = root:CreateChild("StewBone" .. i)
+        bone.position = Vector3(px + 0.03, 1.4, pz + 0.02)
+        bone.scale = Vector3(1.0, 0.8, 1.0)
+        local bm = bone:CreateComponent("StaticModel")
+        bm.model = SphereGeometry(0.024, 10, 8):ToModel()
+        bm.material = mats.porcelain
+        bm.castShadows = true
     end
 
     -- 墙面挂杆 + 厨具模型（金属件和木柄都用带贴图的材质）
