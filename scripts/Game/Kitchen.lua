@@ -260,13 +260,13 @@ local function BuildEquipment(root, mats, atlas)
     U.Box(root, "BackCounter", Vector3(0.8, 0.9, 14.0), mats.stainless, Vector3(11.5, 0.45, 0))
     U.Box(root, "BackCounterTop", Vector3(0.9, 0.06, 14.1), mats.stainless, Vector3(11.5, 0.93, 0))
 
-    -- 后墙不锈钢置物架（留出右半段墙面挂工具）
+    -- 后墙不锈钢置物架（只保留冰箱一侧，避免挡住开盖的电饭煲和厨具挂板）
     local shelfYs = { 1.7, 2.25, 2.8 }
     for i, y in ipairs(shelfYs) do
-        U.Box(root, "Shelf" .. i, Vector3(0.38, 0.05, 8.2), mats.stainless, Vector3(11.82, y, -2.1))
+        U.Box(root, "Shelf" .. i, Vector3(0.38, 0.05, 2.8), mats.stainless, Vector3(11.82, y, -4.8))
     end
-    for i = 0, 7 do
-        local z = -5.5 + i * 1.0
+    for i = 0, 2 do
+        local z = -5.6 + i * 0.9
         local material = (i % 3 == 0) and mats.porcelain or mats.steelDark
         U.Box(root, "Jar" .. i, Vector3(0.18, 0.26, 0.18), material, Vector3(11.78, 2.38, z))
     end
@@ -317,7 +317,7 @@ local function BuildEquipment(root, mats, atlas)
     local riceCx = BACK_X
     U.Box(root, "RiceCookerBase", Vector3(0.78, 0.06, 0.78), mats.blackMetal, Vector3(riceCx, 0.99, riceCz))
     U.Box(root, "RiceCookerBody", Vector3(0.72, 0.5, 0.72), mats.whitePaint, Vector3(riceCx, 1.27, riceCz))
-    U.Box(root, "RiceCookerTrim", Vector3(0.74, 0.03, 0.74), mats.steelDark, Vector3(riceCx, 1.515, riceCz))
+    U.Box(root, "RiceCookerTrim", Vector3(0.74, 0.03, 0.74), mats.stainless, Vector3(riceCx, 1.515, riceCz))
 
     -- 内锅口和米饭
     local pot = root:CreateChild("RicePot")
@@ -340,7 +340,7 @@ local function BuildEquipment(root, mats, atlas)
     lidPivot.position = Vector3(riceCx + 0.36, 1.52, riceCz)
     lidPivot.rotation = Quaternion(-80, Vector3.FORWARD)
     U.Box(lidPivot, "RiceLid", Vector3(0.74, 0.05, 0.74), mats.whitePaint, Vector3(-0.37, 0.025, 0))
-    U.Box(lidPivot, "RiceLidInner", Vector3(0.66, 0.015, 0.66), mats.steelDark, Vector3(-0.37, -0.004, 0))
+    U.Box(lidPivot, "RiceLidInner", Vector3(0.66, 0.015, 0.66), mats.stainless, Vector3(-0.37, -0.004, 0))
     U.Box(lidPivot, "RiceLidHandle", Vector3(0.18, 0.04, 0.06), mats.blackMetal, Vector3(-0.37, 0.07, 0))
 
     local hinge = root:CreateChild("RiceHinge")
