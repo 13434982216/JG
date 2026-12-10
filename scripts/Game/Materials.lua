@@ -21,7 +21,6 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field accentYellow Material
 ---@field accentRed Material
 ---@field clothDark Material
----@field skin Material
 ---@field leaf Material
 ---@field potConcrete Material
 ---@field porcelain Material
@@ -103,7 +102,6 @@ function Materials.Create()
     })
 
     m.clothDark = Solid(Color(0.06, 0.06, 0.07), 0.0, 0.85)
-    m.skin = Solid(Color(0.84, 0.64, 0.49), 0.0, 0.7)
     m.leaf = Solid(Color(0.16, 0.38, 0.15), 0.0, 0.8)
     m.potConcrete = Solid(Color(0.55, 0.55, 0.54), 0.0, 0.9)
     m.porcelain = Solid(Color(0.95, 0.95, 0.93), 0.0, 0.3)

@@ -84,10 +84,10 @@ function Decor.Build(root, mats, atlas)
         light.castShadows = false
     end
 
-    -- 灶火暖光
+    -- 灶火暖光（跟随灶台移到后墙台面）
     for _, z in ipairs({ -3.0, 3.0 }) do
         local node = root:CreateChild("WokLight")
-        node.position = Vector3(8.5, 1.55, z)
+        node.position = Vector3(11.5, 1.55, z)
         local light = node:CreateComponent("Light")
         light.lightType = LIGHT_POINT
         light.color = Color(1.0, 0.5, 0.16)
