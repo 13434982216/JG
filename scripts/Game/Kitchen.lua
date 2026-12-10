@@ -283,8 +283,8 @@ local function BuildEquipment(root, mats, atlas)
     U.Box(root, "RangeHoodDuct", Vector3(0.5, 0.24, 0.5), mats.steelDark, Vector3(11.35, 4.02, 0))
     U.Box(root, "RangeHoodLight", Vector3(0.9, 0.02, 1.5), mats.warmGlow, Vector3(11.33, 3.21, 0), nil, false)
 
-    -- 后墙台面上并排的两口炒锅（灶台不再占用面向顾客的前台面）
-    for _, z in ipairs({ -0.45, 0.45 }) do
+    -- 后墙台面上的两口炒锅（间距拉开一点）
+    for _, z in ipairs({ -0.7, 0.7 }) do
         U.Box(root, "Burner" .. tostring(z), Vector3(0.4, 0.1, 0.4), mats.darkSteel, Vector3(BACK_X, 1.01, z))
         local wokNode = root:CreateChild("Wok" .. tostring(z))
         wokNode.position = Vector3(BACK_X, 1.13, z)
@@ -298,11 +298,57 @@ local function BuildEquipment(root, mats, atlas)
             Vector3(BACK_X, 0.97, z), nil, false)
     end
 
+    -- 后墙台面上的炸炉
+    U.Box(root, "Fryer", Vector3(0.7, 0.24, 0.66), mats.darkSteel, Vector3(BACK_X, 1.05, 5.5))
+    for i = 0, 1 do
+        local z = 5.28 + i * 0.44
+        U.Box(root, "FryerBasket" .. i, Vector3(0.24, 0.26, 0.24), mats.stainless, Vector3(BACK_X, 1.27, z))
+        U.Box(root, "FryerHandle" .. i, Vector3(0.05, 0.05, 0.42), mats.darkSteel, Vector3(BACK_X - 0.2, 1.38, z))
+    end
+
+    -- 后柜台上的汤锅
+    for _, z in ipairs({ -4.3, 2.0 }) do
+        local pot = root:CreateChild("StockPot" .. tostring(z))
+        pot.position = Vector3(11.5, 1.11, z)
+        local potModel = pot:CreateComponent("StaticModel")
+        potModel.model = CylinderGeometry(0.22, 0.22, 0.3, 16):ToModel()
+        potModel.material = mats.stainless
+        potModel.castShadows = true
+    end
+
     -- 菜板放到后墙台面上（原来的独立备餐岛台已移除）
     U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(BACK_X, 0.985, 3.9))
 
+    -- 菜板左侧的小水槽 + 水龙头
+    local prepSinkZ = 4.75
+    U.Box(root, "PrepSink", Vector3(0.56, 0.02, 0.5), mats.darkSteel, Vector3(BACK_X, 0.962, prepSinkZ))
+    U.Box(root, "PrepSinkRimF", Vector3(0.6, 0.015, 0.04), mats.stainless, Vector3(BACK_X, 0.975, prepSinkZ - 0.27))
+    U.Box(root, "PrepSinkRimB", Vector3(0.6, 0.015, 0.04), mats.stainless, Vector3(BACK_X, 0.975, prepSinkZ + 0.27))
+    U.Box(root, "PrepSinkRimL", Vector3(0.04, 0.015, 0.54), mats.stainless, Vector3(BACK_X - 0.28, 0.975, prepSinkZ))
+    U.Box(root, "PrepSinkRimR", Vector3(0.04, 0.015, 0.54), mats.stainless, Vector3(BACK_X + 0.28, 0.975, prepSinkZ))
+    U.Box(root, "PrepFaucetRiser", Vector3(0.05, 0.44, 0.05), mats.stainless, Vector3(11.85, 1.18, prepSinkZ))
+    U.Box(root, "PrepFaucetSpout", Vector3(0.32, 0.05, 0.05), mats.stainless, Vector3(11.7, 1.4, prepSinkZ))
+    U.Box(root, "PrepFaucetNozzle", Vector3(0.05, 0.12, 0.05), mats.stainless, Vector3(11.55, 1.33, prepSinkZ))
+
+    -- 灶台右侧的两台电饭煲（带贴图控制面板）
+    ---@param cz number
+    ---@param idx integer
+    local function BuildRiceCooker(cz, idx)
+        local cx = BACK_X
+        U.Box(root, "RiceCookerBase" .. idx, Vector3(0.54, 0.05, 0.54), mats.blackMetal, Vector3(cx, 0.985, cz))
+        U.Box(root, "RiceCookerBody" .. idx, Vector3(0.54, 0.34, 0.54), mats.whitePaint, Vector3(cx, 1.18, cz))
+        U.Box(root, "RiceCookerLid" .. idx, Vector3(0.56, 0.1, 0.56), mats.steelDark, Vector3(cx, 1.4, cz))
+        U.Box(root, "RiceCookerTop" .. idx, Vector3(0.44, 0.03, 0.44), mats.blackMetal, Vector3(cx, 1.465, cz))
+        U.Box(root, "RiceCookerHandle" .. idx, Vector3(0.2, 0.045, 0.06), mats.blackMetal, Vector3(cx, 1.505, cz))
+        U.Box(root, "RiceCookerVent" .. idx, Vector3(0.08, 0.03, 0.08), mats.steelDark, Vector3(cx + 0.12, 1.49, cz + 0.12))
+        U.Box(root, "RicePanel" .. idx, Vector3(0.02, 0.16, 0.3), mats.blackMetal, Vector3(cx - 0.27, 1.18, cz))
+        Decals.Place(root, atlas, "ricepanel", 0.14, Vector3(cx - 0.283, 1.18, cz), Vector3(-1, 0, 0))
+    end
+    BuildRiceCooker(-1.75, 1)
+    BuildRiceCooker(-2.75, 2)
+
     -- 墙面厨具挂板：用贴图表现，整体贴在墙上，不再有悬空的 3D 工具
-    Decals.Place(root, atlas, "utensils", 0.95, Vector3(11.97, 1.6, 4.2), Vector3(-1, 0, 0))
+    Decals.Place(root, atlas, "utensils", 0.9, Vector3(11.97, 1.9, 4.2), Vector3(-1, 0, 0))
 end
 
 --- 厨房右侧（北端靠里墙）的双槽洗碗台，台面朝向厨房内

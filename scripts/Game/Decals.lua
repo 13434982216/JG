@@ -373,6 +373,41 @@ function Decals.Create()
         end
     end)
 
+    -- 电饭煲控制面板
+    atlas:Add("ricepanel", 320, 200, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 0, 0, w, h, 18)
+        nvgFillColor(vg, nvgRGBA(30, 32, 36, 255))
+        nvgFill(vg)
+
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 20, 22, 132, 58, 8)
+        nvgFillColor(vg, nvgRGBA(30, 66, 58, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "12:30", 86, 51, {
+            size = 30, color = nvgRGBA(120, 240, 188, 255),
+        })
+
+        for i = 0, 2 do
+            nvgBeginPath(vg)
+            nvgCircle(vg, 208 + i * 34, 50, 13)
+            nvgFillColor(vg, nvgRGBA(92, 96, 102, 255))
+            nvgFill(vg)
+        end
+
+        DecalAtlas.Text(vg, "煮饭", 78, 130, {
+            size = 28, color = nvgRGBA(232, 232, 228, 255),
+        })
+        DecalAtlas.Text(vg, "保温", 200, 130, {
+            size = 28, color = nvgRGBA(232, 232, 228, 255),
+        })
+
+        nvgBeginPath(vg)
+        nvgRect(vg, 20, 164, w - 40, 4)
+        nvgFillColor(vg, nvgRGBA(200, 60, 50, 255))
+        nvgFill(vg)
+    end)
+
     atlas:Bake()
     return atlas
 end
