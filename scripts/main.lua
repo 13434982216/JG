@@ -11,7 +11,7 @@ local scene_
 ---@type Node
 local cameraNode_
 local yaw_ = 90.0
-local pitch_ = -6.0
+local pitch_ = -4.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
@@ -79,7 +79,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(10.4, EYE_HEIGHT, -2.1)
+    cameraNode_.position = Vector3(9.0, EYE_HEIGHT, 0.5)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
