@@ -79,13 +79,14 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(2.6, 1.9, 4.6)
-    cameraNode_.rotation = Quaternion(-4.0, 55.0, 0)
+    cameraNode_.position = Vector3(0, EYE_HEIGHT, 6.3)
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
     local camera = cameraNode_:CreateComponent("Camera")
     camera.fov = 70.0
-    camera.nearClip = 0.08
+    -- 近裁剪面从 0.08 提到 0.15：深度缓冲精度约提升一倍，避免近距离面片闪烁
+    camera.nearClip = 0.15
     camera.farClip = 300.0
 
     renderer:SetViewport(0, Viewport:new(scene_, camera))
@@ -172,12 +173,12 @@ function CreateTouchControls()
     })
 
     VirtualControls.CreateJoystick({
-        position = Vector2(132, -132),
+        position = Vector2(148, -148),
         alignment = { HA_LEFT, VA_BOTTOM },
-        baseRadius = 76,
-        knobRadius = 30,
+        baseRadius = 96,
+        knobRadius = 40,
         -- 满速拖动距离跟底座半径对齐，手感才和视觉一致
-        moveRadius = 76,
+        moveRadius = 96,
         deadZone = 0.12,
         on_move = function(x, y)
             touchMoveX_ = x

@@ -112,7 +112,7 @@ function Furniture.Build(root, mats, atlas)
     U.Box(root, "NapkinHolder", Vector3(0.2, 0.18, 0.14), mats.porcelain, Vector3(-8.5, 1.05, 6.9))
 
     U.Box(root, "DrinkMachine", Vector3(0.46, 0.62, 0.4), mats.stainless, Vector3(-7.5, 1.27, 6.9))
-    U.Box(root, "DrinkPanel", Vector3(0.4, 0.26, 0.02), mats.blackMetal, Vector3(-7.5, 1.4, 6.69))
+    U.Box(root, "DrinkPanel", Vector3(0.4, 0.26, 0.02), mats.blackMetal, Vector3(-7.5, 1.4, 6.67))
     U.Box(root, "DrinkNozzle1", Vector3(0.05, 0.1, 0.05), mats.steelDark, Vector3(-7.58, 1.04, 6.74))
     U.Box(root, "DrinkNozzle2", Vector3(0.05, 0.1, 0.05), mats.steelDark, Vector3(-7.42, 1.04, 6.74))
 
