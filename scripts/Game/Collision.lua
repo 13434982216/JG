@@ -3,14 +3,14 @@ local Collision = {}
 
 Collision.PLAYER_RADIUS = 0.28
 
----@class Blocker
+---@class CollisionBlocker
 ---@field minX number
 ---@field maxX number
 ---@field minZ number
 ---@field maxZ number
 
 --- 步行阻挡体，按建筑与厨房的实际尺寸整理
----@type Blocker[]
+---@type CollisionBlocker[]
 Collision.BLOCKERS = {
     -- 西墙
     { minX = -12.30, maxX = -11.95, minZ = -8.12, maxZ = 8.12 },
