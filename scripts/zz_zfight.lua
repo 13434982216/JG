@@ -1,14 +1,19 @@
--- 诊断：扫描场景中面贴面（z-fighting 候选）的模型对
--- 判据：两个世界 AABB 在某个轴上间隙 < 0.015，另两轴有 > 0.05 的真实重叠
-local EPS = 0.015
-local MIN_OVERLAP = 0.05
+-- 诊断：按深度缓冲精度找会闪的近共面
+-- 透视深度误差 ≈ z^2 / (near * 2^bits)。WebGL 常见 16 位深度，near=0.08
+local NEAR = 0.08
+local BITS = 16
+
+local function depthError(z)
+    return (z * z) / (NEAR * 2 ^ BITS)
+end
 
 V.atFrame(3, function()
     local scene = V.scene()
+    local cam = scene:GetChild("Camera", true)
+    local camPos = cam.position
 
     ---@type { name: string, min: Vector3, max: Vector3 }[]
     local items = {}
-
     local function scan(node)
         local sm = node:GetComponent("StaticModel")
         if sm ~= nil then
@@ -21,36 +26,39 @@ V.atFrame(3, function()
     end
     scan(scene)
 
-    print(string.format("[共面] 扫描 %d 个 StaticModel", #items))
-
     local function ov(a1, a2, b1, b2)
         return math.min(a2, b2) - math.max(a1, b1)
     end
 
-    local hits = 0
+    -- 只看距相机 3~30 米（深度误差显著），且有实质遮挡面积的面
+    local hits = {}
     for i = 1, #items do
         for j = i + 1, #items do
             local a, b = items[i], items[j]
-            local dX = math.abs(a.max.x - b.min.x) < EPS or math.abs(b.max.x - a.min.x) < EPS
-            local dY = math.abs(a.max.y - b.min.y) < EPS or math.abs(b.max.y - a.min.y) < EPS
-            local dZ = math.abs(a.max.z - b.min.z) < EPS or math.abs(b.max.z - a.min.z) < EPS
-
-            if dX or dY or dZ then
+            local ac = (a.min + a.max) * 0.5
+            local dist = (ac - camPos):Length()
+            if dist > 3.0 and dist < 30.0 then
                 local oX = ov(a.min.x, a.max.x, b.min.x, b.max.x)
                 local oY = ov(a.min.y, a.max.y, b.min.y, b.max.y)
                 local oZ = ov(a.min.z, a.max.z, b.min.z, b.max.z)
-                local axis = dX and "X" or (dY and "Y" or "Z")
-                -- 共面那一轴之外，另两轴都要有真正重叠
-                local need = (axis == "X") and (oY > MIN_OVERLAP and oZ > MIN_OVERLAP)
-                    or (axis == "Y") and (oX > MIN_OVERLAP and oZ > MIN_OVERLAP)
-                    or (oX > MIN_OVERLAP and oY > MIN_OVERLAP)
-                if need then
-                    hits = hits + 1
-                    print(string.format("[共面] %s <-> %s  轴=%s 重叠 X%.2f Y%.2f Z%.2f",
-                        a.name, b.name, axis, oX, oY, oZ))
+
+                -- 三轴都重叠或相切，且某轴重叠很小（近共面）
+                local tightX = math.abs(oX) < depthError(dist) * 3 and oY > 0.05 and oZ > 0.05
+                local tightY = math.abs(oY) < depthError(dist) * 3 and oX > 0.05 and oZ > 0.05
+                local tightZ = math.abs(oZ) < depthError(dist) * 3 and oX > 0.05 and oY > 0.05
+                if tightX or tightY or tightZ then
+                    local axis = tightX and "X" or (tightY and "Y" or "Z")
+                    local gap = tightX and oX or (tightY and oY or oZ)
+                    hits[#hits + 1] = string.format(
+                        "%s <-> %s 轴=%s 间隙=%.1fmm 距离=%.1fm 误差=%.1fmm",
+                        a.name, b.name, axis, gap * 1000, dist, depthError(dist) * 1000)
                 end
             end
         end
     end
-    print(string.format("[共面] 共发现 %d 对", hits))
+
+    print(string.format("[深闪] 命中 %d 对", #hits))
+    for _, h in ipairs(hits) do
+        print("[深闪] " .. h)
+    end
 end)
