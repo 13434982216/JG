@@ -63,9 +63,9 @@ function Furniture.Build(root, mats, atlas)
     }
 
     local columnsLeft = { -10.0, -6.9, -3.8 }
-    local columnsRight = { 2.2, 5.3 }
+    local columnsRight = { 1.8, 4.2 }
     local rowsLeft = { -6.2, -2.9, 0.4, 3.7 }
-    local rowsRight = { -6.2, -2.9, 0.4 }
+    local rowsRight = { -4.4, -1.8 }
 
     local index = 0
     local function addTable(x, z)
@@ -117,7 +117,7 @@ function Furniture.Build(root, mats, atlas)
     U.Box(root, "DrinkNozzle2", Vector3(0.05, 0.1, 0.05), mats.steelDark, Vector3(-7.42, 1.04, 6.74))
 
     -- 自助点餐机（靠近厨房点餐台）
-    local kiosk = U.Pivot(root, "Kiosk", Vector3(5.2, 0, 5.3))
+    local kiosk = U.Pivot(root, "Kiosk", Vector3(3.8, 0, 5.8))
     U.Box(kiosk, "KioskBase", Vector3(0.55, 1.0, 0.45), mats.blackMetal, Vector3(0, 0.5, 0))
     U.Box(kiosk, "KioskNeck", Vector3(0.16, 0.35, 0.16), mats.blackMetal, Vector3(0, 1.17, 0))
     U.Box(kiosk, "KioskScreen", Vector3(0.6, 0.86, 0.08), mats.blackMetal, Vector3(0, 1.62, 0))
