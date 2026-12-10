@@ -7,8 +7,8 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 90.0
-local pitch_ = -5.0
+local yaw_ = 150.0
+local pitch_ = -3.0
 
 local CONFIG = {
     Title = "444号快餐店",
@@ -69,7 +69,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(6.7, 1.7, -3.0)
+    cameraNode_.position = Vector3(-3.0, 1.8, 6.5)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 
     local camera = cameraNode_:CreateComponent("Camera")
