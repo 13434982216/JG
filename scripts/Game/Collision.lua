@@ -74,16 +74,18 @@ function Collision.BuildFromScene(root)
 
     ---@param node Node
     local function scan(node)
-        if not IsMoving(node.name) then
-            local sm = node:GetComponent("StaticModel")
-            if sm ~= nil then
-                local bb = sm:GetWorldBoundingBox()
-                local height = bb.max.y - bb.min.y
-                if bb.min.y < CLEARANCE and bb.max.y > KNEE_HEIGHT and height >= MIN_HEIGHT then
-                    local rect = ToRect(bb)
-                    if rect ~= nil then
-                        list[#list + 1] = rect
-                    end
+        -- 会移动的门连同整棵子树都要跳过，否则开启状态的门口会被虚碰撞堵死
+        if IsMoving(node.name) then
+            return
+        end
+        local sm = node:GetComponent("StaticModel")
+        if sm ~= nil then
+            local bb = sm:GetWorldBoundingBox()
+            local height = bb.max.y - bb.min.y
+            if bb.min.y < CLEARANCE and bb.max.y > KNEE_HEIGHT and height >= MIN_HEIGHT then
+                local rect = ToRect(bb)
+                if rect ~= nil then
+                    list[#list + 1] = rect
                 end
             end
         end
