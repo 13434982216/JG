@@ -488,21 +488,21 @@ local function BuildEquipment(root, mats, atlas)
     local stewCx = BACK_X
 
     local stewPot = root:CreateChild("StewPot")
-    stewPot.position = Vector3(stewCx, 1.16, stewCz)
+    stewPot.position = Vector3(stewCx, 1.2, stewCz)
     local stewPotModel = stewPot:CreateComponent("StaticModel")
-    stewPotModel.model = CylinderGeometry(0.32, 0.29, 0.4, 36):ToModel()
+    stewPotModel.model = CylinderGeometry(0.38, 0.35, 0.48, 40):ToModel()
     stewPotModel.material = mats.steel
     stewPotModel.castShadows = true
 
     local stewRim = root:CreateChild("StewPotRim")
-    stewRim.position = Vector3(stewCx, 1.37, stewCz)
+    stewRim.position = Vector3(stewCx, 1.45, stewCz)
     local stewRimModel = stewRim:CreateComponent("StaticModel")
-    stewRimModel.model = CylinderGeometry(0.325, 0.325, 0.04, 36, 1, true):ToModel()
+    stewRimModel.model = CylinderGeometry(0.39, 0.39, 0.04, 40, 1, true):ToModel()
     stewRimModel.material = mats.steelDark
     stewRimModel.castShadows = true
 
-    U.Box(root, "StewHandleL", Vector3(0.06, 0.09, 0.05), mats.steelDark, Vector3(stewCx, 1.22, stewCz - 0.35))
-    U.Box(root, "StewHandleR", Vector3(0.06, 0.09, 0.05), mats.steelDark, Vector3(stewCx, 1.22, stewCz + 0.35))
+    U.Box(root, "StewHandleL", Vector3(0.07, 0.1, 0.05), mats.steelDark, Vector3(stewCx, 1.32, stewCz - 0.42))
+    U.Box(root, "StewHandleR", Vector3(0.07, 0.1, 0.05), mats.steelDark, Vector3(stewCx, 1.32, stewCz + 0.42))
 
     -- 猪脚汤贴图
     local bw, bh = 256, 256
@@ -575,31 +575,31 @@ local function BuildEquipment(root, mats, atlas)
     brothMat:SetCullMode(CULL_NONE)
 
     local stewSurface = root:CreateChild("StewSurface")
-    stewSurface.position = Vector3(stewCx, 1.375, stewCz)
+    stewSurface.position = Vector3(stewCx, 1.455, stewCz)
     stewSurface.rotation = Quaternion(-90, Vector3.RIGHT)
     local stewSurfaceModel = stewSurface:CreateComponent("StaticModel")
-    stewSurfaceModel.model = CircleGeometry(0.29, 48):ToModel()
+    stewSurfaceModel.model = CircleGeometry(0.355, 56):ToModel()
     stewSurfaceModel.material = brothMat
     stewSurfaceModel.castShadows = false
 
     -- 几块露出汤面的猪脚（带小骨头）
-    for i, dz in ipairs({ -0.14, 0.0, 0.15 }) do
-        local px = stewCx + ((i % 2 == 0) and 0.06 or -0.07)
+    for i, dz in ipairs({ -0.18, 0.0, 0.19 }) do
+        local px = stewCx + ((i % 2 == 0) and 0.08 or -0.09)
         local pz = stewCz + dz
         local n = root:CreateChild("StewPork" .. i)
-        n.position = Vector3(px, 1.385, pz)
-        n.scale = Vector3(1.25, 0.42, 0.9)
+        n.position = Vector3(px, 1.465, pz)
+        n.scale = Vector3(1.3, 0.42, 0.95)
         n.rotation = Quaternion(i * 37, Vector3.UP)
         local nm = n:CreateComponent("StaticModel")
-        nm.model = SphereGeometry(0.085, 14, 10):ToModel()
+        nm.model = SphereGeometry(0.095, 14, 10):ToModel()
         nm.material = mats.pork
         nm.castShadows = true
 
         local bone = root:CreateChild("StewBone" .. i)
-        bone.position = Vector3(px + 0.03, 1.4, pz + 0.02)
+        bone.position = Vector3(px + 0.035, 1.485, pz + 0.02)
         bone.scale = Vector3(1.0, 0.8, 1.0)
         local bm = bone:CreateComponent("StaticModel")
-        bm.model = SphereGeometry(0.024, 10, 8):ToModel()
+        bm.model = SphereGeometry(0.027, 10, 8):ToModel()
         bm.material = mats.porcelain
         bm.castShadows = true
     end
