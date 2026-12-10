@@ -79,7 +79,7 @@ function CreateScene()
         zone.depthFogEnd = 170.0
         zone.depthFogDensity = 1.0
         zone.ambientSource = AMBIENT_COLOR
-        zone.ambientColor = Color(0.15, 0.16, 0.19)
+        zone.ambientColor = Color(0.18, 0.19, 0.22)
         zone.envTextureSpecIntensity = 0.45
     end
 
