@@ -961,6 +961,7 @@ local function BuildPantryCorner(root, mats, atlas)
         catNode.scale = Vector3(s, s, s)
         -- 模型底面贴到软垫顶面，正面朝向货架外
         catNode.position = Vector3(catX, 0.1 - bb.min.y * s, catZ)
+        catNode.rotation = Quaternion(90.0, Vector3.UP)
     else
         print("[清馨] 蓝猫模型加载失败")
     end
