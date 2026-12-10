@@ -43,7 +43,7 @@ local function AddPendant(root, prop, materials, position, withLight)
         local light = node:CreateComponent("Light")
         light.lightType = LIGHT_POINT
         light.color = Color(1.0, 0.84, 0.62)
-        light.brightness = 26.0
+        light.brightness = 6.0
         light.range = 12.0
         light.castShadows = false
     end
@@ -79,8 +79,8 @@ function Decor.Build(root, mats, atlas)
         local light = node:CreateComponent("Light")
         light.lightType = LIGHT_POINT
         light.color = Color(1.0, 0.97, 0.92)
-        light.brightness = 18.0
-        light.range = 9.0
+        light.brightness = 5.0
+        light.range = 8.0
         light.castShadows = false
     end
 
@@ -91,7 +91,7 @@ function Decor.Build(root, mats, atlas)
         local light = node:CreateComponent("Light")
         light.lightType = LIGHT_POINT
         light.color = Color(1.0, 0.5, 0.16)
-        light.brightness = 5.0
+        light.brightness = 2.0
         light.range = 3.5
         light.castShadows = false
     end

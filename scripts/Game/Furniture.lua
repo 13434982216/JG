@@ -118,7 +118,7 @@ function Furniture.Build(root, mats, atlas)
     screenModel.castShadows = false
 
     -- 玻璃冷藏展示柜
-    U.Box(root, "DisplayBase", Vector3(1.7, 0.12, 0.72), mats.steel, Vector3(-6.3, 1.17, 6.9))
+    U.Box(root, "DisplayBase", Vector3(1.7, 0.12, 0.72), mats.stainless, Vector3(-6.3, 1.17, 6.9))
     U.Box(root, "DisplayCase", Vector3(1.7, 0.56, 0.72), mats.glass, Vector3(-6.3, 1.51, 6.9), nil, false)
     U.Box(root, "FoodTray1", Vector3(0.5, 0.1, 0.4), mats.foodYellow, Vector3(-6.7, 1.28, 6.9))
     U.Box(root, "FoodTray2", Vector3(0.5, 0.1, 0.4), mats.foodRed, Vector3(-6.0, 1.28, 6.9))
@@ -142,7 +142,7 @@ function Furniture.Build(root, mats, atlas)
     Decals.Place(kiosk, atlas, "kiosk", 0.68, Vector3(0, 1.62, 0.05), Vector3(0, 0, 1))
 
     -- 靠北墙的自助茶水台
-    U.Box(root, "WaterCabinet", Vector3(2.6, 0.9, 0.5), mats.steel, Vector3(0.5, 0.45, -7.6))
+    U.Box(root, "WaterCabinet", Vector3(2.6, 0.9, 0.5), mats.stainless, Vector3(0.5, 0.45, -7.6))
     U.Box(root, "WaterTop", Vector3(2.7, 0.06, 0.55), mats.woodLight, Vector3(0.5, 0.93, -7.6))
     U.Box(root, "WaterDispenser", Vector3(0.32, 0.55, 0.3), mats.wallWhite, Vector3(-0.3, 1.23, -7.6))
     U.Box(root, "Cup1", Vector3(0.07, 0.09, 0.07), mats.porcelain, Vector3(0.4, 1.0, -7.58))

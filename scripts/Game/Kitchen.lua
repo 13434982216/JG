@@ -55,7 +55,7 @@ local function BuildGlassWall(root, mats)
         if z == 1 then
             U.Box(root, "KitchenGlass" .. tostring(z), Vector3(0.03, 0.78, 1.9), mats.glass,
                 Vector3(GLASS_X + 0.02, 2.62, z), nil, false)
-            U.Box(root, "PassShelf", Vector3(0.72, 0.06, 1.9), mats.steel,
+            U.Box(root, "PassShelf", Vector3(0.72, 0.06, 1.9), mats.stainless,
                 Vector3(GLASS_X + 0.02, 1.16, z))
         else
             U.Box(root, "KitchenGlass" .. tostring(z), Vector3(0.03, 1.86, 1.9), mats.glass,
@@ -83,13 +83,13 @@ end
 ---@param mats GameMaterials
 local function BuildEquipment(root, mats)
     -- 后墙操作台
-    U.Box(root, "BackCounter", Vector3(0.8, 0.9, 14.0), mats.steel, Vector3(11.5, 0.45, 0))
-    U.Box(root, "BackCounterTop", Vector3(0.9, 0.06, 14.1), mats.steelDark, Vector3(11.5, 0.93, 0))
+    U.Box(root, "BackCounter", Vector3(0.8, 0.9, 14.0), mats.stainless, Vector3(11.5, 0.45, 0))
+    U.Box(root, "BackCounterTop", Vector3(0.9, 0.06, 14.1), mats.stainless, Vector3(11.5, 0.93, 0))
 
     -- 后墙不锈钢置物架
     local shelfYs = { 1.7, 2.25, 2.8 }
     for i, y in ipairs(shelfYs) do
-        U.Box(root, "Shelf" .. i, Vector3(0.38, 0.05, 12.4), mats.steel, Vector3(11.82, y, 0))
+        U.Box(root, "Shelf" .. i, Vector3(0.38, 0.05, 12.4), mats.stainless, Vector3(11.82, y, 0))
     end
     for i = 0, 11 do
         local z = -5.5 + i * 1.0
@@ -98,12 +98,12 @@ local function BuildEquipment(root, mats)
     end
 
     -- 冰箱
-    U.Box(root, "Fridge", Vector3(0.85, 2.0, 1.4), mats.steel, Vector3(11.5, 1.0, -6.7))
+    U.Box(root, "Fridge", Vector3(0.85, 2.0, 1.4), mats.stainless, Vector3(11.5, 1.0, -6.7))
     U.Box(root, "FridgeDoor", Vector3(0.06, 1.84, 1.24), mats.steelDark, Vector3(11.06, 1.02, -6.7))
     U.Box(root, "FridgeHandle", Vector3(0.05, 0.7, 0.05), mats.blackMetal, Vector3(11.01, 1.05, -6.25))
 
     -- 抽油烟罩
-    U.Box(root, "RangeHood", Vector3(1.15, 0.8, 11.0), mats.steel, Vector3(8.6, 3.62, -1.0))
+    U.Box(root, "RangeHood", Vector3(1.15, 0.8, 11.0), mats.stainless, Vector3(8.6, 3.62, -1.0))
     U.Box(root, "RangeHoodRim", Vector3(1.35, 0.08, 11.4), mats.steelDark, Vector3(8.6, 3.2, -1.0))
 
     -- 两口炒锅
@@ -125,7 +125,7 @@ local function BuildEquipment(root, mats)
     U.Box(root, "Fryer", Vector3(0.7, 0.24, 0.66), mats.steelDark, Vector3(8.45, 1.2, 5.5))
     for i = 0, 1 do
         local z = 5.28 + i * 0.44
-        U.Box(root, "FryerBasket" .. i, Vector3(0.24, 0.26, 0.24), mats.steel, Vector3(8.45, 1.42, z))
+        U.Box(root, "FryerBasket" .. i, Vector3(0.24, 0.26, 0.24), mats.stainless, Vector3(8.45, 1.42, z))
         U.Box(root, "FryerHandle" .. i, Vector3(0.05, 0.05, 0.42), mats.steelDark, Vector3(8.6, 1.53, z))
     end
 
@@ -140,14 +140,14 @@ local function BuildEquipment(root, mats)
     end
 
     -- 备餐岛台
-    U.Box(root, "PrepTable", Vector3(0.9, 0.9, 2.6), mats.steel, Vector3(10.35, 0.45, 5.5))
+    U.Box(root, "PrepTable", Vector3(0.9, 0.9, 2.6), mats.stainless, Vector3(10.35, 0.45, 5.5))
     U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(10.35, 0.93, 5.5))
     U.Box(root, "VegGreen", Vector3(0.3, 0.12, 0.3), mats.foodGreen, Vector3(10.35, 1.02, 5.25))
     U.Box(root, "VegRed", Vector3(0.28, 0.12, 0.28), mats.foodRed, Vector3(10.35, 1.02, 5.75))
 
     -- 水槽
     U.Box(root, "Sink", Vector3(0.55, 0.08, 0.9), mats.clothDark, Vector3(11.5, 0.96, -2.0))
-    U.Box(root, "Faucet", Vector3(0.06, 0.42, 0.06), mats.steel, Vector3(11.5, 1.18, -2.45))
+    U.Box(root, "Faucet", Vector3(0.06, 0.42, 0.06), mats.stainless, Vector3(11.5, 1.18, -2.45))
 
     -- 厨师
     local chefProp = BuildChefProp()

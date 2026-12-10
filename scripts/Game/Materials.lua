@@ -13,6 +13,7 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field woodDark Material
 ---@field steel Material
 ---@field steelDark Material
+---@field stainless Material
 ---@field blackMetal Material
 ---@field glass Material
 ---@field whitePaint Material
@@ -78,6 +79,7 @@ function Materials.Create()
     m.woodDark = TextureBaker.CreateMaterial("wood_dark", { macro = false })
     m.steel = TextureBaker.CreateMaterial("steel_galv", { macro = false })
     m.steelDark = TextureBaker.CreateMaterial("steel_dark", { macro = false })
+    m.stainless = Solid(Color(0.72, 0.73, 0.74), 0.85, 0.28)
     m.glass = Material:new()
     m.glass:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
     m.glass:SetShaderParameter("MatDiffColor", Variant(Color(0.74, 0.84, 0.88, 0.16)))

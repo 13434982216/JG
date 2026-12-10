@@ -60,7 +60,7 @@ function CreateScene()
         zone.depthFogStart = 80.0
         zone.depthFogEnd = 300.0
         zone.ambientSource = AMBIENT_COLOR
-        zone.ambientColor = Color(0.24, 0.24, 0.26)
+        zone.ambientColor = Color(0.19, 0.19, 0.21)
     end
 
     SkyUtils.CreateGradientSky(scene_, SkyUtils.Presets.Day)
