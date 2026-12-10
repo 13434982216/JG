@@ -7,6 +7,6 @@ uniform float rain_level = 0.0;
 void fragment() {
     float u = (UV.x - 0.5) * 2.0;
     float streak = sin(UV.y * 3.14159265) * exp(-u * u * 3.0);
-    ALBEDO = vec3(0.55, 0.6, 0.7) * rain_level * streak * COLOR.rgb;
+    ALBEDO = vec3(0.5, 0.62, 0.85) * rain_level * streak * COLOR.rgb;
     ALPHA = streak * COLOR.a;
 }
