@@ -929,46 +929,48 @@ local function BuildPantryCorner(root, mats)
     AddRiceSack(10.32, 2.0, 7.72, -12)
     AddJar(10.9, 1.925, 7.72, mats.accentYellow)
 
-    -- 底层猫窝：软垫 + 蜷着的小猫
+    -- 底层猫窝：软垫 + 蜷着的小猫（收在货架进深内，避免穿过玻璃墙）
+    local catX, catZ = 9.8, 7.62
+
     local bed = root:CreateChild("CatBed")
-    bed.position = Vector3(9.42, 0.04, 7.72)
+    bed.position = Vector3(catX, 0.04, catZ)
     local bedModel = bed:CreateComponent("StaticModel")
-    bedModel.model = CylinderGeometry(0.38, 0.34, 0.08, 24):ToModel()
+    bedModel.model = CylinderGeometry(0.34, 0.30, 0.08, 24):ToModel()
     bedModel.material = mats.clothDark
     bedModel.castShadows = true
 
     local cushion = root:CreateChild("CatCushion")
-    cushion.position = Vector3(9.42, 0.075, 7.72)
+    cushion.position = Vector3(catX, 0.075, catZ)
     local cushionModel = cushion:CreateComponent("StaticModel")
-    cushionModel.model = CylinderGeometry(0.31, 0.31, 0.05, 24):ToModel()
+    cushionModel.model = CylinderGeometry(0.27, 0.27, 0.05, 24):ToModel()
     cushionModel.material = mats.fabricCream
     cushionModel.castShadows = true
 
     local catBody = root:CreateChild("CatBody")
-    catBody.position = Vector3(9.42, 0.255, 7.72)
-    catBody.scale = Vector3(1.4, 0.78, 1.0)
+    catBody.position = Vector3(catX, 0.255, catZ)
+    catBody.scale = Vector3(1.3, 0.78, 1.0)
     local catBodyModel = catBody:CreateComponent("StaticModel")
-    catBodyModel.model = SphereGeometry(0.22, 20, 14):ToModel()
+    catBodyModel.model = SphereGeometry(0.21, 20, 14):ToModel()
     catBodyModel.material = mats.catOrange
     catBodyModel.castShadows = true
 
     local catChest = root:CreateChild("CatChest")
-    catChest.position = Vector3(9.26, 0.29, 7.72)
+    catChest.position = Vector3(catX - 0.15, 0.29, catZ)
     catChest.scale = Vector3(0.9, 0.8, 0.82)
     local catChestModel = catChest:CreateComponent("StaticModel")
-    catChestModel.model = SphereGeometry(0.13, 16, 12):ToModel()
+    catChestModel.model = SphereGeometry(0.125, 16, 12):ToModel()
     catChestModel.material = mats.catWhite
     catChestModel.castShadows = true
 
     local catHead = root:CreateChild("CatHead")
-    catHead.position = Vector3(9.13, 0.37, 7.72)
+    catHead.position = Vector3(catX - 0.28, 0.37, catZ)
     local catHeadModel = catHead:CreateComponent("StaticModel")
     catHeadModel.model = SphereGeometry(0.14, 20, 14):ToModel()
     catHeadModel.material = mats.catOrange
     catHeadModel.castShadows = true
 
     local catMuzzle = root:CreateChild("CatMuzzle")
-    catMuzzle.position = Vector3(9.05, 0.345, 7.72)
+    catMuzzle.position = Vector3(catX - 0.36, 0.345, catZ)
     catMuzzle.scale = Vector3(0.75, 0.6, 0.8)
     local catMuzzleModel = catMuzzle:CreateComponent("StaticModel")
     catMuzzleModel.model = SphereGeometry(0.1, 16, 12):ToModel()
@@ -977,7 +979,7 @@ local function BuildPantryCorner(root, mats)
 
     for _, dz in ipairs({ -0.07, 0.07 }) do
         local ear = root:CreateChild("CatEar")
-        ear.position = Vector3(9.13, 0.49, 7.72 + dz)
+        ear.position = Vector3(catX - 0.28, 0.49, catZ + dz)
         ear.rotation = Quaternion(dz > 0 and 14.0 or -14.0, Vector3.RIGHT)
         local earModel = ear:CreateComponent("StaticModel")
         earModel.model = CylinderGeometry(0.006, 0.055, 0.09, 8):ToModel()
@@ -985,9 +987,9 @@ local function BuildPantryCorner(root, mats)
         earModel.castShadows = true
     end
 
-    for _, dz in ipairs({ -0.052, 0.052 }) do
+    for _, dz in ipairs({ -0.055, 0.055 }) do
         local eye = root:CreateChild("CatEye")
-        eye.position = Vector3(8.99, 0.395, 7.72 + dz)
+        eye.position = Vector3(catX - 0.40, 0.41, catZ + dz)
         local eyeModel = eye:CreateComponent("StaticModel")
         eyeModel.model = SphereGeometry(0.018, 10, 8):ToModel()
         eyeModel.material = mats.catDark
@@ -995,7 +997,7 @@ local function BuildPantryCorner(root, mats)
     end
 
     local catNose = root:CreateChild("CatNose")
-    catNose.position = Vector3(9.0, 0.36, 7.72)
+    catNose.position = Vector3(catX - 0.445, 0.365, catZ)
     local catNoseModel = catNose:CreateComponent("StaticModel")
     catNoseModel.model = SphereGeometry(0.016, 10, 8):ToModel()
     catNoseModel.material = mats.catPink
@@ -1005,7 +1007,7 @@ local function BuildPantryCorner(root, mats)
         local t = i / 4
         local ang = t * math.pi
         local tail = root:CreateChild("CatTail" .. i)
-        tail.position = Vector3(9.44 + math.cos(ang) * 0.21, 0.13, 7.72 + math.sin(ang) * 0.21)
+        tail.position = Vector3(catX + 0.03 + math.cos(ang) * 0.2, 0.13, catZ + math.sin(ang) * 0.2)
         local tailModel = tail:CreateComponent("StaticModel")
         tailModel.model = SphereGeometry(0.045 - t * 0.008, 10, 8):ToModel()
         tailModel.material = mats.catOrange
