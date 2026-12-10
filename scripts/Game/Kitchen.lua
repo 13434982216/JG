@@ -224,10 +224,13 @@ local function BuildGlassWall(root, mats, atlas)
     U.Box(root, "RegisterBase", Vector3(0.42, 0.12, 0.34), mats.blackMetal, Vector3(BASE_X, 1.17, 0.7))
     U.Box(root, "RegisterStand", Vector3(0.1, 0.28, 0.1), mats.blackMetal, Vector3(BASE_X, 1.36, 0.7))
     U.Box(root, "RegisterScreen", Vector3(0.06, 0.36, 0.5), mats.blackMetal, Vector3(BASE_X, 1.53, 0.7))
-    U.Box(root, "RegisterFace", Vector3(0.01, 0.28, 0.42), mats.whiteGlow,
+    U.Box(root, "RegisterFace", Vector3(0.01, 0.27, 0.4), mats.whiteGlow,
         Vector3(BASE_X - 0.055, 1.53, 0.7), nil, false)
-    U.Box(root, "RegisterFaceBack", Vector3(0.01, 0.28, 0.42), mats.whiteGlow,
+    U.Box(root, "RegisterFaceBack", Vector3(0.01, 0.27, 0.4), mats.whiteGlow,
         Vector3(BASE_X + 0.055, 1.53, 0.7), nil, false)
+    -- 屏幕界面（前后两面）
+    Decals.Place(root, atlas, "pos", 0.26, Vector3(BASE_X - 0.062, 1.53, 0.7), Vector3(-1, 0, 0))
+    Decals.Place(root, atlas, "pos", 0.26, Vector3(BASE_X + 0.062, 1.53, 0.7), Vector3(1, 0, 0))
 
     -- 点餐台上方菜单灯箱：画框 → 发光屏 → 贴图，三者各留 25mm 以上间距
     -- （WebGL/移动端深度缓冲精度在 6m 处只有几毫米，贴太近会持续抖动）

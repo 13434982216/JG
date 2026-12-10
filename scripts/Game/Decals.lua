@@ -187,6 +187,73 @@ function Decals.Create()
         })
     end)
 
+    -- 收银机屏幕界面
+    atlas:Add("pos", 640, 420, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 0, 0, w, h, 10)
+        nvgFillColor(vg, nvgRGBA(25, 27, 31, 255))
+        nvgFill(vg)
+
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, 60)
+        nvgFillColor(vg, nvgRGBA(196, 48, 40, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "清馨快餐 · 收银台", 24, 30, {
+            size = 28, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(255, 255, 255, 255),
+        })
+        DecalAtlas.Text(vg, "12:30", w - 24, 30, {
+            size = 24, align = NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, color = nvgRGBA(255, 240, 220, 255),
+        })
+
+        ---@type { name: string, price: string }[]
+        local rows = {
+            { name = "招牌牛肉饭", price = "22.00" },
+            { name = "香辣鸡腿饭", price = "20.00" },
+            { name = "番茄滑蛋饭", price = "18.00" },
+        }
+        for i, r in ipairs(rows) do
+            local y = 94 + (i - 1) * 56
+            DecalAtlas.Text(vg, r.name, 28, y, {
+                size = 26, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(230, 230, 228, 255),
+            })
+            DecalAtlas.Text(vg, "¥ " .. r.price, 348, y, {
+                size = 26, align = NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, color = nvgRGBA(214, 214, 210, 255),
+            })
+        end
+
+        nvgBeginPath(vg)
+        nvgRect(vg, 24, 262, w - 48, 2)
+        nvgFillColor(vg, nvgRGBA(72, 74, 80, 255))
+        nvgFill(vg)
+
+        DecalAtlas.Text(vg, "合计", 28, 304, {
+            size = 28, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(200, 200, 196, 255),
+        })
+        DecalAtlas.Text(vg, "¥ 60.00", 356, 304, {
+            size = 40, align = NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, color = nvgRGBA(255, 200, 90, 255),
+        })
+
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 24, 342, 274, 48, 10)
+        nvgFillColor(vg, nvgRGBA(60, 160, 90, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "收款", 161, 366, {
+            size = 28, color = nvgRGBA(255, 255, 255, 255),
+        })
+
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 322, 342, 294, 48, 10)
+        nvgFillColor(vg, nvgRGBA(58, 60, 66, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "挂单 / 取消", 469, 366, {
+            size = 26, color = nvgRGBA(220, 220, 216, 255),
+        })
+
+        DecalAtlas.Text(vg, "支持扫码 / 现金", w / 2, 408, {
+            size = 18, color = nvgRGBA(140, 142, 146, 255),
+        })
+    end)
+
     -- 电饭煲控制面板
     atlas:Add("ricepanel", 320, 200, function(vg, w, h)
         nvgBeginPath(vg)
