@@ -31,6 +31,7 @@ local EYE_HEIGHT = 1.7
 local lastPos_
 
 function Start()
+    input.touchEmulation = true -- TEMP: 移动端截帧验证
     graphics.windowTitle = CONFIG.Title
 
     UI.Init({
@@ -173,13 +174,14 @@ function CreateTouchControls()
     })
 
     VirtualControls.CreateJoystick({
-        position = Vector2(176, -176),
+        -- 中心离屏幕左下各 230，留出足够的拖动/拇指空间
+        position = Vector2(230, -230),
         alignment = { HA_LEFT, VA_BOTTOM },
-        baseRadius = 126,
-        knobRadius = 54,
+        baseRadius = 176,
+        knobRadius = 74,
         -- 满速拖动距离跟底座半径对齐，手感才和视觉一致
-        moveRadius = 126,
-        pressRegionRadius = 210,
+        moveRadius = 176,
+        pressRegionRadius = 270,
         deadZone = 0.12,
         on_move = function(x, y)
             touchMoveX_ = x
