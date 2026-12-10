@@ -102,8 +102,8 @@ function Decor.Build(root, mats, atlas)
     local plantSpots = {
         Vector3(-11.2, 0, -7.1),
         Vector3(-11.2, 0, 6.2),
-        Vector3(7.1, 0, -7.2),
-        Vector3(7.1, 0, 6.8),
+        Vector3(6.35, 0, -5.2),
+        Vector3(6.35, 0, 5.2),
         Vector3(-13.4, -0.1, 8.8),
         Vector3(13.4, -0.1, 8.8),
         Vector3(-4.8, -0.1, 9.7),
