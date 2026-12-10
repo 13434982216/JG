@@ -116,8 +116,8 @@ function Furniture.Build(root, mats, atlas)
     U.Box(root, "DrinkNozzle1", Vector3(0.05, 0.1, 0.05), mats.steelDark, Vector3(-7.58, 1.04, 6.74))
     U.Box(root, "DrinkNozzle2", Vector3(0.05, 0.1, 0.05), mats.steelDark, Vector3(-7.42, 1.04, 6.74))
 
-    -- 自助点餐机（靠近厨房点餐台）
-    local kiosk = U.Pivot(root, "Kiosk", Vector3(3.8, 0, 5.8))
+    -- 自助点餐机（靠近厨房点餐台，屏幕朝向餐厅/玩家）
+    local kiosk = U.Pivot(root, "Kiosk", Vector3(3.8, 0, 5.8), Quaternion(-85, Vector3.UP))
     U.Box(kiosk, "KioskBase", Vector3(0.55, 1.0, 0.45), mats.blackMetal, Vector3(0, 0.5, 0))
     U.Box(kiosk, "KioskNeck", Vector3(0.16, 0.35, 0.16), mats.blackMetal, Vector3(0, 1.17, 0))
     U.Box(kiosk, "KioskScreen", Vector3(0.6, 0.86, 0.08), mats.blackMetal, Vector3(0, 1.62, 0))
