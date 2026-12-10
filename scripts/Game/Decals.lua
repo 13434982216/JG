@@ -429,27 +429,6 @@ function Decals.Create()
         end
     end)
 
-    -- 柔和的蒸汽（径向渐变，避免一粒粒假球）
-    atlas:Add("steam", 256, 512, function(vg, w, h)
-        ---@type { x: number, y: number, r: number, a: number }[]
-        local puffs = {
-            { x = 128, y = 440, r = 54, a = 120 },
-            { x = 110, y = 372, r = 64, a = 96 },
-            { x = 140, y = 300, r = 58, a = 88 },
-            { x = 116, y = 228, r = 50, a = 76 },
-            { x = 136, y = 158, r = 42, a = 60 },
-            { x = 124, y = 92, r = 32, a = 42 },
-        }
-        for _, p in ipairs(puffs) do
-            local grad = nvgRadialGradient(vg, p.x, p.y, 0, p.r,
-                nvgRGBA(255, 255, 255, p.a), nvgRGBA(255, 255, 255, 0))
-            nvgBeginPath(vg)
-            nvgCircle(vg, p.x, p.y, p.r)
-            nvgFillPaint(vg, grad)
-            nvgFill(vg)
-        end
-    end)
-
     atlas:Bake()
     return atlas
 end

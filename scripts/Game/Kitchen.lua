@@ -429,9 +429,55 @@ local function BuildEquipment(root, mats, atlas)
     hingeModel.material = mats.steelDark
     hingeModel.castShadows = true
 
-    -- 柔和的蒸汽贴图
-    Decals.Place(root, atlas, "steam", 0.62, Vector3(riceCx - 0.02, 1.99, riceCz), Vector3(-1, 0, 0))
-    Decals.Place(root, atlas, "steam", 0.52, Vector3(riceCx + 0.02, 1.93, riceCz + 0.06), Vector3(-1, 0, 0))
+    -- 柔和蒸汽：运行时生成带 alpha 的软烟贴图，贴在几片竖直面上
+    local sw, sh = 96, 192
+    local steamImage = Image.new()
+    steamImage:SetSize(sw, sh, 4)
+    for y = 0, sh - 1 do
+        local t = 1.0 - y / (sh - 1)
+        for x = 0, sw - 1 do
+            local u = x / (sw - 1)
+            local cx = 0.5 + math.sin(t * 5.5 + 0.6) * 0.07
+            local rad = 0.1 + 0.26 * t
+            local dx = math.abs(u - cx) / rad
+            local a = math.max(0.0, 1.0 - dx * dx)
+            if t < 0.12 then
+                a = a * (t / 0.12)
+            end
+            if t > 0.72 then
+                a = a * ((1.0 - t) / 0.28)
+            end
+            a = a * (0.7 + 0.3 * math.sin(t * 10.0 + x * 0.15))
+            a = math.max(0.0, math.min(1.0, a)) * 0.55
+            steamImage:SetPixel(x, y, Color(1, 1, 1, a))
+        end
+    end
+    local steamTex = Texture2D:new()
+    steamTex:SetSRGB(true)
+    steamTex:SetNumLevels(1)
+    steamTex:SetData(steamImage, true)
+    local steamMat = Material:new()
+    steamMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
+    steamMat:SetTexture(TU_DIFFUSE, steamTex)
+
+    ---@param sx number
+    ---@param sy number
+    ---@param sz number
+    ---@param sh2 number
+    ---@param sw2 number
+    local function AddSteamPlane(sx, sy, sz, sh2, sw2)
+        local n = root:CreateChild("RiceSteam")
+        n.position = Vector3(sx, sy, sz)
+        n.scale = Vector3(sh2, 1.0, sw2)
+        n.rotation = Quaternion(90, Vector3.FORWARD)
+        local m = n:CreateComponent("StaticModel")
+        m.model = cache:GetResource("Model", "Models/Plane.mdl")
+        m.material = steamMat
+        m.castShadows = false
+    end
+    AddSteamPlane(riceCx - 0.05, 1.99, riceCz, 0.62, 0.34)
+    AddSteamPlane(riceCx, 1.92, riceCz + 0.05, 0.5, 0.3)
+    AddSteamPlane(riceCx + 0.02, 1.95, riceCz - 0.06, 0.55, 0.32)
 
     -- 正面控制面板
     U.Box(root, "RicePanel", Vector3(0.1, 0.24, 0.4), mats.blackMetal, Vector3(riceCx - 0.33, 1.27, riceCz))
