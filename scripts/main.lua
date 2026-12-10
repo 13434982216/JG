@@ -120,7 +120,7 @@ function SetupCamera()
     lastPos_ = cameraNode_.position
 
     local camera = cameraNode_:CreateComponent("Camera")
-    camera.fov = 70.0
+    camera.fov = 30.0
     -- 近裁剪面从 0.08 提到 0.15：深度缓冲精度约提升一倍，避免近距离面片闪烁
     camera.nearClip = 0.15
     camera.farClip = 300.0
