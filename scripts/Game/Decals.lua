@@ -1,146 +1,174 @@
--- 运行时贴花：招牌、菜单、价目牌、竖幅、营业牌
+-- 运行时贴花：门头灯箱、LOGO、菜单、营业霓虹、自助点餐屏
 local DecalAtlas = require("urhox-libs/Rendering/DecalAtlas")
 
 local Decals = {}
-
-local function GoldColor()
-    return nvgRGBA(255, 207, 96, 255)
-end
-
-local function CreamColor()
-    return nvgRGBA(246, 232, 198, 255)
-end
-
-local function DarkRedColor()
-    return nvgRGBA(126, 24, 18, 255)
-end
 
 --- 创建贴花图集并完成绘制
 ---@return DecalAtlas
 function Decals.Create()
     local atlas = DecalAtlas.new({ size = 2048 })
 
-    -- 门头招牌：金色「444号快餐店」
-    atlas:Add("sign", 1024, 220, function(vg, w, h)
-        DecalAtlas.Text(vg, "444号快餐店", w / 2 + 5, h / 2 + 7, {
-            size = 150, maxWidth = w - 80, spacing = 8, color = nvgRGBA(58, 18, 8, 255),
+    -- 门头灯箱：黑底白字 + 红色细线
+    atlas:Add("sign", 1400, 220, function(vg, w, h)
+        DecalAtlas.Text(vg, "444号快餐店", w / 2, 92, {
+            size = 126, maxWidth = w - 140, spacing = 6, color = nvgRGBA(250, 250, 248, 255),
         })
-        DecalAtlas.Text(vg, "444号快餐店", w / 2, h / 2, {
-            size = 150, maxWidth = w - 80, spacing = 8, color = nvgRGBA(255, 206, 92, 255),
+        DecalAtlas.Text(vg, "FAST  FOOD  ·  SINCE  2026", w / 2, 178, {
+            size = 40, maxWidth = w - 240, spacing = 6, color = nvgRGBA(226, 226, 222, 230),
+        })
+        nvgBeginPath(vg)
+        nvgRect(vg, w / 2 - 260, 128, 520, 5)
+        nvgFillColor(vg, nvgRGBA(214, 48, 36, 255))
+        nvgFill(vg)
+    end)
+
+    -- 墙面 LOGO
+    atlas:Add("logo", 512, 512, function(vg, w, h)
+        DecalAtlas.Text(vg, "444", w / 2, 232, {
+            size = 210, spacing = 8, color = nvgRGBA(246, 246, 244, 255),
+        })
+        nvgBeginPath(vg)
+        nvgRect(vg, 96, 352, w - 192, 14)
+        nvgFillColor(vg, nvgRGBA(214, 48, 36, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "FAST FOOD", w / 2, 412, {
+            size = 56, spacing = 14, color = nvgRGBA(228, 228, 224, 240),
         })
     end)
 
-    -- 厨房玻璃上方的横幅
-    atlas:Add("kitchenBanner", 1400, 180, function(vg, w, h)
-        DecalAtlas.Text(vg, "中 华 美 食", w / 2 + 4, h / 2 + 5, {
-            size = 118, maxWidth = w - 100, spacing = 18, color = nvgRGBA(60, 18, 8, 255),
-        })
-        DecalAtlas.Text(vg, "中 华 美 食", w / 2, h / 2, {
-            size = 118, maxWidth = w - 100, spacing = 18, color = nvgRGBA(255, 206, 92, 255),
-        })
-    end)
-
-    -- 今日推荐菜单
-    atlas:Add("menu", 760, 440, function(vg, w, h)
+    -- 菜单灯箱
+    atlas:Add("menu", 820, 480, function(vg, w, h)
         nvgBeginPath(vg)
-        nvgRoundedRect(vg, 0, 0, w, h, 16)
-        nvgFillColor(vg, CreamColor())
+        nvgRoundedRect(vg, 0, 0, w, h, 14)
+        nvgFillColor(vg, nvgRGBA(250, 250, 248, 255))
         nvgFill(vg)
 
         nvgBeginPath(vg)
-        nvgRoundedRect(vg, 10, 10, w - 20, 84, 10)
-        nvgFillColor(vg, DarkRedColor())
+        nvgRect(vg, 0, 0, w, 96)
+        nvgFillColor(vg, nvgRGBA(244, 244, 241, 255))
         nvgFill(vg)
 
-        DecalAtlas.Text(vg, "今日推荐", w / 2, 53, {
-            size = 52, spacing = 8, color = GoldColor(),
+        DecalAtlas.Text(vg, "MENU 今日菜单", 46, 48, {
+            size = 46, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(28, 28, 30, 255),
+        })
+        DecalAtlas.Text(vg, "现点现做", w - 40, 50, {
+            size = 30, align = NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, color = nvgRGBA(214, 48, 36, 255),
         })
 
         local items = {
-            { "宫保鸡丁", "18元" },
-            { "鱼香肉丝", "16元" },
-            { "番茄炒蛋", "14元" },
-            { "青椒肉丝", "16元" },
-            { "酸辣土豆丝", "12元" },
+            { "招牌牛肉饭", "22元" },
+            { "香辣鸡腿饭", "20元" },
+            { "番茄滑蛋饭", "18元" },
+            { "黑椒牛柳饭", "24元" },
+            { "鲜虾馄饨面", "19元" },
+            { "例汤 / 饮品", "6元" },
         }
-        local y = 148
-        for _, item in ipairs(items) do
-            DecalAtlas.Text(vg, item[1], 54, y, {
-                size = 38, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(60, 40, 20, 255),
+        ---@type number[]
+        local colX = { 46, 430 }
+        ---@type number[]
+        local rowY = { 168, 248, 328 }
+        for i, item in ipairs(items) do
+            local col = math.floor((i - 1) / 3) + 1
+            local row = (i - 1) % 3 + 1
+            local x = colX[col] or 0
+            local y = rowY[row] or 0
+            nvgBeginPath(vg)
+            nvgRoundedRect(vg, x, y - 26, 36, 36, 8)
+            nvgFillColor(vg, nvgRGBA(232, 120, 40, 255))
+            nvgFill(vg)
+            DecalAtlas.Text(vg, item[1], x + 50, y - 8, {
+                size = 32, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(40, 40, 42, 255),
             })
-            DecalAtlas.Text(vg, item[2], w - 48, y, {
-                size = 38, align = NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, color = nvgRGBA(170, 40, 26, 255),
+            DecalAtlas.Text(vg, item[2], x + 340, y - 8, {
+                size = 32, align = NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, color = nvgRGBA(214, 48, 36, 255),
             })
-            y = y + 58
         end
+
+        DecalAtlas.Text(vg, "出餐口自取 · 支持扫码点餐", w / 2, 430, {
+            size = 26, color = nvgRGBA(130, 130, 132, 255),
+        })
     end)
 
-    -- 今日特价小黑板
-    atlas:Add("price", 520, 360, function(vg, w, h)
-        nvgBeginPath(vg)
-        nvgRoundedRect(vg, 0, 0, w, h, 10)
-        nvgFillColor(vg, nvgRGBA(38, 52, 42, 255))
-        nvgFill(vg)
-
-        DecalAtlas.Text(vg, "今日特价", w / 2, 52, {
-            size = 46, spacing = 6, color = GoldColor(),
-        })
-
-        local lines = { "小笼包    8元", "牛肉面   15元", "炒饭     14元", "盖浇饭   16元" }
-        local y = 130
-        for _, line in ipairs(lines) do
-            DecalAtlas.Text(vg, line, w / 2, y, {
-                size = 34, color = nvgRGBA(240, 240, 230, 255),
+    -- 霓虹 OPEN
+    atlas:Add("open", 420, 140, function(vg, w, h)
+        local function neonText(size, alpha)
+            DecalAtlas.Text(vg, "OPEN", w / 2, h / 2 + 2, {
+                size = size, spacing = 12, color = nvgRGBA(236, 40, 60, alpha),
             })
-            y = y + 58
         end
-    end)
-
-    -- 竖幅「食」
-    atlas:Add("banner", 220, 660, function(vg, w, h)
+        neonText(96, 40)
+        neonText(90, 70)
+        neonText(84, 130)
+        neonText(80, 255)
         nvgBeginPath(vg)
-        nvgRect(vg, 0, 0, w, h)
-        nvgFillColor(vg, nvgRGBA(168, 26, 20, 255))
-        nvgFill(vg)
-
-        nvgBeginPath(vg)
-        nvgRect(vg, 12, 12, w - 24, h - 24)
-        nvgStrokeColor(vg, nvgRGBA(240, 200, 110, 255))
-        nvgStrokeWidth(vg, 5)
+        nvgRoundedRect(vg, 22, 22, w - 44, h - 44, 22)
+        nvgStrokeColor(vg, nvgRGBA(236, 40, 60, 180))
+        nvgStrokeWidth(vg, 4)
         nvgStroke(vg)
-
-        DecalAtlas.Text(vg, "食", w / 2, 268, {
-            size = 300, color = nvgRGBA(250, 216, 130, 255),
-        })
-        DecalAtlas.Text(vg, "快 餐", w / 2, 560, {
-            size = 54, spacing = 10, color = nvgRGBA(250, 216, 130, 255),
-        })
     end)
 
-    -- 营业中
-    atlas:Add("open", 380, 120, function(vg, w, h)
-        nvgBeginPath(vg)
-        nvgRoundedRect(vg, 0, 0, w, h, 14)
-        nvgFillColor(vg, CreamColor())
-        nvgFill(vg)
-        nvgBeginPath(vg)
-        nvgRoundedRect(vg, 8, 8, w - 16, h - 16, 10)
-        nvgStrokeColor(vg, DarkRedColor())
-        nvgStrokeWidth(vg, 6)
-        nvgStroke(vg)
-        DecalAtlas.Text(vg, "营业中", w / 2, h / 2 + 2, {
-            size = 54, spacing = 8, color = DarkRedColor(),
-        })
-    end)
-
-    -- 传菜口标识
+    -- 传菜口
     atlas:Add("pass", 360, 100, function(vg, w, h)
         nvgBeginPath(vg)
         nvgRoundedRect(vg, 0, 0, w, h, 10)
-        nvgFillColor(vg, DarkRedColor())
+        nvgFillColor(vg, nvgRGBA(24, 24, 26, 255))
         nvgFill(vg)
-        DecalAtlas.Text(vg, "传菜口", w / 2, h / 2, {
-            size = 52, spacing = 8, color = GoldColor(),
+        DecalAtlas.Text(vg, "PASS · 传菜口", w / 2, h / 2, {
+            size = 44, spacing = 4, color = nvgRGBA(248, 248, 246, 255),
+        })
+    end)
+
+    -- 自助点餐屏
+    atlas:Add("kiosk", 420, 620, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(250, 250, 249, 255))
+        nvgFill(vg)
+
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, 96)
+        nvgFillColor(vg, nvgRGBA(214, 48, 36, 255))
+        nvgFill(vg)
+
+        DecalAtlas.Text(vg, "自助点餐", w / 2, 48, {
+            size = 46, spacing = 4, color = nvgRGBA(255, 255, 255, 255),
+        })
+
+        ---@type NVGcolor[]
+        local colors = {
+            nvgRGBA(232, 120, 40, 255),
+            nvgRGBA(90, 150, 70, 255),
+            nvgRGBA(210, 70, 60, 255),
+            nvgRGBA(70, 120, 200, 255),
+            nvgRGBA(230, 180, 60, 255),
+            nvgRGBA(140, 90, 160, 255),
+        }
+        for i = 0, 5 do
+            local col = i % 3
+            local row = math.floor(i / 3)
+            local x = 28 + col * 124
+            local y = 128 + row * 132
+            nvgBeginPath(vg)
+            nvgRoundedRect(vg, x, y, 112, 112, 12)
+            nvgFillColor(vg, nvgRGBA(240, 240, 238, 255))
+            nvgFill(vg)
+            nvgBeginPath(vg)
+            nvgCircle(vg, x + 56, y + 44, 28)
+            ---@diagnostic disable-next-line: param-type-mismatch
+            nvgFillColor(vg, colors[i + 1] or nvgRGBA(200, 200, 198, 255))
+            nvgFill(vg)
+            nvgBeginPath(vg)
+            nvgRoundedRect(vg, x + 18, y + 84, 76, 12, 6)
+            nvgFillColor(vg, nvgRGBA(200, 200, 198, 255))
+            nvgFill(vg)
+        end
+
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 40, 520, w - 80, 66, 12)
+        nvgFillColor(vg, nvgRGBA(214, 48, 36, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "开始点餐", w / 2, 553, {
+            size = 34, color = nvgRGBA(255, 255, 255, 255),
         })
     end)
 
@@ -153,7 +181,7 @@ end
 ---@param atlas DecalAtlas
 ---@param name string
 ---@param height number 贴花高度（米）
----@param position Vector3 世界（或父节点局部）坐标
+---@param position Vector3
 ---@param normal Vector3 正面朝向
 ---@param options? DecalAtlasMaterialOptions
 ---@return Node

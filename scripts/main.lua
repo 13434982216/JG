@@ -52,16 +52,16 @@ function CreateScene()
     scene_:CreateComponent("DebugRenderer")
 
     local lightGroup = scene_:CreateChild("LightGroup")
-    lightGroup:LoadXML(cache:GetResource("XMLFile", "LightGroup/Dusk.xml"):GetRoot())
+    lightGroup:LoadXML(cache:GetResource("XMLFile", "LightGroup/Daytime.xml"):GetRoot())
     local zone = lightGroup:GetComponent("Zone", true)
     if zone ~= nil then
         zone.vignetteEnabled = true
-        zone.vignetteIntensity = 1.1
-        zone.depthFogStart = 60.0
-        zone.depthFogEnd = 260.0
+        zone.vignetteIntensity = 0.8
+        zone.depthFogStart = 80.0
+        zone.depthFogEnd = 300.0
     end
 
-    SkyUtils.CreateGradientSky(scene_, SkyUtils.Presets.Sunset)
+    SkyUtils.CreateGradientSky(scene_, SkyUtils.Presets.Day)
 end
 
 function SetupCamera()
@@ -112,7 +112,7 @@ function CreateUI()
                         fontColor = { 255, 213, 120, 255 },
                     },
                     UI.Label {
-                        text = "中式快餐 · 开放式厨房",
+                        text = "现代快餐 · 开放式厨房",
                         fontSize = 12,
                         fontColor = { 234, 212, 178, 200 },
                     },
