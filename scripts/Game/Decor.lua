@@ -115,26 +115,14 @@ function Decor.Build(root, mats, atlas)
         PropBuilder.Attach(node, plantProp, plantMaterials)
     end
 
-    -- 门面补光
-    for _, pos in ipairs({ Vector3(-3.0, 3.25, 9.5), Vector3(3.0, 3.25, 9.5) }) do
-        local node = root:CreateChild("FacadeLight")
-        node.position = pos
-        local light = node:CreateComponent("Light")
-        light.lightType = LIGHT_POINT
-        light.color = Color(1.0, 0.92, 0.80)
-        light.brightness = 6.0
-        light.range = 10.0
-        light.castShadows = false
-    end
-
     -- 招牌射灯
     local signLightNode = root:CreateChild("SignLight")
-    signLightNode.position = Vector3(0, 4.35, 9.75)
+    signLightNode.position = Vector3(0, 4.95, 10.3)
     local signLight = signLightNode:CreateComponent("Light")
     signLight.lightType = LIGHT_POINT
     signLight.color = Color(1.0, 0.95, 0.86)
-    signLight.brightness = 12.0
-    signLight.range = 5.0
+    signLight.brightness = 10.0
+    signLight.range = 6.0
     signLight.castShadows = false
 
     -- 分类垃圾桶
