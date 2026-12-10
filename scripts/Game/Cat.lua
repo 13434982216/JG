@@ -95,12 +95,12 @@ local function Approach(current, target, rate, dt)
     return math.max(target, current - step)
 end
 
---- 模型默认朝 -Z，因此 yaw = atan2(-x, -z)
+--- 模型默认朝 +Z，因此 yaw = atan2(x, z)
 ---@param dx number
 ---@param dz number
 ---@return number
 local function YawTo(dx, dz)
-    return math.atan(-dx, -dz)
+    return math.atan(dx, dz)
 end
 
 ---@param c CatRuntime
@@ -296,7 +296,7 @@ function Cat.Update(cameraNode, dt)
         c.moveBlend = 1.0
         moving = true
         pos.x, pos.z = 9.9, 6.9
-        c.heading = 0.0
+        c.heading = math.pi
     else
         c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
     end
