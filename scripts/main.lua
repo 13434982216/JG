@@ -26,7 +26,90 @@ local CONFIG = {
 local fpsLabel_
 local fpsTimer_ = 0.0
 local EYE_HEIGHT = 1.7
-local lastZ_ = 6.3
+local PLAYER_RADIUS = 0.28
+---@type Vector3
+local lastPos_
+
+---@class Blocker
+---@field minX number
+---@field maxX number
+---@field minZ number
+---@field maxZ number
+
+--- 步行阻挡体（XZ 平面轴对齐矩形），由建筑与厨房的实际尺寸整理而来
+---@type Blocker[]
+local BLOCKERS = {
+    -- 西墙
+    { minX = -12.30, maxX = -11.95, minZ = -8.12, maxZ = 8.12 },
+    -- 北墙
+    { minX = -12.30, maxX = 12.30, minZ = -8.20, maxZ = -7.95 },
+    -- 东墙（厨房后墙）
+    { minX = 11.95, maxX = 12.30, minZ = -8.12, maxZ = 8.12 },
+
+    -- 南立面玻璃幕墙（中间 -2 ~ 2 为大门洞口）
+    { minX = -12.00, maxX = -2.00, minZ = 7.90, maxZ = 8.20 },
+    { minX = 2.00, maxX = 12.00, minZ = 7.90, maxZ = 8.20 },
+
+    -- 厨房玻璃隔断 + 操作台（两端 z = ±6 ~ ±8 为挡板门洞）
+    { minX = 5.95, maxX = 6.90, minZ = -6.00, maxZ = 6.00 },
+    -- 点餐 / 取餐台
+    { minX = 5.30, maxX = 6.00, minZ = -0.05, maxZ = 4.05 },
+    -- 厨房后墙操作台
+    { minX = 11.10, maxX = 11.95, minZ = -7.00, maxZ = 7.00 },
+    -- 备餐岛台
+    { minX = 9.90, maxX = 10.80, minZ = 4.20, maxZ = 6.80 },
+
+    -- 建筑两侧封口：从广场绕不到建筑背面
+    { minX = 12.30, maxX = 14.50, minZ = -8.50, maxZ = 8.50 },
+    { minX = -14.50, maxX = -12.30, minZ = -8.50, maxZ = 8.50 },
+}
+
+--- 分轴扫掠：沿单轴从 from 走到 to，遇到阻挡体停在表面（可沿墙滑动）
+---@param from number
+---@param to number
+---@param other number 另一轴当前坐标
+---@param isX boolean 本次扫掠的是否为 X 轴
+---@return number
+local function SweepAxisMove(from, to, other, isX)
+    if to == from then
+        return to
+    end
+    local r = PLAYER_RADIUS
+    local limit = to
+    local positive = to > from
+    for _, b in ipairs(BLOCKERS) do
+        local oMin, oMax, aMin, aMax
+        if isX then
+            oMin, oMax = b.minZ - r, b.maxZ + r
+            aMin, aMax = b.minX - r, b.maxX + r
+        else
+            oMin, oMax = b.minX - r, b.maxX + r
+            aMin, aMax = b.minZ - r, b.maxZ + r
+        end
+        if other > oMin and other < oMax then
+            if positive then
+                if from <= aMin and limit > aMin then
+                    limit = aMin
+                end
+            else
+                if from >= aMax and limit < aMax then
+                    limit = aMax
+                end
+            end
+        end
+    end
+    return limit
+end
+
+--- 平面移动：先扫 X 再扫 Z，撞墙时沿墙滑动，高帧距也不会穿墙
+---@param from Vector3
+---@param to Vector3
+---@return Vector3
+local function SweepMove(from, to)
+    local x = SweepAxisMove(from.x, to.x, from.z, true)
+    local z = SweepAxisMove(from.z, to.z, x, false)
+    return Vector3(x, from.y, z)
+end
 
 function Start()
     graphics.windowTitle = CONFIG.Title
@@ -79,6 +162,7 @@ function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
     cameraNode_.position = Vector3(0, EYE_HEIGHT, 6.3)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
+    lastPos_ = cameraNode_.position
 
     local camera = cameraNode_:CreateComponent("Camera")
     camera.fov = 70.0
@@ -234,47 +318,13 @@ function HandleCamera(dt)
         cameraNode_:Translate(Vector3(touchMoveX_, 0, -touchMoveY_) * dt * speed)
     end
 
-    -- 平面移动：锁定视高，处理墙体、厨房和点餐台边界
-    local pos = cameraNode_.position
+    -- 平面移动：锁定视高，用扫掠方式处理墙体与家具阻挡
+    local prev = lastPos_
+    local target = Vector3(cameraNode_.position.x, EYE_HEIGHT, cameraNode_.position.z)
+    local pos = SweepMove(prev, target)
 
-    if pos.z < 8.3 then
-        if pos.x < -11.3 then pos.x = -11.3 end
-        if pos.z < -7.4 then pos.z = -7.4 end
-
-        if math.abs(pos.z) > 6.0 and pos.x > 5.75 then
-            -- 厨房两端门洞：可以穿过小挡板，但不能越过外墙
-            if pos.x > 11.05 then pos.x = 11.05 end
-            if pos.z > 7.5 then pos.z = 7.5 end
-            if pos.z < -7.5 then pos.z = -7.5 end
-        elseif pos.x > 6.0 then
-            -- 厨房操作通道（避开操作台和备餐岛台）
-            if pos.x < 6.95 then pos.x = 6.95 end
-            if pos.x > 11.05 then pos.x = 11.05 end
-            if pos.z < -6.0 then pos.z = -6.0 end
-            if pos.z > 6.0 then pos.z = 6.0 end
-            if pos.x > 9.8 and pos.x < 10.9 and pos.z > 4.1 and pos.z < 6.9 then
-                pos.z = 6.9
-            end
-        else
-            if pos.x > 5.75 then pos.x = 5.75 end
-        end
-    end
-
-    -- 收银/取餐台（只限制餐厅侧）
-    if pos.x < 6.0 and pos.z > -0.3 and pos.z < 4.3 and pos.x > 5.15 then
-        pos.x = 5.15
-    end
-
-    -- 南侧玻璃幕墙：只允许从中间大门进出
-    if pos.z > 7.55 and pos.z < 8.35 and math.abs(pos.x) > 1.95 and pos.x < 5.75 then
-        if lastZ_ <= 7.55 then
-            pos.z = 7.55
-        else
-            pos.z = 8.35
-        end
-    end
-
-    if pos.z >= 8.3 then
+    -- 店外广场边界
+    if pos.z > 8.2 then
         if pos.x < -14.0 then pos.x = -14.0 end
         if pos.x > 14.0 then pos.x = 14.0 end
         if pos.z > 14.0 then pos.z = 14.0 end
@@ -282,5 +332,5 @@ function HandleCamera(dt)
 
     pos.y = EYE_HEIGHT
     cameraNode_.position = pos
-    lastZ_ = pos.z
+    lastPos_ = pos
 end

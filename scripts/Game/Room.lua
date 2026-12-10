@@ -92,9 +92,12 @@ local function BuildSouthWall(root, mats, atlas)
     for i = 1, #mullions - 1 do
         local a = mullions[i] or 0
         local b = mullions[i + 1] or 0
-        local width = b - a - 0.12
-        U.Box(root, "StoreGlass" .. tostring(i), Vector3(width, 3.6, 0.02), mats.glass,
-            Vector3((a + b) / 2, 2.0, z + 0.02), nil, false)
+        -- 中间大门洞口（-2 ~ 2）只留自动门，不补固定玻璃
+        if not (a >= -2.0 and b <= 2.0) then
+            local width = b - a - 0.12
+            U.Box(root, "StoreGlass" .. tostring(i), Vector3(width, 3.6, 0.02), mats.glass,
+                Vector3((a + b) / 2, 2.0, z + 0.02), nil, false)
+        end
     end
 
     -- 入口：4m 宽常开门洞 + 门头横梁 + 上方玻璃 + 自动感应器
@@ -208,8 +211,9 @@ end
 local function BuildExterior(root, mats)
     U.Box(root, "Plaza", Vector3(46, 0.5, 34), mats.plaza, Vector3(0, -0.29, 0))
 
-    -- 外墙底部深色勒脚
-    U.Box(root, "ExteriorBaseS", Vector3(25.0, 0.5, 0.1), mats.wallGrey, Vector3(0, 0.25, 8.26))
+    -- 外墙底部深色勒脚（南面大门洞口处断开）
+    U.Box(root, "ExteriorBaseSL", Vector3(10.5, 0.5, 0.1), mats.wallGrey, Vector3(-7.25, 0.25, 8.26))
+    U.Box(root, "ExteriorBaseSR", Vector3(10.5, 0.5, 0.1), mats.wallGrey, Vector3(7.25, 0.25, 8.26))
     U.Box(root, "ExteriorBaseW", Vector3(0.1, 0.5, 17.0), mats.wallGrey, Vector3(-12.24, 0.25, 0))
     U.Box(root, "ExteriorBaseN", Vector3(25.0, 0.5, 0.1), mats.wallGrey, Vector3(0, 0.25, -8.26))
     U.Box(root, "ExteriorBaseE", Vector3(0.1, 0.5, 17.0), mats.wallGrey, Vector3(12.24, 0.25, 0))
