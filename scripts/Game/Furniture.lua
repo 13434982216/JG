@@ -63,7 +63,8 @@ function Furniture.Build(root, mats, atlas)
     }
 
     local columnsLeft = { -10.0, -6.9, -3.8 }
-    local columnsRight = { 1.2, 3.6 }
+    -- 靠厨房前台的这一片整体后移，给取餐口前留出通道
+    local columnsRight = { 0.2, 2.6 }
     local rowsLeft = { -6.2, -2.9, 0.4, 3.7 }
     local rowsRight = { -4.4, -1.8 }
 
