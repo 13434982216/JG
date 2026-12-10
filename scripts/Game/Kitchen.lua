@@ -323,46 +323,57 @@ local function BuildEquipment(root, mats)
     U.Box(root, "Faucet", Vector3(0.06, 0.42, 0.06), mats.stainless, Vector3(11.5, 1.18, -2.45))
 end
 
---- 厨房最左侧的双槽洗碗台
+--- 厨房右侧（北端靠里墙）的双槽洗碗台，台面朝向厨房内
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildDishStation(root, mats)
-    local cx, cz = 8.3, 7.35
+    local cx, cz = 8.3, -7.35
     local w, d = 2.0, 0.8
     local topY = 0.96
+    local front = 1.0 -- 正面朝 +Z（厨房内）
 
     -- 柜体、踢脚、台面、挡水板
     U.Box(root, "DishStationBody", Vector3(w, 0.9, d), mats.stainless, Vector3(cx, 0.45, cz))
     U.Box(root, "DishStationKick", Vector3(w + 0.04, 0.14, d + 0.04), mats.blackMetal, Vector3(cx, 0.07, cz))
     U.Box(root, "DishStationTop", Vector3(w + 0.06, 0.06, d + 0.06), mats.stainless, Vector3(cx, 0.93, cz))
-    U.Box(root, "DishStationSplash", Vector3(w, 0.3, 0.04), mats.stainless, Vector3(cx, 1.11, cz + d / 2 + 0.02))
+    U.Box(root, "DishStationSplash", Vector3(w, 0.3, 0.04), mats.stainless,
+        Vector3(cx, 1.11, cz - (d / 2 + 0.02) * front))
     U.Box(root, "DishStationSplashL", Vector3(0.04, 0.3, d), mats.stainless, Vector3(cx - w / 2 - 0.02, 1.11, cz))
     U.Box(root, "DishStationSplashR", Vector3(0.04, 0.3, d), mats.stainless, Vector3(cx + w / 2 + 0.02, 1.11, cz))
 
     -- 两个水槽 + 水龙头
     for i, bx in ipairs({ cx - 0.34, cx + 0.34 }) do
-        U.Box(root, "DishBasin" .. i, Vector3(0.56, 0.02, 0.5), mats.darkSteel, Vector3(bx, topY + 0.002, cz - 0.02))
-        U.Box(root, "DishBasinRimF" .. i, Vector3(0.6, 0.015, 0.04), mats.stainless, Vector3(bx, topY + 0.015, cz - 0.29))
-        U.Box(root, "DishBasinRimB" .. i, Vector3(0.6, 0.015, 0.04), mats.stainless, Vector3(bx, topY + 0.015, cz + 0.25))
-        U.Box(root, "DishBasinRimL" .. i, Vector3(0.04, 0.015, 0.54), mats.stainless, Vector3(bx - 0.28, topY + 0.015, cz - 0.02))
-        U.Box(root, "DishBasinRimR" .. i, Vector3(0.04, 0.015, 0.54), mats.stainless, Vector3(bx + 0.28, topY + 0.015, cz - 0.02))
+        U.Box(root, "DishBasin" .. i, Vector3(0.56, 0.02, 0.5), mats.darkSteel,
+            Vector3(bx, topY + 0.002, cz + 0.02 * front))
+        U.Box(root, "DishBasinRimF" .. i, Vector3(0.6, 0.015, 0.04), mats.stainless,
+            Vector3(bx, topY + 0.015, cz + 0.29 * front))
+        U.Box(root, "DishBasinRimB" .. i, Vector3(0.6, 0.015, 0.04), mats.stainless,
+            Vector3(bx, topY + 0.015, cz - 0.25 * front))
+        U.Box(root, "DishBasinRimL" .. i, Vector3(0.04, 0.015, 0.54), mats.stainless,
+            Vector3(bx - 0.28, topY + 0.015, cz + 0.02 * front))
+        U.Box(root, "DishBasinRimR" .. i, Vector3(0.04, 0.015, 0.54), mats.stainless,
+            Vector3(bx + 0.28, topY + 0.015, cz + 0.02 * front))
 
-        U.Box(root, "DishFaucet" .. i, Vector3(0.05, 0.5, 0.05), mats.stainless, Vector3(bx, topY + 0.25, cz + 0.24))
-        U.Box(root, "DishSpout" .. i, Vector3(0.05, 0.05, 0.28), mats.stainless, Vector3(bx, topY + 0.48, cz + 0.1))
-        U.Box(root, "DishNozzle" .. i, Vector3(0.05, 0.13, 0.05), mats.stainless, Vector3(bx, topY + 0.4, cz - 0.03))
+        U.Box(root, "DishFaucet" .. i, Vector3(0.05, 0.5, 0.05), mats.stainless,
+            Vector3(bx, topY + 0.25, cz - 0.24 * front))
+        U.Box(root, "DishSpout" .. i, Vector3(0.05, 0.05, 0.28), mats.stainless,
+            Vector3(bx, topY + 0.48, cz - 0.1 * front))
+        U.Box(root, "DishNozzle" .. i, Vector3(0.05, 0.13, 0.05), mats.stainless,
+            Vector3(bx, topY + 0.4, cz + 0.03 * front))
     end
 
     -- 右侧沥水架 + 叠盘
-    U.Box(root, "DishRack", Vector3(0.36, 0.03, 0.42), mats.stainless, Vector3(cx + 0.78, topY + 0.02, cz - 0.02))
+    U.Box(root, "DishRack", Vector3(0.36, 0.03, 0.42), mats.stainless,
+        Vector3(cx + 0.78, topY + 0.02, cz + 0.02 * front))
     for i = 0, 3 do
         U.Box(root, "DishPlate" .. i, Vector3(0.3, 0.02, 0.34), mats.porcelain,
-            Vector3(cx + 0.78, topY + 0.04 + i * 0.025, cz - 0.02))
+            Vector3(cx + 0.78, topY + 0.04 + i * 0.025, cz + 0.02 * front))
     end
 
     -- 左侧洗碗盆
     for i = 0, 1 do
         local bowl = root:CreateChild("DishBowl" .. i)
-        bowl.position = Vector3(cx - 0.85, topY + 0.06 + i * 0.07, cz - 0.02)
+        bowl.position = Vector3(cx - 0.85, topY + 0.06 + i * 0.07, cz + 0.02 * front)
         local bowlModel = bowl:CreateComponent("StaticModel")
         bowlModel.model = CylinderGeometry(0.1, 0.07, 0.08, 16):ToModel()
         bowlModel.material = mats.porcelain
