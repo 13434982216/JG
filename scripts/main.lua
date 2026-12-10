@@ -151,7 +151,7 @@ end
 
 --- 移动端：左下虚拟摇杆 + 右侧拖动转视角
 function CreateTouchControls()
-    if false and not PlatformUtils.NeedsVirtualJoystick() then
+    if not PlatformUtils.NeedsVirtualJoystick() then
         return
     end
 
