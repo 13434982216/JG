@@ -103,9 +103,11 @@ local function BuildSouthWall(root, mats, atlas)
     U.Box(root, "StoreFascia", Vector3(24.6, 0.5, 0.44), mats.blackMetal, Vector3(0, 4.0, z + 0.02))
 
     -- 门头灯箱
-    U.Box(root, "SignBox", Vector3(7.0, 0.95, 0.2), mats.blackMetal, Vector3(0, 4.22, z + 0.36))
-    Decals.Place(root, atlas, "sign", 0.78, Vector3(0, 4.22, z + 0.467), Vector3(0, 0, 1))
-    Decals.Place(root, atlas, "sign", 0.45, Vector3(0, 4.22, z + 0.233), Vector3(0, 0, -1))
+    -- 招牌立在女儿墙外侧，避开屋檐遮挡
+    U.Box(root, "SignBox", Vector3(7.0, 0.95, 0.2), mats.blackMetal, Vector3(0, 4.8, z + 0.78))
+    U.Box(root, "SignBracketL", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(-2.6, 4.55, z + 0.72))
+    U.Box(root, "SignBracketR", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(2.6, 4.55, z + 0.72))
+    Decals.Place(root, atlas, "sign", 0.78, Vector3(0, 4.8, z + 0.887), Vector3(0, 0, 1))
 
     -- 雨棚 + 支撑柱 + 灯带
     U.Box(root, "Canopy", Vector3(7.6, 0.12, 2.0), mats.blackMetal, Vector3(0, 3.5, 9.0))

@@ -1,5 +1,7 @@
 -- 444号快餐店 —— 3D 场景漫游
 local UI = require("urhox-libs/UI")
+local VirtualControls = require("urhox-libs/UI/VirtualControls")
+local PlatformUtils = require("urhox-libs/Platform/PlatformUtils")
 local Restaurant = require("Game.Restaurant")
 local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 
@@ -7,8 +9,11 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 150.0
-local pitch_ = -3.0
+local yaw_ = 180.0
+local pitch_ = 0.0
+
+local touchMoveX_ = 0.0
+local touchMoveY_ = 0.0
 
 local CONFIG = {
     Title = "444号快餐店",
@@ -37,6 +42,7 @@ function Start()
     SetupCamera()
     Restaurant.Build(scene_)
     CreateUI()
+    CreateTouchControls()
 
     SubscribeToEvent("Update", "HandleUpdate")
     print("=== 444号快餐店 场景已加载 ===")
@@ -69,7 +75,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(-3.0, 1.8, 6.5)
+    cameraNode_.position = Vector3(0, 2.4, 16.0)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 
     local camera = cameraNode_:CreateComponent("Camera")
@@ -81,6 +87,11 @@ function SetupCamera()
 end
 
 function CreateUI()
+    local hintText = "WASD 移动  ·  右键拖动视角  ·  Space / C 升降  ·  Shift 加速"
+    if PlatformUtils.NeedsVirtualJoystick() then
+        hintText = "左下摇杆移动  ·  右侧拖动转视角"
+    end
+
     fpsLabel_ = UI.Label {
         text = "FPS: --",
         fontSize = 11,
@@ -122,7 +133,7 @@ function CreateUI()
                 },
             },
             UI.Label {
-                text = "WASD 移动  ·  右键拖动视角  ·  Space / C 升降  ·  Shift 加速",
+                text = hintText,
                 fontSize = 13,
                 fontColor = { 255, 246, 214, 200 },
                 position = "absolute",
@@ -136,6 +147,41 @@ function CreateUI()
     }
 
     UI.SetRoot(uiRoot)
+end
+
+--- 移动端：左下虚拟摇杆 + 右侧拖动转视角
+function CreateTouchControls()
+    if not PlatformUtils.NeedsVirtualJoystick() then
+        return
+    end
+
+    VirtualControls.CreateTouchLookArea({
+        regionPreset = "right_half",
+        sensitivity = 0.16,
+        on_look = function(deltaYaw, deltaPitch)
+            yaw_ = yaw_ + deltaYaw
+            pitch_ = pitch_ + deltaPitch
+            if pitch_ > 85.0 then pitch_ = 85.0 end
+            if pitch_ < -85.0 then pitch_ = -85.0 end
+        end,
+    })
+
+    VirtualControls.CreateJoystick({
+        position = Vector2(132, -132),
+        alignment = { HA_LEFT, VA_BOTTOM },
+        baseRadius = 76,
+        knobRadius = 30,
+        on_move = function(x, y)
+            touchMoveX_ = x
+            touchMoveY_ = y
+        end,
+        on_move_end = function()
+            touchMoveX_ = 0.0
+            touchMoveY_ = 0.0
+        end,
+    })
+
+    print("[444] 触屏控制已启用")
 end
 
 ---@param eventType string
@@ -158,8 +204,9 @@ function HandleCamera(dt)
         pitch_ = pitch_ + input.mouseMoveY * CONFIG.MouseSensitivity
         if pitch_ > 85.0 then pitch_ = 85.0 end
         if pitch_ < -85.0 then pitch_ = -85.0 end
-        cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     end
+    -- 鼠标 / 触屏视角都集中在这里应用
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 
     local speed = CONFIG.Speed
     if input:GetKeyDown(KEY_SHIFT) then
@@ -178,6 +225,12 @@ function HandleCamera(dt)
     if input:GetKeyDown(KEY_D) then
         cameraNode_:Translate(Vector3(1, 0, 0) * dt * speed)
     end
+
+    -- 移动端摇杆（y 向下为正，向上推为前进）
+    if touchMoveX_ ~= 0.0 or touchMoveY_ ~= 0.0 then
+        cameraNode_:Translate(Vector3(touchMoveX_, 0, -touchMoveY_) * dt * speed)
+    end
+
     if input:GetKeyDown(KEY_SPACE) then
         cameraNode_:Translate(Vector3(0, 1, 0) * dt * speed, TS_WORLD)
     end
