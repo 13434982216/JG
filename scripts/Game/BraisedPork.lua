@@ -180,28 +180,13 @@ local function BakeSkinTextures()
             local fine = fines[idx] or 0.5
             local pore = pores[idx] or 0.0
 
-            -- 卤汁色：整体偏均匀的枣红/琥珀，靠细纹而非大斑块出层次
-            local t = Clamp(0.30 + 0.55 * base, 0.0, 1.0)
-            local r, g, b
-            if t < 0.5 then
-                local k = t / 0.5
-                r = Lerp(0.34, 0.56, k)
-                g = Lerp(0.14, 0.24, k)
-                b = Lerp(0.06, 0.10, k)
-            else
-                local k = (t - 0.5) / 0.5
-                r = Lerp(0.56, 0.74, k)
-                g = Lerp(0.24, 0.38, k)
-                b = Lerp(0.10, 0.16, k)
-            end
-            -- 细颗粒感
-            local grain = (fine - 0.5) * 0.08
-            r = r + grain
-            g = g + grain * 0.7
-            b = b + grain * 0.5
+            -- 均匀的枣红色卤皮，颜色只做轻微起伏，层次交给皮褶和反光
+            local r = 0.44 + 0.11 * (base - 0.5) + 0.025 * (fine - 0.5)
+            local g = 0.17 + 0.05 * (base - 0.5) + 0.012 * (fine - 0.5)
+            local b = 0.068 + 0.022 * (base - 0.5) + 0.006 * (fine - 0.5)
             -- 毛孔：稀疏暗点
             local pk = SmoothStep(0.60, 0.90, pore)
-            local poreK = 1.0 - 0.16 * pk
+            local poreK = 1.0 - 0.10 * pk
             r = Clamp(r * poreK, 0.0, 1.0)
             g = Clamp(g * poreK, 0.0, 1.0)
             b = Clamp(b * poreK, 0.0, 1.0)
@@ -340,6 +325,12 @@ local function BuildProp()
             wrinkle = wrinkle + 0.010 * math.sin(y * 900.0 + 2.0 * dirX)
                 + 0.008 * math.sin(y * 1500.0 + 3.0 * dirZ)
             wrinkle = wrinkle * (0.70 + 0.30 * math.sin(2.0 * math.atan(z, x) + y * 40.0))
+            -- 三道凹进去的深皮褶（脚踝前后最明显）
+            local groove = -(0.050 * math.exp(-((t - 0.23) / 0.016) ^ 2)
+                + 0.060 * math.exp(-((t - 0.56) / 0.014) ^ 2)
+                + 0.055 * math.exp(-((t - 0.66) / 0.013) ^ 2))
+            groove = groove * (0.65 + 0.35 * math.sin(2.0 * math.atan(z, x) + 1.3))
+            wrinkle = wrinkle + groove
 
             -- 脚掌沿 X 方向略微分成两瓣
             local lobe = 0.0
