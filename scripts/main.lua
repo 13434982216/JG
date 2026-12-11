@@ -330,9 +330,10 @@ function CreateUI()
         fontColor = { 255, 240, 210, 255 },
         textAlign = "center",
         whiteSpace = "normal",
+        width = "100%",
     }
     local subtitleCard = UI.Panel {
-        maxWidth = 620,
+        width = "60%",
         paddingHorizontal = 18,
         paddingVertical = 9,
         backgroundColor = { 22, 13, 8, 210 },
