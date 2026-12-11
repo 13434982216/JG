@@ -830,7 +830,7 @@ function BraisedPork.Update(dt)
         local cleaver = cleaverNode_
         c.t = c.t + dt
         if not c.impact then
-            local k = Clamp(c.t / 4.0, 0.0, 1.0)
+            local k = Clamp(c.t / 20.0, 0.0, 1.0)
             local e = k * k
             if cleaver ~= nil then
                 cleaver.position = Vector3(c.x, Lerp(c.startY, c.endY, e), c.z)
