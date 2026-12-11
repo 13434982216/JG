@@ -439,7 +439,8 @@ function Cat.Update(cameraNode, dt)
         return -math.sin(p) * amp * walk
     end
 
-    local swingHind = 0.28
+    -- 右后腿绑定的 Calf 离 Thigh 很远（约 0.66m），大幅摆大腿会连带屁股网格上下甩，所以后腿只做小摆
+    local swingHind = 0.07
     local swingFront = 0.23
     SetBoneAngle(c, "L_Thigh", Swing(pLH, swingHind))
     SetBoneAngle(c, "R_Thigh", Swing(pRH, swingHind))
