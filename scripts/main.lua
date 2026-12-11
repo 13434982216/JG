@@ -10,8 +10,8 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 90.0
-local pitch_ = 12.0
+local yaw_ = 150.0
+local pitch_ = -3.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
@@ -50,7 +50,6 @@ function Start()
     CreateScene()
     SetupCamera()
     Restaurant.Build(scene_)
-    Restaurant.HookTrotter() -- 调试：启动后自动勾一只，验证飞行与落点
     CreateRain()
     CreateUI()
     CreateTouchControls()
@@ -116,7 +115,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(9.55, EYE_HEIGHT, 3.15)
+    cameraNode_.position = Vector3(0, EYE_HEIGHT, 6.3)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 

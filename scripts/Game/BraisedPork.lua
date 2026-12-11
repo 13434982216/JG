@@ -33,8 +33,8 @@ local hookNode_
 local hookParent_
 ---@type Material|nil
 local hookMaterial_
-local RISE_TIME = 4.0
-local FLY_TIME = 8.0
+local RISE_TIME = 0.45
+local FLY_TIME = 0.9
 
 -- ===== 程序化皮肤贴图 =====
 
