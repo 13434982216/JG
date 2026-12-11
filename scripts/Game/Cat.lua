@@ -35,7 +35,7 @@ local SLEEP_DROP = 0.13
 local SLEEP_HEADING = math.pi
 -- 蜷睡模型在窝里的最大外径、朝向和垫面高度
 local SLEEP_MODEL_SIZE = 0.54
-local SLEEP_MODEL_YAW = -90.0
+local SLEEP_MODEL_YAW = 90.0
 local SLEEP_MODEL_BOTTOM = 0.10
 
 ---@class CatWaypoint
