@@ -40,10 +40,10 @@ local chopPanelVisible_ = true
 local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
 
--- 剁猪脚时的自动镜头：靠近菜板并锁定，剁完返回原位
-local FOCUS_POS = Vector3(10.15, 1.62, 3.9)
+-- 剁猪脚时的自动镜头：贴近菜板并锁定，剁完返回原位
+local FOCUS_POS = Vector3(10.95, 1.40, 3.86)
 local FOCUS_YAW = 90.0
-local FOCUS_PITCH = 24.0
+local FOCUS_PITCH = 30.0
 ---@type string|nil
 local focusMode_ = nil -- "in" | "out"
 local chopWasActive_ = false
@@ -193,7 +193,7 @@ function CreateUI()
     end
     chopFilled_ = -1
 
-    -- 右侧食材弹窗：紧凑卡片（食材图 + 说明 + 逐节进度）
+    -- 左侧食材详情卡：紧凑卡片（食材图 + 说明 + 逐节进度）
     chopProgressLabel_ = UI.Label {
         text = "0/5 节",
         fontSize = 11,
@@ -202,8 +202,8 @@ function CreateUI()
     local chopPanel = UI.Panel {
         id = "chopPanel",
         position = "absolute",
-        right = 24,
-        bottom = 286,
+        left = 24,
+        top = 88,
         width = 216,
         padding = 10,
         flexDirection = "column",
@@ -213,7 +213,7 @@ function CreateUI()
         borderWidth = 1,
         borderRadius = 12,
         opacity = 0,
-        translateX = 16,
+        translateX = -16,
         transition = "opacity 0.22s easeOut, translateX 0.22s easeOut",
         boxShadow = { { x = 0, y = 8, blur = 18, spread = 0, color = { 0, 0, 0, 110 } } },
         children = {
@@ -366,7 +366,7 @@ function UpdateChopProgress()
             chopPanel_:SetVisible(true)
             chopPanel_:SetStyle({ opacity = 1, translateX = 0 })
         else
-            chopPanel_:SetStyle({ opacity = 0, translateX = 16 })
+            chopPanel_:SetStyle({ opacity = 0, translateX = -16 })
             chopPanel_:SetVisible(false)
         end
     end
