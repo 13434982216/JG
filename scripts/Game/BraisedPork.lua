@@ -309,27 +309,16 @@ local function BuildProp()
             -- 小腿的轻微肌肉起伏
             local bump = 0.003 * math.exp(-((t - 0.30) / 0.20) ^ 2) * math.max(0.0, dirZ)
 
-            -- 几条深浅不一的大皮褶 + 细碎皱纹，按角度扰动避免规则圆环
-            ---@param center number
-            ---@param width number
-            ---@param amp number
-            ---@param phase number
-            local function FoldBand(center, width, amp, phase)
-                local d = (t - center) / width
-                return amp * math.exp(-d * d) * math.sin(y * 260.0 + phase)
-            end
-            local wrinkle = FoldBand(0.18, 0.06, 0.05, 0.3)
-                + FoldBand(0.34, 0.07, 0.06, 1.7)
-                + FoldBand(0.50, 0.06, 0.045, 3.1)
-                + FoldBand(0.68, 0.05, 0.07, 0.9)
-            wrinkle = wrinkle + 0.010 * math.sin(y * 900.0 + 2.0 * dirX)
-                + 0.008 * math.sin(y * 1500.0 + 3.0 * dirZ)
-            wrinkle = wrinkle * (0.70 + 0.30 * math.sin(2.0 * math.atan(z, x) + y * 40.0))
-            -- 三道凹进去的深皮褶（脚踝前后最明显）
-            local groove = -(0.050 * math.exp(-((t - 0.23) / 0.016) ^ 2)
-                + 0.060 * math.exp(-((t - 0.56) / 0.014) ^ 2)
-                + 0.055 * math.exp(-((t - 0.66) / 0.013) ^ 2))
-            groove = groove * (0.65 + 0.35 * math.sin(2.0 * math.atan(z, x) + 1.3))
+            -- 细碎皱纹
+            local wrinkle = 0.012 * math.sin(y * 700.0 + 1.6 * dirX)
+                + 0.008 * math.sin(y * 1400.0 + 2.4 * dirZ)
+            -- 五道明显凹进去的深皮褶
+            local groove = -(0.075 * math.exp(-((t - 0.15) / 0.022) ^ 2)
+                + 0.085 * math.exp(-((t - 0.28) / 0.020) ^ 2)
+                + 0.080 * math.exp(-((t - 0.41) / 0.018) ^ 2)
+                + 0.105 * math.exp(-((t - 0.58) / 0.018) ^ 2)
+                + 0.095 * math.exp(-((t - 0.70) / 0.016) ^ 2))
+            groove = groove * (0.60 + 0.40 * math.sin(2.0 * math.atan(z, x) + 1.3))
             wrinkle = wrinkle + groove
 
             -- 脚掌沿 X 方向略微分成两瓣
@@ -446,7 +435,7 @@ local function EnsureResources()
     materials_ = {
         skin = skinMaterial_,
         meat = Solid(Color(0.42, 0.17, 0.11), 0.0, 0.52),
-        bone = Solid(Color(0.82, 0.76, 0.63), 0.0, 0.34),
+        bone = Solid(Color(0.72, 0.65, 0.51), 0.0, 0.4),
     }
     prop_ = BuildProp()
     print("[清馨] 卤猪脚模型与皮肤贴图已生成")
