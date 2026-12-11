@@ -4,7 +4,7 @@ local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 
 local BraisedPork = {}
 
-local LENGTH = 0.225
+local LENGTH = 0.254
 local TEX_SIZE = 256
 
 ---@type Material|nil
@@ -169,7 +169,7 @@ local function BakeSkinTextures()
     local normalImg = Image.new()
     normalImg:SetSize(size, size, 4)
 
-    local normalStrength = 4.0
+    local normalStrength = 2.4
     for y = 0, size - 1 do
         local row = y * size
         for x = 0, size - 1 do
@@ -183,14 +183,14 @@ local function BakeSkinTextures()
             local r, g, b
             if t < 0.5 then
                 local k = t / 0.5
-                r = Lerp(0.26, 0.50, k)
-                g = Lerp(0.11, 0.225, k)
-                b = Lerp(0.05, 0.095, k)
+                r = Lerp(0.32, 0.58, k)
+                g = Lerp(0.13, 0.25, k)
+                b = Lerp(0.06, 0.11, k)
             else
                 local k = (t - 0.5) / 0.5
-                r = Lerp(0.50, 0.76, k)
-                g = Lerp(0.225, 0.44, k)
-                b = Lerp(0.095, 0.21, k)
+                r = Lerp(0.58, 0.82, k)
+                g = Lerp(0.25, 0.48, k)
+                b = Lerp(0.11, 0.22, k)
             end
             -- 细颗粒感
             local grain = (fine - 0.5) * 0.10
@@ -205,9 +205,9 @@ local function BakeSkinTextures()
             b = Clamp(b * poreK, 0.0, 1.0)
             albedoImg:SetPixel(x, y, Color(r, g, b, 1.0))
 
-            -- ORM：AO / 粗糙度 / 金属度（挂汁表面偏光滑）
-            local ao = Clamp(0.82 + 0.18 * base - 0.12 * pk, 0.58, 1.0)
-            local rough = Clamp(0.26 - 0.12 * (t - 0.5) + 0.07 * (fine - 0.5) + 0.05 * pk, 0.12, 0.46)
+            -- ORM：AO / 粗糙度 / 金属度（湿润但不过分镜面）
+            local ao = Clamp(0.84 + 0.16 * base - 0.10 * pk, 0.62, 1.0)
+            local rough = Clamp(0.42 - 0.08 * (t - 0.5) + 0.06 * (fine - 0.5) + 0.04 * pk, 0.28, 0.60)
             ormImg:SetPixel(x, y, Color(ao, rough, 0.02, 1.0))
 
             -- 法线：由高度场做中心差分（环绕平铺）
@@ -272,26 +272,27 @@ end
 --- 参考真实猪前脚：短粗的小腿肉 → 脚踝收细并起皱 → 脚掌外扩 → 两瓣蹄
 ---@return PropBuilderProp
 local function BuildProp()
-    -- 侧轮廓（x 半径）：肉厚端最粗，脚踝收细，脚掌再外扩，末端收向蹄尖
+    -- 侧轮廓（x 半径）：切端接近满径，腿身近圆柱，脚踝收细，脚掌外扩
     local profile = {
         { 0.000, 0.000 },
-        { 0.045, 0.000 },
-        { 0.050, 0.010 },
-        { 0.054, 0.028 },
-        { 0.058, 0.048 },
-        { 0.059, 0.068 },
-        { 0.058, 0.086 },
-        { 0.054, 0.104 },
-        { 0.050, 0.120 },
-        { 0.046, 0.135 },
-        { 0.043, 0.148 },
-        { 0.0425, 0.158 },
-        { 0.048, 0.172 },
-        { 0.052, 0.186 },
-        { 0.050, 0.200 },
-        { 0.042, 0.212 },
-        { 0.026, 0.221 },
-        { 0.000, 0.225 },
+        { 0.050, 0.000 },
+        { 0.052, 0.010 },
+        { 0.054, 0.030 },
+        { 0.055, 0.055 },
+        { 0.055, 0.080 },
+        { 0.054, 0.105 },
+        { 0.052, 0.128 },
+        { 0.049, 0.148 },
+        { 0.045, 0.166 },
+        { 0.042, 0.180 },
+        { 0.043, 0.192 },
+        { 0.048, 0.204 },
+        { 0.052, 0.216 },
+        { 0.053, 0.226 },
+        { 0.049, 0.236 },
+        { 0.040, 0.244 },
+        { 0.026, 0.250 },
+        { 0.000, 0.254 },
     }
     ---@type Vector2[]
     local pts = {}
@@ -300,80 +301,80 @@ local function BuildProp()
     end
 
     local skin = LatheGeometry(pts, 32)
-    skin:Scale(1.0, 1.0, 0.82)
+    skin:Scale(1.0, 1.0, 0.85)
     skin:Deform(function(x, y, z)
         local t = y / LENGTH
         local r = math.sqrt(x * x + z * z)
-        local bend = 0.034 * t * t
+        local bend = 0.038 * t * t
         if r < 1e-6 then
             return x, y, z + bend
         end
         local dirX = x / r
         local dirZ = z / r
 
-        -- 小腿外侧的肌肉鼓包（只往 +Z 一侧鼓，形状才不对称）
-        local bump = 0.008 * math.exp(-((t - 0.30) / 0.16) ^ 2) * math.max(0.0, dirZ)
+        -- 小腿外侧的轻微肌肉起伏（不对称）
+        local bump = 0.004 * math.exp(-((t - 0.34) / 0.18) ^ 2) * math.max(0.0, dirZ)
 
         -- 脚踝处两圈皮肤褶皱
         local fold = 0.0
-        if t > 0.54 and t < 0.76 then
-            local s = (t - 0.54) / 0.22
-            fold = 0.045 * math.sin(s * math.pi) * math.sin(s * math.pi * 4.0)
+        if t > 0.58 and t < 0.78 then
+            local s = (t - 0.58) / 0.20
+            fold = 0.05 * math.sin(s * math.pi) * math.sin(s * math.pi * 4.0)
         end
 
-        -- 脚掌开始沿 X 方向分成两瓣（Z 方向收窄，形成蹄缝）
+        -- 脚掌沿 X 方向分成两瓣（Z 方向收窄，形成蹄缝）
         local lobe = 0.0
-        if t > 0.80 then
-            local k = (t - 0.80) / 0.20
-            lobe = 0.30 * k * (dirX * dirX - dirZ * dirZ)
+        if t > 0.78 then
+            local k = (t - 0.78) / 0.22
+            lobe = 0.32 * k * (dirX * dirX - dirZ * dirZ)
         end
 
         local s = 1.0 + bump / r + fold + lobe
         return x * s, y, z * s + bend
     end)
     skin:ComputeVertexNormals(true)
-    -- 顶点色：沿长度方向的皮肤褶皱明暗 + 蹄部略深的角质色
-    skin:ApplyNoiseColor({ scale = Vector3(0, 22, 0), base = 0.86, range = 0.14, seed = 9 })
+    -- 顶点色：轻微沿腿的皮肤起伏 + 蹄部略深的角质色
+    skin:ApplyNoiseColor({ scale = Vector3(0, 12, 0), base = 0.93, range = 0.07, seed = 9 })
     skin:ApplyGradientColor({
         axis = Vector3.UP,
-        from = 0.165,
-        to = 0.235,
+        from = 0.180,
+        to = 0.255,
         colorFrom = Color(1, 1, 1),
-        colorTo = Color(0.72, 0.62, 0.56),
+        colorTo = Color(0.74, 0.64, 0.58),
     })
 
-    -- 两瓣蹄尖：从脚掌里伸出的两根圆钝蹄趾
-    local toeY = 0.214
-    local toeZ = 0.031
+    -- 两瓣蹄：从脚掌伸出的两根粗圆蹄趾，中间留深蹄缝
+    local toeY = 0.228
+    local toeZ = 0.034
     local function Toe(dx)
-        return SphereGeometry(0.019, 14, 10)
-            :Scale(0.95, 1.9, 0.78)
-            :ApplyQuaternion(Quaternion(16, Vector3.RIGHT))
+        return SphereGeometry(0.024, 16, 12)
+            :Scale(0.95, 1.55, 0.80)
+            :ApplyQuaternion(Quaternion(18, Vector3.RIGHT))
             :Translate(dx, toeY, toeZ)
             :ApplyGradientColor({
                 axis = Vector3.UP,
-                from = 0.19,
-                to = 0.25,
-                colorFrom = Color(0.92, 0.86, 0.82),
-                colorTo = Color(0.62, 0.53, 0.48),
+                from = 0.21,
+                to = 0.28,
+                colorFrom = Color(0.94, 0.88, 0.84),
+                colorTo = Color(0.60, 0.51, 0.46),
             })
     end
-    local toeL = Toe(-0.017)
-    local toeR = Toe(0.017)
+    local toeL = Toe(-0.026)
+    local toeR = Toe(0.026)
 
     -- 切口：外圈皮、皮下脂肪、熟肉、两根并排的骨头与骨髓
-    local fat = RingGeometry(0.036, 0.045, 28)
-        :Scale(1.0, 0.82, 1.0)
+    local fat = RingGeometry(0.040, 0.050, 28)
+        :Scale(1.0, 0.85, 1.0)
         :ApplyQuaternion(Quaternion(-90, Vector3.RIGHT))
         :Translate(0, -0.0012, 0)
-    local meat = CircleGeometry(0.036, 28)
-        :Scale(1.0, 0.82, 1.0)
+    local meat = CircleGeometry(0.040, 28)
+        :Scale(1.0, 0.85, 1.0)
         :ApplyQuaternion(Quaternion(-90, Vector3.RIGHT))
         :Translate(0, -0.0022, 0)
-    local boneL = CylinderGeometry(0.0095, 0.0090, 0.004, 14):Translate(-0.0105, -0.0042, 0)
-    local boneR = CylinderGeometry(0.0095, 0.0090, 0.004, 14):Translate(0.0105, -0.0042, 0)
-    local marrowL = CylinderGeometry(0.0046, 0.0044, 0.004, 10):Translate(-0.0105, -0.0066, 0)
-    local marrowR = CylinderGeometry(0.0046, 0.0044, 0.004, 10):Translate(0.0105, -0.0066, 0)
+    local boneL = CylinderGeometry(0.0100, 0.0095, 0.004, 14):Translate(-0.0115, -0.0042, 0)
+    local boneR = CylinderGeometry(0.0100, 0.0095, 0.004, 14):Translate(0.0115, -0.0042, 0)
+    local marrowL = CylinderGeometry(0.0048, 0.0046, 0.004, 10):Translate(-0.0115, -0.0066, 0)
+    local marrowR = CylinderGeometry(0.0048, 0.0046, 0.004, 10):Translate(0.0115, -0.0066, 0)
 
     local b = PropBuilder.new()
     b:Add("skin", skin)
