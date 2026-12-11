@@ -8,7 +8,7 @@ local MATERIAL_PATH = "model/e10ba9bbfc7f427f9e5482ec3ca3c465/Materials/rig-1-9e
 local TARGET_LENGTH = 0.62
 local MOVE_SPEED = 0.30
 local BED_SPEED = 0.24
-local TURN_RATE = 3.6
+local TURN_RATE = 2.4
 local NEAR_DISTANCE = 3.6
 local MEOW_DISTANCE = 6.0
 local WAYPOINT_REACH = 0.26
@@ -64,6 +64,7 @@ local WAYPOINTS = {
 ---@field meowTimer number
 ---@field wakeTimer number
 ---@field moveBlend number
+---@field shuffleBlend number
 ---@field lookBlend number
 ---@field sleepBlend number
 ---@field idleBlend number
@@ -245,6 +246,7 @@ function Cat.Build(root)
         meowTimer = 2.0,
         wakeTimer = 0.0,
         moveBlend = 0.0,
+        shuffleBlend = 0.0,
         lookBlend = 0.0,
         sleepBlend = 0.0,
         idleBlend = 0.0,
@@ -263,11 +265,13 @@ end
 ---@param dx number
 ---@param dz number
 ---@param dist number
----@return boolean
+---@return boolean, number|nil, number|nil
 local function UpdateBehaviour(c, dt, dx, dz, dist)
     local near = dist <= NEAR_DISTANCE
     local far = dist >= SLEEP_DISTANCE
     local moving = false
+    local desiredHeading = nil
+    local targetDist = nil
 
     if c.state == "sleep" then
         if dist <= WAKE_DISTANCE then
@@ -280,6 +284,8 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
     elseif c.state == "wake" then
         c.wakeTimer = c.wakeTimer + dt
         c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * 0.5 * dt)
+        desiredHeading = YawTo(dx, dz)
+        targetDist = dist
         if c.wakeTimer >= 0.9 then
             c.state = near and "look" or "patrol"
         end
@@ -308,13 +314,17 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
 
         if c.state == "look" then
             c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * dt)
+            desiredHeading = YawTo(dx, dz)
+            targetDist = dist
         elseif c.state == "goto_bed" then
             local bx = BED_X - c.node.position.x
             local bz = BED_Z - c.node.position.z
             local bd = math.sqrt(bx * bx + bz * bz)
             local desired = bd < 1.4 and SLEEP_HEADING or YawTo(bx, bz)
             c.heading = TurnToward(c.heading, desired, TURN_RATE * dt)
-            if bd <= 0.12 then
+            desiredHeading = desired
+            targetDist = bd
+            if bd <= 0.20 then
                 c.state = "sleep"
                 c.heading = SLEEP_HEADING
                 print(string.format("[清馨] 蓝猫趴下睡觉：%.2f, %.2f", c.node.position.x, c.node.position.z))
@@ -332,6 +342,8 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
                 c.state = "idle"
             else
                 c.heading = TurnToward(c.heading, YawTo(wx, wz), TURN_RATE * dt)
+                desiredHeading = YawTo(wx, wz)
+                targetDist = wd
                 moving = true
             end
         elseif c.state == "idle" then
@@ -342,7 +354,7 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
         end
     end
 
-    return moving
+    return moving, desiredHeading, targetDist
 end
 
 ---@param cameraNode Node
@@ -362,27 +374,27 @@ function Cat.Update(cameraNode, dt)
 
     c.animTime = c.animTime + dt
 
-    local moving = UpdateBehaviour(c, dt, dx, dz, dist)
+    local moving, desiredHeading, targetDist = UpdateBehaviour(c, dt, dx, dz, dist)
 
     local x, z = pos.x, pos.z
     local speed = c.state == "goto_bed" and BED_SPEED or MOVE_SPEED
     if moving then
-        local tx, tz
-        if c.state == "goto_bed" then
-            tx, tz = BED_X, BED_Z
-        else
-            local wp = WAYPOINTS[c.target] --[[@as CatWaypoint]]
-            tx, tz = wp.x, wp.z
+        local turnSlow = 1.0
+        if desiredHeading ~= nil then
+            turnSlow = math.max(0.30, math.cos(ShortestAngle(c.heading, desiredHeading)))
         end
-        local wx = tx - x
-        local wz = tz - z
-        local wd = math.sqrt(wx * wx + wz * wz)
-        if wd > 1e-4 then
-            local step = math.min(speed * dt, wd)
-            x = x + (wx / wd) * step
-            z = z + (wz / wd) * step
-            c.walkPhase = c.walkPhase + dt * 9.0
+        if c.state == "goto_bed" and targetDist ~= nil then
+            -- 接近猫窝时减速，避免绕圈
+            speed = speed * math.min(1.0, targetDist / 0.5)
         end
+        local step = speed * dt * turnSlow
+        if targetDist ~= nil then
+            step = math.min(step, targetDist)
+        end
+        -- 沿当前朝向迈步，转身时走出弧线，而不是原地平移
+        x = x + math.sin(c.heading) * step
+        z = z + math.cos(c.heading) * step
+        c.walkPhase = c.walkPhase + dt * 7.5 * (0.55 + 0.45 * turnSlow)
     end
 
     -- 行为权重
@@ -391,6 +403,14 @@ function Cat.Update(cameraNode, dt)
     c.sleepBlend = Approach(c.sleepBlend, c.state == "sleep" and 1.0 or 0.0, 1.2, dt)
     local idleTarget = (not moving and c.state ~= "sleep" and c.state ~= "look") and 1.0 or 0.0
     c.idleBlend = Approach(c.idleBlend, idleTarget, 3.0, dt)
+
+    -- 原地转身时迈碎步，避免整只猫像转盘一样直接拧过去
+    local turnErr = math.abs(ShortestAngle(c.heading, YawTo(dx, dz)))
+    local shuffling = (c.state == "look" or c.state == "wake") and turnErr > 0.18 and dist > 0.7
+    c.shuffleBlend = Approach(c.shuffleBlend, shuffling and 1.0 or 0.0, 5.0, dt)
+    if shuffling then
+        c.walkPhase = c.walkPhase + dt * 7.5
+    end
 
     -- 靠近时定期喵一声
     if c.state == "look" and near then
@@ -404,7 +424,7 @@ function Cat.Update(cameraNode, dt)
     end
 
     -- 步态：猫的横向序列，左后 → 左前 → 右后 → 右前
-    local walk = c.moveBlend
+    local walk = math.max(c.moveBlend, c.shuffleBlend * 0.55)
     local phase = c.walkPhase
     local quarter = math.pi * 0.5
     local pLH = phase
@@ -419,16 +439,16 @@ function Cat.Update(cameraNode, dt)
         return -math.sin(p) * amp * walk
     end
 
-    local swingHind = 0.40
-    local swingFront = 0.32
+    local swingHind = 0.28
+    local swingFront = 0.23
     SetBoneAngle(c, "L_Thigh", Swing(pLH, swingHind))
     SetBoneAngle(c, "R_Thigh", Swing(pRH, swingHind))
     SetBoneAngle(c, "L_Upperarm", Swing(pLF, swingFront))
     SetBoneAngle(c, "R_Upperarm", Swing(pRF, swingFront))
 
     -- 抬腿相屈膝，爪子回正保持贴地
-    local kneeHind = 0.55
-    local kneeFront = 0.45
+    local kneeHind = 0.40
+    local kneeFront = 0.33
     local liftLH = math.max(0.0, math.sin(pLH))
     local liftLF = math.max(0.0, math.sin(pLF))
     local liftRH = math.max(0.0, math.sin(pRH))
