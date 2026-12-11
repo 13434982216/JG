@@ -348,6 +348,18 @@ function Decals.Create()
     AddPantryLabel("label_salt", "食用盐", "SALT", nvgRGBA(246, 246, 244, 255), nvgRGBA(68, 96, 120, 255))
     AddPantryLabel("label_bean", "红豆", "RED BEAN", nvgRGBA(238, 226, 208, 255), nvgRGBA(128, 40, 30, 255))
 
+    -- 灶台调料架上的瓶罐标签
+    AddPantryLabel("label_soy_sauce", "酱油", "SOY SAUCE", nvgRGBA(240, 228, 202, 255), nvgRGBA(74, 40, 20, 255))
+    AddPantryLabel("label_vinegar", "香醋", "VINEGAR", nvgRGBA(244, 232, 210, 255), nvgRGBA(118, 30, 24, 255))
+    AddPantryLabel("label_oil", "食用油", "COOKING OIL", nvgRGBA(244, 226, 160, 255), nvgRGBA(96, 62, 18, 255))
+    AddPantryLabel("label_wine", "料酒", "COOKING WINE", nvgRGBA(232, 214, 178, 255), nvgRGBA(94, 48, 22, 255))
+    AddPantryLabel("label_chili_oil", "辣椒油", "CHILI OIL", nvgRGBA(240, 226, 190, 255), nvgRGBA(170, 30, 20, 255))
+    AddPantryLabel("label_pepper", "花椒", "SICHUAN PEPPER", nvgRGBA(240, 224, 194, 255), nvgRGBA(104, 56, 22, 255))
+    AddPantryLabel("label_star_anise", "八角", "STAR ANISE", nvgRGBA(240, 224, 194, 255), nvgRGBA(122, 62, 26, 255))
+    AddPantryLabel("label_cinnamon", "桂皮", "CINNAMON", nvgRGBA(238, 220, 190, 255), nvgRGBA(110, 58, 26, 255))
+    AddPantryLabel("label_chili_flake", "辣椒面", "CHILI FLAKE", nvgRGBA(244, 228, 194, 255), nvgRGBA(178, 44, 24, 255))
+    AddPantryLabel("label_seasoning", "五香粉", "SPICE MIX", nvgRGBA(238, 224, 192, 255), nvgRGBA(102, 60, 28, 255))
+
     -- 电饭煲里的熟米饭
     atlas:Add("rice", 512, 512, function(vg, w, h)
         local cxp, cyp = w / 2, h / 2
