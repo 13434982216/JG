@@ -418,23 +418,40 @@ function CreateUI()
                     Restaurant.ChopTrotter()
                 end,
             },
-            -- 右上角：离开聚焦镜头
+            -- 右下角拇指区：离开聚焦镜头（剁好后顺手端起餐盘）
+            -- 叠在「剁猪脚」上方，右手拇指不用换位置就能按到
             UI.Button {
                 id = "leaveFocusBtn",
-                text = "离开",
-                fontSize = 13,
-                width = 78,
-                height = 34,
-                borderRadius = 17,
+                text = "← 离开",
+                fontSize = 17,
+                width = 132,
+                height = 52,
+                borderRadius = 26,
                 position = "absolute",
-                top = 46,
-                right = 20,
-                backgroundColor = { 40, 26, 18, 230 },
-                hoverBackgroundColor = { 66, 44, 30, 240 },
-                pressedBackgroundColor = { 30, 18, 12, 240 },
+                right = 30,
+                bottom = 284,
+                backgroundGradient = {
+                    direction = "to-bottom",
+                    from = { 84, 53, 32, 245 },
+                    to = { 38, 24, 16, 245 },
+                },
+                hoverBackgroundGradient = {
+                    direction = "to-bottom",
+                    from = { 110, 71, 43, 250 },
+                    to = { 52, 33, 21, 250 },
+                },
+                pressedBackgroundGradient = {
+                    direction = "to-bottom",
+                    from = { 60, 37, 23, 250 },
+                    to = { 26, 16, 11, 250 },
+                },
                 borderWidth = 1,
-                borderColor = { 224, 176, 96, 200 },
-                textColor = { 255, 238, 206, 255 },
+                borderColor = { 255, 208, 132, 225 },
+                boxShadow = {
+                    { x = 0, y = 6, blur = 16, spread = 0, color = { 0, 0, 0, 130 } },
+                    { x = 0, y = 1, blur = 0, spread = 0, color = { 255, 226, 170, 70 }, inset = true },
+                },
+                textColor = { 255, 240, 214, 255 },
                 onClick = function()
                     ExitFocusCamera()
                 end,
@@ -477,7 +494,7 @@ function UpdateChopProgress()
         chopButton_:SetVisible(active)
     end
 
-    -- 肉落到菜板后自动靠近并锁定镜头；离开由右上角「离开」或移动操作触发
+    -- 肉落到菜板后自动靠近并锁定镜头；离开由右下角「离开」或移动操作触发
     if active and not chopWasActive_ then
         if focusMode_ == nil then
             focusSavedPos_ = cameraNode_.position
@@ -568,7 +585,7 @@ function UpdateTrayPhase(dt)
         print("[清馨] 端起了剁好的猪脚")
     end
 
-    -- 右上角「离开」只在聚焦时出现；端盘途中隐藏「勾猪脚」
+    -- 右下角「离开」只在聚焦时出现；端盘途中隐藏「勾猪脚」
     if leaveButton_ ~= nil then
         leaveButton_:SetVisible(focusMode_ == "in")
     end
@@ -584,7 +601,7 @@ function UpdateTrayPhase(dt)
     elseif doneTimer_ > 0.0 then
         SetSubtitle("上菜完成！")
     elseif TrayReady() then
-        SetSubtitle("猪脚剁好了 · 点右上角「离开」端起餐盘")
+        SetSubtitle("猪脚剁好了 · 点「离开」端起餐盘")
     elseif focusMode_ == "in" and Tray.IsOnBoard() then
         SetSubtitle("按「剁猪脚」逐块剁开")
     else
