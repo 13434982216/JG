@@ -14,6 +14,28 @@ local materials_
 ---@type PropBuilderProp|nil
 local prop_
 
+-- 已放置在场景里的猪脚（供铁钩勾取）
+---@class BraisedTrotterEntry
+---@field node Node
+---@field state string
+---@field t number
+---@field fromPos Vector3
+---@field fromRot Quaternion
+---@field liftPos Vector3
+---@field targetPos Vector3
+---@field targetRot Quaternion
+
+---@type BraisedTrotterEntry[]
+local trotters_ = {}
+---@type Node|nil
+local hookNode_
+---@type Node|nil
+local hookParent_
+---@type Material|nil
+local hookMaterial_
+local RISE_TIME = 0.45
+local FLY_TIME = 0.9
+
 -- ===== 程序化皮肤贴图 =====
 
 ---@param a number
@@ -349,7 +371,130 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
     if prop ~= nil and mats ~= nil then
         PropBuilder.Attach(node, prop, mats)
     end
+    hookParent_ = parent
+    trotters_[#trotters_ + 1] = {
+        node = node,
+        state = "pot",
+        t = 0.0,
+        fromPos = node.position,
+        fromRot = node.rotation,
+        liftPos = node.position,
+        targetPos = node.position,
+        targetRot = node.rotation,
+    }
     return node
+end
+
+-- ===== 铁钩勾取动画 =====
+
+---@param k number
+---@return number
+local function EaseOut(k)
+    return 1.0 - (1.0 - k) * (1.0 - k)
+end
+
+---@param k number
+---@return number
+local function EaseInOut(k)
+    return k * k * (3.0 - 2.0 * k)
+end
+
+--- 在场景里建一把铁钩（只建一次），默认隐藏
+local function EnsureHook()
+    if hookNode_ ~= nil then
+        return
+    end
+    local parent = hookParent_
+    if parent == nil then
+        return
+    end
+    hookMaterial_ = Solid(Color(0.14, 0.14, 0.16), 0.75, 0.3)
+    local b = PropBuilder.new()
+    -- 竖杆
+    b:Add("metal", CylinderGeometry(0.012, 0.012, 0.55, 10):Translate(0, 0.30, 0))
+    -- 下方开口的弯钩（半圆环翻转到下半圈）
+    b:Add("metal", TorusGeometry(0.045, 0.011, 8, 14, math.pi)
+        :ApplyQuaternion(Quaternion(180, Vector3.FORWARD))
+        :Translate(0, 0.045, 0))
+    -- 杆与钩的接头
+    b:Add("metal", SphereGeometry(0.016, 10, 8):Translate(0, 0.075, 0))
+
+    local hook = parent:CreateChild("TrotterHook")
+    hook:AddTag("NoStaticMerge")
+    PropBuilder.Attach(hook, b:Build(), { metal = hookMaterial_ --[[@as Material]] })
+    hook:SetDeepEnabled(false)
+    hookNode_ = hook
+end
+
+--- 勾取锅里的一只猪脚，移到 targetPos 并以 targetRot 放下。
+--- 一次只处理一只；有动画进行中或无猪脚可勾时返回 false。
+---@param targetPos Vector3
+---@param targetRot Quaternion
+---@return boolean
+function BraisedPork.HookNext(targetPos, targetRot)
+    EnsureResources()
+    EnsureHook()
+    local hook = hookNode_
+    if hook == nil then
+        return false
+    end
+    for _, e in ipairs(trotters_) do
+        if e.state == "moving" then
+            return false
+        end
+    end
+    local chosen = nil --[[@as BraisedTrotterEntry|nil]]
+    for _, e in ipairs(trotters_) do
+        if e.state == "pot" then
+            chosen = e
+            break
+        end
+    end
+    if chosen == nil then
+        return false
+    end
+    local node = chosen.node
+    chosen.state = "moving"
+    chosen.t = 0.0
+    chosen.fromPos = node.position
+    chosen.fromRot = node.rotation
+    chosen.liftPos = Vector3(chosen.fromPos.x, chosen.fromPos.y + 0.42, chosen.fromPos.z)
+    chosen.targetPos = targetPos
+    chosen.targetRot = targetRot
+    hook:SetDeepEnabled(true)
+    hook.position = node:LocalToWorld(Vector3(0.0, 0.14, 0.0))
+    return true
+end
+
+--- 每帧推进勾取动画
+---@param dt number
+function BraisedPork.Update(dt)
+    local hook = hookNode_
+    for _, e in ipairs(trotters_) do
+        if e.state == "moving" then
+            local node = e.node
+            e.t = e.t + dt
+            if e.t < RISE_TIME then
+                local k = EaseOut(e.t / RISE_TIME)
+                node.position = e.fromPos:Lerp(e.liftPos, k)
+            elseif e.t < RISE_TIME + FLY_TIME then
+                local k = EaseInOut((e.t - RISE_TIME) / FLY_TIME)
+                local p = e.liftPos:Lerp(e.targetPos, k)
+                node.position = Vector3(p.x, p.y + math.sin(math.pi * k) * 0.20, p.z)
+                node.rotation = e.fromRot:Slerp(e.targetRot, k)
+            else
+                node.position = e.targetPos
+                node.rotation = e.targetRot
+                e.state = "done"
+                if hook ~= nil then
+                    hook:SetDeepEnabled(false)
+                end
+            end
+            if e.state == "moving" and hook ~= nil then
+                hook.position = node:LocalToWorld(Vector3(0.0, 0.14, 0.0))
+            end
+        end
+    end
 end
 
 return BraisedPork

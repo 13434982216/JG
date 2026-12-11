@@ -10,6 +10,13 @@ local BASE_X = GLASS_X + 0.45
 local SERVICE_X = GLASS_X - 0.35
 local BACK_X = 11.5
 
+-- 后墙菜板（勾起的猪脚落点）
+local BOARD_Z = 3.9
+local BOARD_TROTTER_Y = 1.08
+local BOARD_OFFSETS = { 0.0, -0.11, 0.11, -0.22, 0.22 }
+---@type integer
+local boardPlaced_ = 0
+
 -- 收银台面上一排餐盘槽（横向：z 方向更长），槽口与台面齐平，槽体下沉
 local SLOT_COUNT = 8
 local SLOT_HOLE_W = 0.55 -- 沿 x（进深）
@@ -370,7 +377,7 @@ local function BuildEquipment(root, mats, atlas)
     end
 
     -- 菜板放到后墙台面上（原来的独立备餐岛台已移除）
-    U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(BACK_X, 0.985, 3.9))
+    U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(BACK_X, 0.985, BOARD_Z))
 
     -- 菜板左侧的小水槽 + 水龙头
     local prepSinkZ = 4.75
@@ -1029,11 +1036,29 @@ function Kitchen.UpdateDoors(position, dt)
     end
 end
 
+--- 用铁钩从锅里勾一只卤猪脚放到菜板上（按钮触发）
+function Kitchen.HookTrotter()
+    local index = boardPlaced_ + 1
+    local offset = BOARD_OFFSETS[math.min(index, #BOARD_OFFSETS)] or 0.0
+    -- 猪脚以切口端为轴心，pivot 放在菜板中心偏 -Z 半个身位，整只正好居中
+    local target = Vector3(BACK_X + offset, BOARD_TROTTER_Y, BOARD_Z - 0.134)
+    if BraisedPork.HookNext(target, Quaternion(90, Vector3.RIGHT)) then
+        boardPlaced_ = boardPlaced_ + 1
+    end
+end
+
+--- 每帧推进厨房可动道具的动画
+---@param dt number
+function Kitchen.UpdateProps(dt)
+    BraisedPork.Update(dt)
+end
+
 ---@param root Node
 ---@param mats GameMaterials
 ---@param atlas DecalAtlas
 function Kitchen.Build(root, mats, atlas)
     flaps_ = {}
+    boardPlaced_ = 0
     BuildGlassWall(root, mats, atlas)
     BuildKitchenWallpaper(root, mats, atlas)
     BuildEquipment(root, mats, atlas)

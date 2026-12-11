@@ -49,6 +49,17 @@ function Restaurant.UpdateDoors(position, dt)
     Kitchen.UpdateDoors(position, dt)
 end
 
+--- 用铁钩从锅里勾一只卤猪脚放到菜板上
+function Restaurant.HookTrotter()
+    Kitchen.HookTrotter()
+end
+
+--- 每帧推进厨房可动道具（猪脚勾取动画）
+---@param dt number
+function Restaurant.UpdateKitchenProps(dt)
+    Kitchen.UpdateProps(dt)
+end
+
 --- 更新猫的巡逻与看人行为
 ---@param cameraNode Node
 ---@param dt number

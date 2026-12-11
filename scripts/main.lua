@@ -185,6 +185,25 @@ function CreateUI()
                 textAlign = "center",
             },
             fpsLabel_,
+            -- 右下角大拇指操作位：勾一只锅里的卤猪脚到菜板上
+            UI.Button {
+                id = "hookTrotterBtn",
+                text = "勾猪脚",
+                fontSize = 17,
+                width = 108,
+                height = 108,
+                borderRadius = 54,
+                position = "absolute",
+                right = 30,
+                bottom = 34,
+                backgroundColor = { 172, 110, 44, 235 },
+                hoverBackgroundColor = { 200, 136, 60, 245 },
+                pressedBackgroundColor = { 140, 86, 30, 245 },
+                textColor = { 255, 246, 228, 255 },
+                onClick = function()
+                    Restaurant.HookTrotter()
+                end,
+            },
         },
     }
 
@@ -237,6 +256,7 @@ function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
+    Restaurant.UpdateKitchenProps(dt)
     Restaurant.UpdateCat(cameraNode_, dt)
 
     fpsTimer_ = fpsTimer_ + dt
