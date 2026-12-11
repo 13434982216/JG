@@ -78,7 +78,11 @@ local lastPos_
 --- 是否已经剁完整盘猪脚（可以端走）
 ---@return boolean
 local function TrayReady()
-    return Tray.IsOnBoard() and Tray.PieceCount() >= 5
+    if not Tray.IsOnBoard() then
+        return false
+    end
+    local _, total = Restaurant.GetChopProgress()
+    return total > 0 and Tray.PieceCount() >= total
 end
 
 --- 离开聚焦镜头；剁好的猪脚顺手端起来
