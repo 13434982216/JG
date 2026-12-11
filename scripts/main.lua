@@ -211,6 +211,7 @@ function CreateUI()
                 fontSize = 12,
                 fontColor = { 232, 222, 206, 225 },
                 width = "100%",
+                whiteSpace = "normal",
             },
             UI.Panel {
                 height = 1,
