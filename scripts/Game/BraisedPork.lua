@@ -246,24 +246,26 @@ end
 --- 单只猪脚的几何体（切口端在 y=0，蹄尖朝 +Y）
 ---@return PropBuilderProp
 local function BuildProp()
-    -- 侧轮廓：切口端粗、蹄部收细、末端带蹄包
+    -- 侧轮廓：切口端肉厚 -> 脚踝收细 -> 蹄包再鼓起 -> 蹄尖收拢
     local profile = {
         { 0.000, 0.000 },
         { 0.046, 0.000 },
-        { 0.049, 0.010 },
-        { 0.052, 0.030 },
-        { 0.055, 0.055 },
-        { 0.056, 0.085 },
-        { 0.054, 0.110 },
-        { 0.050, 0.135 },
-        { 0.046, 0.158 },
-        { 0.045, 0.172 },
-        { 0.050, 0.188 },
-        { 0.047, 0.205 },
-        { 0.040, 0.222 },
-        { 0.028, 0.234 },
-        { 0.013, 0.240 },
-        { 0.000, 0.243 },
+        { 0.050, 0.009 },
+        { 0.055, 0.028 },
+        { 0.059, 0.052 },
+        { 0.060, 0.078 },
+        { 0.057, 0.102 },
+        { 0.052, 0.124 },
+        { 0.047, 0.142 },
+        { 0.0435, 0.154 },
+        { 0.042, 0.163 },
+        { 0.049, 0.177 },
+        { 0.051, 0.192 },
+        { 0.046, 0.207 },
+        { 0.038, 0.221 },
+        { 0.027, 0.232 },
+        { 0.012, 0.240 },
+        { 0.000, 0.244 },
     }
     ---@type Vector2[]
     local pts = {}
@@ -271,23 +273,30 @@ local function BuildProp()
         pts[i] = Vector2(p[1], p[2])
     end
 
-    -- 主体：旋转成型后压扁一点、整体向 +Z 微弯，接近真实猪脚的弧度
+    -- 主体：旋转成型后压扁一点、整体向 +Z 微弯，并在小腿一侧加鼓包
     local skin = LatheGeometry(pts, 30)
-    skin:Scale(1.0, 1.0, 0.84)
+    skin:Scale(1.0, 1.0, 0.82)
     skin:Deform(function(x, y, z)
         local t = y / LENGTH
-        return x, y, z + 0.045 * t * t
+        local r = math.sqrt(x * x + z * z)
+        if r < 1e-6 then
+            return x, y, z
+        end
+        local dirZ = z / r
+        local bump = 0.010 * math.exp(-((t - 0.28) / 0.16) ^ 2) * math.max(0.0, dirZ)
+        local s = 1.0 + bump / r
+        return x * s, y, z * s + 0.045 * t * t
     end)
     skin:ComputeVertexNormals(true)
 
     -- 蹄尖的两瓣（从皮下一路收拢到尖端）
-    local toeL = SphereGeometry(0.014, 12, 10):Scale(1.0, 1.2, 0.9):Translate(-0.009, 0.230, 0.039)
-    local toeR = SphereGeometry(0.014, 12, 10):Scale(1.0, 1.2, 0.9):Translate(0.009, 0.230, 0.039)
+    local toeL = SphereGeometry(0.016, 12, 10):Scale(0.95, 1.3, 0.95):Translate(-0.011, 0.231, 0.041)
+    local toeR = SphereGeometry(0.016, 12, 10):Scale(0.95, 1.3, 0.95):Translate(0.011, 0.231, 0.041)
 
-    -- 切口：外围皮、粉色切肉、中心骨与骨髓
-    local meat = CircleGeometry(0.036, 24):ApplyQuaternion(Quaternion(-90, Vector3.RIGHT)):Translate(0, -0.001, 0)
-    local bone = CylinderGeometry(0.017, 0.016, 0.004, 18):Translate(0, -0.003, 0)
-    local marrow = CylinderGeometry(0.008, 0.0075, 0.004, 14):Translate(0, -0.006, 0)
+    -- 切口：外围皮、熟肉、中心骨与骨髓
+    local meat = CircleGeometry(0.033, 24):ApplyQuaternion(Quaternion(-90, Vector3.RIGHT)):Translate(0, -0.001, 0)
+    local bone = CylinderGeometry(0.015, 0.014, 0.004, 18):Translate(0, -0.003, 0)
+    local marrow = CylinderGeometry(0.007, 0.0065, 0.004, 14):Translate(0, -0.006, 0)
 
     local b = PropBuilder.new()
     b:Add("skin", skin)
@@ -307,9 +316,9 @@ local function EnsureResources()
     skinMaterial_ = CreateSkinMaterial()
     materials_ = {
         skin = skinMaterial_,
-        meat = Solid(Color(0.60, 0.31, 0.24), 0.0, 0.52),
-        bone = Solid(Color(0.90, 0.86, 0.74), 0.0, 0.35),
-        marrow = Solid(Color(0.52, 0.22, 0.17), 0.0, 0.55),
+        meat = Solid(Color(0.42, 0.19, 0.13), 0.0, 0.5),
+        bone = Solid(Color(0.84, 0.78, 0.62), 0.0, 0.34),
+        marrow = Solid(Color(0.38, 0.14, 0.10), 0.0, 0.5),
     }
     prop_ = BuildProp()
     print("[清馨] 卤猪脚模型与皮肤贴图已生成")

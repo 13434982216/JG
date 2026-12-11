@@ -584,14 +584,19 @@ local function BuildEquipment(root, mats, atlas)
     for y = 0, bh - 1 do
         for x = 0, bw - 1 do
             local r, g, b = 0.3, 0.17, 0.1
-            local oil = math.sin(x * 0.28 + y * 0.11) + math.sin(y * 0.19 - x * 0.07)
-            if oil > 1.05 then
-                r, g, b = 0.58, 0.34, 0.13
+            -- 大块油膜：低频起伏，避免规则小圆点
+            local oil = math.sin(x * 0.055 + y * 0.041) * 0.62 + math.sin(y * 0.093 - x * 0.027) * 0.48
+            if oil > 0.72 then
+                local k = math.min(1.0, (oil - 0.72) * 2.2)
+                r, g, b = r + 0.26 * k, g + 0.16 * k, b + 0.05 * k
+            elseif oil < -0.62 then
+                local k = math.min(1.0, (-oil - 0.62) * 2.0)
+                r, g, b = r - 0.10 * k, g - 0.055 * k, b - 0.03 * k
             end
             local grain = math.sin(x * 1.7 + y * 2.3) * 0.5 + 0.5
-            r = r + grain * 0.05
-            g = g + grain * 0.035
-            b = b + grain * 0.02
+            r = r + grain * 0.035
+            g = g + grain * 0.025
+            b = b + grain * 0.015
             -- 靠锅边的暗边（圆形）
             local dx = (x - bcx) / (bw * 0.5)
             local dy = (y - bcy) / (bh * 0.5)
@@ -626,16 +631,17 @@ local function BuildEquipment(root, mats, atlas)
     -- 每只都是独立节点（NoStaticMerge），后续可以用铁钩勾起、搬到菜板上剁。
     BraisedPork.Spawn(root, "StewTrotterA",
         Vector3(stewCx - 0.06, 1.392, stewCz - 0.20),
-        Quaternion(6, Vector3.UP) * Quaternion(90, Vector3.RIGHT))
+        Quaternion(8, Vector3.UP) * Quaternion(90, Vector3.RIGHT))
     BraisedPork.Spawn(root, "StewTrotterD",
-        Vector3(stewCx - 0.14, 1.358, stewCz - 0.10),
-        Quaternion(30, Vector3.UP) * Quaternion(85, Vector3.RIGHT))
+        Vector3(stewCx - 0.15, 1.362, stewCz - 0.08),
+        Quaternion(34, Vector3.UP) * Quaternion(86, Vector3.RIGHT))
     BraisedPork.Spawn(root, "StewTrotterB",
-        Vector3(stewCx - 0.14, 1.418, stewCz + 0.02),
-        Quaternion(62, Vector3.UP) * Quaternion(87, Vector3.RIGHT))
+        Vector3(stewCx - 0.14, 1.416, stewCz + 0.04),
+        Quaternion(64, Vector3.UP) * Quaternion(87, Vector3.RIGHT))
+    -- 斜靠着一只：蹄尖朝上、朝镜头，玩家从台面前方能直接看清整只猪脚的轮廓
     BraisedPork.Spawn(root, "StewTrotterC",
-        Vector3(stewCx + 0.03, 1.462, stewCz + 0.15),
-        Quaternion(118, Vector3.UP) * Quaternion(88, Vector3.RIGHT))
+        Vector3(stewCx - 0.04, 1.358, stewCz + 0.06),
+        Quaternion(-25, Vector3.UP) * Quaternion(52, Vector3.RIGHT))
 
     -- 墙面挂杆 + 厨具模型（挂件离开墙面一段，避免被墙面/壁纸裁切）
     local railX = 11.94
