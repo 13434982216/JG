@@ -29,8 +29,8 @@ function Start()
     -- 立起，整体比例与脚踝褶皱
     BraisedPork.Spawn(root, "TrotterStand", Vector3(0.00, 0.0, 0.02), Quaternion(18, Vector3.RIGHT), 1.0)
     -- 切面朝向镜头
-    BraisedPork.Spawn(root, "TrotterCut", Vector3(0.27, 0.14, 0.0),
-        Quaternion(100, Vector3.RIGHT) * Quaternion(35, Vector3.UP), 1.0)
+    BraisedPork.Spawn(root, "TrotterCut", Vector3(0.27, 0.15, 0.06),
+        Quaternion(-90, Vector3.RIGHT) * Quaternion(18, Vector3.UP), 1.0)
 
     local camNode = scene_:CreateChild("Camera")
     camNode.position = Vector3(0.46, 0.42, 0.70)

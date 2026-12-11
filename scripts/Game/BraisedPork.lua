@@ -4,7 +4,7 @@ local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 
 local BraisedPork = {}
 
-local LENGTH = 0.254
+local LENGTH = 0.262
 local TEX_SIZE = 256
 
 ---@type Material|nil
@@ -150,10 +150,10 @@ local function BakeSkinTextures()
         for x = 0, size - 1 do
             local u = x / size
             local base = Fbm(u, v)
-            local fine = SmoothNoise(u * 48.0, v * 24.0, 48)
-            local pore = SmoothNoise(u * 120.0, v * 60.0, 120)
+            local fine = SmoothNoise(u * 18.0, v * 12.0, 18)
+            local pore = SmoothNoise(u * 42.0, v * 26.0, 42)
             -- 沿长度方向的细皱纹
-            local wrinkle = SmoothNoise(u * 72.0, v * 8.0, 72)
+            local wrinkle = SmoothNoise(u * 22.0, v * 6.0, 22)
             local idx = y * size + x + 1
             bases[idx] = base
             fines[idx] = fine
@@ -207,8 +207,8 @@ local function BakeSkinTextures()
 
             -- ORM：AO / 粗糙度 / 金属度（湿润但不过分镜面）
             local ao = Clamp(0.84 + 0.16 * base - 0.10 * pk, 0.62, 1.0)
-            local rough = Clamp(0.42 - 0.08 * (t - 0.5) + 0.06 * (fine - 0.5) + 0.04 * pk, 0.28, 0.60)
-            ormImg:SetPixel(x, y, Color(ao, rough, 0.02, 1.0))
+            local rough = Clamp(0.48 - 0.06 * (t - 0.5) + 0.06 * (fine - 0.5) + 0.04 * pk, 0.32, 0.66)
+            ormImg:SetPixel(x, y, Color(ao, rough, 0.0, 1.0))
 
             -- 法线：由高度场做中心差分（环绕平铺）
             local xm = (x - 1) % size
@@ -229,7 +229,7 @@ local function BakeSkinTextures()
         end
     end
 
-    return ImageToTexture(albedoImg, true), ImageToTexture(ormImg, false), ImageToTexture(normalImg, false)
+    return ImageToTexture(albedoImg, false), ImageToTexture(ormImg, false), ImageToTexture(normalImg, false)
 end
 
 --- 卤猪脚皮肤材质：复用 TextureBaker 的 PBR 表面着色器，接自己的三套贴图
@@ -247,7 +247,7 @@ local function CreateSkinMaterial()
     mat:SetShaderParameter("roughness_scale", Variant(1.0))
     mat:SetShaderParameter("metallic_scale", Variant(1.0))
     mat:SetShaderParameter("normal_strength", Variant(1.0))
-    mat:SetShaderParameter("uv_scale", Variant(Vector2(4.0, 1.0)))
+    mat:SetShaderParameter("uv_scale", Variant(Vector2(2.0, 1.0)))
     mat:SetShaderParameter("macro_params", Variant(Vector4(0, 0, 0, 0)))
     mat:SetShaderParameter("macro_ground", Variant(0.0))
     return mat
@@ -272,27 +272,25 @@ end
 --- 参考真实猪前脚：短粗的小腿肉 → 脚踝收细并起皱 → 脚掌外扩 → 两瓣蹄
 ---@return PropBuilderProp
 local function BuildProp()
-    -- 侧轮廓（x 半径）：切端接近满径，腿身近圆柱，脚踝收细，脚掌外扩
+    -- 侧轮廓（x 半径）：切端接近满径，腿身近圆柱，脚踝略收，脚掌平顺过渡
     local profile = {
         { 0.000, 0.000 },
         { 0.050, 0.000 },
-        { 0.052, 0.010 },
-        { 0.054, 0.030 },
-        { 0.055, 0.055 },
-        { 0.055, 0.080 },
-        { 0.054, 0.105 },
-        { 0.052, 0.128 },
-        { 0.049, 0.148 },
-        { 0.045, 0.166 },
-        { 0.042, 0.180 },
-        { 0.043, 0.192 },
-        { 0.048, 0.204 },
-        { 0.052, 0.216 },
-        { 0.053, 0.226 },
-        { 0.049, 0.236 },
-        { 0.040, 0.244 },
-        { 0.026, 0.250 },
-        { 0.000, 0.254 },
+        { 0.052, 0.012 },
+        { 0.054, 0.035 },
+        { 0.055, 0.065 },
+        { 0.055, 0.095 },
+        { 0.054, 0.125 },
+        { 0.052, 0.150 },
+        { 0.049, 0.170 },
+        { 0.047, 0.188 },
+        { 0.047, 0.202 },
+        { 0.048, 0.216 },
+        { 0.047, 0.230 },
+        { 0.043, 0.242 },
+        { 0.034, 0.252 },
+        { 0.020, 0.258 },
+        { 0.000, 0.262 },
     }
     ---@type Vector2[]
     local pts = {}
@@ -344,8 +342,8 @@ local function BuildProp()
     })
 
     -- 两瓣蹄：从脚掌伸出的两根粗圆蹄趾，中间留深蹄缝
-    local toeY = 0.228
-    local toeZ = 0.034
+    local toeY = 0.238
+    local toeZ = 0.032
     local function Toe(dx)
         return SphereGeometry(0.024, 16, 12)
             :Scale(0.95, 1.55, 0.80)
