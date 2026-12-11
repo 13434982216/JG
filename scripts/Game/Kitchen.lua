@@ -420,7 +420,7 @@ local function BuildProduceBaskets(root, mats)
     }
     for i, o in ipairs(tomatoOffsets) do
         local cz = basketZ[1]
-        local y = BASKET_CY + 0.052 + (i % 3) * 0.012
+        local y = BASKET_CY + 0.090 + (i % 3) * 0.012
         local r = 0.042 + (i % 2) * 0.004
         Place("Tomato" .. i, tomatoModel, mats.foodRed,
             BASKET_CX + o[1], y, cz + o[2], r, r * 0.90, r, i * 37.0, 0)
@@ -428,7 +428,7 @@ local function BuildProduceBaskets(root, mats)
             BASKET_CX + o[1], y + r * 0.90, cz + o[2], 1, 1, 1, 0, 0)
     end
     Place("TomatoTop", tomatoModel, mats.foodRed,
-        BASKET_CX + 0.005, BASKET_CY + 0.112, basketZ[1] - 0.005,
+        BASKET_CX + 0.005, BASKET_CY + 0.150, basketZ[1] - 0.005,
         0.044, 0.040, 0.044, 20, 0)
 
     -- 青椒：拉长的绿色椭球，横七竖八地堆着
@@ -439,13 +439,13 @@ local function BuildProduceBaskets(root, mats)
         { -0.125, 0.015, 40 }, { 0.000, 0.000, -8 }, { 0.060, 0.010, 72 },
     }
     for i, o in ipairs(pepperOffsets) do
-        local y = BASKET_CY + 0.055 + (i % 3) * 0.016
+        local y = BASKET_CY + 0.093 + (i % 3) * 0.016
         Place("Pepper" .. i, pepperModel, mats.foodGreen,
             BASKET_CX + o[1], y, basketZ[2] + o[2],
             0.032, 0.030, 0.076, o[3], (i % 3 - 1) * 12)
     end
     Place("PepperTop", pepperModel, mats.foodGreen,
-        BASKET_CX - 0.010, BASKET_CY + 0.118, basketZ[2] + 0.010,
+        BASKET_CX - 0.010, BASKET_CY + 0.156, basketZ[2] + 0.010,
         0.030, 0.028, 0.072, 65, 10)
 
     -- 洋葱：紫皮圆球 + 干枯的芽尖
@@ -456,7 +456,7 @@ local function BuildProduceBaskets(root, mats)
         { 0.110, 0.035 }, { 0.035, 0.100 }, { -0.060, 0.090 }, { -0.115, 0.020 },
     }
     for i, o in ipairs(onionOffsets) do
-        local y = BASKET_CY + 0.055 + (i % 3) * 0.013
+        local y = BASKET_CY + 0.093 + (i % 3) * 0.013
         local r = 0.048 + (i % 2) * 0.004
         Place("Onion" .. i, onionModel, OnionMaterial(),
             BASKET_CX + o[1], y, basketZ[3] + o[2], r, r * 0.88, r, i * 47.0, 0)
@@ -464,7 +464,7 @@ local function BuildProduceBaskets(root, mats)
             BASKET_CX + o[1], y + r * 0.90, basketZ[3] + o[2], 1, 1, 1, 0, 0)
     end
     Place("OnionTop", onionModel, OnionMaterial(),
-        BASKET_CX + 0.010, BASKET_CY + 0.115, basketZ[3] - 0.010,
+        BASKET_CX + 0.010, BASKET_CY + 0.152, basketZ[3] - 0.010,
         0.050, 0.044, 0.050, 30, 0)
 end
 
