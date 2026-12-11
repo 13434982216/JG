@@ -39,6 +39,24 @@ local chopButton_
 local chopPanelVisible_ = true
 local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
+
+-- 剁猪脚时的自动镜头：靠近菜板并锁定，剁完返回原位
+local FOCUS_POS = Vector3(10.15, 1.62, 3.9)
+local FOCUS_YAW = 90.0
+local FOCUS_PITCH = 24.0
+---@type string|nil
+local focusMode_ = nil -- "in" | "out"
+local chopWasActive_ = false
+local focusSavedPos_ = Vector3(0, 0, 0)
+local focusSavedYaw_ = 0.0
+local focusSavedPitch_ = 0.0
+
+---@param from number
+---@param to number
+---@return number
+local function ShortestAngleDelta(from, to)
+    return (to - from + math.pi) % (2.0 * math.pi) - math.pi
+end
 ---@type Vector3
 local lastPos_
 
@@ -161,9 +179,9 @@ function CreateUI()
     chopPips_ = {}
     for i = 1, math.max(3, chopTotal) do
         local pip = UI.Panel {
-            height = 10,
+            height = 8,
             flexGrow = 1,
-            borderRadius = 5,
+            borderRadius = 4,
             backgroundColor = { 74, 42, 30, 210 },
             borderWidth = 1,
             borderColor = { 150, 96, 56, 170 },
@@ -175,81 +193,94 @@ function CreateUI()
     end
     chopFilled_ = -1
 
-    -- 左侧食材弹窗：食材图 + 说明 + 逐节剁切进度
+    -- 右侧食材弹窗：紧凑卡片（食材图 + 说明 + 逐节进度）
     chopProgressLabel_ = UI.Label {
-        text = "已剁 0 / 5 节",
-        fontSize = 12,
+        text = "0/5 节",
+        fontSize = 11,
         fontColor = { 246, 196, 138, 235 },
     }
     local chopPanel = UI.Panel {
         id = "chopPanel",
         position = "absolute",
-        left = 22,
-        top = 112,
-        width = 268,
-        padding = 12,
+        right = 24,
+        bottom = 286,
+        width = 216,
+        padding = 10,
         flexDirection = "column",
-        gap = 7,
+        gap = 8,
         backgroundColor = { 24, 14, 10, 228 },
         borderColor = { 224, 176, 96, 210 },
         borderWidth = 1,
-        borderRadius = 14,
+        borderRadius = 12,
         opacity = 0,
-        translateX = -18,
+        translateX = 16,
         transition = "opacity 0.22s easeOut, translateX 0.22s easeOut",
-        boxShadow = { { x = 0, y = 8, blur = 20, spread = 0, color = { 0, 0, 0, 120 } } },
+        boxShadow = { { x = 0, y = 8, blur = 18, spread = 0, color = { 0, 0, 0, 110 } } },
         children = {
             UI.Panel {
-                height = 118,
-                width = "100%",
-                borderRadius = 9,
-                borderWidth = 1,
-                borderColor = { 150, 100, 58, 170 },
-                backgroundImage = "image/ingredient_trotter_20261211111422.png",
-                backgroundFit = "cover",
-            },
-            UI.Panel {
-                flexDirection = "column",
-                gap = 2,
+                flexDirection = "row",
+                alignItems = "center",
+                gap = 10,
                 children = {
-                    UI.Label {
-                        text = "卤猪脚",
-                        fontSize = 20,
-                        fontWeight = "bold",
-                        fontColor = { 255, 208, 122, 255 },
+                    UI.Panel {
+                        width = 64,
+                        height = 64,
+                        borderRadius = 8,
+                        borderWidth = 1,
+                        borderColor = { 150, 100, 58, 170 },
+                        backgroundImage = "image/ingredient_trotter_20261211111422.png",
+                        backgroundFit = "cover",
                     },
-                    UI.Label {
-                        text = "食材 · 整只猪前脚",
-                        fontSize = 11,
-                        fontColor = { 206, 180, 148, 190 },
+                    UI.Panel {
+                        flexGrow = 1,
+                        flexShrink = 1,
+                        flexDirection = "column",
+                        gap = 2,
+                        children = {
+                            UI.Label {
+                                text = "卤猪脚",
+                                fontSize = 16,
+                                fontWeight = "bold",
+                                fontColor = { 255, 208, 122, 255 },
+                            },
+                            UI.Label {
+                                text = "食材 · 猪前脚",
+                                fontSize = 10,
+                                fontColor = { 206, 180, 148, 190 },
+                            },
+                            UI.Label {
+                                text = "上案板后逐节剁开",
+                                fontSize = 10,
+                                fontColor = { 232, 222, 206, 205 },
+                                width = "100%",
+                                whiteSpace = "normal",
+                            },
+                        },
                     },
                 },
             },
-            UI.Label {
-                text = "卤至软糯，上案板后逐节剁开。",
-                fontSize = 12,
-                fontColor = { 232, 222, 206, 225 },
-                width = "100%",
-                whiteSpace = "normal",
-            },
             UI.Panel {
-                height = 1,
-                width = "100%",
-                backgroundColor = { 140, 96, 58, 110 },
-            },
-            UI.Panel {
-                height = 18,
-                padding = 4,
                 flexDirection = "row",
-                gap = 4,
-                backgroundColor = { 18, 10, 7, 200 },
-                borderRadius = 9,
-                borderWidth = 1,
-                borderColor = { 176, 118, 60, 120 },
-                pointerEvents = "none",
-                children = chopPipChildren,
+                alignItems = "center",
+                gap = 8,
+                children = {
+                    UI.Panel {
+                        flexGrow = 1,
+                        flexShrink = 1,
+                        height = 14,
+                        padding = 3,
+                        flexDirection = "row",
+                        gap = 3,
+                        backgroundColor = { 18, 10, 7, 200 },
+                        borderRadius = 7,
+                        borderWidth = 1,
+                        borderColor = { 176, 118, 60, 120 },
+                        pointerEvents = "none",
+                        children = chopPipChildren,
+                    },
+                    chopProgressLabel_,
+                },
             },
-            chopProgressLabel_,
         },
     }
     chopPanel_ = chopPanel
@@ -263,31 +294,6 @@ function CreateUI()
         height = "100%",
         pointerEvents = "box-none",
         children = {
-            UI.Panel {
-                position = "absolute",
-                left = 18,
-                top = 18,
-                padding = 14,
-                flexDirection = "column",
-                gap = 3,
-                backgroundColor = { 32, 19, 13, 185 },
-                borderColor = { 214, 168, 88, 210 },
-                borderWidth = 1,
-                borderRadius = 10,
-                children = {
-                    UI.Label {
-                        text = "清馨快餐店",
-                        fontSize = 24,
-                        fontWeight = "bold",
-                        fontColor = { 255, 213, 120, 255 },
-                    },
-                    UI.Label {
-                        text = "雨夜 · 现代快餐 · 开放式厨房",
-                        fontSize = 12,
-                        fontColor = { 200, 214, 238, 200 },
-                    },
-                },
-            },
             UI.Label {
                 text = hintText,
                 fontSize = 13,
@@ -360,7 +366,7 @@ function UpdateChopProgress()
             chopPanel_:SetVisible(true)
             chopPanel_:SetStyle({ opacity = 1, translateX = 0 })
         else
-            chopPanel_:SetStyle({ opacity = 0, translateX = -18 })
+            chopPanel_:SetStyle({ opacity = 0, translateX = 16 })
             chopPanel_:SetVisible(false)
         end
     end
@@ -368,6 +374,19 @@ function UpdateChopProgress()
         chopButtonVisible_ = active
         chopButton_:SetVisible(active)
     end
+
+    -- 肉落到菜板后自动靠近并锁定镜头，剁完再返回
+    if active and not chopWasActive_ then
+        if focusMode_ == nil then
+            focusSavedPos_ = cameraNode_.position
+            focusSavedYaw_ = yaw_
+            focusSavedPitch_ = pitch_
+        end
+        focusMode_ = "in"
+    elseif not active and chopWasActive_ and focusMode_ == "in" then
+        focusMode_ = "out"
+    end
+    chopWasActive_ = active
     if total <= 0 then
         return
     end
@@ -391,7 +410,7 @@ function UpdateChopProgress()
     end
     if chopProgressLabel_ ~= nil and filled ~= chopLabelFilled_ then
         chopLabelFilled_ = filled
-        chopProgressLabel_:SetText(string.format("已剁 %d / %d 节", filled, total))
+        chopProgressLabel_:SetText(string.format("%d/%d 节", filled, total))
     end
 end
 
@@ -452,8 +471,57 @@ function HandleUpdate(eventType, eventData)
     end
 end
 
+--- 镜头自动靠近菜板 / 返回原位
+---@param dt number
+function UpdateFocusCamera(dt)
+    if focusMode_ == "in" then
+        if input:GetKeyDown(KEY_W) or input:GetKeyDown(KEY_A) or input:GetKeyDown(KEY_S)
+            or input:GetKeyDown(KEY_D) or input:GetMouseButtonDown(MOUSEB_RIGHT) then
+            focusMode_ = "out"
+        end
+    end
+
+    local targetPos, targetYaw, targetPitch
+    if focusMode_ == "in" then
+        targetPos = FOCUS_POS
+        targetYaw = FOCUS_YAW
+        targetPitch = FOCUS_PITCH
+    else
+        targetPos = focusSavedPos_
+        targetYaw = focusSavedYaw_
+        targetPitch = focusSavedPitch_
+    end
+
+    local k = 1.0 - math.exp(-dt * 7.0)
+    local pos = cameraNode_.position:Lerp(targetPos, k)
+    cameraNode_.position = pos
+    yaw_ = yaw_ + ShortestAngleDelta(yaw_, targetYaw) * k
+    pitch_ = pitch_ + (targetPitch - pitch_) * k
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
+    lastPos_ = pos
+
+    if focusMode_ == "out" then
+        local dx = pos.x - targetPos.x
+        local dy = pos.y - targetPos.y
+        local dz = pos.z - targetPos.z
+        if math.sqrt(dx * dx + dy * dy + dz * dz) < 0.03
+            and math.abs(ShortestAngleDelta(yaw_, targetYaw)) < 0.02 then
+            yaw_ = targetYaw
+            pitch_ = targetPitch
+            cameraNode_.position = targetPos
+            cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
+            lastPos_ = targetPos
+            focusMode_ = nil
+        end
+    end
+end
+
 ---@param dt number
 function HandleCamera(dt)
+    if focusMode_ ~= nil then
+        UpdateFocusCamera(dt)
+        return
+    end
     if input:GetMouseButtonDown(MOUSEB_RIGHT) then
         yaw_ = yaw_ + input.mouseMoveX * CONFIG.MouseSensitivity
         pitch_ = pitch_ + input.mouseMoveY * CONFIG.MouseSensitivity
