@@ -443,8 +443,9 @@ function Cat.Update(cameraNode, dt)
         return -math.sin(p) * amp * walk
     end
 
-    -- 右后腿绑定的 Calf 离 Thigh 很远（约 0.66m），大幅摆大腿会连带屁股网格上下甩，所以后腿只做小摆
-    local swingHind = 0.07
+    -- 右后腿的蒙皮把一大块屁股网格挂在了大腿/小腿上，髋部只要摆动就会拖着后半身上下起伏；
+    -- 所以后腿不做髋部摆动，只靠小幅屈膝抬脚表现步态。
+    local swingHind = 0.0
     local swingFront = 0.23
     SetBoneAngle(c, "L_Thigh", Swing(pLH, swingHind))
     SetBoneAngle(c, "R_Thigh", Swing(pRH, swingHind))
@@ -452,8 +453,9 @@ function Cat.Update(cameraNode, dt)
     SetBoneAngle(c, "R_Upperarm", Swing(pRF, swingFront))
 
     -- 抬腿相屈膝，爪子回正保持贴地
-    local kneeHind = 0.40
+    local kneeHind = 0.18
     local kneeFront = 0.33
+    local footHind = 0.16
     local liftLH = math.max(0.0, math.sin(pLH))
     local liftLF = math.max(0.0, math.sin(pLF))
     local liftRH = math.max(0.0, math.sin(pRH))
@@ -462,8 +464,8 @@ function Cat.Update(cameraNode, dt)
     SetBoneAngle(c, "R_Calf", liftRH * kneeHind * walk)
     SetBoneAngle(c, "L_Forearm", liftLF * kneeFront * walk)
     SetBoneAngle(c, "R_Forearm", liftRF * kneeFront * walk)
-    SetBoneAngle(c, "L_Foot", -liftLH * kneeHind * 0.45 * walk)
-    SetBoneAngle(c, "R_Foot", -liftRH * kneeHind * 0.45 * walk)
+    SetBoneAngle(c, "L_Foot", -liftLH * footHind * walk)
+    SetBoneAngle(c, "R_Foot", -liftRH * footHind * walk)
     SetBoneAngle(c, "L_Hand", -liftLF * kneeFront * 0.40 * walk)
     SetBoneAngle(c, "R_Hand", -liftRF * kneeFront * 0.40 * walk)
 
