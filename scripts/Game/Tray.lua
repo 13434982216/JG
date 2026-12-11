@@ -3,9 +3,9 @@ local U = require("Game.Util")
 
 local Tray = {}
 
--- 盘身外廓：略小于 0.55 x 0.62 的槽口，能顺着槽壁落进去
-local TRAY_W = 0.52
-local TRAY_L = 0.59
+-- 盘身外廓：比槽内腔（0.51 x 0.58，槽壁占掉槽口一圈）窄 1cm 左右，落槽时四壁与槽壁留缝
+local TRAY_W = 0.49
+local TRAY_L = 0.56
 local WALL_T = 0.018
 local FLOOR_H = 0.008
 local WALL_H = 0.052
@@ -16,10 +16,14 @@ local LIP_H = 0.014
 -- 台面高度：盘沿底面压在这里
 local COUNTER_TOP_Y = 1.11
 
--- 端在手里的姿态（相机局部坐标）：盘面向怀里倾，正好看到盘里的猪脚
-local HAND_POS = Vector3(0.0, -0.23, 0.88)
+-- 端在手里的姿态：只跟随水平朝向，高度固定，不随低头/抬头俯仰；
+-- 否则低头看盘子时盘子会一起沉下去，直接插进台面
+local HAND_FORWARD = 0.70
+local HAND_HEIGHT = -0.34
 local HAND_TILT = Quaternion(-16, Vector3.RIGHT)
 local PLACE_TIME = 0.45
+-- 落槽动画：前 62% 平移到槽口正上方，后 38% 垂直落下
+local PLACE_GLIDE = 0.62
 
 local STATE_NONE = 0
 local STATE_BOARD = 1
@@ -80,10 +84,33 @@ local function BuildTray(node, mats)
         Vector3((openW + lipX) * 0.5, lipY, 0))
 end
 
---- 盘子放进餐槽后的节点高度（盘沿压在台面上）
+--- 盘子放进餐槽后的节点高度（盘沿压在台面上，留 2mm 避免共面闪烁）
 ---@return number
 local function SlotRestY()
-    return COUNTER_TOP_Y - (FLOOR_H + WALL_H)
+    return COUNTER_TOP_Y - (FLOOR_H + WALL_H) + 0.002
+end
+
+--- 端盘目标位姿：水平朝前、固定高度，视角俯仰不参与
+---@param cameraNode Node
+---@return Vector3
+---@return Quaternion
+local function CarryPose(cameraNode)
+    local fwd = cameraNode.rotation * Vector3(0, 0, 1)
+    local len = math.sqrt(fwd.x * fwd.x + fwd.z * fwd.z)
+    ---@type Quaternion
+    local yawRot
+    if len < 0.0001 then
+        fwd = Vector3(0, 0, 1)
+        yawRot = Quaternion()
+    else
+        fwd = Vector3(fwd.x / len, 0, fwd.z / len)
+        yawRot = Quaternion(math.deg(math.atan2(fwd.x, fwd.z)), Vector3.UP)
+    end
+    local pos = Vector3(
+        cameraNode.position.x + fwd.x * HAND_FORWARD,
+        cameraNode.position.y + HAND_HEIGHT,
+        cameraNode.position.z + fwd.z * HAND_FORWARD)
+    return pos, yawRot * HAND_TILT
 end
 
 --- 初始化：root 为盘子挂载节点（位于原点），slots 为餐槽的 x/z 坐标
@@ -200,8 +227,7 @@ function Tray.Update(dt, cameraNode)
         return
     end
     if state_ == STATE_GRABBING or state_ == STATE_CARRIED then
-        local targetPos = cameraNode.position + cameraNode.rotation * HAND_POS
-        local targetRot = cameraNode.rotation * HAND_TILT
+        local targetPos, targetRot = CarryPose(cameraNode)
         if state_ == STATE_CARRIED then
             tray_.position = targetPos
             tray_.rotation = targetRot
@@ -219,11 +245,21 @@ function Tray.Update(dt, cameraNode)
     elseif state_ == STATE_PLACING then
         animT_ = animT_ + dt
         local k = math.min(animT_ / PLACE_TIME, 1.0)
-        local e = k * k * (3.0 - 2.0 * k)
         local slot = slots_[placingIndex_]
+        if slot == nil then
+            return
+        end
         local target = Vector3(slot.x, SlotRestY(), slot.z)
-        tray_.position = startPos_:Lerp(target, e)
-        tray_.rotation = startRot_:Slerp(Quaternion(), e)
+        -- 先水平对到槽口正上方，再垂直落下；斜线插槽会让盘身扫过台面洞沿
+        local hk = math.min(k / PLACE_GLIDE, 1.0)
+        local h = hk * hk * (3.0 - 2.0 * hk)
+        local vk = math.max((k - PLACE_GLIDE) / (1.0 - PLACE_GLIDE), 0.0)
+        local v = vk * vk * (3.0 - 2.0 * vk)
+        tray_.position = Vector3(
+            startPos_.x + (target.x - startPos_.x) * h,
+            startPos_.y + (target.y - startPos_.y) * v,
+            startPos_.z + (target.z - startPos_.z) * h)
+        tray_.rotation = startRot_:Slerp(Quaternion(), h)
         if k >= 1.0 then
             tray_.position = target
             tray_.rotation = Quaternion()
