@@ -1,17 +1,26 @@
--- 会巡逻、会看人的蓝猫：3D 模型 + 程序化骨骼走路
+-- 会巡逻、看人、睡觉的蓝猫：短腿圆身模型 + 程序化骨骼动画
 local Cat = {}
 
 local MEOW_PATH = "audio/sfx/cat_meow.mp3"
-
-local MODEL_PATH = "model/e9b22d01aead42e9894b92749bb717c0/Meshes/rig-1-04a40e5c-d997-4425-a210-12e01fa0868d.mdl"
-local MATERIAL_PATH = "model/e9b22d01aead42e9894b92749bb717c0/Materials/rig-1-04a40e5c-d997-4425-a210-12e01fa0868d_00_tripo_material_c4fc782f-33c6-462b-956a-b592cf31faf9.xml"
+local MODEL_PATH = "model/e10ba9bbfc7f427f9e5482ec3ca3c465/Meshes/rig-1-9eb4a631-c169-4a18-8702-a987cb7c1e62.mdl"
+local MATERIAL_PATH = "model/e10ba9bbfc7f427f9e5482ec3ca3c465/Materials/rig-1-9eb4a631-c169-4a18-8702-a987cb7c1e62_00_tripo_material_909e9403-b0ad-4751-9158-db9e29e82cc0.xml"
 
 local TARGET_LENGTH = 0.62
 local MOVE_SPEED = 0.30
-local TURN_RATE = 3.4
+local BED_SPEED = 0.24
+local TURN_RATE = 3.6
 local NEAR_DISTANCE = 3.6
 local MEOW_DISTANCE = 6.0
-local WAYPOINT_REACH = 0.28
+local WAYPOINT_REACH = 0.26
+local SLEEP_DISTANCE = 7.0
+local SLEEP_AFTER = 12.0
+local WAKE_DISTANCE = 3.8
+
+-- 猫窝（Kitchen.BuildPantryCorner 里的 CatBed/CatCushion）
+local BED_X, BED_Z = 10.0, 7.60
+local BED_TOP = 0.10
+local SLEEP_DROP = 0.13
+local SLEEP_HEADING = math.pi
 
 ---@class CatWaypoint
 ---@field x number
@@ -36,23 +45,28 @@ local WAYPOINTS = {
 ---@class CatBone
 ---@field node Node
 ---@field bind Quaternion
----@field axis Vector3
----@field sign number
+---@field bindScale Vector3
+---@field axisX Vector3
+---@field axisUp Vector3
 
 ---@class CatRuntime
 ---@field node Node
 ---@field animatedModel AnimatedModel
 ---@field baseY number
 ---@field bones table<string, CatBone>
+---@field state string
 ---@field target integer
 ---@field heading number
 ---@field walkPhase number
----@field pauseTimer number
+---@field animTime number
+---@field idleTimer number
+---@field awayTimer number
 ---@field meowTimer number
----@field wasNear boolean
----@field idleTime number
+---@field wakeTimer number
 ---@field moveBlend number
 ---@field lookBlend number
+---@field sleepBlend number
+---@field idleBlend number
 ---@field sound Sound|nil
 ---@field source SoundSource|nil
 
@@ -109,27 +123,7 @@ local function Meow(c)
     print("[清馨] 蓝猫：喵~")
 end
 
---- 在骨骼的局部轴上，选一条最接近模型侧向（世界 X）的轴，用来前后摆腿
----@param boneNode Node
----@return Vector3, number
-local function PickSideAxis(boneNode)
-    local q = boneNode.worldRotation
-    local candidates = { Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1) }
-    local best = candidates[1] --[[@as Vector3]]
-    local bestDot = 0.0
-    local sign = 1.0
-    for _, axis in ipairs(candidates) do
-        local w = q * axis
-        local dot = w.x
-        if math.abs(dot) > math.abs(bestDot) then
-            bestDot = dot
-            best = axis
-        end
-    end
-    sign = bestDot >= 0.0 and 1.0 or -1.0
-    return best, sign
-end
-
+--- 绑定姿势下捕获骨骼：local 轴取模型侧向 X / 竖直 Y
 ---@param skel Skeleton
 ---@param name string
 ---@param bones table<string, CatBone>
@@ -138,13 +132,13 @@ local function CaptureBone(skel, name, bones)
     if bone == nil or bone.node == nil then
         return
     end
-    local axis, sign = PickSideAxis(bone.node)
-    bone.animated = false
+    local wr = bone.node.worldRotation
     bones[name] = {
         node = bone.node,
         bind = bone.initialRotation,
-        axis = axis,
-        sign = sign,
+        bindScale = bone.node.scale,
+        axisX = (wr:Inverse() * Vector3(1, 0, 0)):Normalized(),
+        axisUp = (wr:Inverse() * Vector3(0, 1, 0)):Normalized(),
     }
 end
 
@@ -156,7 +150,31 @@ local function SetBoneAngle(c, name, angle)
     if b == nil then
         return
     end
-    b.node.rotation = b.bind * Quaternion(math.deg(angle) * b.sign, b.axis)
+    b.node.rotation = b.bind * Quaternion(math.deg(angle), b.axisX)
+end
+
+---@param c CatRuntime
+---@param name string
+---@param pitch number
+---@param yaw number
+local function SetBoneAngle2(c, name, pitch, yaw)
+    local b = c.bones[name]
+    if b == nil then
+        return
+    end
+    b.node.rotation = b.bind * Quaternion(math.deg(pitch), b.axisX) * Quaternion(math.deg(yaw), b.axisUp)
+end
+
+--- 缩放骨骼长度轴（local Y），把腿收进身体
+---@param c CatRuntime
+---@param name string
+---@param along number
+local function SetBoneLength(c, name, along)
+    local b = c.bones[name]
+    if b == nil then
+        return
+    end
+    b.node.scale = Vector3(b.bindScale.x, b.bindScale.y * along, b.bindScale.z)
 end
 
 ---@param root Node
@@ -170,28 +188,26 @@ function Cat.Build(root)
         return
     end
 
-    -- 把偏白的毛发往蓝灰方向压，融进夜景
-    material:SetShaderParameter("MatDiffColor", Variant(Color(0.64, 0.70, 0.84, 1)))
+    -- 偏冷蓝灰，融进夜景
+    material:SetShaderParameter("MatDiffColor", Variant(Color(0.74, 0.80, 0.95, 1)))
     material:SetShaderParameter("MatSpecColor", Variant(Color(0.06, 0.06, 0.07, 6)))
 
     local node = root:CreateChild("BlueCat")
     node:AddTag("NoStaticMerge")
     node:AddTag("NoCollision")
 
+    local bb = mesh.boundingBox
+    local s = TARGET_LENGTH / bb.size.z
+    node.scale = Vector3(s, s, s)
+    local baseY = -bb.min.y * s
+    local startWp = WAYPOINTS[1] --[[@as CatWaypoint]]
+    node.position = Vector3(startWp.x, baseY, startWp.z)
+    node.rotation = Quaternion()
+
     local animated = node:CreateComponent("AnimatedModel")
     animated:SetModel(mesh)
     animated.material = material
     animated.castShadows = true
-
-    local bb = mesh.boundingBox
-    local s = TARGET_LENGTH / bb.size.x
-    node.scale = Vector3(s, s, s)
-    local baseY = -bb.min.y * s
-
-    local start = WAYPOINTS[1] --[[@as CatWaypoint]]
-    local heading = math.pi * 0.5
-    node.position = Vector3(start.x, baseY, start.z)
-    node.rotation = Quaternion(math.deg(heading), Vector3.UP)
 
     local skel = animated:GetSkeleton()
     ---@type table<string, CatBone>
@@ -204,6 +220,10 @@ function Cat.Build(root)
     for _, name in ipairs(names) do
         CaptureBone(skel, name, bones)
     end
+
+    local heading = -math.pi * 0.5
+    node.rotation = Quaternion(math.deg(heading), Vector3.UP)
+
     ---@type Sound
     local sound = cache:GetResource("Sound", MEOW_PATH)
     local source = node:CreateComponent("SoundSource")
@@ -215,23 +235,111 @@ function Cat.Build(root)
         animatedModel = animated,
         baseY = baseY,
         bones = bones,
+        state = "patrol",
         target = 2,
         heading = heading,
         walkPhase = 0.0,
-        pauseTimer = 0.0,
+        animTime = 0.0,
+        idleTimer = 0.0,
+        awayTimer = 0.0,
         meowTimer = 2.0,
-        wasNear = false,
-        idleTime = 0.0,
+        wakeTimer = 0.0,
         moveBlend = 0.0,
         lookBlend = 0.0,
+        sleepBlend = 0.0,
+        idleBlend = 0.0,
         sound = sound,
         source = source,
     }
 
-    print(string.format("[清馨] 蓝猫骨骼已就绪：%d 根", skel.numBones))
+    print(string.format("[清馨] 蓝猫骨骼已就绪：%d 根 / %d 根已接管", skel.numBones, #names))
     if sound == nil then
         print("[清馨] 喵叫音效加载失败")
     end
+end
+
+---@param c CatRuntime
+---@param dt number
+---@param dx number
+---@param dz number
+---@param dist number
+---@return boolean
+local function UpdateBehaviour(c, dt, dx, dz, dist)
+    local near = dist <= NEAR_DISTANCE
+    local far = dist >= SLEEP_DISTANCE
+    local moving = false
+
+    if c.state == "sleep" then
+        if dist <= WAKE_DISTANCE then
+            c.state = "wake"
+            c.wakeTimer = 0.0
+            c.awayTimer = 0.0
+            Meow(c)
+        end
+    elseif c.state == "wake" then
+        c.wakeTimer = c.wakeTimer + dt
+        c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * 0.5 * dt)
+        if c.wakeTimer >= 0.9 then
+            c.state = near and "look" or "patrol"
+        end
+    else
+        if near then
+            if c.state ~= "look" then
+                c.state = "look"
+                c.meowTimer = 0.0
+            end
+            c.awayTimer = 0.0
+        elseif c.state == "look" then
+            c.state = "patrol"
+        end
+
+        if c.state == "patrol" or c.state == "idle" then
+            if far then
+                c.awayTimer = c.awayTimer + dt
+                if c.awayTimer >= SLEEP_AFTER then
+                    c.state = "goto_bed"
+                end
+            else
+                c.awayTimer = 0.0
+            end
+        end
+
+        if c.state == "look" then
+            c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * dt)
+        elseif c.state == "goto_bed" then
+            local bx = BED_X - c.node.position.x
+            local bz = BED_Z - c.node.position.z
+            local bd = math.sqrt(bx * bx + bz * bz)
+            local desired = bd < 1.4 and SLEEP_HEADING or YawTo(bx, bz)
+            c.heading = TurnToward(c.heading, desired, TURN_RATE * dt)
+            if bd <= 0.12 then
+                c.state = "sleep"
+                c.heading = SLEEP_HEADING
+            else
+                moving = true
+            end
+        elseif c.state == "patrol" then
+            local wp = WAYPOINTS[c.target] --[[@as CatWaypoint]]
+            local wx = wp.x - c.node.position.x
+            local wz = wp.z - c.node.position.z
+            local wd = math.sqrt(wx * wx + wz * wz)
+            if wd <= WAYPOINT_REACH then
+                c.target = (c.target % #WAYPOINTS) + 1
+                c.idleTimer = 1.0 + math.random() * 1.6
+                c.state = "idle"
+            else
+                c.heading = TurnToward(c.heading, YawTo(wx, wz), TURN_RATE * dt)
+                moving = true
+            end
+        elseif c.state == "idle" then
+            c.idleTimer = c.idleTimer - dt
+            if c.idleTimer <= 0.0 then
+                c.state = "patrol"
+            end
+        end
+    end
+
+    return moving
 end
 
 ---@param cameraNode Node
@@ -242,54 +350,57 @@ function Cat.Update(cameraNode, dt)
         return
     end
 
-    local playerPos = cameraNode.position
     local pos = c.node.position
+    local playerPos = cameraNode.position
     local dx = playerPos.x - pos.x
     local dz = playerPos.z - pos.z
-    local distSq = dx * dx + dz * dz
-    local near = distSq <= NEAR_DISTANCE * NEAR_DISTANCE
-    local moving = false
+    local dist = math.sqrt(dx * dx + dz * dz)
+    local near = dist <= NEAR_DISTANCE
 
-    c.lookBlend = Approach(c.lookBlend, near and 1.0 or 0.0, 4.0, dt)
+    c.animTime = c.animTime + dt
 
-    if near then
-        c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * dt)
-        c.idleTime = c.idleTime + dt
+    local moving = UpdateBehaviour(c, dt, dx, dz, dist)
 
+    local x, z = pos.x, pos.z
+    local speed = c.state == "goto_bed" and BED_SPEED or MOVE_SPEED
+    if moving then
+        local tx, tz
+        if c.state == "goto_bed" then
+            tx, tz = BED_X, BED_Z
+        else
+            local wp = WAYPOINTS[c.target] --[[@as CatWaypoint]]
+            tx, tz = wp.x, wp.z
+        end
+        local wx = tx - x
+        local wz = tz - z
+        local wd = math.sqrt(wx * wx + wz * wz)
+        if wd > 1e-4 then
+            local step = math.min(speed * dt, wd)
+            x = x + (wx / wd) * step
+            z = z + (wz / wd) * step
+            c.walkPhase = c.walkPhase + dt * 9.0
+        end
+    end
+
+    -- 行为权重
+    c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
+    c.lookBlend = Approach(c.lookBlend, c.state == "look" and 1.0 or 0.0, 4.0, dt)
+    c.sleepBlend = Approach(c.sleepBlend, c.state == "sleep" and 1.0 or 0.0, 1.2, dt)
+    local idleTarget = (not moving and c.state ~= "sleep" and c.state ~= "look") and 1.0 or 0.0
+    c.idleBlend = Approach(c.idleBlend, idleTarget, 3.0, dt)
+
+    -- 靠近时定期喵一声
+    if c.state == "look" and near then
         c.meowTimer = c.meowTimer - dt
-        if not c.wasNear or c.meowTimer <= 0.0 then
-            if distSq <= MEOW_DISTANCE * MEOW_DISTANCE then
+        if c.meowTimer <= 0.0 then
+            if dist <= MEOW_DISTANCE then
                 Meow(c)
             end
             c.meowTimer = 5.0 + math.random() * 3.5
         end
-    else
-        c.idleTime = 0.0
-
-        if c.pauseTimer > 0.0 then
-            c.pauseTimer = c.pauseTimer - dt
-        else
-            local wp = WAYPOINTS[c.target] --[[@as CatWaypoint]]
-            local wx = wp.x - pos.x
-            local wz = wp.z - pos.z
-            local d = math.sqrt(wx * wx + wz * wz)
-            if d <= WAYPOINT_REACH then
-                c.target = (c.target % #WAYPOINTS) + 1
-                c.pauseTimer = 0.8 + math.random() * 1.2
-            else
-                c.heading = TurnToward(c.heading, YawTo(wx, wz), TURN_RATE * dt)
-                local step = math.min(MOVE_SPEED * dt, d)
-                pos.x = pos.x + (wx / d) * step
-                pos.z = pos.z + (wz / d) * step
-                c.walkPhase = c.walkPhase + dt * 9.0
-                moving = true
-            end
-        end
     end
 
-    c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
-
-    -- 猫的横向序列步态：左后 → 左前 → 右后 → 右前，四拍错开
+    -- 步态：猫的横向序列，左后 → 左前 → 右后 → 右前
     local walk = c.moveBlend
     local phase = c.walkPhase
     local quarter = math.pi * 0.5
@@ -298,59 +409,72 @@ function Cat.Update(cameraNode, dt)
     local pRH = phase + math.pi
     local pRF = phase + math.pi * 1.5
 
-    -- 关于模型侧向轴旋转：负角度为向前迈
-    -- 后腿骨链略短，摆幅单独配平，避免前后腿一快一慢
-    local swingHind = 0.45
-    local swingFront = 0.32
     ---@param p number
     ---@param amp number
     ---@return number
-    local function LegSwing(p, amp)
+    local function Swing(p, amp)
         return -math.sin(p) * amp * walk
     end
-    ---@param p number
-    ---@return number
-    local function LegLift(p)
-        return math.max(0.0, math.sin(p + quarter))
-    end
 
-    -- 绑定姿势本身是一步迈开的：把伸得过远的右侧腿收回身下，再叠加步态
-    local baseLH, baseRH = 0.0, -0.32
-    local baseLF, baseRF = 0.06, 0.42
+    local swingHind = 0.40
+    local swingFront = 0.32
+    SetBoneAngle(c, "L_Thigh", Swing(pLH, swingHind))
+    SetBoneAngle(c, "R_Thigh", Swing(pRH, swingHind))
+    SetBoneAngle(c, "L_Upperarm", Swing(pLF, swingFront))
+    SetBoneAngle(c, "R_Upperarm", Swing(pRF, swingFront))
 
-    SetBoneAngle(c, "L_Thigh", baseLH + LegSwing(pLH, swingHind))
-    SetBoneAngle(c, "R_Thigh", baseRH + LegSwing(pRH, swingHind))
-    SetBoneAngle(c, "L_Upperarm", baseLF + LegSwing(pLF, swingFront))
-    SetBoneAngle(c, "R_Upperarm", baseRF + LegSwing(pRF, swingFront))
-
-    -- 抬腿相屈膝；爪子回正，落脚时贴地
-    local kneeHind = 0.35
-    local kneeFront = 0.28
-    local liftLH = LegLift(pLH)
-    local liftLF = LegLift(pLF)
-    local liftRH = LegLift(pRH)
-    local liftRF = LegLift(pRF)
+    -- 抬腿相屈膝，爪子回正保持贴地
+    local kneeHind = 0.55
+    local kneeFront = 0.45
+    local liftLH = math.max(0.0, math.sin(pLH))
+    local liftLF = math.max(0.0, math.sin(pLF))
+    local liftRH = math.max(0.0, math.sin(pRH))
+    local liftRF = math.max(0.0, math.sin(pRF))
     SetBoneAngle(c, "L_Calf", liftLH * kneeHind * walk)
     SetBoneAngle(c, "R_Calf", liftRH * kneeHind * walk)
     SetBoneAngle(c, "L_Forearm", liftLF * kneeFront * walk)
     SetBoneAngle(c, "R_Forearm", liftRF * kneeFront * walk)
-    SetBoneAngle(c, "L_Foot", -liftLH * kneeHind * 0.55 * walk)
-    SetBoneAngle(c, "R_Foot", -liftRH * kneeHind * 0.55 * walk)
-    SetBoneAngle(c, "L_Hand", -liftLF * kneeFront * 0.5 * walk)
-    SetBoneAngle(c, "R_Hand", -liftRF * kneeFront * 0.5 * walk)
+    SetBoneAngle(c, "L_Foot", -liftLH * kneeHind * 0.45 * walk)
+    SetBoneAngle(c, "R_Foot", -liftRH * kneeHind * 0.45 * walk)
+    SetBoneAngle(c, "L_Hand", -liftLF * kneeFront * 0.40 * walk)
+    SetBoneAngle(c, "R_Hand", -liftRF * kneeFront * 0.40 * walk)
 
-    -- 身体起伏与头部动作
-    local bob = math.abs(math.sin(phase)) * 0.006 * walk
-    local breathe = math.sin(c.idleTime * 2.2) * 0.006 * c.lookBlend
-    c.node.position = Vector3(pos.x, c.baseY + bob + breathe, pos.z)
+    -- 睡觉时把四条腿收进身体
+    local legScale = 1.0 - 0.84 * c.sleepBlend
+    SetBoneLength(c, "L_Thigh", legScale)
+    SetBoneLength(c, "R_Thigh", legScale)
+    SetBoneLength(c, "L_Upperarm", legScale)
+    SetBoneLength(c, "R_Upperarm", legScale)
+
+    -- 抬头看玩家
+    local upAngle = 0.0
+    if c.lookBlend > 0.001 then
+        local headY = pos.y + 0.36
+        upAngle = math.atan2(playerPos.y - headY, math.max(0.7, dist))
+        upAngle = math.min(math.max(upAngle, 0.0), 1.0)
+    end
+    local bearing = ShortestAngle(c.heading, YawTo(dx, dz))
+    bearing = math.min(math.max(bearing, -0.7), 0.7)
+    local idleSway = math.sin(c.animTime * 0.9) * 0.07 * c.idleBlend
+    local headPitch = -upAngle * 0.78 * c.lookBlend + 0.42 * c.sleepBlend
+        + math.sin(phase) * 0.045 * walk
+    local headYaw = bearing * 0.55 * c.lookBlend + idleSway + 0.72 * c.sleepBlend
+    local neckPitch = -upAngle * 0.28 * c.lookBlend + 0.34 * c.sleepBlend
+    SetBoneAngle2(c, "Head", headPitch, headYaw)
+    SetBoneAngle(c, "NeckTwist01", neckPitch)
+
+    local breathe = math.sin(c.animTime * 2.1) * 0.010 * (1.0 - c.sleepBlend)
+    SetBoneAngle(c, "Spine01", math.sin(phase) * 0.025 * walk + breathe * c.idleBlend)
+    SetBoneAngle(c, "Spine02", breathe * 0.5)
+
+    -- 身体起伏 / 睡觉下沉 / 垫子高度
+    local bob = math.abs(math.sin(phase)) * 0.008 * walk
+    local slowBreath = math.sin(c.animTime * 1.1) * 0.004 * c.sleepBlend
+    local y = c.baseY + bob + slowBreath
+        - SLEEP_DROP * c.sleepBlend + BED_TOP * c.sleepBlend
+
+    c.node.position = Vector3(x, y, z)
     c.node.rotation = Quaternion(math.deg(c.heading), Vector3.UP)
-
-    local headNod = math.sin(phase * 2.0) * 0.04 * walk - 0.22 * c.lookBlend
-    SetBoneAngle(c, "Head", headNod)
-    SetBoneAngle(c, "NeckTwist01", headNod * 0.5)
-    SetBoneAngle(c, "Spine01", math.sin(phase) * 0.03 * walk)
-
-    c.wasNear = near
 end
 
 return Cat
