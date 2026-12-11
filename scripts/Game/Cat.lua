@@ -374,9 +374,7 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
             local bx = BED_X - c.node.position.x
             local bz = BED_Z - c.node.position.z
             local bd = math.sqrt(bx * bx + bz * bz)
-            local desired = bd < 1.4 and SLEEP_HEADING or YawTo(bx, bz)
-            c.heading = TurnToward(c.heading, desired, TURN_RATE * dt)
-            desiredHeading = desired
+            local toBed = YawTo(bx, bz)
             targetDist = bd
             if bd <= 0.20 then
                 c.heading = SLEEP_HEADING
@@ -389,6 +387,10 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
                     print(string.format("[清馨] 蓝猫趴下睡觉：%.2f, %.2f", c.node.position.x, c.node.position.z))
                 end
             else
+                -- 最后 0.6m 一边靠近窝一边转到睡觉朝向，远的时候仍朝窝走，避免在窝外绕圈
+                local faceTarget = bd < 0.6 and SLEEP_HEADING or toBed
+                c.heading = TurnToward(c.heading, faceTarget, TURN_RATE * dt)
+                desiredHeading = toBed
                 moving = true
             end
         elseif c.state == "patrol" then
@@ -458,9 +460,14 @@ function Cat.Update(cameraNode, dt)
         if targetDist ~= nil then
             step = math.min(step, targetDist)
         end
-        -- 沿当前朝向迈步，转身时走出弧线，而不是原地平移
-        x = x + math.sin(c.heading) * step
-        z = z + math.cos(c.heading) * step
+        -- 沿当前朝向迈步，转身时走出弧线，而不是原地平移；
+        -- 回窝最后一段朝窝点移动，身体可以同时转成睡觉朝向
+        local moveHeading = c.heading
+        if c.state == "goto_bed" and desiredHeading ~= nil and targetDist ~= nil and targetDist < 0.6 then
+            moveHeading = desiredHeading
+        end
+        x = x + math.sin(moveHeading) * step
+        z = z + math.cos(moveHeading) * step
         c.walkPhase = c.walkPhase + dt * 7.5 * (0.55 + 0.45 * turnSlow)
     end
 
