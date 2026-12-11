@@ -6,8 +6,10 @@ local Dishes = {}
 -- 菜堆外廓比槽内腔（0.454 x 0.524）略大，边缘高度趋近 0，正好顶到盘壁
 local FOOD_W = 0.48
 local FOOD_L = 0.54
--- 中心堆高：盘壁高 0.052，菜堆顶到盘口附近
-local FOOD_H = 0.040
+-- 整体堆高：盘壁高 0.052，菜面顶到盘口附近
+local FOOD_H = 0.046
+-- 菜面保持满高的范围（归一化半径），之后快速落到盘底
+local PLATEAU = 0.86
 -- 边缘离盘底的最小高度，避免与盘底共面闪烁
 local EDGE_LIFT = 0.006
 local GRID = 14
@@ -33,15 +35,22 @@ local function DishMaterial(texturePath)
     return material
 end
 
---- 菜堆高度：中间最高，四周平滑落到盘底
+--- 菜堆高度：菜面在托盘里保持满高，贴着盘壁再快速落到盘底
 ---@param u number 归一化横坐标 [-1, 1]
 ---@param v number 归一化纵坐标 [-1, 1]
 ---@return number
 local function MoundHeight(u, v)
-    local flat = (1.0 - u * u) * (1.0 - v * v)
+    local m = math.max(math.abs(u), math.abs(v))
+    local taper = 0.0
+    if m < PLATEAU then
+        taper = 1.0
+    elseif m < 1.0 then
+        local k = (1.0 - m) / (1.0 - PLATEAU)
+        taper = k * k * (3.0 - 2.0 * k)
+    end
     -- 一点起伏，避免整个菜面像一张绷平的图
-    local ripple = 1.0 + 0.15 * math.sin(5.7 * u + 0.9) * math.cos(4.9 * v - 0.4)
-    return Tray.FloorTop() + EDGE_LIFT + FOOD_H * flat * ripple
+    local ripple = 1.0 + 0.10 * math.sin(5.7 * u + 0.9) * math.cos(4.9 * v - 0.4)
+    return Tray.FloorTop() + EDGE_LIFT + FOOD_H * taper * ripple
 end
 
 --- 把菜品贴图俯视投影到微拱网格上，看起来像堆满一整盘菜
