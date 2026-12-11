@@ -627,21 +627,21 @@ local function BuildEquipment(root, mats, atlas)
     stewSurfaceModel.material = brothMat
     stewSurfaceModel.castShadows = false
 
-    -- 锅里堆着的整只卤猪脚：三只横竖交叠堆出锅沿，蹄尖、切面和肉皮都露在汤面上。
+    -- 锅里堆着的整只卤猪脚：三只横竖交叠、一只斜靠着，堆出锅沿。
     -- 每只都是独立节点（NoStaticMerge），后续可以用铁钩勾起、搬到菜板上剁。
     BraisedPork.Spawn(root, "StewTrotterA",
-        Vector3(stewCx - 0.06, 1.392, stewCz - 0.20),
-        Quaternion(8, Vector3.UP) * Quaternion(90, Vector3.RIGHT))
-    BraisedPork.Spawn(root, "StewTrotterD",
-        Vector3(stewCx - 0.15, 1.362, stewCz - 0.08),
-        Quaternion(34, Vector3.UP) * Quaternion(86, Vector3.RIGHT))
+        Vector3(stewCx - 0.10, 1.386, stewCz - 0.22),
+        Quaternion(12, Vector3.UP) * Quaternion(90, Vector3.RIGHT), 1.1)
     BraisedPork.Spawn(root, "StewTrotterB",
-        Vector3(stewCx - 0.14, 1.416, stewCz + 0.04),
-        Quaternion(64, Vector3.UP) * Quaternion(87, Vector3.RIGHT))
-    -- 斜靠着一只：蹄尖朝上、朝镜头，玩家从台面前方能直接看清整只猪脚的轮廓
+        Vector3(stewCx - 0.14, 1.400, stewCz - 0.02),
+        Quaternion(48, Vector3.UP) * Quaternion(88, Vector3.RIGHT), 1.1)
     BraisedPork.Spawn(root, "StewTrotterC",
-        Vector3(stewCx - 0.04, 1.358, stewCz + 0.06),
-        Quaternion(-25, Vector3.UP) * Quaternion(52, Vector3.RIGHT))
+        Vector3(stewCx - 0.07, 1.412, stewCz + 0.10),
+        Quaternion(112, Vector3.UP) * Quaternion(88, Vector3.RIGHT), 1.1)
+    -- 斜靠着一只：蹄尖朝上、朝镜头，玩家从台面前方能直接看清整只猪脚的轮廓
+    BraisedPork.Spawn(root, "StewTrotterD",
+        Vector3(stewCx - 0.10, 1.320, stewCz - 0.08),
+        Quaternion(-20, Vector3.UP) * Quaternion(50, Vector3.RIGHT), 1.1)
 
     -- 墙面挂杆 + 厨具模型（挂件离开墙面一段，避免被墙面/壁纸裁切）
     local railX = 11.94
