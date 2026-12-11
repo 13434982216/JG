@@ -4,7 +4,7 @@ local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 
 local BraisedPork = {}
 
-local LENGTH = 0.243
+local LENGTH = 0.225
 local TEX_SIZE = 256
 
 ---@type Material|nil
@@ -237,12 +237,13 @@ end
 local function CreateSkinMaterial()
     local albedo, orm, normal = BakeSkinTextures()
     local mat = Material:new()
-    mat:SetSurfaceShader("urhox-libs/Rendering/TextureBaker/Shaders/BakedOpaque.shader")
+    mat:SetSurfaceShader("urhox-libs/Rendering/TextureBaker/Shaders/BakedOpaqueVertexColor.shader")
     mat:SetSurfaceTexture("albedo_map", albedo)
     mat:SetSurfaceTexture("orm_map", orm)
     mat:SetSurfaceTexture("normal_map", normal)
     mat:SetShaderParameter("tint_color", Variant(Color(1, 1, 1, 1)))
     mat:SetShaderParameter("tint_mode", Variant(0.0))
+    mat:SetShaderParameter("vertex_color_scale", Variant(1.0))
     mat:SetShaderParameter("roughness_scale", Variant(1.0))
     mat:SetShaderParameter("metallic_scale", Variant(1.0))
     mat:SetShaderParameter("normal_strength", Variant(1.0))
@@ -268,28 +269,29 @@ local function Solid(color, metallic, roughness)
 end
 
 --- 单只猪脚的几何体（切口端在 y=0，蹄尖朝 +Y）
+--- 参考真实猪前脚：短粗的小腿肉 → 脚踝收细并起皱 → 脚掌外扩 → 两瓣蹄
 ---@return PropBuilderProp
 local function BuildProp()
-    -- 侧轮廓：切口端肉厚 -> 脚踝收细 -> 蹄包再鼓起 -> 蹄尖收拢
+    -- 侧轮廓（x 半径）：肉厚端最粗，脚踝收细，脚掌再外扩，末端收向蹄尖
     local profile = {
         { 0.000, 0.000 },
-        { 0.046, 0.000 },
-        { 0.050, 0.009 },
-        { 0.055, 0.028 },
-        { 0.059, 0.052 },
-        { 0.060, 0.078 },
-        { 0.057, 0.102 },
-        { 0.052, 0.124 },
-        { 0.047, 0.142 },
-        { 0.0435, 0.154 },
-        { 0.042, 0.163 },
-        { 0.049, 0.177 },
-        { 0.051, 0.192 },
-        { 0.046, 0.207 },
-        { 0.038, 0.221 },
-        { 0.027, 0.232 },
-        { 0.012, 0.240 },
-        { 0.000, 0.244 },
+        { 0.045, 0.000 },
+        { 0.050, 0.010 },
+        { 0.054, 0.028 },
+        { 0.058, 0.048 },
+        { 0.059, 0.068 },
+        { 0.058, 0.086 },
+        { 0.054, 0.104 },
+        { 0.050, 0.120 },
+        { 0.046, 0.135 },
+        { 0.043, 0.148 },
+        { 0.0425, 0.158 },
+        { 0.048, 0.172 },
+        { 0.052, 0.186 },
+        { 0.050, 0.200 },
+        { 0.042, 0.212 },
+        { 0.026, 0.221 },
+        { 0.000, 0.225 },
     }
     ---@type Vector2[]
     local pts = {}
@@ -297,38 +299,92 @@ local function BuildProp()
         pts[i] = Vector2(p[1], p[2])
     end
 
-    -- 主体：旋转成型后压扁一点、整体向 +Z 微弯，并在小腿一侧加鼓包
-    local skin = LatheGeometry(pts, 30)
+    local skin = LatheGeometry(pts, 32)
     skin:Scale(1.0, 1.0, 0.82)
     skin:Deform(function(x, y, z)
         local t = y / LENGTH
         local r = math.sqrt(x * x + z * z)
+        local bend = 0.034 * t * t
         if r < 1e-6 then
-            return x, y, z
+            return x, y, z + bend
         end
+        local dirX = x / r
         local dirZ = z / r
-        local bump = 0.010 * math.exp(-((t - 0.28) / 0.16) ^ 2) * math.max(0.0, dirZ)
-        local s = 1.0 + bump / r
-        return x * s, y, z * s + 0.045 * t * t
+
+        -- 小腿外侧的肌肉鼓包（只往 +Z 一侧鼓，形状才不对称）
+        local bump = 0.008 * math.exp(-((t - 0.30) / 0.16) ^ 2) * math.max(0.0, dirZ)
+
+        -- 脚踝处两圈皮肤褶皱
+        local fold = 0.0
+        if t > 0.54 and t < 0.76 then
+            local s = (t - 0.54) / 0.22
+            fold = 0.045 * math.sin(s * math.pi) * math.sin(s * math.pi * 4.0)
+        end
+
+        -- 脚掌开始沿 X 方向分成两瓣（Z 方向收窄，形成蹄缝）
+        local lobe = 0.0
+        if t > 0.80 then
+            local k = (t - 0.80) / 0.20
+            lobe = 0.30 * k * (dirX * dirX - dirZ * dirZ)
+        end
+
+        local s = 1.0 + bump / r + fold + lobe
+        return x * s, y, z * s + bend
     end)
     skin:ComputeVertexNormals(true)
+    -- 顶点色：沿长度方向的皮肤褶皱明暗 + 蹄部略深的角质色
+    skin:ApplyNoiseColor({ scale = Vector3(0, 22, 0), base = 0.86, range = 0.14, seed = 9 })
+    skin:ApplyGradientColor({
+        axis = Vector3.UP,
+        from = 0.165,
+        to = 0.235,
+        colorFrom = Color(1, 1, 1),
+        colorTo = Color(0.72, 0.62, 0.56),
+    })
 
-    -- 蹄尖的两瓣（从皮下一路收拢到尖端，做出分瓣蹄）
-    local toeL = SphereGeometry(0.017, 12, 10):Scale(1.0, 1.5, 0.9):Translate(-0.013, 0.232, 0.041)
-    local toeR = SphereGeometry(0.017, 12, 10):Scale(1.0, 1.5, 0.9):Translate(0.013, 0.232, 0.041)
+    -- 两瓣蹄尖：从脚掌里伸出的两根圆钝蹄趾
+    local toeY = 0.214
+    local toeZ = 0.031
+    local function Toe(dx)
+        return SphereGeometry(0.019, 14, 10)
+            :Scale(0.95, 1.9, 0.78)
+            :ApplyQuaternion(Quaternion(16, Vector3.RIGHT))
+            :Translate(dx, toeY, toeZ)
+            :ApplyGradientColor({
+                axis = Vector3.UP,
+                from = 0.19,
+                to = 0.25,
+                colorFrom = Color(0.92, 0.86, 0.82),
+                colorTo = Color(0.62, 0.53, 0.48),
+            })
+    end
+    local toeL = Toe(-0.017)
+    local toeR = Toe(0.017)
 
-    -- 切口：外围皮、熟肉、中心骨与骨髓
-    local meat = CircleGeometry(0.033, 24):ApplyQuaternion(Quaternion(-90, Vector3.RIGHT)):Translate(0, -0.001, 0)
-    local bone = CylinderGeometry(0.015, 0.014, 0.004, 18):Translate(0, -0.003, 0)
-    local marrow = CylinderGeometry(0.007, 0.0065, 0.004, 14):Translate(0, -0.006, 0)
+    -- 切口：外圈皮、皮下脂肪、熟肉、两根并排的骨头与骨髓
+    local fat = RingGeometry(0.036, 0.045, 28)
+        :Scale(1.0, 0.82, 1.0)
+        :ApplyQuaternion(Quaternion(-90, Vector3.RIGHT))
+        :Translate(0, -0.0012, 0)
+    local meat = CircleGeometry(0.036, 28)
+        :Scale(1.0, 0.82, 1.0)
+        :ApplyQuaternion(Quaternion(-90, Vector3.RIGHT))
+        :Translate(0, -0.0022, 0)
+    local boneL = CylinderGeometry(0.0095, 0.0090, 0.004, 14):Translate(-0.0105, -0.0042, 0)
+    local boneR = CylinderGeometry(0.0095, 0.0090, 0.004, 14):Translate(0.0105, -0.0042, 0)
+    local marrowL = CylinderGeometry(0.0046, 0.0044, 0.004, 10):Translate(-0.0105, -0.0066, 0)
+    local marrowR = CylinderGeometry(0.0046, 0.0044, 0.004, 10):Translate(0.0105, -0.0066, 0)
 
     local b = PropBuilder.new()
     b:Add("skin", skin)
     b:Add("skin", toeL)
     b:Add("skin", toeR)
+    b:Add("fat", fat)
     b:Add("meat", meat)
-    b:Add("bone", bone)
-    b:Add("marrow", marrow)
+    b:Add("bone", boneL)
+    b:Add("bone", boneR)
+    b:Add("marrow", marrowL)
+    b:Add("marrow", marrowR)
     return b:Build()
 end
 
@@ -340,9 +396,10 @@ local function EnsureResources()
     skinMaterial_ = CreateSkinMaterial()
     materials_ = {
         skin = skinMaterial_,
-        meat = Solid(Color(0.38, 0.16, 0.11), 0.0, 0.52),
-        bone = Solid(Color(0.76, 0.70, 0.55), 0.0, 0.34),
-        marrow = Solid(Color(0.33, 0.115, 0.085), 0.0, 0.5),
+        fat = Solid(Color(0.86, 0.74, 0.56), 0.0, 0.55),
+        meat = Solid(Color(0.40, 0.16, 0.11), 0.0, 0.52),
+        bone = Solid(Color(0.80, 0.74, 0.60), 0.0, 0.34),
+        marrow = Solid(Color(0.34, 0.12, 0.09), 0.0, 0.5),
     }
     prop_ = BuildProp()
     print("[清馨] 卤猪脚模型与皮肤贴图已生成")
