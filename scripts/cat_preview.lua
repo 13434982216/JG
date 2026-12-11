@@ -10,6 +10,7 @@ local catNode_
 local cameraNode_
 local elapsed_ = 0.0
 local posed_ = false
+local sleepPrinted_ = false
 local baseY_ = 0.0
 
 ---@class BoneInfo
@@ -154,6 +155,10 @@ function HandleUpdate(eventType, eventData)
         -- 睡觉：四肢骨骼缩进身体，整体压低成猫饼，头压低侧转
         local p = catNode_.position
         catNode_.position = Vector3(p.x, baseY_ - 0.13, p.z)
+        if not sleepPrinted_ then
+            sleepPrinted_ = true
+            print("[CatPreview] SLEEP_SCALE_V2")
+        end
         for _, name in ipairs({ "R_Thigh", "L_Thigh" }) do
             local b = bones_[name]
             if b ~= nil then
