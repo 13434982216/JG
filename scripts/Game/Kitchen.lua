@@ -1,6 +1,7 @@
 -- 开放式厨房（现代快餐）：玻璃隔断、两端可升降挡板门、点餐收银台、前台快餐槽、后墙灶台与炸炉
 local U = require("Game.Util")
 local Decals = require("Game.Decals")
+local BraisedPork = require("Game.BraisedPork")
 
 local Kitchen = {}
 
@@ -652,27 +653,17 @@ local function BuildEquipment(root, mats, atlas)
     stewSurfaceModel.material = brothMat
     stewSurfaceModel.castShadows = false
 
-    -- 几块露出汤面的猪脚（带小骨头）
-    for i, dz in ipairs({ -0.22, 0.0, 0.24 }) do
-        local px = stewCx + ((i % 2 == 0) and 0.1 or -0.11)
-        local pz = stewCz + dz
-        local n = root:CreateChild("StewPork" .. i)
-        n.position = Vector3(px, 1.385, pz)
-        n.scale = Vector3(1.35, 0.42, 0.98)
-        n.rotation = Quaternion(i * 37, Vector3.UP)
-        local nm = n:CreateComponent("StaticModel")
-        nm.model = SphereGeometry(0.1, 14, 10):ToModel()
-        nm.material = mats.pork
-        nm.castShadows = true
-
-        local bone = root:CreateChild("StewBone" .. i)
-        bone.position = Vector3(px + 0.038, 1.405, pz + 0.02)
-        bone.scale = Vector3(1.0, 0.8, 1.0)
-        local bm = bone:CreateComponent("StaticModel")
-        bm.model = SphereGeometry(0.028, 10, 8):ToModel()
-        bm.material = mats.porcelain
-        bm.castShadows = true
-    end
+    -- 锅里堆着的整只卤猪脚：两只横向叠在汤面，一只斜靠着，蹄尖露出汤面。
+    -- 每只都是独立节点（NoStaticMerge），后续可以用铁钩勾起、搬到菜板上剁。
+    BraisedPork.Spawn(root, "StewTrotterA",
+        Vector3(stewCx - 0.05, 1.352, stewCz - 0.19),
+        Quaternion(8, Vector3.UP) * Quaternion(90, Vector3.RIGHT))
+    BraisedPork.Spawn(root, "StewTrotterB",
+        Vector3(stewCx - 0.15, 1.372, stewCz + 0.02),
+        Quaternion(64, Vector3.UP) * Quaternion(88, Vector3.RIGHT))
+    BraisedPork.Spawn(root, "StewTrotterC",
+        Vector3(stewCx + 0.04, 1.205, stewCz + 0.12),
+        Quaternion(24, Vector3.RIGHT))
 
     -- 墙面挂杆 + 厨具模型（挂件离开墙面一段，避免被墙面/壁纸裁切）
     local railX = 11.94

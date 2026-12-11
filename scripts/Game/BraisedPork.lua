@@ -1,0 +1,344 @@
+-- 卤猪脚：程序化几何 + 程序化 PBR 皮肤贴图（卤汁焦糖色、毛孔、法线细节）
+-- 单只猪脚以「切口端」为原点，向 +Y 延伸约 24cm，便于后续用铁钩勾取、搬到菜板上剁。
+local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
+
+local BraisedPork = {}
+
+local LENGTH = 0.243
+local TEX_SIZE = 256
+
+---@type Material|nil
+local skinMaterial_
+---@type table<string, Material>|nil
+local materials_
+---@type PropBuilderProp|nil
+local prop_
+
+-- ===== 程序化皮肤贴图 =====
+
+---@param a number
+---@param b number
+---@param t number
+---@return number
+local function Lerp(a, b, t)
+    return a + (b - a) * t
+end
+
+---@param v number
+---@param lo number
+---@param hi number
+---@return number
+local function Clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+---@param edge0 number
+---@param edge1 number
+---@param x number
+---@return number
+local function SmoothStep(edge0, edge1, x)
+    local t = Clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+end
+
+--- 32 位整数哈希，平铺噪声的随机源
+---@param ix integer
+---@param iy integer
+---@return number
+local function Hash2(ix, iy)
+    local n = (ix * 374761393 + iy * 668265263) & 0xffffffff
+    n = (n ~ (n >> 13)) & 0xffffffff
+    n = (n * 1274126177) & 0xffffffff
+    n = (n ~ (n >> 16)) & 0xffffffff
+    return (n & 0x7fffffff) / 2147483647.0
+end
+
+--- 可平铺的值噪声（period 为整数，采样范围 0..period 时首尾衔接）
+---@param x number
+---@param y number
+---@param period integer
+---@return number
+local function SmoothNoise(x, y, period)
+    local xi = math.floor(x)
+    local yi = math.floor(y)
+    local fx = x - xi
+    local fy = y - yi
+    local sx = fx * fx * (3.0 - 2.0 * fx)
+    local sy = fy * fy * (3.0 - 2.0 * fy)
+    local x0 = xi % period
+    local y0 = yi % period
+    local x1 = (x0 + 1) % period
+    local y1 = (y0 + 1) % period
+    local a = Hash2(x0, y0)
+    local b = Hash2(x1, y0)
+    local c = Hash2(x0, y1)
+    local d = Hash2(x1, y1)
+    local ab = a + (b - a) * sx
+    local cd = c + (d - c) * sx
+    return ab + (cd - ab) * sy
+end
+
+--- 四倍频分形噪声，u/v 均在 0..1 内
+---@param u number
+---@param v number
+---@return number
+local function Fbm(u, v)
+    local sum, amp, norm, p = 0.0, 1.0, 0.0, 4
+    for _ = 1, 4 do
+        sum = sum + amp * SmoothNoise(u * p, v * p, p)
+        norm = norm + amp
+        amp = amp * 0.5
+        p = p * 2
+    end
+    return sum / norm
+end
+
+---@param image Image
+---@param srgb boolean
+---@return Texture2D
+local function ImageToTexture(image, srgb)
+    local tex = Texture2D:new()
+    if srgb then
+        tex:SetSRGB(true)
+    end
+    tex:SetNumLevels(1)
+    tex:SetData(image, true)
+    return tex
+end
+
+--- 生成卤猪脚皮肤的三套贴图：albedo（sRGB）、ORM（AO/粗糙度/金属度）、法线
+---@return Texture2D albedo
+---@return Texture2D orm
+---@return Texture2D normal
+local function BakeSkinTextures()
+    local size = TEX_SIZE
+    ---@type number[]
+    local heights = {}
+    ---@type number[]
+    local bases = {}
+    ---@type number[]
+    local fines = {}
+    ---@type number[]
+    local pores = {}
+
+    for y = 0, size - 1 do
+        local v = y / size
+        for x = 0, size - 1 do
+            local u = x / size
+            local base = Fbm(u, v)
+            local fine = SmoothNoise(u * 48.0, v * 24.0, 48)
+            local pore = SmoothNoise(u * 120.0, v * 60.0, 120)
+            local idx = y * size + x + 1
+            bases[idx] = base
+            fines[idx] = fine
+            pores[idx] = pore
+            heights[idx] = base * 0.60 + fine * 0.25 + pore * 0.15
+        end
+    end
+
+    local albedoImg = Image.new()
+    albedoImg:SetSize(size, size, 4)
+    local ormImg = Image.new()
+    ormImg:SetSize(size, size, 4)
+    local normalImg = Image.new()
+    normalImg:SetSize(size, size, 4)
+
+    local normalStrength = 3.2
+    for y = 0, size - 1 do
+        local row = y * size
+        for x = 0, size - 1 do
+            local idx = row + x + 1
+            local base = bases[idx] or 0.5
+            local fine = fines[idx] or 0.5
+            local pore = pores[idx] or 0.0
+
+            -- 卤汁焦糖色：暗红棕 -> 琥珀色
+            local t = SmoothStep(0.22, 0.82, base)
+            local r, g, b
+            if t < 0.5 then
+                local k = t / 0.5
+                r = Lerp(0.16, 0.36, k)
+                g = Lerp(0.055, 0.135, k)
+                b = Lerp(0.028, 0.058, k)
+            else
+                local k = (t - 0.5) / 0.5
+                r = Lerp(0.36, 0.58, k)
+                g = Lerp(0.135, 0.30, k)
+                b = Lerp(0.058, 0.13, k)
+            end
+            -- 细颗粒感
+            local grain = (fine - 0.5) * 0.10
+            r = r + grain
+            g = g + grain * 0.7
+            b = b + grain * 0.5
+            -- 毛孔：稀疏暗点
+            local pk = SmoothStep(0.62, 0.92, pore)
+            local poreK = 1.0 - 0.24 * pk
+            r = Clamp(r * poreK, 0.0, 1.0)
+            g = Clamp(g * poreK, 0.0, 1.0)
+            b = Clamp(b * poreK, 0.0, 1.0)
+            albedoImg:SetPixel(x, y, Color(r, g, b, 1.0))
+
+            -- ORM：AO / 粗糙度 / 金属度
+            local ao = Clamp(0.80 + 0.20 * base - 0.12 * pk, 0.55, 1.0)
+            local rough = Clamp(0.34 - 0.14 * (t - 0.5) + 0.08 * (fine - 0.5) + 0.06 * pk, 0.16, 0.54)
+            ormImg:SetPixel(x, y, Color(ao, rough, 0.02, 1.0))
+
+            -- 法线：由高度场做中心差分（环绕平铺）
+            local xm = (x - 1) % size
+            local xp = (x + 1) % size
+            local ym = (y - 1) % size
+            local yp = (y + 1) % size
+            local hl = heights[ym * size + x + 1] or 0.0
+            local hr = heights[yp * size + x + 1] or 0.0
+            local hd = heights[row + xm + 1] or 0.0
+            local hu = heights[row + xp + 1] or 0.0
+            local nx = (hl - hr) * normalStrength
+            local ny = (hd - hu) * normalStrength
+            local len = math.sqrt(nx * nx + ny * ny + 1.0)
+            nx = nx / len
+            ny = ny / len
+            local nz = 1.0 / len
+            normalImg:SetPixel(x, y, Color(nx * 0.5 + 0.5, ny * 0.5 + 0.5, nz * 0.5 + 0.5, 1.0))
+        end
+    end
+
+    return ImageToTexture(albedoImg, true), ImageToTexture(ormImg, false), ImageToTexture(normalImg, false)
+end
+
+--- 卤猪脚皮肤材质：复用 TextureBaker 的 PBR 表面着色器，接自己的三套贴图
+---@return Material
+local function CreateSkinMaterial()
+    local albedo, orm, normal = BakeSkinTextures()
+    local mat = Material:new()
+    mat:SetSurfaceShader("urhox-libs/Rendering/TextureBaker/Shaders/BakedOpaque.shader")
+    mat:SetSurfaceTexture("albedo_map", albedo)
+    mat:SetSurfaceTexture("orm_map", orm)
+    mat:SetSurfaceTexture("normal_map", normal)
+    mat:SetShaderParameter("tint_color", Variant(Color(1, 1, 1, 1)))
+    mat:SetShaderParameter("tint_mode", Variant(0.0))
+    mat:SetShaderParameter("roughness_scale", Variant(1.0))
+    mat:SetShaderParameter("metallic_scale", Variant(1.0))
+    mat:SetShaderParameter("normal_strength", Variant(1.0))
+    mat:SetShaderParameter("uv_scale", Variant(Vector2(4.0, 1.0)))
+    mat:SetShaderParameter("macro_params", Variant(Vector4(0, 0, 0, 0)))
+    mat:SetShaderParameter("macro_ground", Variant(0.0))
+    return mat
+end
+
+--- 纯色 PBR 材质（骨、肉、髓）
+---@param color Color
+---@param metallic number
+---@param roughness number
+---@return Material
+local function Solid(color, metallic, roughness)
+    local material = Material:new()
+    material:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"))
+    material:SetShaderParameter("MatDiffColor", Variant(color))
+    material:SetShaderParameter("MatSpecColor", Variant(Color(0.35, 0.35, 0.35, 1.0)))
+    material:SetShaderParameter("Metallic", Variant(metallic))
+    material:SetShaderParameter("Roughness", Variant(roughness))
+    return material
+end
+
+--- 单只猪脚的几何体（切口端在 y=0，蹄尖朝 +Y）
+---@return PropBuilderProp
+local function BuildProp()
+    -- 侧轮廓：切口端粗、蹄部收细、末端带蹄包
+    local profile = {
+        { 0.000, 0.000 },
+        { 0.046, 0.000 },
+        { 0.049, 0.010 },
+        { 0.052, 0.030 },
+        { 0.055, 0.055 },
+        { 0.056, 0.085 },
+        { 0.054, 0.110 },
+        { 0.050, 0.135 },
+        { 0.046, 0.158 },
+        { 0.045, 0.172 },
+        { 0.050, 0.188 },
+        { 0.047, 0.205 },
+        { 0.040, 0.222 },
+        { 0.028, 0.234 },
+        { 0.013, 0.240 },
+        { 0.000, 0.243 },
+    }
+    ---@type Vector2[]
+    local pts = {}
+    for i, p in ipairs(profile) do
+        pts[i] = Vector2(p[1], p[2])
+    end
+
+    -- 主体：旋转成型后压扁一点、整体向 +Z 微弯，接近真实猪脚的弧度
+    local skin = LatheGeometry(pts, 30)
+    skin:Scale(1.0, 1.0, 0.84)
+    skin:Deform(function(x, y, z)
+        local t = y / LENGTH
+        return x, y, z + 0.045 * t * t
+    end)
+    skin:ComputeVertexNormals(true)
+
+    -- 蹄尖的两瓣（从皮下一路收拢到尖端）
+    local toeL = SphereGeometry(0.014, 12, 10):Scale(1.0, 1.2, 0.9):Translate(-0.009, 0.230, 0.039)
+    local toeR = SphereGeometry(0.014, 12, 10):Scale(1.0, 1.2, 0.9):Translate(0.009, 0.230, 0.039)
+
+    -- 切口：外围皮、粉色切肉、中心骨与骨髓
+    local meat = CircleGeometry(0.036, 24):ApplyQuaternion(Quaternion(-90, Vector3.RIGHT)):Translate(0, -0.001, 0)
+    local bone = CylinderGeometry(0.017, 0.016, 0.004, 18):Translate(0, -0.003, 0)
+    local marrow = CylinderGeometry(0.008, 0.0075, 0.004, 14):Translate(0, -0.006, 0)
+
+    local b = PropBuilder.new()
+    b:Add("skin", skin)
+    b:Add("skin", toeL)
+    b:Add("skin", toeR)
+    b:Add("meat", meat)
+    b:Add("bone", bone)
+    b:Add("marrow", marrow)
+    return b:Build()
+end
+
+--- 懒加载资源（贴图只生成一次）
+local function EnsureResources()
+    if prop_ ~= nil then
+        return
+    end
+    skinMaterial_ = CreateSkinMaterial()
+    materials_ = {
+        skin = skinMaterial_,
+        meat = Solid(Color(0.60, 0.31, 0.24), 0.0, 0.52),
+        bone = Solid(Color(0.90, 0.86, 0.74), 0.0, 0.35),
+        marrow = Solid(Color(0.52, 0.22, 0.17), 0.0, 0.55),
+    }
+    prop_ = BuildProp()
+    print("[清馨] 卤猪脚模型与皮肤贴图已生成")
+end
+
+--- 放置一只卤猪脚。pivot 在切口端，scale 为整体缩放。
+---@param parent Node
+---@param name string
+---@param position Vector3
+---@param rotation? Quaternion
+---@param scale? number
+---@return Node
+function BraisedPork.Spawn(parent, name, position, rotation, scale)
+    EnsureResources()
+    local prop = prop_
+    local mats = materials_
+    local node = parent:CreateChild(name)
+    node:AddTag("NoStaticMerge")
+    node.position = position
+    if rotation ~= nil then
+        node.rotation = rotation
+    end
+    if scale ~= nil and scale ~= 1.0 then
+        node.scale = Vector3(scale, scale, scale)
+    end
+    if prop ~= nil and mats ~= nil then
+        PropBuilder.Attach(node, prop, mats)
+    end
+    return node
+end
+
+return BraisedPork
