@@ -1,12 +1,16 @@
--- 前台餐槽里预先摆好的三道成品菜：直接用成品贴图铺在快餐盘底，不再拼几何模型
+-- 前台餐槽里预先摆好的三道成品菜：把成品贴图俯视投影到一块微拱的“菜堆”网格上
 local Tray = require("Game.Tray")
 
 local Dishes = {}
 
--- 菜品贴图不带盘，直接铺满槽内腔（0.454 x 0.524）
-local PLATE_SIZE = 0.48
--- 高出盘底一点点，避免与盘底共面闪烁
-local PLATE_LIFT = 0.004
+-- 菜堆外廓比槽内腔（0.454 x 0.524）略大，边缘高度趋近 0，正好顶到盘壁
+local FOOD_W = 0.48
+local FOOD_L = 0.54
+-- 中心堆高：盘壁高 0.052，菜堆顶到盘口附近
+local FOOD_H = 0.040
+-- 边缘离盘底的最小高度，避免与盘底共面闪烁
+local EDGE_LIFT = 0.006
+local GRID = 14
 
 ---@class DishSlot
 ---@field x number
@@ -29,17 +33,47 @@ local function DishMaterial(texturePath)
     return material
 end
 
---- 在盘底铺一张菜品贴图
+--- 菜堆高度：中间最高，四周平滑落到盘底
+---@param u number 归一化横坐标 [-1, 1]
+---@param v number 归一化纵坐标 [-1, 1]
+---@return number
+local function MoundHeight(u, v)
+    local flat = (1.0 - u * u) * (1.0 - v * v)
+    -- 一点起伏，避免整个菜面像一张绷平的图
+    local ripple = 1.0 + 0.15 * math.sin(5.7 * u + 0.9) * math.cos(4.9 * v - 0.4)
+    return Tray.FloorTop() + EDGE_LIFT + FOOD_H * flat * ripple
+end
+
+--- 把菜品贴图俯视投影到微拱网格上，看起来像堆满一整盘菜
 ---@param parent Node
 ---@param texturePath string
-local function BuildTexture(parent, texturePath)
-    local node = parent:CreateChild("DishPlate")
-    node.position = Vector3(0, Tray.FloorTop() + PLATE_LIFT, 0)
-    node.scale = Vector3(PLATE_SIZE, 1, PLATE_SIZE)
-    local model = node:CreateComponent("StaticModel")
-    model.model = cache:GetResource("Model", "Models/Plane.mdl")
-    model.material = DishMaterial(texturePath)
-    model.castShadows = false
+local function BuildMound(parent, texturePath)
+    local node = parent:CreateChild("DishMound")
+    local geometry = node:CreateComponent("CustomGeometry")
+    geometry.castShadows = false
+    geometry.material = DishMaterial(texturePath)
+    geometry:BeginGeometry(0, TRIANGLE_LIST)
+
+    local halfW = FOOD_W * 0.5
+    local halfL = FOOD_L * 0.5
+    ---@param ix integer
+    ---@param iz integer
+    local function Vertex(ix, iz)
+        local u = ix / GRID * 2.0 - 1.0
+        local v = iz / GRID * 2.0 - 1.0
+        geometry:DefineVertex(Vector3(u * halfW, MoundHeight(u, v), v * halfL))
+        geometry:DefineNormal(Vector3.UP)
+        geometry:DefineTexCoord(Vector2(u * 0.5 + 0.5, v * 0.5 + 0.5))
+    end
+
+    -- 非索引三角列表：每个格子按 (左下, 左上, 右下) / (右下, 左上, 右上) 保证正面朝 +Y
+    for iz = 0, GRID - 1 do
+        for ix = 0, GRID - 1 do
+            Vertex(ix, iz); Vertex(ix, iz + 1); Vertex(ix + 1, iz)
+            Vertex(ix + 1, iz); Vertex(ix, iz + 1); Vertex(ix + 1, iz + 1)
+        end
+    end
+    geometry:Commit()
 end
 
 --- 在前台三个空槽里摆好成品菜（占用槽位，避免玩家再往这些槽里放托盘）
@@ -62,7 +96,7 @@ function Dishes.Build(root, mats, slots)
             node.position = Vector3(slot.x, Tray.RestY(), slot.z)
             node.rotation = Quaternion()
             Tray.BuildEmpty(node, mats)
-            BuildTexture(node, entry.texture)
+            BuildMound(node, entry.texture)
             Tray.MarkOccupied(entry.index)
         end
     end
