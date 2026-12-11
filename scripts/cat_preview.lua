@@ -12,6 +12,7 @@ local elapsed_ = 0.0
 local posed_ = false
 local sleepPrinted_ = false
 local baseY_ = 0.0
+local frame_ = 0
 
 ---@class BoneInfo
 ---@field node Node
@@ -146,12 +147,14 @@ end
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     elapsed_ = elapsed_ + dt
+    frame_ = frame_ + 1
+    local sleeping = frame_ <= 250
     if not posed_ and elapsed_ > 0.05 then
         posed_ = true
         print("[CatPreview] 标定姿势已应用")
     end
 
-    if elapsed_ > 0.05 and elapsed_ < 2.2 then
+    if sleeping then
         -- 睡觉：四肢骨骼缩进身体，整体压低成猫饼，头压低侧转
         local p = catNode_.position
         catNode_.position = Vector3(p.x, baseY_ - 0.13, p.z)
@@ -183,7 +186,7 @@ function HandleUpdate(eventType, eventData)
         SetRot("L_Hand", bones_["L_Hand"].axisX, 0.0)
         SetRot("NeckTwist01", bones_["NeckTwist01"].axisX, 20.0)
         SetRot2("Head", bones_["Head"].axisX, 24.0, bones_["Head"].axisUp, 40.0)
-    elseif elapsed_ >= 2.2 then
+    elseif not sleeping then
         -- 抬头看人：四腿站直，头颈上抬
         local p = catNode_.position
         catNode_.position = Vector3(p.x, baseY_, p.z)
