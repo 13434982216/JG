@@ -10,13 +10,11 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 90.0
-local pitch_ = 28.0
+local yaw_ = 150.0
+local pitch_ = -3.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
-local debugTimer_ = 0.0
-local debugChops_ = 0
 
 local CONFIG = {
     Title = "清馨快餐店",
@@ -55,7 +53,6 @@ function Start()
     CreateScene()
     SetupCamera()
     Restaurant.Build(scene_)
-    Restaurant.HookTrotter() -- 调试：自动勾一只
     CreateRain()
     CreateUI()
     CreateTouchControls()
@@ -121,7 +118,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(10.35, 1.7, 3.9)
+    cameraNode_.position = Vector3(0, EYE_HEIGHT, 6.3)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
@@ -340,11 +337,6 @@ end
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
-    debugTimer_ = debugTimer_ + dt
-    if debugChops_ < 3 and debugTimer_ > 2.0 + debugChops_ then
-        debugChops_ = debugChops_ + 1
-        Restaurant.ChopTrotter()
-    end
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)
