@@ -5,13 +5,15 @@ local Cat = require("Game.Cat")
 local scene_
 ---@type Node
 local cameraNode_
+---@type Camera
+local camera_
 local frame_ = 0
 
 local LOOK_POS = Vector3(7.3, 1.30, 6.4)
 local LOOK_AT = Vector3(9.9, 0.35, 6.9)
-local WALK_POS = Vector3(3.0, 1.70, 2.0)
-local WALK_AT = Vector3(9.0, 0.30, 2.0)
-local SLEEP_POS = Vector3(6.5, 0.95, 5.3)
+local WALK_POS = Vector3(5.6, 1.60, 5.7)
+local WALK_AT = Vector3(9.2, 0.35, 6.2)
+local SLEEP_POS = Vector3(7.0, 0.80, 4.9)
 local SLEEP_AT = Vector3(10.0, 0.28, 7.6)
 local FAR_POS = Vector3(0.0, 1.70, 0.0)
 local FAR_AT = Vector3(10.0, 0.30, 6.0)
@@ -52,7 +54,8 @@ function Start()
     cameraNode_.position = LOOK_POS
     cameraNode_:LookAt(LOOK_AT)
     local camera = cameraNode_:CreateComponent("Camera")
-    camera.fov = 45.0
+    camera_ = camera
+    camera.fov = 40.0
     camera.farClip = 100.0
     renderer:SetViewport(0, Viewport:new(scene_, camera))
 
@@ -67,6 +70,7 @@ function HandleUpdate(eventType, eventData)
     frame_ = frame_ + 1
 
     if frame_ < 120 then
+        camera_.fov = 40.0
         cameraNode_.position = LOOK_POS
         cameraNode_:LookAt(LOOK_AT)
         Cat.Update(cameraNode_, math.max(dt, 1.0 / 30.0))
@@ -74,6 +78,7 @@ function HandleUpdate(eventType, eventData)
         if frame_ == 120 then
             print("[CatScenePreview] 进入 WALK 阶段")
         end
+        camera_.fov = 38.0
         cameraNode_.position = WALK_POS
         cameraNode_:LookAt(WALK_AT)
         Cat.Update(cameraNode_, math.max(dt, 1.0 / 30.0))
@@ -86,6 +91,7 @@ function HandleUpdate(eventType, eventData)
                 Cat.Update(cameraNode_, 1.0 / 60.0)
             end
         end
+        camera_.fov = 30.0
         cameraNode_.position = SLEEP_POS
         cameraNode_:LookAt(SLEEP_AT)
         Cat.Update(cameraNode_, math.max(dt, 1.0 / 30.0))
