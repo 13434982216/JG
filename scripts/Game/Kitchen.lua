@@ -379,18 +379,18 @@ local function BuildPepperModel(root)
     local geometry = prototype:CreateComponent("CustomGeometry")
     geometry:BeginGeometry(0, TRIANGLE_LIST)
 
-    local rings = 18
+    local rings = 20
     local segs = 14
-    local length = 0.112
-    local radius = 0.028
-    local bend = 0.016
+    local length = 0.132
+    local radius = 0.0195
+    local bend = 0.022
 
     ---@param t number 0 根部 .. 1 尖端
     ---@param a number 截面角
     ---@return Vector3
     local function Surface(t, a)
         local shape = 0.05 + 0.95 * math.max(math.sin(math.pi * (0.18 + 0.82 * t)), 0.0)
-        local ridge = 1.0 + 0.10 * math.cos(3.0 * a + 0.6)
+        local ridge = 1.0 + 0.13 * math.cos(3.0 * a + 0.6)
         local rr = radius * shape * ridge
         return Vector3(bend * math.sin(math.pi * t) + math.cos(a) * rr,
             math.sin(a) * rr, (t - 0.5) * length)
@@ -512,18 +512,18 @@ local function BuildProduceBaskets(root, mats)
 
     -- 青椒：细长微弯的真实尖椒模型 + 深绿蒂
     local pepperModel = BuildPepperModel(root)
-    local pepperStemModel = CylinderGeometry(0.006, 0.009, 0.020, 8):ToModel()
-    local pepperCollarModel = CylinderGeometry(0.017, 0.021, 0.010, 10):ToModel()
+    local pepperStemModel = CylinderGeometry(0.005, 0.007, 0.018, 8):ToModel()
+    local pepperCollarModel = CylinderGeometry(0.014, 0.017, 0.010, 10):ToModel()
     local pepperOffsets = {
         { -0.105, -0.080, 18, 1.00 }, { -0.010, -0.105, -32, 1.08 }, { 0.095, -0.060, 58, 0.94 },
         { 0.120, 0.055, -44, 1.04 }, { 0.030, 0.108, 14, 0.98 }, { -0.075, 0.098, -66, 1.06 },
         { -0.125, 0.015, 44, 0.96 }, { -0.010, -0.005, -6, 1.02 }, { 0.062, 0.018, 76, 0.92 },
     }
     for i, o in ipairs(pepperOffsets) do
-        local y = BASKET_CY + 0.072 + (i % 3) * 0.012
+        local y = BASKET_CY + 0.078 + (i % 3) * 0.012
         local yaw = o[3]
         local lenScale = o[4]
-        local halfLen = 0.056 * lenScale
+        local halfLen = 0.066 * lenScale
         local dir = math.rad(yaw)
         local dx, dz = math.sin(dir), math.cos(dir)
         Place("Pepper" .. i, pepperModel, pepperMat,
