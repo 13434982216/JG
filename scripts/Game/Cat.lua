@@ -453,8 +453,8 @@ function Cat.Update(cameraNode, dt)
             turnSlow = math.max(0.30, math.cos(ShortestAngle(c.heading, desiredHeading)))
         end
         if c.state == "goto_bed" and targetDist ~= nil then
-            -- 接近猫窝时减速，避免绕圈
-            speed = speed * math.min(1.0, targetDist / 0.5)
+            -- 接近猫窝时稍微减速，趴下更自然
+            speed = speed * math.min(1.0, targetDist / 0.15)
         end
         local step = speed * dt * turnSlow
         if targetDist ~= nil then
