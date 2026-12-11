@@ -194,6 +194,9 @@ function SetupCamera()
     camera.nearClip = 0.15
     camera.farClip = 300.0
 
+    -- 听者跟随相机，猫叫等 SoundSource3D 才有距离和方位
+    audio.listener = cameraNode_:CreateComponent("SoundListener") --[[@as SoundListener]]
+
     renderer:SetViewport(0, Viewport:new(scene_, camera))
 end
 

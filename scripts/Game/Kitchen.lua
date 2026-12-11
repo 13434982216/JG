@@ -929,20 +929,57 @@ local function BuildPantryCorner(root, mats, atlas)
     AddCanister(10.75, 2.13, 7.68, mats.rice, "label_sugar")
     AddCanister(11.1, 2.13, 7.68, mats.foodRed, "label_bean")
 
-    -- 底层猫窝：软垫（蓝猫的床，猫由 Cat 模块驱动）
-    local catX, catZ = 4.9, 7.0
+    -- 底层猫窝：一只钢丝网盆，盆里放软垫（蓝猫的床，猫由 Cat 模块驱动）
+    local catX, catZ = 9.0, 7.60
+    local wireMat = mats.blackMetal
 
-    local bed = root:CreateChild("CatBed")
-    bed.position = Vector3(catX, 0.04, catZ)
-    local bedModel = bed:CreateComponent("StaticModel")
-    bedModel.model = CylinderGeometry(0.44, 0.40, 0.08, 24):ToModel()
-    bedModel.material = mats.clothDark
-    bedModel.castShadows = true
+    --- 盆身的水平钢丝圈
+    ---@param y number
+    ---@param radius number
+    ---@param wire number
+    local function AddBasketRing(y, radius, wire)
+        local node = root:CreateChild("CatBasketRing")
+        node.position = Vector3(catX, y, catZ)
+        node.rotation = Quaternion(90, Vector3.RIGHT)
+        local model = node:CreateComponent("StaticModel")
+        model.model = TorusGeometry(radius, wire, 6, 28):ToModel()
+        model.material = wireMat
+        model.castShadows = true
+    end
 
+    -- 盆身下窄上宽，盆沿比盆底粗一点
+    local bottomR, topR = 0.26, 0.342
+    local bottomY, topY = 0.014, 0.204
+    AddBasketRing(bottomY, bottomR, 0.005)
+    AddBasketRing(0.062, 0.282, 0.0045)
+    AddBasketRing(0.108, 0.298, 0.0045)
+    AddBasketRing(0.154, 0.318, 0.0045)
+    AddBasketRing(topY, topR, 0.007)
+
+    -- 竖向钢丝：绕一圈把盆底和盆沿连起来
+    local strutHeight = topY - bottomY
+    local strutSlant = topR - bottomR
+    local strutLen = math.sqrt(strutHeight * strutHeight + strutSlant * strutSlant)
+    local strutTilt = math.deg(math.atan(strutSlant / strutHeight))
+    local midR = (bottomR + topR) * 0.5
+    for i = 0, 15 do
+        local a = i * math.pi * 2.0 / 16.0
+        local sx = math.sin(a)
+        local sz = math.cos(a)
+        local node = root:CreateChild("CatBasketWire")
+        node.position = Vector3(catX + sx * midR, (bottomY + topY) * 0.5, catZ + sz * midR)
+        node.rotation = Quaternion(strutTilt, Vector3(sz, 0, -sx))
+        local model = node:CreateComponent("StaticModel")
+        model.model = CylinderGeometry(0.0042, 0.0042, strutLen, 6):ToModel()
+        model.material = wireMat
+        model.castShadows = true
+    end
+
+    -- 盆里的软垫，垫面高度对齐 Cat.BED_TOP
     local cushion = root:CreateChild("CatCushion")
-    cushion.position = Vector3(catX, 0.075, catZ)
+    cushion.position = Vector3(catX, 0.06, catZ)
     local cushionModel = cushion:CreateComponent("StaticModel")
-    cushionModel.model = CylinderGeometry(0.38, 0.38, 0.05, 24):ToModel()
+    cushionModel.model = CylinderGeometry(0.27, 0.27, 0.08, 28):ToModel()
     cushionModel.material = mats.fabricCream
     cushionModel.castShadows = true
 

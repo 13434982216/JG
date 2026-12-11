@@ -10,21 +10,23 @@ local MODEL_YAW_OFFSET = math.rad(41)
 local BODY_LATERAL = Quaternion(-math.deg(MODEL_YAW_OFFSET), Vector3.UP) * Vector3(1, 0, 0)
 
 local TARGET_LENGTH = 0.62
-local MOVE_SPEED = 0.30
-local BED_SPEED = 0.24
+local MOVE_SPEED = 0.42
+local BED_SPEED = 0.34
 local TURN_RATE = 2.4
-local NEAR_DISTANCE = 3.6
+local NEAR_DISTANCE = 3.0
 local MEOW_DISTANCE = 6.0
 -- 头部可转到的角度；超出后身体才慢慢跟着转，避免整只猫死板地拧过去
 local LOOK_BODY_LIMIT = 0.95
 local LOOK_BODY_TURN_SCALE = 0.25
-local WAYPOINT_REACH = 0.26
-local SLEEP_DISTANCE = 7.0
-local SLEEP_AFTER = 12.0
-local WAKE_DISTANCE = 3.8
+local WAYPOINT_REACH = 0.24
+local WAKE_DISTANCE = 3.0
+local WAKE_TIME = 0.9
+-- 平时团在窝里，隔一阵子才出去走一小圈
+local REST_MIN, REST_MAX = 80.0, 130.0
+local FIRST_REST_MIN, FIRST_REST_MAX = 22.0, 40.0
 
--- 猫窝（餐厅大厅东南角，对应 Kitchen.BuildPantryCorner 里的 CatBed/CatCushion）
-local BED_X, BED_Z = 4.9, 7.0
+-- 猫窝（厨房货架底层，对应 Kitchen.BuildPantryCorner 里的钢丝网盆）
+local BED_X, BED_Z = 9.0, 7.60
 local BED_TOP = 0.10
 local SLEEP_DROP = 0.13
 local SLEEP_HEADING = math.pi
@@ -33,19 +35,13 @@ local SLEEP_HEADING = math.pi
 ---@field x number
 ---@field z number
 
+-- 出窝溜达的路线：从厨房挡板门下穿到餐厅，再原路返回猫窝
 ---@type CatWaypoint[]
-local WAYPOINTS = {
-    { x = 4.8, z = 6.9 },
-    { x = 4.8, z = 2.0 },
-    { x = 4.8, z = -2.0 },
-    { x = 4.8, z = -6.5 },
-    { x = 1.2, z = -6.8 },
-    { x = -1.8, z = -6.8 },
-    { x = -1.8, z = -3.2 },
-    { x = -1.8, z = -0.2 },
-    { x = -1.8, z = 2.8 },
-    { x = -0.5, z = 6.9 },
-    { x = 2.2, z = 6.9 },
+local STROLL_POINTS = {
+    { x = 7.2, z = 7.05 },  -- 厨房侧，挡板门前
+    { x = 4.9, z = 6.5 },   -- 穿过挡板门进入餐厅
+    { x = -1.6, z = 5.4 },  -- 餐厅南侧过道
+    { x = -5.35, z = 2.1 }, -- 桌子之间的过道
 }
 
 ---@class CatBone
@@ -61,26 +57,26 @@ local WAYPOINTS = {
 ---@field baseY number
 ---@field bones table<string, CatBone>
 ---@field state string
----@field target integer
 ---@field heading number
 ---@field walkPhase number
 ---@field animTime number
 ---@field idleTimer number
----@field awayTimer number
+---@field restTimer number
 ---@field meowTimer number
 ---@field wakeTimer number
+---@field wakeNext string
 ---@field lookTimer number
 ---@field lookCooldown number
----@field napTimer number
----@field bedVisitCooldown number
----@field bedVisit boolean
+---@field lookFrom string
+---@field strollPath CatWaypoint[]
+---@field strollIndex integer
 ---@field moveBlend number
 ---@field shuffleBlend number
 ---@field lookBlend number
 ---@field sleepBlend number
 ---@field idleBlend number
 ---@field sound Sound|nil
----@field source SoundSource|nil
+---@field source SoundSource3D|nil
 
 ---@type CatRuntime|nil
 local runtime_
@@ -212,9 +208,6 @@ function Cat.Build(root)
     local s = TARGET_LENGTH / bb.size.z
     node.scale = Vector3(s, s, s)
     local baseY = -bb.min.y * s
-    local startWp = WAYPOINTS[1] --[[@as CatWaypoint]]
-    node.position = Vector3(startWp.x, baseY, startWp.z)
-    node.rotation = Quaternion()
 
     local animated = node:CreateComponent("AnimatedModel")
     animated:SetModel(mesh)
@@ -233,38 +226,44 @@ function Cat.Build(root)
         CaptureBone(skel, name, bones)
     end
 
-    local heading = -math.pi * 0.5
+    -- 一开始就团在窝里睡觉
+    local heading = SLEEP_HEADING
+    node.position = Vector3(BED_X, baseY + BED_TOP - SLEEP_DROP, BED_Z)
     node.rotation = Quaternion(math.deg(heading + MODEL_YAW_OFFSET), Vector3.UP)
 
     ---@type Sound
     local sound = cache:GetResource("Sound", MEOW_PATH)
-    local source = node:CreateComponent("SoundSource")
-    source.soundType = SOUND_EFFECT
-    source.gain = 1.0
+    local source = node:CreateComponent("SoundSource3D") --[[@as SoundSource3D]]
+    if source ~= nil then
+        source.soundType = SOUND_EFFECT
+        source.gain = 1.0
+        -- 近处不衰减、超过 16m 听不见，猫叫从猫所在的位置传出
+        source:SetDistanceAttenuation(1.2, 16.0, 1.0)
+    end
 
     runtime_ = {
         node = node,
         animatedModel = animated,
         baseY = baseY,
         bones = bones,
-        state = "patrol",
-        target = 2,
+        state = "rest",
         heading = heading,
         walkPhase = 0.0,
         animTime = 0.0,
         idleTimer = 0.0,
-        awayTimer = 0.0,
-        meowTimer = 2.0,
+        restTimer = FIRST_REST_MIN + math.random() * (FIRST_REST_MAX - FIRST_REST_MIN),
+        meowTimer = 0.0,
         wakeTimer = 0.0,
+        wakeNext = "look",
         lookTimer = 0.0,
         lookCooldown = 0.0,
-        napTimer = 0.0,
-        bedVisitCooldown = 10.0,
-        bedVisit = false,
+        lookFrom = "rest",
+        strollPath = {},
+        strollIndex = 1,
         moveBlend = 0.0,
         shuffleBlend = 0.0,
         lookBlend = 0.0,
-        sleepBlend = 0.0,
+        sleepBlend = 1.0,
         idleBlend = 0.0,
         sound = sound,
         source = source,
@@ -276,6 +275,20 @@ function Cat.Build(root)
     end
 end
 
+--- 出窝路线：走到第 2 或第 3 个点，再原路返回
+---@return CatWaypoint[]
+local function BuildStrollPath()
+    local count = 2 + math.random(0, 1)
+    local path = {}
+    for i = 1, count do
+        path[#path + 1] = STROLL_POINTS[i]
+    end
+    for i = count - 1, 1, -1 do
+        path[#path + 1] = STROLL_POINTS[i]
+    end
+    return path
+end
+
 ---@param c CatRuntime
 ---@param dt number
 ---@param dx number
@@ -284,33 +297,28 @@ end
 ---@return boolean, number|nil, number|nil
 local function UpdateBehaviour(c, dt, dx, dz, dist)
     local near = dist <= NEAR_DISTANCE
-    local far = dist >= SLEEP_DISTANCE
     local moving = false
     local desiredHeading = nil
     local targetDist = nil
     local yawToPlayer = YawTo(dx, dz)
 
     c.lookCooldown = math.max(0.0, c.lookCooldown - dt)
-    c.bedVisitCooldown = math.max(0.0, c.bedVisitCooldown - dt)
 
-    if c.state == "sleep" then
-        if dist <= WAKE_DISTANCE then
+    if c.state == "rest" then
+        targetDist = dist
+        if dist <= WAKE_DISTANCE and c.lookCooldown <= 0.0 then
             c.state = "wake"
             c.wakeTimer = 0.0
-            c.awayTimer = 0.0
-            print(string.format("[清馨] 蓝猫被吵醒：距离 %.2f", dist))
+            c.wakeNext = "look"
+            print(string.format("[清馨] 蓝猫被走近的玩家弄醒：距离 %.2f", dist))
             Meow(c)
-        end
-    elseif c.state == "nap" then
-        c.napTimer = c.napTimer - dt
-        if dist <= WAKE_DISTANCE or c.napTimer <= 0.0 then
-            c.state = "wake"
-            c.wakeTimer = 0.0
-            if dist <= WAKE_DISTANCE then
-                print(string.format("[清馨] 蓝猫午睡被打断：距离 %.2f", dist))
-                Meow(c)
-            else
-                print("[清馨] 蓝猫睡醒了")
+        elseif c.restTimer > 0.0 then
+            c.restTimer = c.restTimer - dt
+            if c.restTimer <= 0.0 then
+                c.state = "wake"
+                c.wakeTimer = 0.0
+                c.wakeNext = "stroll"
+                print("[清馨] 蓝猫伸个懒腰，出去走走")
             end
         end
     elseif c.state == "wake" then
@@ -320,52 +328,72 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
             desiredHeading = yawToPlayer
         end
         targetDist = dist
-        if c.wakeTimer >= 0.9 then
-            if near and c.lookCooldown <= 0.0 then
+        if c.wakeTimer >= WAKE_TIME then
+            if c.wakeNext == "look" then
                 c.state = "look"
-                c.lookTimer = 2.5 + math.random() * 2.0
-                c.meowTimer = 0.0
+                c.lookTimer = 2.5 + math.random() * 1.5
+                c.meowTimer = 0.8 + math.random()
+                c.lookFrom = "rest"
             else
-                c.state = "patrol"
+                c.state = "stroll"
+                c.strollPath = BuildStrollPath()
+                c.strollIndex = 1
+                c.lookCooldown = 4.0 + math.random() * 3.0
             end
         end
-    else
-        -- 看人只持续一小会儿，看够了就继续逛；冷却结束前不会一直盯着
-        if c.state == "look" then
-            c.lookTimer = c.lookTimer - dt
-            if not near then
-                c.state = "patrol"
-                c.lookCooldown = 3.0 + math.random() * 2.0
-            elseif c.lookTimer <= 0.0 then
-                c.state = "patrol"
-                c.lookCooldown = 7.0 + math.random() * 6.0
+    elseif c.state == "look" then
+        c.lookTimer = c.lookTimer - dt
+        if dist > NEAR_DISTANCE + 1.2 or c.lookTimer <= 0.0 then
+            c.lookCooldown = 8.0 + math.random() * 6.0
+            if c.lookFrom == "rest" then
+                c.state = "rest"
+            elseif c.strollIndex <= #c.strollPath then
+                c.state = "stroll"
             else
-                -- 身子停住，主要用头颈看玩家；玩家转到头够不着时才慢慢转身
-                if math.abs(ShortestAngle(c.heading, yawToPlayer)) > LOOK_BODY_LIMIT then
-                    c.heading = TurnToward(c.heading, yawToPlayer, TURN_RATE * LOOK_BODY_TURN_SCALE * dt)
-                    desiredHeading = yawToPlayer
-                end
-                targetDist = dist
+                c.state = "goto_bed"
             end
-        elseif c.state ~= "goto_bed" and near and c.lookCooldown <= 0.0 then
+        else
+            -- 身子停住，主要用头颈看玩家；玩家转到头够不着时才慢慢转身
+            if math.abs(ShortestAngle(c.heading, yawToPlayer)) > LOOK_BODY_LIMIT then
+                c.heading = TurnToward(c.heading, yawToPlayer, TURN_RATE * LOOK_BODY_TURN_SCALE * dt)
+                desiredHeading = yawToPlayer
+            end
+            targetDist = dist
+        end
+    else
+        -- 溜达途中被玩家吸引，停下来看一看
+        if (c.state == "stroll" or c.state == "idle") and near and c.lookCooldown <= 0.0 then
             c.state = "look"
             c.lookTimer = 2.5 + math.random() * 2.0
             c.meowTimer = 0.0
-            c.awayTimer = 0.0
-        end
-
-        if c.state == "patrol" or c.state == "idle" then
-            if near then
-                c.awayTimer = 0.0
-            elseif far then
-                c.awayTimer = c.awayTimer + dt
-                if c.awayTimer >= SLEEP_AFTER then
-                    c.state = "goto_bed"
-                    c.bedVisit = false
-                    print("[清馨] 蓝猫困了，回猫窝")
-                end
+            c.lookFrom = "stroll"
+            c.idleTimer = 0.0
+        elseif c.state == "stroll" then
+            local wp = c.strollPath[c.strollIndex]
+            if wp == nil then
+                c.state = "goto_bed"
             else
-                c.awayTimer = 0.0
+                local wx = wp.x - c.node.position.x
+                local wz = wp.z - c.node.position.z
+                local wd = math.sqrt(wx * wx + wz * wz)
+                if wd <= WAYPOINT_REACH then
+                    c.strollIndex = c.strollIndex + 1
+                    c.state = "idle"
+                    c.idleTimer = 0.7 + math.random() * 0.9
+                    if c.strollIndex > #c.strollPath then
+                        c.state = "goto_bed"
+                    end
+                else
+                    c.heading = TurnToward(c.heading, YawTo(wx, wz), TURN_RATE * dt)
+                    desiredHeading = YawTo(wx, wz)
+                    targetDist = wd
+                    moving = true
+                end
+            end
+        elseif c.state == "idle" then
+            c.idleTimer = c.idleTimer - dt
+            if c.idleTimer <= 0.0 then
+                c.state = "stroll"
             end
         end
 
@@ -375,49 +403,18 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
             local bd = math.sqrt(bx * bx + bz * bz)
             local toBed = YawTo(bx, bz)
             targetDist = bd
-            if bd <= 0.20 then
+            if bd <= 0.16 then
                 c.heading = SLEEP_HEADING
-                if c.bedVisit then
-                    c.state = "nap"
-                    c.napTimer = 5.0 + math.random() * 4.0
-                    print(string.format("[清馨] 蓝猫到猫窝趴一会儿：%.2f, %.2f", c.node.position.x, c.node.position.z))
-                else
-                    c.state = "sleep"
-                    print(string.format("[清馨] 蓝猫趴下睡觉：%.2f, %.2f", c.node.position.x, c.node.position.z))
-                end
+                c.state = "rest"
+                c.restTimer = REST_MIN + math.random() * (REST_MAX - REST_MIN)
+                c.lookCooldown = 4.0
+                print(string.format("[清馨] 蓝猫回窝趴下：%.2f, %.2f", c.node.position.x, c.node.position.z))
             else
                 -- 最后 0.6m 一边靠近窝一边转到睡觉朝向，远的时候仍朝窝走，避免在窝外绕圈
                 local faceTarget = bd < 0.6 and SLEEP_HEADING or toBed
                 c.heading = TurnToward(c.heading, faceTarget, TURN_RATE * dt)
                 desiredHeading = toBed
                 moving = true
-            end
-        elseif c.state == "patrol" then
-            local wp = WAYPOINTS[c.target] --[[@as CatWaypoint]]
-            local wx = wp.x - c.node.position.x
-            local wz = wp.z - c.node.position.z
-            local wd = math.sqrt(wx * wx + wz * wz)
-            if wd <= WAYPOINT_REACH then
-                c.target = (c.target % #WAYPOINTS) + 1
-                c.idleTimer = 1.0 + math.random() * 1.6
-                c.state = "idle"
-                -- 走着走着偶尔拐回猫窝趴一会儿
-                if c.bedVisitCooldown <= 0.0 and math.random() < 0.28 then
-                    c.bedVisitCooldown = 25.0 + math.random() * 20.0
-                    c.bedVisit = true
-                    c.state = "goto_bed"
-                    print("[清馨] 蓝猫溜达回猫窝")
-                end
-            else
-                c.heading = TurnToward(c.heading, YawTo(wx, wz), TURN_RATE * dt)
-                desiredHeading = YawTo(wx, wz)
-                targetDist = wd
-                moving = true
-            end
-        elseif c.state == "idle" then
-            c.idleTimer = c.idleTimer - dt
-            if c.idleTimer <= 0.0 then
-                c.state = "patrol"
             end
         end
     end
@@ -467,13 +464,13 @@ function Cat.Update(cameraNode, dt)
         end
         x = x + math.sin(moveHeading) * step
         z = z + math.cos(moveHeading) * step
-        c.walkPhase = c.walkPhase + dt * 7.5 * (0.55 + 0.45 * turnSlow)
+        c.walkPhase = c.walkPhase + dt * 7.5 * (0.55 + 0.45 * turnSlow) * (speed / MOVE_SPEED)
     end
 
     -- 行为权重
     c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
     c.lookBlend = Approach(c.lookBlend, c.state == "look" and 1.0 or 0.0, 4.0, dt)
-    local resting = c.state == "sleep" or c.state == "nap"
+    local resting = c.state == "rest"
     c.sleepBlend = Approach(c.sleepBlend, resting and 1.0 or 0.0, 1.2, dt)
     local idleTarget = (not moving and not resting and c.state ~= "look") and 1.0 or 0.0
     c.idleBlend = Approach(c.idleBlend, idleTarget, 3.0, dt)
@@ -557,20 +554,21 @@ function Cat.Update(cameraNode, dt)
     local bearing = ShortestAngle(c.heading, YawTo(dx, dz))
     bearing = math.min(math.max(bearing, -1.0), 1.0)
     local idleSway = math.sin(c.animTime * 0.9) * 0.07 * c.idleBlend
-    local headPitch = -upAngle * 0.78 * c.lookBlend + 0.42 * c.sleepBlend
+    local headPitch = -upAngle * 0.78 * c.lookBlend + 0.50 * c.sleepBlend
         + math.sin(phase) * 0.02 * walk
-    -- 看人主要靠转头：头多转一些，脖子补一点
-    local headYaw = bearing * 0.85 * c.lookBlend + idleSway + 0.72 * c.sleepBlend
-    local neckYaw = bearing * 0.35 * c.lookBlend
-    local neckPitch = -upAngle * 0.28 * c.lookBlend + 0.34 * c.sleepBlend
+    -- 看人主要靠转头；睡着时把头埋向身侧，团成一团
+    local headYaw = bearing * 0.85 * c.lookBlend + idleSway + 0.98 * c.sleepBlend
+    local neckYaw = bearing * 0.35 * c.lookBlend + 0.22 * c.sleepBlend
+    local neckPitch = -upAngle * 0.28 * c.lookBlend + 0.36 * c.sleepBlend
     SetBoneAngle2(c, "Head", headPitch, headYaw)
     SetBoneAngle2(c, "NeckTwist01", neckPitch, neckYaw)
 
     local breathe = math.sin(c.animTime * 2.1) * 0.010 * (1.0 - c.sleepBlend)
-    SetBoneAngle(c, "Spine01", breathe * c.idleBlend)
-    SetBoneAngle(c, "Spine02", breathe * 0.5)
+    -- 睡着时脊柱微微侧弯，配合收起的四肢把身体团起来
+    SetBoneAngle2(c, "Spine01", breathe * c.idleBlend, 0.10 * c.sleepBlend)
+    SetBoneAngle2(c, "Spine02", breathe * 0.5, 0.15 * c.sleepBlend)
 
-    -- 走路时身体保持平稳，只让四肢摆动；睡觉/午睡时下沉到垫子上
+    -- 走路时身体保持平稳，只让四肢摆动；睡觉时下沉到垫子上
     if resting then
         x, z = BED_X, BED_Z
     end
