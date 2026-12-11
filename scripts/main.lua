@@ -51,6 +51,7 @@ local doneTimer_ = 0.0
 local wasPlaced_ = false
 local wasCarried_ = false
 local carryGrace_ = 0.0
+local trayDbgTimer_ = 0.0
 local chopPanelVisible_ = true
 local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
@@ -521,6 +522,7 @@ local function SetSubtitle(text)
         subtitlePanel_:SetVisible(false)
         return
     end
+    print("[清馨] 字幕: " .. text)
     if subtitleLabel_ ~= nil then
         subtitleLabel_:SetText(text)
     end
@@ -531,6 +533,14 @@ end
 --- 餐盘阶段：端起、落槽、按钮显隐与字幕
 ---@param dt number
 function UpdateTrayPhase(dt)
+    trayDbgTimer_ = trayDbgTimer_ + dt
+    if trayDbgTimer_ >= 1.0 then
+        trayDbgTimer_ = trayDbgTimer_ - 1.0
+        print(string.format("[DBG] focus=%s onBoard=%s carried=%s pieces=%d ready=%s panelNil=%s sub=%s",
+            tostring(focusMode_), tostring(Tray.IsOnBoard()), tostring(Tray.IsCarried()),
+            Tray.PieceCount(), tostring(TrayReady()), tostring(subtitlePanel_ == nil),
+            tostring(subtitleText_)))
+    end
     -- 盘子落进槽位后提示上菜完成
     local placedNow = Tray.IsPlaced()
     if placedNow and not wasPlaced_ then
