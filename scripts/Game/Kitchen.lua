@@ -307,6 +307,262 @@ local function BuildKitchenWallpaper(root, mats, atlas)
         Vector3(wallX - 0.02, y0 - 0.035, 0))
 end
 
+-- 紫皮洋葱与琥珀油瓶的两个额外纯色材质
+---@type Material|nil
+local onionMat_
+---@return Material
+local function OnionMaterial()
+    if onionMat_ == nil then
+        local m = Material:new()
+        m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"))
+        m:SetShaderParameter("MatDiffColor", Variant(Color(0.50, 0.22, 0.31, 1.0)))
+        m:SetShaderParameter("MatSpecColor", Variant(Color(0.35, 0.35, 0.35, 1.0)))
+        m:SetShaderParameter("Metallic", Variant(0.0))
+        m:SetShaderParameter("Roughness", Variant(0.42))
+        onionMat_ = m
+    end
+    return onionMat_
+end
+
+---@type Material|nil
+local amberMat_
+---@return Material
+local function AmberMaterial()
+    if amberMat_ == nil then
+        local m = Material:new()
+        m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"))
+        m:SetShaderParameter("MatDiffColor", Variant(Color(0.42, 0.20, 0.04, 1.0)))
+        m:SetShaderParameter("MatSpecColor", Variant(Color(0.55, 0.55, 0.55, 1.0)))
+        m:SetShaderParameter("Metallic", Variant(0.0))
+        m:SetShaderParameter("Roughness", Variant(0.16))
+        amberMat_ = m
+    end
+    return amberMat_
+end
+
+-- 备菜篮：水龙头左侧台面上的一排木条篮
+local BASKET_CX = 11.45
+local BASKET_CY = 0.962
+local BASKET_R = 0.228
+local BASKET_H = 0.15
+
+---@param root Node
+---@param mats GameMaterials
+---@param name string
+---@param cz number
+local function BuildProduceBasket(root, mats, name, cz)
+    local bottom = root:CreateChild(name .. "Bottom")
+    bottom.position = Vector3(BASKET_CX, BASKET_CY + 0.012, cz)
+    local bm = bottom:CreateComponent("StaticModel")
+    bm.model = CylinderGeometry(BASKET_R - 0.012, BASKET_R - 0.03, 0.024, 20):ToModel()
+    bm.material = mats.woodDark
+    bm.castShadows = true
+
+    for i = 0, 17 do
+        local a = i * math.pi * 2.0 / 18.0
+        local slat = root:CreateChild(name .. "Slat" .. i)
+        slat.position = Vector3(BASKET_CX + math.sin(a) * BASKET_R,
+            BASKET_CY + BASKET_H * 0.5 + 0.006, cz + math.cos(a) * BASKET_R)
+        slat.rotation = Quaternion(math.deg(a), Vector3.UP)
+        local sm = slat:CreateComponent("StaticModel")
+        sm.model = ChamferBoxGeometry(0.058, BASKET_H, 0.012, 0.004):ToModel()
+        sm.material = mats.woodLight
+        sm.castShadows = true
+    end
+
+    local rim = root:CreateChild(name .. "Rim")
+    rim.position = Vector3(BASKET_CX, BASKET_CY + BASKET_H + 0.006, cz)
+    rim.rotation = Quaternion(90, Vector3.RIGHT)
+    local rm = rim:CreateComponent("StaticModel")
+    rm.model = TorusGeometry(BASKET_R, 0.011, 8, 30):ToModel()
+    rm.material = mats.woodDark
+    rm.castShadows = true
+end
+
+--- 水龙头左侧台面：西红柿、青椒、洋葱各一篮
+---@param root Node
+---@param mats GameMaterials
+local function BuildProduceBaskets(root, mats)
+    local basketZ = { 5.30, 5.92, 6.54 }
+    BuildProduceBasket(root, mats, "TomatoBasket", basketZ[1])
+    BuildProduceBasket(root, mats, "PepperBasket", basketZ[2])
+    BuildProduceBasket(root, mats, "OnionBasket", basketZ[3])
+
+    ---@param name string
+    ---@param model Model
+    ---@param mat Material
+    ---@param x number
+    ---@param y number
+    ---@param z number
+    ---@param sx number
+    ---@param sy number
+    ---@param sz number
+    ---@param yaw number
+    ---@param tilt number
+    local function Place(name, model, mat, x, y, z, sx, sy, sz, yaw, tilt)
+        local n = root:CreateChild(name)
+        n.position = Vector3(x, y, z)
+        n.scale = Vector3(sx, sy, sz)
+        n.rotation = Quaternion(yaw, Vector3.UP) * Quaternion(tilt, Vector3.RIGHT)
+        local sm = n:CreateComponent("StaticModel")
+        sm.model = model
+        sm.material = mat
+        sm.castShadows = true
+    end
+
+    -- 西红柿：压圆的红球 + 顶上的绿蒂
+    local tomatoModel = SphereGeometry(1, 16, 12):ToModel()
+    local stemModel = CylinderGeometry(0.006, 0.005, 0.016, 6):ToModel()
+    local tomatoOffsets = {
+        { -0.095, -0.045 }, { -0.020, -0.105 }, { 0.075, -0.070 },
+        { 0.115, 0.035 }, { 0.040, 0.105 }, { -0.055, 0.095 },
+        { -0.125, 0.030 }, { 0.000, -0.020 },
+    }
+    for i, o in ipairs(tomatoOffsets) do
+        local cz = basketZ[1]
+        local y = BASKET_CY + 0.052 + (i % 3) * 0.012
+        local r = 0.042 + (i % 2) * 0.004
+        Place("Tomato" .. i, tomatoModel, mats.foodRed,
+            BASKET_CX + o[1], y, cz + o[2], r, r * 0.90, r, i * 37.0, 0)
+        Place("TomatoStem" .. i, stemModel, mats.leaf,
+            BASKET_CX + o[1], y + r * 0.90, cz + o[2], 1, 1, 1, 0, 0)
+    end
+    Place("TomatoTop", tomatoModel, mats.foodRed,
+        BASKET_CX + 0.005, BASKET_CY + 0.112, basketZ[1] - 0.005,
+        0.044, 0.040, 0.044, 20, 0)
+
+    -- 青椒：拉长的绿色椭球，横七竖八地堆着
+    local pepperModel = SphereGeometry(1, 14, 10):ToModel()
+    local pepperOffsets = {
+        { -0.100, -0.070, 12 }, { -0.010, -0.100, -28 }, { 0.090, -0.060, 55 },
+        { 0.120, 0.045, -40 }, { 0.030, 0.105, 18 }, { -0.070, 0.090, -62 },
+        { -0.125, 0.015, 40 }, { 0.000, 0.000, -8 }, { 0.060, 0.010, 72 },
+    }
+    for i, o in ipairs(pepperOffsets) do
+        local y = BASKET_CY + 0.055 + (i % 3) * 0.016
+        Place("Pepper" .. i, pepperModel, mats.foodGreen,
+            BASKET_CX + o[1], y, basketZ[2] + o[2],
+            0.032, 0.030, 0.076, o[3], (i % 3 - 1) * 12)
+    end
+    Place("PepperTop", pepperModel, mats.foodGreen,
+        BASKET_CX - 0.010, BASKET_CY + 0.118, basketZ[2] + 0.010,
+        0.030, 0.028, 0.072, 65, 10)
+
+    -- 洋葱：紫皮圆球 + 干枯的芽尖
+    local onionModel = SphereGeometry(1, 16, 12):ToModel()
+    local tipModel = ConeGeometry(0.012, 0.030, 8):ToModel()
+    local onionOffsets = {
+        { -0.095, -0.055 }, { -0.015, -0.100 }, { 0.080, -0.070 },
+        { 0.110, 0.035 }, { 0.035, 0.100 }, { -0.060, 0.090 }, { -0.115, 0.020 },
+    }
+    for i, o in ipairs(onionOffsets) do
+        local y = BASKET_CY + 0.055 + (i % 3) * 0.013
+        local r = 0.048 + (i % 2) * 0.004
+        Place("Onion" .. i, onionModel, OnionMaterial(),
+            BASKET_CX + o[1], y, basketZ[3] + o[2], r, r * 0.88, r, i * 47.0, 0)
+        Place("OnionTip" .. i, tipModel, mats.woodLight,
+            BASKET_CX + o[1], y + r * 0.90, basketZ[3] + o[2], 1, 1, 1, 0, 0)
+    end
+    Place("OnionTop", onionModel, OnionMaterial(),
+        BASKET_CX + 0.010, BASKET_CY + 0.115, basketZ[3] - 0.010,
+        0.050, 0.044, 0.050, 30, 0)
+end
+
+--- 灶台上方后墙的两层木架：油盐酱醋瓶瓶罐罐
+---@param root Node
+---@param mats GameMaterials
+local function BuildSpiceWall(root, mats)
+    local wallX = 11.86
+    local shelfYs = { 1.60, 2.12 }
+    for i, y in ipairs(shelfYs) do
+        U.Box(root, "SpiceShelf" .. i, Vector3(0.22, 0.038, 3.0), mats.woodDark,
+            Vector3(wallX, y, 0))
+        for j, bz in ipairs({ -1.32, -0.44, 0.44, 1.32 }) do
+            U.Box(root, "SpiceShelfBracket" .. i .. "_" .. j, Vector3(0.035, 0.12, 0.035),
+                mats.blackMetal, Vector3(wallX - 0.075, y - 0.08, bz))
+        end
+    end
+
+    --- 瓶子：圆柱瓶身 + 细颈 + 瓶盖
+    ---@param name string
+    ---@param shelfY number
+    ---@param z number
+    ---@param bodyMat Material
+    ---@param capMat Material
+    ---@param r number
+    ---@param h number
+    local function Bottle(name, shelfY, z, bodyMat, capMat, r, h)
+        local baseY = shelfY + 0.019
+        local body = root:CreateChild(name)
+        body.position = Vector3(wallX, baseY + h * 0.5, z)
+        local bm = body:CreateComponent("StaticModel")
+        bm.model = CylinderGeometry(r, r * 1.05, h, 16):ToModel()
+        bm.material = bodyMat
+        bm.castShadows = true
+
+        local neckH = h * 0.28
+        local neck = root:CreateChild(name .. "Neck")
+        neck.position = Vector3(wallX, baseY + h + neckH * 0.5 - 0.008, z)
+        local nm = neck:CreateComponent("StaticModel")
+        nm.model = CylinderGeometry(r * 0.42, r * 0.55, neckH, 14):ToModel()
+        nm.material = bodyMat
+        nm.castShadows = true
+
+        local cap = root:CreateChild(name .. "Cap")
+        cap.position = Vector3(wallX, baseY + h + neckH - 0.002, z)
+        local cm = cap:CreateComponent("StaticModel")
+        cm.model = CylinderGeometry(r * 0.46, r * 0.46, 0.024, 14):ToModel()
+        cm.material = capMat
+        cm.castShadows = true
+    end
+
+    --- 罐子：圆筒罐身 + 盖子
+    ---@param name string
+    ---@param shelfY number
+    ---@param z number
+    ---@param bodyMat Material
+    ---@param lidMat Material
+    ---@param r number
+    ---@param h number
+    local function Jar(name, shelfY, z, bodyMat, lidMat, r, h)
+        local baseY = shelfY + 0.019
+        local body = root:CreateChild(name)
+        body.position = Vector3(wallX, baseY + h * 0.5, z)
+        local bm = body:CreateComponent("StaticModel")
+        bm.model = CylinderGeometry(r, r * 0.94, h, 18):ToModel()
+        bm.material = bodyMat
+        bm.castShadows = true
+
+        local lid = root:CreateChild(name .. "Lid")
+        lid.position = Vector3(wallX, baseY + h + 0.010, z)
+        local lm = lid:CreateComponent("StaticModel")
+        lm.model = CylinderGeometry(r + 0.004, r + 0.004, 0.020, 18):ToModel()
+        lm.material = lidMat
+        lm.castShadows = true
+    end
+
+    local lowerY = shelfYs[1]
+    Bottle("SpiceSoy", lowerY, -1.38, mats.darkSteel, mats.accentRed, 0.036, 0.20)
+    Bottle("SpiceVinegar", lowerY, -1.02, mats.porcelain, mats.woodLight, 0.033, 0.18)
+    Bottle("SpiceOil", lowerY, -0.66, AmberMaterial(), mats.steel, 0.040, 0.22)
+    Jar("SpiceChiliOil", lowerY, -0.26, mats.glass, mats.accentRed, 0.052, 0.13)
+    Bottle("SpiceWine", lowerY, 0.10, mats.leaf, mats.woodLight, 0.032, 0.18)
+    Jar("SpiceSalt", lowerY, 0.48, mats.porcelain, mats.steel, 0.055, 0.11)
+    Bottle("SpiceSesameOil", lowerY, 0.86, AmberMaterial(), mats.blackMetal, 0.034, 0.16)
+    Jar("SpiceSugar", lowerY, 1.20, mats.glass, mats.woodLight, 0.050, 0.12)
+    Bottle("SpicePepper", lowerY, 1.44, mats.darkSteel, mats.blackMetal, 0.030, 0.13)
+
+    local upperY = shelfYs[2]
+    Jar("SpiceStarAnise", upperY, -1.32, mats.porcelain, mats.steel, 0.045, 0.10)
+    Jar("SpiceCinnamon", upperY, -0.96, mats.glass, mats.woodLight, 0.045, 0.11)
+    Jar("SpiceChiliFlake", upperY, -0.60, mats.porcelain, mats.accentRed, 0.050, 0.12)
+    Bottle("SpiceSoyLight", upperY, -0.20, mats.darkSteel, mats.steel, 0.030, 0.15)
+    Jar("SpicePepperCorn", upperY, 0.16, mats.glass, mats.blackMetal, 0.045, 0.10)
+    Jar("SpiceSugarCube", upperY, 0.52, mats.porcelain, mats.steel, 0.050, 0.11)
+    Bottle("SpiceRiceWine", upperY, 0.90, mats.porcelain, mats.woodLight, 0.033, 0.17)
+    Jar("SpiceSeasoning", upperY, 1.28, mats.glass, mats.accentRed, 0.048, 0.12)
+end
+
 --- 厨房设备
 ---@param root Node
 ---@param mats GameMaterials
@@ -834,6 +1090,10 @@ local function BuildEquipment(root, mats, atlas)
         hm.material = mats.woodLight
         hm.castShadows = true
     end
+
+    -- 水龙头左侧台面：三篮备菜；灶台上方后墙：调料架与瓶罐
+    BuildProduceBaskets(root, mats)
+    BuildSpiceWall(root, mats)
 end
 
 --- 厨房左端储物角：多层货架、米袋纸箱，底层留作猫窝
