@@ -10,6 +10,7 @@ local catNode_
 local cameraNode_
 local elapsed_ = 0.0
 local posed_ = false
+local baseY_ = 0.0
 
 ---@class BoneInfo
 ---@field node Node
@@ -45,6 +46,19 @@ local function SetRot(name, axis, deg)
         return
     end
     b.node.rotation = b.bind * Quaternion(math.deg(deg), axis)
+end
+
+---@param name string
+---@param axis1 Vector3
+---@param deg1 number
+---@param axis2 Vector3
+---@param deg2 number
+local function SetRot2(name, axis1, deg1, axis2, deg2)
+    local b = bones_[name]
+    if b == nil then
+        return
+    end
+    b.node.rotation = b.bind * Quaternion(math.deg(deg1), axis1) * Quaternion(math.deg(deg2), axis2)
 end
 
 function Start()
@@ -95,10 +109,11 @@ function Start()
     animated.castShadows = true
 
     local bb = mesh.boundingBox
-    local s = 0.62 / bb.size.z
+    local s = 0.60 / bb.size.z
     catNode_.scale = Vector3(s, s, s)
     catNode_.position = Vector3(0, -bb.min.y * s, 0)
     catNode_.rotation = Quaternion()
+    baseY_ = -bb.min.y * s
 
     cameraNode_ = scene_:CreateChild("Camera")
     -- 正侧视：从猫的右侧看，+Z（前进方向）在画面左边
@@ -132,15 +147,44 @@ function HandleUpdate(eventType, eventData)
     elapsed_ = elapsed_ + dt
     if not posed_ and elapsed_ > 0.05 then
         posed_ = true
-        -- 标定：右腿 +25°、左腿 -25°、抬头 +30°
-        SetRot("R_Thigh", bones_["R_Thigh"].axisX, 25.0)
-        SetRot("L_Thigh", bones_["L_Thigh"].axisX, -25.0)
-        SetRot("R_Calf", bones_["R_Calf"].axisX, 20.0)
-        SetRot("L_Calf", bones_["L_Calf"].axisX, -20.0)
-        SetRot("R_Upperarm", bones_["R_Upperarm"].axisX, 25.0)
-        SetRot("L_Upperarm", bones_["L_Upperarm"].axisX, -25.0)
-        SetRot("Head", bones_["Head"].axisX, 30.0)
-        SetRot("NeckTwist01", bones_["NeckTwist01"].axisX, 15.0)
         print("[CatPreview] 标定姿势已应用")
+    end
+
+    if elapsed_ > 0.05 and elapsed_ < 2.2 then
+        -- 睡觉：趴成猫饼，四肢收拢，头压低侧转
+        local p = catNode_.position
+        catNode_.position = Vector3(p.x, baseY_ - 0.045, p.z)
+        SetRot("R_Thigh", bones_["R_Thigh"].axisX, -60.0)
+        SetRot("L_Thigh", bones_["L_Thigh"].axisX, -60.0)
+        SetRot("R_Calf", bones_["R_Calf"].axisX, 100.0)
+        SetRot("L_Calf", bones_["L_Calf"].axisX, 100.0)
+        SetRot("R_Foot", bones_["R_Foot"].axisX, -35.0)
+        SetRot("L_Foot", bones_["L_Foot"].axisX, -35.0)
+        SetRot("R_Upperarm", bones_["R_Upperarm"].axisX, 55.0)
+        SetRot("L_Upperarm", bones_["L_Upperarm"].axisX, 55.0)
+        SetRot("R_Forearm", bones_["R_Forearm"].axisX, -115.0)
+        SetRot("L_Forearm", bones_["L_Forearm"].axisX, -115.0)
+        SetRot("R_Hand", bones_["R_Hand"].axisX, 35.0)
+        SetRot("L_Hand", bones_["L_Hand"].axisX, 35.0)
+        SetRot("NeckTwist01", bones_["NeckTwist01"].axisX, 18.0)
+        SetRot2("Head", bones_["Head"].axisX, 22.0, bones_["Head"].axisUp, 25.0)
+    elseif elapsed_ >= 2.2 then
+        -- 抬头看人：四腿站直，头颈上抬
+        local p = catNode_.position
+        catNode_.position = Vector3(p.x, baseY_, p.z)
+        SetRot("R_Thigh", bones_["R_Thigh"].axisX, 0.0)
+        SetRot("L_Thigh", bones_["L_Thigh"].axisX, 0.0)
+        SetRot("R_Calf", bones_["R_Calf"].axisX, 0.0)
+        SetRot("L_Calf", bones_["L_Calf"].axisX, 0.0)
+        SetRot("R_Foot", bones_["R_Foot"].axisX, 0.0)
+        SetRot("L_Foot", bones_["L_Foot"].axisX, 0.0)
+        SetRot("R_Upperarm", bones_["R_Upperarm"].axisX, 0.0)
+        SetRot("L_Upperarm", bones_["L_Upperarm"].axisX, 0.0)
+        SetRot("R_Forearm", bones_["R_Forearm"].axisX, 0.0)
+        SetRot("L_Forearm", bones_["L_Forearm"].axisX, 0.0)
+        SetRot("R_Hand", bones_["R_Hand"].axisX, 0.0)
+        SetRot("L_Hand", bones_["L_Hand"].axisX, 0.0)
+        SetRot("NeckTwist01", bones_["NeckTwist01"].axisX, -16.0)
+        SetRot("Head", bones_["Head"].axisX, -38.0)
     end
 end
