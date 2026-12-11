@@ -154,13 +154,13 @@ local function BakeSkinTextures()
             local pore = SmoothNoise(u * 34.0, v * 34.0, 34)
             -- 皮肤细纹
             local wrinkle = SmoothNoise(u * 8.0, v * 8.0, 8)
-            -- 横向皮褶（法线用）
-            local ring = math.sin(v * math.pi * 2.0 * 16.0 + SmoothNoise(u * 5.0, v * 5.0, 5) * 4.0)
+            -- 横向皮褶（法线用）：少量、被噪声打乱
+            local ring = math.sin(v * math.pi * 2.0 * 9.0 + SmoothNoise(u * 4.0, v * 4.0, 4) * 7.0)
             local idx = y * size + x + 1
             bases[idx] = base
             fines[idx] = fine
             pores[idx] = pore
-            heights[idx] = base * 0.52 + fine * 0.18 + pore * 0.10 + wrinkle * 0.05 + ring * 0.12
+            heights[idx] = base * 0.52 + fine * 0.18 + pore * 0.10 + wrinkle * 0.05 + ring * 0.10
         end
     end
 
@@ -324,11 +324,22 @@ local function BuildProp()
             -- 小腿的轻微肌肉起伏
             local bump = 0.003 * math.exp(-((t - 0.30) / 0.20) ^ 2) * math.max(0.0, dirZ)
 
-            -- 密集的横向皮褶（多频叠加，按角度扰动避免规则圆环）
-            local wrinkle = 0.040 * math.sin(y * 430.0 + 1.6 * dirZ)
-                + 0.030 * math.sin(y * 780.0 + 2.2 * dirX)
-                + 0.018 * math.sin(y * 1250.0 + 2.4 * dirZ)
-            wrinkle = wrinkle * (0.55 + 0.45 * math.exp(-((t - 0.38) / 0.30) ^ 2))
+            -- 几条深浅不一的大皮褶 + 细碎皱纹，按角度扰动避免规则圆环
+            ---@param center number
+            ---@param width number
+            ---@param amp number
+            ---@param phase number
+            local function FoldBand(center, width, amp, phase)
+                local d = (t - center) / width
+                return amp * math.exp(-d * d) * math.sin(y * 260.0 + phase)
+            end
+            local wrinkle = FoldBand(0.18, 0.06, 0.05, 0.3)
+                + FoldBand(0.34, 0.07, 0.06, 1.7)
+                + FoldBand(0.50, 0.06, 0.045, 3.1)
+                + FoldBand(0.68, 0.05, 0.07, 0.9)
+            wrinkle = wrinkle + 0.010 * math.sin(y * 900.0 + 2.0 * dirX)
+                + 0.008 * math.sin(y * 1500.0 + 3.0 * dirZ)
+            wrinkle = wrinkle * (0.70 + 0.30 * math.sin(2.0 * math.atan(z, x) + y * 40.0))
 
             -- 脚掌沿 X 方向略微分成两瓣
             local lobe = 0.0
