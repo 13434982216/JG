@@ -25,7 +25,7 @@ function Start()
     local root = scene_:CreateChild("Props")
 
     -- 平躺，侧面轮廓 + 分瓣蹄
-    BraisedPork.Spawn(root, "TrotterLie", Vector3(-0.30, 0.065, -0.12), Quaternion(90, Vector3.RIGHT), 1.0)
+    BraisedPork.Spawn(root, "TrotterLie", Vector3(-0.30, 0.095, -0.12), Quaternion(90, Vector3.RIGHT), 1.0)
     -- 立起，整体比例与脚踝褶皱
     BraisedPork.Spawn(root, "TrotterStand", Vector3(0.00, 0.0, 0.02), Quaternion(18, Vector3.RIGHT), 1.0)
     -- 切面朝向镜头

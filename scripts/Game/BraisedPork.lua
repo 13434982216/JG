@@ -298,49 +298,73 @@ local function BuildProp()
         pts[i] = Vector2(p[1], p[2])
     end
 
+    -- 中线弯曲：小腿基本竖直，脚踝以下向前折出约 40°
+    ---@param t number
+    ---@return number
+    local function BendZ(t)
+        local b = 0.015 * t * t
+        if t > 0.70 then
+            local k = (t - 0.70) / 0.30
+            b = b + 0.039 * k * k
+        end
+        return b
+    end
+    -- 中线斜率 dB/dy，用于让截面跟着弯折方向转
+    ---@param t number
+    ---@return number
+    local function BendSlope(t)
+        local s = 0.030 * t / LENGTH
+        if t > 0.70 then
+            s = s + (2.0 * 0.039 * ((t - 0.70) / 0.30)) / (0.30 * LENGTH)
+        end
+        return s
+    end
+
     local skin = LatheGeometry(pts, 32)
     skin:Scale(1.0, 1.0, 0.85)
     skin:Deform(function(x, y, z)
         local t = y / LENGTH
         local r = math.sqrt(x * x + z * z)
-        local bend = 0.015 * t * t
-        if t > 0.72 then
-            local k = (t - 0.72) / 0.28
-            bend = bend + 0.022 * k
-        end
-        if r < 1e-6 then
-            return x, y, z + bend
-        end
-        local dirX = x / r
-        local dirZ = z / r
 
-        -- 小腿外侧的轻微肌肉起伏（不对称）
-        local bump = 0.004 * math.exp(-((t - 0.34) / 0.18) ^ 2) * math.max(0.0, dirZ)
-        -- 脚踝后侧的脚跟鼓包
-        local heel = 0.006 * math.exp(-((t - 0.74) / 0.10) ^ 2) * math.max(0.0, -dirZ)
-
-        -- 脚踝处两圈皮肤褶皱
-        local fold = 0.0
-        if t > 0.58 and t < 0.78 then
-            local s = (t - 0.58) / 0.20
-            fold = 0.06 * math.sin(s * math.pi) * math.sin(s * math.pi * 4.0)
-        end
-
-        -- 脚掌沿 X 方向分成两瓣（Z 方向收窄，形成蹄缝）
-        local lobe = 0.0
-        if t > 0.78 then
-            local k = (t - 0.78) / 0.22
-            lobe = 0.32 * k * (dirX * dirX - dirZ * dirZ)
-        end
-
-        -- 脚掌进一步压扁（蹄甲比小腿扁）
+        local s = 1.0
         local flat = 1.0
-        if t > 0.80 then
-            flat = 1.0 - 0.20 * (t - 0.80) / 0.20
+        if r > 1e-6 then
+            local dirX = x / r
+            local dirZ = z / r
+
+            -- 小腿外侧的轻微肌肉起伏（不对称）
+            local bump = 0.004 * math.exp(-((t - 0.34) / 0.18) ^ 2) * math.max(0.0, dirZ)
+            -- 脚踝后侧的脚跟鼓包
+            local heel = 0.006 * math.exp(-((t - 0.74) / 0.10) ^ 2) * math.max(0.0, -dirZ)
+
+            -- 脚踝处两圈皮肤褶皱
+            local fold = 0.0
+            if t > 0.56 and t < 0.76 then
+                local f = (t - 0.56) / 0.20
+                fold = 0.07 * math.sin(f * math.pi) * math.sin(f * math.pi * 4.0)
+            end
+
+            -- 脚掌沿 X 方向分成两瓣（Z 方向收窄，形成蹄缝）
+            local lobe = 0.0
+            if t > 0.78 then
+                local k = (t - 0.78) / 0.22
+                lobe = 0.32 * k * (dirX * dirX - dirZ * dirZ)
+            end
+
+            -- 脚掌进一步压扁（蹄甲比小腿扁）
+            if t > 0.80 then
+                flat = 1.0 - 0.20 * (t - 0.80) / 0.20
+            end
+
+            s = 1.0 + bump / r + heel / r + fold + lobe
         end
 
-        local s = 1.0 + bump / r + heel / r + fold + lobe
-        return x * s, y, z * s * flat + bend
+        -- 截面跟随中线弯折，避免斜切变形
+        local offX = x * s
+        local offZ = z * s * flat
+        local theta = math.atan(BendSlope(t))
+        local cosT, sinT = math.cos(theta), math.sin(theta)
+        return offX, y - offZ * sinT, BendZ(t) + offZ * cosT
     end)
     -- 切口与蹄缝保留硬边，避免端面被平滑成圆头
     skin = ToCreasedNormals(skin, math.rad(50))
@@ -349,19 +373,30 @@ local function BuildProp()
     skin:ApplyGradientColor({
         axis = Vector3.UP,
         from = 0.180,
-        to = 0.255,
+        to = 0.265,
         colorFrom = Color(1, 1, 1),
         colorTo = Color(0.74, 0.64, 0.58),
     })
 
-    -- 两瓣蹄：前伸、压扁的蹄甲，左右略微外撇，中间留深蹄缝
-    local toeY = 0.244
-    local toeZ = 0.030
+    -- 两瓣蹄：沿脚掌折角前伸、压扁、尖端收窄的蹄甲
+    local toeT = 0.90
+    local toeBaseY = toeT * LENGTH
+    local toeBaseZ = BendZ(toeT)
+    local toeTheta = math.atan(BendSlope(toeT))
+    local toeDirY, toeDirZ = math.cos(toeTheta), math.sin(toeTheta)
+    local toeY = toeBaseY + toeDirY * 0.012
+    local toeZ = toeBaseZ + toeDirZ * 0.012
+    local toeAngle = math.deg(toeTheta)
     ---@param dx number
     ---@param splay number
     local function Toe(dx, splay)
         local g = SphereGeometry(0.024, 16, 12):Scale(0.90, 1.70, 0.58)
-        g:ApplyQuaternion(Quaternion(20, Vector3.RIGHT))
+        -- 蹄甲从根部向尖端收窄
+        g:Deform(function(x, y, z)
+            local k = 1.0 - 0.30 * ((y + 0.0408) / 0.0816)
+            return x * k, y, z * k
+        end)
+        g:ApplyQuaternion(Quaternion(toeAngle, Vector3.RIGHT))
         g:ApplyQuaternion(Quaternion(splay, Vector3.FORWARD))
         g:Translate(dx, toeY, toeZ)
         g:ApplyGradientColor({
