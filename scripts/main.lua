@@ -4,6 +4,7 @@ local VirtualControls = require("urhox-libs/UI/VirtualControls")
 local PlatformUtils = require("urhox-libs/Platform/PlatformUtils")
 local Restaurant = require("Game.Restaurant")
 local Collision = require("Game.Collision")
+local Tray = require("Game.Tray")
 local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 
 ---@type Scene
@@ -36,6 +37,20 @@ local chopPanel_
 local chopProgressLabel_
 ---@type Button|nil
 local chopButton_
+---@type Button|nil
+local hookButton_
+---@type Button|nil
+local leaveButton_
+---@type Panel|nil
+local subtitlePanel_
+---@type Label|nil
+local subtitleLabel_
+---@type string|nil
+local subtitleText_
+local doneTimer_ = 0.0
+local wasPlaced_ = false
+local wasCarried_ = false
+local carryGrace_ = 0.0
 local chopPanelVisible_ = true
 local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
@@ -59,6 +74,25 @@ local function ShortestAngleDelta(from, to)
 end
 ---@type Vector3
 local lastPos_
+
+--- 是否已经剁完整盘猪脚（可以端走）
+---@return boolean
+local function TrayReady()
+    return Tray.IsOnBoard() and Tray.PieceCount() >= 5
+end
+
+--- 离开聚焦镜头；剁好的猪脚顺手端起来
+function ExitFocusCamera()
+    if focusMode_ ~= "in" then
+        return
+    end
+    if TrayReady() then
+        if Tray.Grab() then
+            print("[清馨] 端起了装满卤猪脚的快餐盘")
+        end
+    end
+    focusMode_ = "out"
+end
 
 ---@type CascadeParticleSystemInstance|nil
 local rainInstance_
@@ -288,6 +322,39 @@ function CreateUI()
     chopPanelVisible_ = false
     chopLabelFilled_ = -1
 
+    -- 屏幕下方字幕：一条深色小横条，居中显示当前操作提示
+    subtitleLabel_ = UI.Label {
+        text = "",
+        fontSize = 15,
+        fontColor = { 255, 240, 210, 255 },
+        textAlign = "center",
+        whiteSpace = "normal",
+    }
+    local subtitleCard = UI.Panel {
+        maxWidth = 620,
+        paddingHorizontal = 18,
+        paddingVertical = 9,
+        backgroundColor = { 22, 13, 8, 210 },
+        borderWidth = 1,
+        borderColor = { 224, 176, 96, 180 },
+        borderRadius = 18,
+        children = { subtitleLabel_ },
+    }
+    subtitlePanel_ = UI.Panel {
+        position = "absolute",
+        left = 0,
+        right = 0,
+        bottom = 54,
+        flexDirection = "row",
+        justifyContent = "center",
+        pointerEvents = "none",
+        opacity = 0,
+        transition = "opacity 0.2s easeOut",
+        children = { subtitleCard },
+    }
+    subtitlePanel_:SetVisible(false)
+    subtitleText_ = nil
+
     local uiRoot = UI.Panel {
         id = "sceneUI",
         width = "100%",
@@ -305,6 +372,8 @@ function CreateUI()
                 textAlign = "center",
             },
             fpsLabel_,
+            -- 屏幕下方字幕（画在按钮下层，窄屏也不遮按钮）
+            subtitlePanel_,
             -- 右下角大拇指操作位：勾猪脚 / 剁猪脚
             UI.Button {
                 id = "hookTrotterBtn",
@@ -321,7 +390,9 @@ function CreateUI()
                 pressedBackgroundColor = { 140, 86, 30, 245 },
                 textColor = { 255, 246, 228, 255 },
                 onClick = function()
-                    Restaurant.HookTrotter()
+                    if not Tray.IsBusy() then
+                        Restaurant.HookTrotter()
+                    end
                 end,
             },
             UI.Button {
@@ -342,6 +413,27 @@ function CreateUI()
                     Restaurant.ChopTrotter()
                 end,
             },
+            -- 右上角：离开聚焦镜头
+            UI.Button {
+                id = "leaveFocusBtn",
+                text = "离开",
+                fontSize = 13,
+                width = 78,
+                height = 34,
+                borderRadius = 17,
+                position = "absolute",
+                top = 46,
+                right = 20,
+                backgroundColor = { 40, 26, 18, 230 },
+                hoverBackgroundColor = { 66, 44, 30, 240 },
+                pressedBackgroundColor = { 30, 18, 12, 240 },
+                borderWidth = 1,
+                borderColor = { 224, 176, 96, 200 },
+                textColor = { 255, 238, 206, 255 },
+                onClick = function()
+                    ExitFocusCamera()
+                end,
+            },
             -- 左侧食材弹窗（默认隐藏，菜板上有整只猪脚时弹出）
             chopPanel,
         },
@@ -355,6 +447,11 @@ function CreateUI()
         chopButton_:SetVisible(false)
     end
     chopButtonVisible_ = false
+    hookButton_ = uiRoot:FindById("hookTrotterBtn") --[[@as Button]]
+    leaveButton_ = uiRoot:FindById("leaveFocusBtn") --[[@as Button]]
+    if leaveButton_ ~= nil then
+        leaveButton_:SetVisible(false)
+    end
 end
 
 --- 刷新左侧食材弹窗：说明与逐节剁切进度
@@ -375,7 +472,7 @@ function UpdateChopProgress()
         chopButton_:SetVisible(active)
     end
 
-    -- 肉落到菜板后自动靠近并锁定镜头，剁完再返回
+    -- 肉落到菜板后自动靠近并锁定镜头；离开由右上角「离开」或移动操作触发
     if active and not chopWasActive_ then
         if focusMode_ == nil then
             focusSavedPos_ = cameraNode_.position
@@ -383,8 +480,6 @@ function UpdateChopProgress()
             focusSavedPitch_ = pitch_
         end
         focusMode_ = "in"
-    elseif not active and chopWasActive_ and focusMode_ == "in" then
-        focusMode_ = "out"
     end
     chopWasActive_ = active
     if total <= 0 then
@@ -411,6 +506,84 @@ function UpdateChopProgress()
     if chopProgressLabel_ ~= nil and filled ~= chopLabelFilled_ then
         chopLabelFilled_ = filled
         chopProgressLabel_:SetText(string.format("%d/%d 节", filled, total))
+    end
+end
+
+--- 更新屏幕下方字幕；传 nil 隐藏
+---@param text string|nil
+local function SetSubtitle(text)
+    if subtitlePanel_ == nil or text == subtitleText_ then
+        return
+    end
+    subtitleText_ = text
+    if text == nil then
+        subtitlePanel_:SetStyle({ opacity = 0 })
+        subtitlePanel_:SetVisible(false)
+        return
+    end
+    if subtitleLabel_ ~= nil then
+        subtitleLabel_:SetText(text)
+    end
+    subtitlePanel_:SetVisible(true)
+    subtitlePanel_:SetStyle({ opacity = 1 })
+end
+
+--- 餐盘阶段：端起、落槽、按钮显隐与字幕
+---@param dt number
+function UpdateTrayPhase(dt)
+    -- 盘子落进槽位后提示上菜完成
+    local placedNow = Tray.IsPlaced()
+    if placedNow and not wasPlaced_ then
+        doneTimer_ = 3.0
+        print("[清馨] 剁好的猪脚已放入前台餐槽")
+    end
+    wasPlaced_ = placedNow
+    if doneTimer_ > 0.0 then
+        doneTimer_ = math.max(0.0, doneTimer_ - dt)
+    end
+
+    -- 端着盘子走到前台，靠近空槽自动放入（端稳一小会儿再判定，避免刚端起就落槽）
+    local carriedNow = Tray.IsCarried()
+    if carriedNow and not wasCarried_ then
+        carryGrace_ = 1.0
+    end
+    wasCarried_ = carriedNow
+    if carryGrace_ > 0.0 then
+        carryGrace_ = math.max(0.0, carryGrace_ - dt)
+    end
+    if carriedNow and carryGrace_ <= 0.0 then
+        local index = Tray.FindSlotNear(cameraNode_.position)
+        if index ~= nil and Tray.Place(index) then
+            print(string.format("[清馨] 快餐盘放入第 %d 个餐槽", index))
+        end
+    end
+
+    -- 提前离开镜头后才剁完的情况：自动把盘子端起来
+    if TrayReady() and focusMode_ == nil and Tray.Grab() then
+        print("[清馨] 端起了剁好的猪脚")
+    end
+
+    -- 右上角「离开」只在聚焦时出现；端盘途中隐藏「勾猪脚」
+    if leaveButton_ ~= nil then
+        leaveButton_:SetVisible(focusMode_ == "in")
+    end
+    if hookButton_ ~= nil then
+        local busy = Tray.IsBusy()
+        if hookButton_:IsVisible() == busy then
+            hookButton_:SetVisible(not busy)
+        end
+    end
+
+    if Tray.IsCarried() or Tray.IsPlacing() then
+        SetSubtitle("端到前台餐槽，靠近槽口自动放入")
+    elseif doneTimer_ > 0.0 then
+        SetSubtitle("上菜完成！")
+    elseif TrayReady() then
+        SetSubtitle("猪脚剁好了 · 点右上角「离开」端起餐盘")
+    elseif focusMode_ == "in" and Tray.IsOnBoard() then
+        SetSubtitle("按「剁猪脚」逐块剁开")
+    else
+        SetSubtitle(nil)
     end
 end
 
@@ -461,7 +634,9 @@ function HandleUpdate(eventType, eventData)
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)
+    Tray.Update(dt, cameraNode_)
     UpdateChopProgress()
+    UpdateTrayPhase(dt)
     Restaurant.UpdateCat(cameraNode_, dt)
 
     fpsTimer_ = fpsTimer_ + dt
@@ -477,7 +652,7 @@ function UpdateFocusCamera(dt)
     if focusMode_ == "in" then
         if input:GetKeyDown(KEY_W) or input:GetKeyDown(KEY_A) or input:GetKeyDown(KEY_S)
             or input:GetKeyDown(KEY_D) or input:GetMouseButtonDown(MOUSEB_RIGHT) then
-            focusMode_ = "out"
+            ExitFocusCamera()
         end
     end
 

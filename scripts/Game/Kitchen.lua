@@ -2,6 +2,7 @@
 local U = require("Game.Util")
 local Decals = require("Game.Decals")
 local BraisedPork = require("Game.BraisedPork")
+local Tray = require("Game.Tray")
 
 local Kitchen = {}
 
@@ -12,8 +13,10 @@ local BACK_X = 11.5
 
 -- 后墙菜板（勾起的猪脚落点）
 local BOARD_Z = 3.9
-local BOARD_TROTTER_Y = 1.065
-local BOARD_PIECE_Y = 1.058
+-- 菜板上先放一只快餐盘，猪脚和剁好的切块都落在盘里
+local BOARD_TRAY_Y = 1.010
+local BOARD_TROTTER_Y = 1.073
+local BOARD_PIECE_Y = 1.064
 local BOARD_OFFSETS = { 0.0, -0.11, 0.11, -0.22, 0.22 }
 ---@type integer
 local boardPlaced_ = 0
@@ -1037,19 +1040,29 @@ function Kitchen.UpdateDoors(position, dt)
     end
 end
 
---- 用铁钩从锅里勾一只卤猪脚放到菜板上（按钮触发）
+--- 用铁钩从锅里勾一只卤猪脚放到菜板的快餐盘上（按钮触发）
 function Kitchen.HookTrotter()
+    if Tray.IsBusy() then
+        return
+    end
     local index = boardPlaced_ + 1
     local offset = BOARD_OFFSETS[math.min(index, #BOARD_OFFSETS)] or 0.0
     -- 猪脚以切口端为轴心，pivot 放在菜板中心偏 -Z 半个身位，整只正好居中
     local target = Vector3(BACK_X + offset, BOARD_TROTTER_Y, BOARD_Z - 0.160)
     if BraisedPork.HookNext(target, Quaternion(90, Vector3.RIGHT)) then
         boardPlaced_ = boardPlaced_ + 1
+        local trayNode = Tray.BeginOnBoard(Vector3(BACK_X, BOARD_TRAY_Y, BOARD_Z))
+        if trayNode ~= nil then
+            BraisedPork.SetPieceParent(trayNode)
+        end
     end
 end
 
 --- 用菜刀把菜板上的整只卤猪脚剁成几段
 function Kitchen.ChopTrotter()
+    if Tray.IsBusy() then
+        return
+    end
     BraisedPork.ChopNext(BOARD_PIECE_Y)
 end
 
@@ -1078,6 +1091,13 @@ function Kitchen.Build(root, mats, atlas)
     BuildEquipment(root, mats, atlas)
     BuildPantryCorner(root, mats, atlas)
     BuildDishStation(root, mats)
+
+    -- 快餐盘复用前台这排槽位（只有 x/z，落槽高度在 Tray 里按盘沿算）
+    local slots = {}
+    for i, hole in ipairs(SLOT_HOLES) do
+        slots[i] = { x = BASE_X, z = hole.cz }
+    end
+    Tray.Init(root, mats, slots)
 end
 
 return Kitchen

@@ -38,6 +38,8 @@ local trotters_ = {}
 local hookNode_
 ---@type Node|nil
 local hookParent_
+---@type Node|nil
+local pieceParent_
 ---@type Material|nil
 local hookMaterial_
 ---@type PropBuilderProp|nil
@@ -562,6 +564,12 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
     return node
 end
 
+--- 设定剁下猪脚块的挂载节点（菜板上的快餐盘），让切块跟着盘子走
+---@param node Node|nil
+function BraisedPork.SetPieceParent(node)
+    pieceParent_ = node
+end
+
 -- ===== 铁钩勾取动画 =====
 
 ---@param k number
@@ -715,7 +723,7 @@ end
 ---@param segLenWorld number
 ---@param pieceY number
 local function SpawnSegment(entry, distWorld, segLenWorld, pieceY)
-    local parent = hookParent_
+    local parent = pieceParent_ or hookParent_
     if parent == nil or pieceProp_ == nil or pieceMaterials_ == nil then
         return
     end
@@ -725,8 +733,15 @@ local function SpawnSegment(entry, distWorld, segLenWorld, pieceY)
     local base = node.position
     local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(entry.chops + 1))
     piece:AddTag("NoStaticMerge")
-    piece.position = Vector3(base.x + axis.x * distWorld, pieceY, base.z + axis.z * distWorld)
-    piece.rotation = Quaternion(((entry.chops % 3) - 1) * 8.0, Vector3.UP) * rot
+    local worldPos = Vector3(base.x + axis.x * distWorld, pieceY, base.z + axis.z * distWorld)
+    local worldRot = Quaternion(((entry.chops % 3) - 1) * 8.0, Vector3.UP) * rot
+    if pieceParent_ ~= nil and pieceParent_ ~= hookParent_ then
+        piece.position = pieceParent_:WorldToLocal(worldPos)
+        piece.rotation = pieceParent_.worldRotation:Inverse() * worldRot
+    else
+        piece.position = worldPos
+        piece.rotation = worldRot
+    end
     -- 切段略短于实际节长，让相邻两节之间留出可见缝隙
     piece.scale = Vector3(1.0, (segLenWorld * 0.88) / 0.085, 1.0)
     PropBuilder.Attach(piece, pieceProp_, pieceMaterials_)
