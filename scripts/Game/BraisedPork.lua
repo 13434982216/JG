@@ -632,7 +632,12 @@ function BraisedPork.PlatePieces(trayNode)
     pieceParent_ = trayNode
     local trayRotInv = trayNode.worldRotation:Inverse()
     local count = #pieces
-    local firstZ = -(count - 1) * PLATE_STEP * 0.5
+    -- 块多时收紧间距，保证整排都落在盘内
+    local step = PLATE_STEP
+    if count > 1 then
+        step = math.min(PLATE_STEP, 0.42 / (count - 1))
+    end
+    local firstZ = -(count - 1) * step * 0.5
     ---@type BraisedPorkPlateItem[]
     local items = {}
     for i, piece in ipairs(pieces) do
@@ -645,7 +650,7 @@ function BraisedPork.PlatePieces(trayNode)
         items[#items + 1] = {
             node = piece,
             fromPos = startLocal,
-            toPos = Vector3(0.0, PLATE_PIECE_Y, firstZ + (i - 1) * PLATE_STEP),
+            toPos = Vector3(0.0, PLATE_PIECE_Y, firstZ + (i - 1) * step),
         }
     end
     plate_ = { t = 0.0, items = items }
