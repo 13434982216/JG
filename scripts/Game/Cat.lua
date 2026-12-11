@@ -4,6 +4,9 @@ local Cat = {}
 local MEOW_PATH = "audio/sfx/cat_meow.mp3"
 local MODEL_PATH = "model/e10ba9bbfc7f427f9e5482ec3ca3c465/Meshes/rig-1-9eb4a631-c169-4a18-8702-a987cb7c1e62.mdl"
 local MATERIAL_PATH = "model/e10ba9bbfc7f427f9e5482ec3ca3c465/Materials/rig-1-9eb4a631-c169-4a18-8702-a987cb7c1e62_00_tripo_material_909e9403-b0ad-4751-9158-db9e29e82cc0.xml"
+-- 骨骼猫没有尾巴骨，站姿绑定无法蜷睡；睡觉时单独换上一只蜷成一团的静态猫
+local SLEEP_MODEL_PATH = "model/705fb17ffe304228b313101b940c990d/Meshes/705fb17ffe304228b313101b940c990d.mdl"
+local SLEEP_MATERIAL_PATH = "model/705fb17ffe304228b313101b940c990d/Materials/705fb17ffe304228b313101b940c990d_00_tripo_material_cd0bc5bb-784b-4e6c-be13-e0e9c588eb03.xml"
 
 -- 绑定姿势下模型身体朝向比 +Z 偏约 41°（头偏向 -X），节点朝向与摆腿轴都要按这个补偿
 local MODEL_YAW_OFFSET = math.rad(41)
@@ -30,8 +33,10 @@ local BED_X, BED_Z = 9.0, 7.60
 local BED_TOP = 0.10
 local SLEEP_DROP = 0.13
 local SLEEP_HEADING = math.pi
--- 睡着时整只猫前倾趴进窝里；模型没有尾巴骨，靠整体前倾把竖起的尾巴放平
-local SLEEP_LAY = math.rad(78)
+-- 蜷睡模型在窝里的最大外径、朝向和垫面高度
+local SLEEP_MODEL_SIZE = 0.54
+local SLEEP_MODEL_YAW = -90.0
+local SLEEP_MODEL_BOTTOM = 0.10
 
 ---@class CatWaypoint
 ---@field x number
@@ -79,6 +84,8 @@ local STROLL_POINTS = {
 ---@field idleBlend number
 ---@field sound Sound|nil
 ---@field source SoundSource3D|nil
+---@field sleepNode Node|nil
+---@field sleepScale number
 
 ---@type CatRuntime|nil
 local runtime_
@@ -222,7 +229,7 @@ function Cat.Build(root)
     local names = {
         "L_Thigh", "L_Calf", "L_Foot", "R_Thigh", "R_Calf", "R_Foot",
         "L_Upperarm", "L_Forearm", "L_Hand", "R_Upperarm", "R_Forearm", "R_Hand",
-        "Spine01", "Spine02", "NeckTwist01", "Head", "Hip",
+        "Spine01", "Spine02", "NeckTwist01", "Head",
     }
     for _, name in ipairs(names) do
         CaptureBone(skel, name, bones)
@@ -241,6 +248,36 @@ function Cat.Build(root)
         source.gain = 1.0
         -- 近处不衰减、超过 16m 听不见，猫叫从猫所在的位置传出
         source:SetDistanceAttenuation(1.2, 16.0, 1.0)
+    end
+
+    -- 蜷睡模型：睡觉时替换站姿骨骼猫，避免尾巴和身体被拧变形
+    ---@type Node|nil
+    local sleepNode = nil
+    local sleepScale = 1.0
+    ---@type Model|nil
+    local sleepModel = cache:GetResource("Model", SLEEP_MODEL_PATH)
+    ---@type Material|nil
+    local sleepMaterial = cache:GetResource("Material", SLEEP_MATERIAL_PATH)
+    if sleepModel ~= nil and sleepMaterial ~= nil then
+        sleepMaterial:SetShaderParameter("Metallic", Variant(0.0))
+        sleepMaterial:SetShaderParameter("Roughness", Variant(0.82))
+        sleepMaterial:SetShaderParameter("MatDiffColor", Variant(Color(0.92, 0.95, 1.0, 1.0)))
+        local sbb = sleepModel.boundingBox
+        local widest = math.max(sbb.size.x, sbb.size.z)
+        sleepScale = SLEEP_MODEL_SIZE / widest
+        sleepNode = root:CreateChild("BlueCatSleep")
+        sleepNode:AddTag("NoStaticMerge")
+        sleepNode:AddTag("NoCollision")
+        sleepNode.scale = Vector3(sleepScale, sleepScale, sleepScale)
+        sleepNode.position = Vector3(BED_X, SLEEP_MODEL_BOTTOM - sbb.min.y * sleepScale, BED_Z)
+        sleepNode.rotation = Quaternion(SLEEP_MODEL_YAW, Vector3.UP)
+        local sleepModelComp = sleepNode:CreateComponent("StaticModel")
+        sleepModelComp.model = sleepModel
+        sleepModelComp.material = sleepMaterial
+        sleepModelComp.castShadows = true
+        sleepNode.enabled = false
+    else
+        print("[清馨] 蜷睡猫模型加载失败")
     end
 
     runtime_ = {
@@ -269,6 +306,8 @@ function Cat.Build(root)
         idleBlend = 0.0,
         sound = sound,
         source = source,
+        sleepNode = sleepNode,
+        sleepScale = sleepScale,
     }
 
     print(string.format("[清馨] 蓝猫骨骼已就绪：%d 根 / %d 根已接管", skel.numBones, #names))
@@ -473,6 +512,16 @@ function Cat.Update(cameraNode, dt)
     c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
     c.lookBlend = Approach(c.lookBlend, c.state == "look" and 1.0 or 0.0, 4.0, dt)
     local resting = c.state == "rest"
+    -- 睡觉时换成蜷睡模型，醒来换回站姿骨骼猫
+    if c.sleepNode ~= nil then
+        c.animatedModel.enabled = not resting
+        c.sleepNode.enabled = resting
+        if resting then
+            local breathe = 1.0 + math.sin(c.animTime * 1.5) * 0.006
+            local s = c.sleepScale
+            c.sleepNode.scale = Vector3(s * breathe, s * (1.0 + (breathe - 1.0) * 0.5), s * breathe)
+        end
+    end
     c.sleepBlend = Approach(c.sleepBlend, resting and 1.0 or 0.0, 1.2, dt)
     local idleTarget = (not moving and not resting and c.state ~= "look") and 1.0 or 0.0
     c.idleBlend = Approach(c.idleBlend, idleTarget, 3.0, dt)
@@ -545,9 +594,6 @@ function Cat.Update(cameraNode, dt)
     SetBoneLength(c, "R_Thigh", legScale)
     SetBoneLength(c, "L_Upperarm", legScale)
     SetBoneLength(c, "R_Upperarm", legScale)
-
-    -- 睡着时整只猫前倾趴进窝里，竖着的尾巴跟着放平
-    SetBoneAngle(c, "Hip", SLEEP_LAY * c.sleepBlend)
 
     -- 抬头看玩家
     local upAngle = 0.0
