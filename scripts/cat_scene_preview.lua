@@ -50,6 +50,27 @@ function Start()
     gsm.material = gmat
     ground.scale = Vector3(20.0, 0.004, 20.0)
 
+    -- 复刻餐厅里的猫窝，检查趴卧贴合
+    local bedNode = scene_:CreateChild("CatBed")
+    bedNode.position = Vector3(10.0, 0.04, 7.60)
+    local bedModel = bedNode:CreateComponent("StaticModel")
+    bedModel.model = CylinderGeometry(0.34, 0.30, 0.08, 24):ToModel()
+    local bedMat = Material()
+    bedMat:SetNumTechniques(1)
+    bedMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"), 0, 0)
+    bedMat:SetShaderParameter("MatDiffColor", Variant(Color(0.12, 0.12, 0.13, 1.0)))
+    bedModel.material = bedMat
+
+    local cushionNode = scene_:CreateChild("CatCushion")
+    cushionNode.position = Vector3(10.0, 0.075, 7.60)
+    local cushionModel = cushionNode:CreateComponent("StaticModel")
+    cushionModel.model = CylinderGeometry(0.27, 0.27, 0.05, 24):ToModel()
+    local cushionMat = Material()
+    cushionMat:SetNumTechniques(1)
+    cushionMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"), 0, 0)
+    cushionMat:SetShaderParameter("MatDiffColor", Variant(Color(0.86, 0.82, 0.70, 1.0)))
+    cushionModel.material = cushionMat
+
     cameraNode_ = scene_:CreateChild("Camera")
     cameraNode_.position = LOOK_POS
     cameraNode_:LookAt(LOOK_AT)
