@@ -126,6 +126,33 @@ function Tray.Init(root, mats, slots)
     tray_ = nil
 end
 
+--- 在指定节点上搭一只空餐盘（与玩家端的一致），供成品展示用
+---@param node Node
+---@param mats GameMaterials
+function Tray.BuildEmpty(node, mats)
+    BuildTray(node, mats)
+end
+
+--- 餐盘落进槽位后的节点高度（盘沿压在台面上）
+---@return number
+function Tray.RestY()
+    return SlotRestY()
+end
+
+--- 盘底上表面在盘子局部坐标里的高度
+---@return number
+function Tray.FloorTop()
+    return FLOOR_H
+end
+
+--- 标记槽位已被占用（展示菜占用后，玩家不会再往里放托盘）
+---@param index integer
+function Tray.MarkOccupied(index)
+    if slots_[index] ~= nil then
+        occupied_[index] = true
+    end
+end
+
 --- 在菜板上准备一只盘子；已有盘子在菜板上时复用
 ---@param pos Vector3
 ---@return Node|nil

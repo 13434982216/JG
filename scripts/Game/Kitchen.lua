@@ -3,6 +3,7 @@ local U = require("Game.Util")
 local Decals = require("Game.Decals")
 local BraisedPork = require("Game.BraisedPork")
 local Tray = require("Game.Tray")
+local Dishes = require("Game.Dishes")
 
 local Kitchen = {}
 
@@ -1175,6 +1176,7 @@ function Kitchen.Build(root, mats, atlas)
         slots[i] = { x = BASE_X, z = hole.cz }
     end
     Tray.Init(root, mats, slots)
+    Dishes.Build(root, mats, slots)
 end
 
 return Kitchen
