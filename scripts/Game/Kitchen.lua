@@ -581,24 +581,6 @@ local function BuildEquipment(root, mats, atlas)
     broth:SetSize(bw, bh, 4)
     local bcx, bcy = bw / 2, bh / 2
 
-    ---@param px number
-    ---@param py number
-    ---@param rad number
-    ---@param r number
-    ---@param g number
-    ---@param b number
-    local function FillBrothCircle(px, py, rad, r, g, b)
-        for yy = math.max(0, math.floor(py - rad)), math.min(bh - 1, math.ceil(py + rad)) do
-            for xx = math.max(0, math.floor(px - rad)), math.min(bw - 1, math.ceil(px + rad)) do
-                local ddx = xx - px
-                local ddy = yy - py
-                if ddx * ddx + ddy * ddy < rad * rad then
-                    broth:SetPixel(xx, yy, Color(r, g, b, 1.0))
-                end
-            end
-        end
-    end
-
     for y = 0, bh - 1 do
         for x = 0, bw - 1 do
             local r, g, b = 0.3, 0.17, 0.1
@@ -622,20 +604,7 @@ local function BuildEquipment(root, mats, atlas)
         end
     end
 
-    -- 猪脚块：外皮、肉、骨头
-    ---@type { x: number, y: number, r: number }[]
-    local porkSpots = {
-        { x = bcx - 40, y = bcy - 44, r = 30 },
-        { x = bcx + 34, y = bcy - 8, r = 34 },
-        { x = bcx - 22, y = bcy + 42, r = 30 },
-        { x = bcx + 36, y = bcy + 70, r = 26 },
-    }
-    for _, p in ipairs(porkSpots) do
-        FillBrothCircle(p.x, p.y, p.r, 0.68, 0.5, 0.33)
-        FillBrothCircle(p.x, p.y, p.r * 0.78, 0.46, 0.27, 0.16)
-        FillBrothCircle(p.x + p.r * 0.2, p.y - p.r * 0.15, p.r * 0.22, 0.93, 0.9, 0.84)
-    end
-
+    -- 猪脚块：外皮、肉、骨头（汤面只保留油花和卤汁底色，实体猪脚用真模型）
     local brothTex = Texture2D:new()
     brothTex:SetSRGB(true)
     brothTex:SetNumLevels(1)
@@ -653,17 +622,17 @@ local function BuildEquipment(root, mats, atlas)
     stewSurfaceModel.material = brothMat
     stewSurfaceModel.castShadows = false
 
-    -- 锅里堆着的整只卤猪脚：两只横向叠在汤面，一只斜靠着，蹄尖露出汤面。
+    -- 锅里堆着的整只卤猪脚：三只横竖交叠堆出锅沿，蹄尖、切面和肉皮都露在汤面上。
     -- 每只都是独立节点（NoStaticMerge），后续可以用铁钩勾起、搬到菜板上剁。
     BraisedPork.Spawn(root, "StewTrotterA",
-        Vector3(stewCx - 0.05, 1.352, stewCz - 0.19),
-        Quaternion(8, Vector3.UP) * Quaternion(90, Vector3.RIGHT))
+        Vector3(stewCx - 0.06, 1.392, stewCz - 0.20),
+        Quaternion(6, Vector3.UP) * Quaternion(90, Vector3.RIGHT))
     BraisedPork.Spawn(root, "StewTrotterB",
-        Vector3(stewCx - 0.15, 1.372, stewCz + 0.02),
-        Quaternion(64, Vector3.UP) * Quaternion(88, Vector3.RIGHT))
+        Vector3(stewCx - 0.14, 1.418, stewCz + 0.02),
+        Quaternion(62, Vector3.UP) * Quaternion(87, Vector3.RIGHT))
     BraisedPork.Spawn(root, "StewTrotterC",
-        Vector3(stewCx + 0.04, 1.205, stewCz + 0.12),
-        Quaternion(24, Vector3.RIGHT))
+        Vector3(stewCx + 0.03, 1.372, stewCz + 0.15),
+        Quaternion(100, Vector3.UP) * Quaternion(86, Vector3.RIGHT))
 
     -- 墙面挂杆 + 厨具模型（挂件离开墙面一段，避免被墙面/壁纸裁切）
     local railX = 11.94
