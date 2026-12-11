@@ -10,11 +10,13 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 150.0
-local pitch_ = -3.0
+local yaw_ = 90.0
+local pitch_ = 28.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
+local debugTimer_ = 0.0
+local debugChops_ = 0
 
 local CONFIG = {
     Title = "清馨快餐店",
@@ -34,7 +36,10 @@ local chopFilled_ = -1
 local chopPanel_
 ---@type Label|nil
 local chopProgressLabel_
+---@type Button|nil
+local chopButton_
 local chopPanelVisible_ = true
+local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
 ---@type Vector3
 local lastPos_
@@ -59,6 +64,7 @@ function Start()
     CreateScene()
     SetupCamera()
     Restaurant.Build(scene_)
+    Restaurant.HookTrotter() -- 调试
     CreateRain()
     CreateUI()
     CreateTouchControls()
@@ -124,7 +130,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(0, EYE_HEIGHT, 6.3)
+    cameraNode_.position = Vector3(10.35, 1.7, 3.9)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
@@ -172,7 +178,7 @@ function CreateUI()
     end
     chopFilled_ = -1
 
-    -- 左侧食材弹窗：显示食材说明与逐节剁切进度
+    -- 左侧食材弹窗：食材图 + 说明 + 逐节剁切进度
     chopProgressLabel_ = UI.Label {
         text = "已剁 0 / 5 节",
         fontSize = 12,
@@ -182,26 +188,45 @@ function CreateUI()
         id = "chopPanel",
         position = "absolute",
         left = 22,
-        top = 118,
-        width = 250,
-        padding = 14,
+        top = 112,
+        width = 268,
+        padding = 12,
         flexDirection = "column",
-        gap = 6,
-        backgroundColor = { 28, 16, 11, 218 },
-        borderColor = { 214, 168, 88, 200 },
+        gap = 7,
+        backgroundColor = { 24, 14, 10, 228 },
+        borderColor = { 224, 176, 96, 210 },
         borderWidth = 1,
-        borderRadius = 12,
+        borderRadius = 14,
+        opacity = 0,
+        translateX = -18,
+        transition = "opacity 0.22s easeOut, translateX 0.22s easeOut",
+        boxShadow = { { x = 0, y = 8, blur = 20, spread = 0, color = { 0, 0, 0, 120 } } },
         children = {
-            UI.Label {
-                text = "卤猪脚",
-                fontSize = 20,
-                fontWeight = "bold",
-                fontColor = { 255, 208, 122, 255 },
+            UI.Panel {
+                height = 118,
+                width = "100%",
+                borderRadius = 9,
+                borderWidth = 1,
+                borderColor = { 150, 100, 58, 170 },
+                backgroundImage = "image/ingredient_trotter_20261211111422.png",
+                backgroundFit = "cover",
             },
-            UI.Label {
-                text = "食材 · 整只猪前脚",
-                fontSize = 11,
-                fontColor = { 206, 180, 148, 190 },
+            UI.Panel {
+                flexDirection = "column",
+                gap = 2,
+                children = {
+                    UI.Label {
+                        text = "卤猪脚",
+                        fontSize = 20,
+                        fontWeight = "bold",
+                        fontColor = { 255, 208, 122, 255 },
+                    },
+                    UI.Label {
+                        text = "食材 · 整只猪前脚",
+                        fontSize = 11,
+                        fontColor = { 206, 180, 148, 190 },
+                    },
+                },
             },
             UI.Label {
                 text = "卤至软糯，上案板后逐节剁开。",
@@ -216,12 +241,12 @@ function CreateUI()
                 backgroundColor = { 140, 96, 58, 110 },
             },
             UI.Panel {
-                height = 16,
-                padding = 3,
+                height = 18,
+                padding = 4,
                 flexDirection = "row",
                 gap = 4,
                 backgroundColor = { 18, 10, 7, 200 },
-                borderRadius = 8,
+                borderRadius = 9,
                 borderWidth = 1,
                 borderColor = { 176, 118, 60, 120 },
                 pointerEvents = "none",
@@ -320,6 +345,13 @@ function CreateUI()
     }
 
     UI.SetRoot(uiRoot)
+
+    -- 剁猪脚按钮只在菜板上有整只猪脚时显示
+    chopButton_ = uiRoot:FindById("chopTrotterBtn") --[[@as Button]]
+    if chopButton_ ~= nil then
+        chopButton_:SetVisible(false)
+    end
+    chopButtonVisible_ = false
 end
 
 --- 刷新左侧食材弹窗：说明与逐节剁切进度
@@ -327,7 +359,17 @@ function UpdateChopProgress()
     local filled, total, active = Restaurant.GetChopProgress()
     if chopPanel_ ~= nil and active ~= chopPanelVisible_ then
         chopPanelVisible_ = active
-        chopPanel_:SetVisible(active)
+        if active then
+            chopPanel_:SetVisible(true)
+            chopPanel_:SetStyle({ opacity = 1, translateX = 0 })
+        else
+            chopPanel_:SetStyle({ opacity = 0, translateX = -18 })
+            chopPanel_:SetVisible(false)
+        end
+    end
+    if chopButton_ ~= nil and active ~= chopButtonVisible_ then
+        chopButtonVisible_ = active
+        chopButton_:SetVisible(active)
     end
     if total <= 0 then
         return
@@ -400,6 +442,11 @@ end
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
+    debugTimer_ = debugTimer_ + dt
+    if debugChops_ < 3 and debugTimer_ > 2.2 + debugChops_ then
+        debugChops_ = debugChops_ + 1
+        Restaurant.ChopTrotter()
+    end
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)

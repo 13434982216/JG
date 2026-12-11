@@ -664,15 +664,22 @@ local function EnsureCleaver()
         return
     end
     local b = PropBuilder.new()
-    -- 刀身：刀背在上，刀刃贴着 y=0
-    b:Add("blade", ChamferBoxGeometry(0.20, 0.16, 0.008, 0.0015):Translate(0, 0.08, 0))
-    b:Add("blade", ChamferBoxGeometry(0.21, 0.02, 0.012, 0.002):Translate(0, 0.165, 0))
-    -- 刀柄
-    b:Add("handle", CylinderGeometry(0.014, 0.016, 0.16, 10):Translate(0.095, 0.24, 0))
+    -- 中式菜刀：宽刀身，刀背在上、刀刃贴着 y=0，刀柄朝 -X（玩家一侧）
+    b:Add("blade", ChamferBoxGeometry(0.22, 0.17, 0.009, 0.0015):Translate(0, 0.085, 0))
+    b:Add("blade", ChamferBoxGeometry(0.23, 0.022, 0.014, 0.002):Translate(0, 0.177, 0))
+    -- 刀柄（沿 X 方向，从刀身左侧伸向玩家）
+    b:Add("handle", CylinderGeometry(0.016, 0.018, 0.15, 12)
+        :ApplyQuaternion(Quaternion(90, Vector3.FORWARD))
+        :Translate(-0.16, 0.17, 0))
+    b:Add("blade", CylinderGeometry(0.020, 0.020, 0.03, 12)
+        :ApplyQuaternion(Quaternion(90, Vector3.FORWARD))
+        :Translate(-0.095, 0.17, 0))
 
     local node = parent:CreateChild("Cleaver")
     node:AddTag("NoStaticMerge")
     PropBuilder.Attach(node, b:Build(), { blade = blade, handle = handle })
+    -- 刀身朝向镜头一侧偏转，玩家能看到完整刀面，刀柄在近处
+    node.rotation = Quaternion(-35, Vector3.UP)
     node:SetDeepEnabled(false)
     cleaverNode_ = node
 end
@@ -755,7 +762,7 @@ function BraisedPork.ChopNext(pieceY)
     local cutDist = remainingAfter * CHOP_LEN * node.scale.x
     local cx = node.position.x + axis.x * cutDist
     local cz = node.position.z + axis.z * cutDist
-    local startY = node.position.y + 0.40
+    local startY = node.position.y + 0.20
     cleaver.position = Vector3(cx, startY, cz)
     cleaver:SetDeepEnabled(true)
     chop_ = {
@@ -823,7 +830,7 @@ function BraisedPork.Update(dt)
         local cleaver = cleaverNode_
         c.t = c.t + dt
         if not c.impact then
-            local k = Clamp(c.t / 0.24, 0.0, 1.0)
+            local k = Clamp(c.t / 4.0, 0.0, 1.0)
             local e = k * k
             if cleaver ~= nil then
                 cleaver.position = Vector3(c.x, Lerp(c.startY, c.endY, e), c.z)
