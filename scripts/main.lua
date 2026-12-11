@@ -430,6 +430,7 @@ function CreateUI()
                 position = "absolute",
                 right = 30,
                 bottom = 284,
+                backgroundColor = { 38, 24, 16, 245 },
                 backgroundGradient = {
                     direction = "to-bottom",
                     from = { 84, 53, 32, 245 },
