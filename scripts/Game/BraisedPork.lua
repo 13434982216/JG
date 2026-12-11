@@ -150,10 +150,10 @@ local function BakeSkinTextures()
         for x = 0, size - 1 do
             local u = x / size
             local base = Fbm(u, v)
-            local fine = SmoothNoise(u * 18.0, v * 12.0, 18)
-            local pore = SmoothNoise(u * 42.0, v * 26.0, 42)
-            -- 沿长度方向的细皱纹
-            local wrinkle = SmoothNoise(u * 22.0, v * 6.0, 22)
+            local fine = SmoothNoise(u * 16.0, v * 16.0, 16)
+            local pore = SmoothNoise(u * 34.0, v * 34.0, 34)
+            -- 皮肤细纹
+            local wrinkle = SmoothNoise(u * 8.0, v * 8.0, 8)
             local idx = y * size + x + 1
             bases[idx] = base
             fines[idx] = fine
@@ -312,12 +312,14 @@ local function BuildProp()
 
         -- 小腿外侧的轻微肌肉起伏（不对称）
         local bump = 0.004 * math.exp(-((t - 0.34) / 0.18) ^ 2) * math.max(0.0, dirZ)
+        -- 脚踝后侧的脚跟鼓包
+        local heel = 0.006 * math.exp(-((t - 0.74) / 0.10) ^ 2) * math.max(0.0, -dirZ)
 
         -- 脚踝处两圈皮肤褶皱
         local fold = 0.0
         if t > 0.58 and t < 0.78 then
             local s = (t - 0.58) / 0.20
-            fold = 0.05 * math.sin(s * math.pi) * math.sin(s * math.pi * 4.0)
+            fold = 0.06 * math.sin(s * math.pi) * math.sin(s * math.pi * 4.0)
         end
 
         -- 脚掌沿 X 方向分成两瓣（Z 方向收窄，形成蹄缝）
@@ -327,8 +329,14 @@ local function BuildProp()
             lobe = 0.32 * k * (dirX * dirX - dirZ * dirZ)
         end
 
-        local s = 1.0 + bump / r + fold + lobe
-        return x * s, y, z * s + bend
+        -- 脚掌进一步压扁（蹄甲比小腿扁）
+        local flat = 1.0
+        if t > 0.80 then
+            flat = 1.0 - 0.20 * (t - 0.80) / 0.20
+        end
+
+        local s = 1.0 + bump / r + heel / r + fold + lobe
+        return x * s, y, z * s * flat + bend
     end)
     skin:ComputeVertexNormals(true)
     -- 顶点色：轻微沿腿的皮肤起伏 + 蹄部略深的角质色
@@ -341,24 +349,27 @@ local function BuildProp()
         colorTo = Color(0.74, 0.64, 0.58),
     })
 
-    -- 两瓣蹄：从脚掌伸出的两根粗圆蹄趾，中间留深蹄缝
-    local toeY = 0.238
-    local toeZ = 0.032
-    local function Toe(dx)
-        return SphereGeometry(0.024, 16, 12)
-            :Scale(0.95, 1.55, 0.80)
-            :ApplyQuaternion(Quaternion(18, Vector3.RIGHT))
-            :Translate(dx, toeY, toeZ)
-            :ApplyGradientColor({
-                axis = Vector3.UP,
-                from = 0.21,
-                to = 0.28,
-                colorFrom = Color(0.94, 0.88, 0.84),
-                colorTo = Color(0.60, 0.51, 0.46),
-            })
+    -- 两瓣蹄：前伸、压扁的蹄甲，左右略微外撇，中间留深蹄缝
+    local toeY = 0.244
+    local toeZ = 0.033
+    ---@param dx number
+    ---@param splay number
+    local function Toe(dx, splay)
+        local g = SphereGeometry(0.024, 16, 12):Scale(0.90, 1.70, 0.58)
+        g:ApplyQuaternion(Quaternion(20, Vector3.RIGHT))
+        g:ApplyQuaternion(Quaternion(splay, Vector3.FORWARD))
+        g:Translate(dx, toeY, toeZ)
+        g:ApplyGradientColor({
+            axis = Vector3.UP,
+            from = 0.22,
+            to = 0.29,
+            colorFrom = Color(0.95, 0.89, 0.85),
+            colorTo = Color(0.60, 0.51, 0.46),
+        })
+        return g
     end
-    local toeL = Toe(-0.026)
-    local toeR = Toe(0.026)
+    local toeL = Toe(-0.024, 8.0)
+    local toeR = Toe(0.024, -8.0)
 
     -- 切口：外圈皮、皮下脂肪、熟肉、两根并排的骨头与骨髓
     local fat = RingGeometry(0.040, 0.050, 28)

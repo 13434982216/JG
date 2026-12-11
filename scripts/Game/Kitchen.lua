@@ -12,7 +12,7 @@ local BACK_X = 11.5
 
 -- 后墙菜板（勾起的猪脚落点）
 local BOARD_Z = 3.9
-local BOARD_TROTTER_Y = 1.08
+local BOARD_TROTTER_Y = 1.078
 local BOARD_OFFSETS = { 0.0, -0.11, 0.11, -0.22, 0.22 }
 ---@type integer
 local boardPlaced_ = 0
@@ -650,7 +650,7 @@ local function BuildEquipment(root, mats, atlas)
         Vector3(stewCx - 0.10, 1.335, stewCz - 0.08),
         Quaternion(-18, Vector3.UP) * Quaternion(38, Vector3.RIGHT), 1.1)
     BraisedPork.Spawn(root, "StewTrotterE",
-        Vector3(stewCx, 1.398, stewCz + 0.26),
+        Vector3(stewCx, 1.398, stewCz + 0.20),
         Quaternion(100, Vector3.UP) * Quaternion(88, Vector3.RIGHT), 1.1)
 
     -- 汤面上点缀两根干辣椒
@@ -1041,7 +1041,7 @@ function Kitchen.HookTrotter()
     local index = boardPlaced_ + 1
     local offset = BOARD_OFFSETS[math.min(index, #BOARD_OFFSETS)] or 0.0
     -- 猪脚以切口端为轴心，pivot 放在菜板中心偏 -Z 半个身位，整只正好居中
-    local target = Vector3(BACK_X + offset, BOARD_TROTTER_Y, BOARD_Z - 0.152)
+    local target = Vector3(BACK_X + offset, BOARD_TROTTER_Y, BOARD_Z - 0.158)
     if BraisedPork.HookNext(target, Quaternion(90, Vector3.RIGHT)) then
         boardPlaced_ = boardPlaced_ + 1
     end
