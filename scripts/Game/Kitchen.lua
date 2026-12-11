@@ -434,11 +434,11 @@ local function BuildProduceBaskets(root, mats)
     BuildProduceBasket(root, mats, "OnionBasket", basketZ[3])
 
     BuildProduceMound(root, "image/produce_tomato.png",
-        BASKET_CX, BASKET_CY + 0.028, basketZ[1], 0.208, 0.150)
+        BASKET_CX, BASKET_CY + 0.026, basketZ[1], 0.206, 0.134)
     BuildProduceMound(root, "image/produce_pepper.png",
-        BASKET_CX, BASKET_CY + 0.028, basketZ[2], 0.208, 0.150)
+        BASKET_CX, BASKET_CY + 0.026, basketZ[2], 0.206, 0.134)
     BuildProduceMound(root, "image/produce_onion.png",
-        BASKET_CX, BASKET_CY + 0.028, basketZ[3], 0.208, 0.150)
+        BASKET_CX, BASKET_CY + 0.026, basketZ[3], 0.206, 0.134)
 end
 
 --- 灶台上方后墙的两层木架：油盐酱醋瓶瓶罐罐
