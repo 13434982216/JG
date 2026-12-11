@@ -928,19 +928,19 @@ local function BuildPantryCorner(root, mats, atlas)
     AddCanister(11.1, 2.13, 7.68, mats.foodRed, "label_bean")
 
     -- 底层猫窝：软垫（蓝猫的床，猫由 Cat 模块驱动）
-    local catX, catZ = 10.0, 7.60
+    local catX, catZ = 10.0, 7.52
 
     local bed = root:CreateChild("CatBed")
     bed.position = Vector3(catX, 0.04, catZ)
     local bedModel = bed:CreateComponent("StaticModel")
-    bedModel.model = CylinderGeometry(0.34, 0.30, 0.08, 24):ToModel()
+    bedModel.model = CylinderGeometry(0.44, 0.40, 0.08, 24):ToModel()
     bedModel.material = mats.clothDark
     bedModel.castShadows = true
 
     local cushion = root:CreateChild("CatCushion")
     cushion.position = Vector3(catX, 0.075, catZ)
     local cushionModel = cushion:CreateComponent("StaticModel")
-    cushionModel.model = CylinderGeometry(0.27, 0.27, 0.05, 24):ToModel()
+    cushionModel.model = CylinderGeometry(0.38, 0.38, 0.05, 24):ToModel()
     cushionModel.material = mats.fabricCream
     cushionModel.castShadows = true
 

@@ -52,9 +52,9 @@ function Start()
 
     -- 复刻餐厅里的猫窝，检查趴卧贴合
     local bedNode = scene_:CreateChild("CatBed")
-    bedNode.position = Vector3(10.0, 0.04, 7.60)
+    bedNode.position = Vector3(10.0, 0.04, 7.52)
     local bedModel = bedNode:CreateComponent("StaticModel")
-    bedModel.model = CylinderGeometry(0.34, 0.30, 0.08, 24):ToModel()
+    bedModel.model = CylinderGeometry(0.44, 0.40, 0.08, 24):ToModel()
     local bedMat = Material()
     bedMat:SetNumTechniques(1)
     bedMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"), 0, 0)
@@ -62,9 +62,9 @@ function Start()
     bedModel.material = bedMat
 
     local cushionNode = scene_:CreateChild("CatCushion")
-    cushionNode.position = Vector3(10.0, 0.075, 7.60)
+    cushionNode.position = Vector3(10.0, 0.075, 7.52)
     local cushionModel = cushionNode:CreateComponent("StaticModel")
-    cushionModel.model = CylinderGeometry(0.27, 0.27, 0.05, 24):ToModel()
+    cushionModel.model = CylinderGeometry(0.38, 0.38, 0.05, 24):ToModel()
     local cushionMat = Material()
     cushionMat:SetNumTechniques(1)
     cushionMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"), 0, 0)

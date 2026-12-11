@@ -17,7 +17,7 @@ local SLEEP_AFTER = 12.0
 local WAKE_DISTANCE = 3.8
 
 -- 猫窝（Kitchen.BuildPantryCorner 里的 CatBed/CatCushion）
-local BED_X, BED_Z = 10.0, 7.60
+local BED_X, BED_Z = 10.0, 7.52
 local BED_TOP = 0.10
 local SLEEP_DROP = 0.13
 local SLEEP_HEADING = math.pi
@@ -471,6 +471,9 @@ function Cat.Update(cameraNode, dt)
     SetBoneAngle(c, "Spine02", breathe * 0.5)
 
     -- 身体起伏 / 睡觉下沉 / 垫子高度
+    if c.state == "sleep" then
+        x, z = BED_X, BED_Z
+    end
     local bob = math.abs(math.sin(phase)) * 0.008 * walk
     local slowBreath = math.sin(c.animTime * 1.1) * 0.004 * c.sleepBlend
     local y = c.baseY + bob + slowBreath
