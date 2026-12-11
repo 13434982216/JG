@@ -154,11 +154,13 @@ local function BakeSkinTextures()
             local pore = SmoothNoise(u * 34.0, v * 34.0, 34)
             -- 皮肤细纹
             local wrinkle = SmoothNoise(u * 8.0, v * 8.0, 8)
+            -- 横向皮褶（法线用）
+            local ring = math.sin(v * math.pi * 2.0 * 16.0 + SmoothNoise(u * 5.0, v * 5.0, 5) * 4.0)
             local idx = y * size + x + 1
             bases[idx] = base
             fines[idx] = fine
             pores[idx] = pore
-            heights[idx] = base * 0.55 + fine * 0.22 + pore * 0.13 + wrinkle * 0.10
+            heights[idx] = base * 0.52 + fine * 0.18 + pore * 0.10 + wrinkle * 0.05 + ring * 0.12
         end
     end
 
@@ -169,7 +171,7 @@ local function BakeSkinTextures()
     local normalImg = Image.new()
     normalImg:SetSize(size, size, 4)
 
-    local normalStrength = 2.4
+    local normalStrength = 3.0
     for y = 0, size - 1 do
         local row = y * size
         for x = 0, size - 1 do
@@ -307,7 +309,7 @@ local function BuildProp()
         return 0.024 * t / LENGTH
     end
 
-    local skin = LatheGeometry(pts, 32)
+    local skin = LatheGeometry(pts, 44)
     skin:Scale(1.0, 1.0, 0.85)
     skin:Deform(function(x, y, z)
         local t = y / LENGTH
@@ -322,10 +324,11 @@ local function BuildProp()
             -- 小腿的轻微肌肉起伏
             local bump = 0.003 * math.exp(-((t - 0.30) / 0.20) ^ 2) * math.max(0.0, dirZ)
 
-            -- 上半段与脚踝两圈明显的皮肤褶皱，再叠一层细碎皱纹
-            local wrinkle = 0.050 * math.exp(-((t - 0.28) / 0.085) ^ 2) * math.sin(y * 560.0 + 1.8 * dirZ)
-                + 0.060 * math.exp(-((t - 0.62) / 0.070) ^ 2) * math.sin(y * 700.0 + 2.3 * dirX)
-                + 0.012 * math.sin(y * 1500.0 + 2.0 * dirZ)
+            -- 密集的横向皮褶（多频叠加，按角度扰动避免规则圆环）
+            local wrinkle = 0.040 * math.sin(y * 430.0 + 1.6 * dirZ)
+                + 0.030 * math.sin(y * 780.0 + 2.2 * dirX)
+                + 0.018 * math.sin(y * 1250.0 + 2.4 * dirZ)
+            wrinkle = wrinkle * (0.55 + 0.45 * math.exp(-((t - 0.38) / 0.30) ^ 2))
 
             -- 脚掌沿 X 方向略微分成两瓣
             local lobe = 0.0
@@ -349,7 +352,7 @@ local function BuildProp()
         return offX, y - offZ * sinT, BendZ(t) + offZ * cosT
     end)
     -- 切口与蹄缝保留硬边
-    skin = ToCreasedNormals(skin, math.rad(50))
+    skin = ToCreasedNormals(skin, math.rad(70))
     skin:ApplyGradientColor({
         axis = Vector3.UP,
         from = 0.20,
@@ -370,10 +373,10 @@ local function BuildProp()
     ---@param dx number
     ---@param splay number
     local function Toe(dx, splay)
-        local g = SphereGeometry(0.023, 16, 12):Scale(0.88, 1.70, 0.72)
+        local g = SphereGeometry(0.023, 16, 12):Scale(0.95, 1.55, 0.85)
         -- 蹄甲向尖端收窄
         g:Deform(function(x, y, z)
-            local k = 1.0 - 0.28 * ((y + 0.0391) / 0.0782)
+            local k = 1.0 - 0.18 * ((y + 0.03565) / 0.0713)
             return x * k, y, z * k
         end)
         g:ApplyQuaternion(Quaternion(toeAngle, Vector3.RIGHT))
@@ -388,8 +391,8 @@ local function BuildProp()
         })
         return g
     end
-    local toeL = Toe(-0.023, 10.0)
-    local toeR = Toe(0.023, -10.0)
+    local toeL = Toe(-0.025, 6.0)
+    local toeR = Toe(0.025, -6.0)
 
     -- 切口：不规则熟肉断面 + 四根参差的骨茬
     local meat = CircleGeometry(0.044, 36)
