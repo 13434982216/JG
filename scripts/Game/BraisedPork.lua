@@ -42,10 +42,15 @@ local hookParent_
 ---@field node Node
 ---@field fromPos Vector3
 ---@field toPos Vector3
+---@field fromRot Quaternion
+---@field toRot Quaternion
 ---@type { t: number, items: BraisedPorkPlateItem[] }|nil
 local plate_ = nil
 local PLATE_TIME = 0.38
-local PLATE_STEP = 0.095
+-- 盘内切块排成网格：列距大于块长、行距大于块粗，切块之间始终留缝，不连成一根
+local PLATE_COL_STEP = 0.080
+local PLATE_ROW_STEP = 0.100
+local PLATE_MAX_COLS = 5
 -- 切块在餐盘局部坐标里的中心高度（盘底上表面 + 半个切块）
 local PLATE_PIECE_Y = 0.054
 ---@type Material|nil
@@ -633,25 +638,35 @@ function BraisedPork.PlatePieces(trayNode)
     end
     local trayRotInv = trayNode.worldRotation:Inverse()
     local count = #pieces
-    -- 块多时收紧间距，保证整排都落在盘内
-    local step = PLATE_STEP
-    if count > 1 then
-        step = math.min(PLATE_STEP, 0.42 / (count - 1))
-    end
-    local firstZ = -(count - 1) * step * 0.5
+    -- 排成网格：每行最多 PLATE_MAX_COLS 块，列距按块长、行距按块粗留缝
+    local cols = math.min(count, PLATE_MAX_COLS)
+    local rows = math.ceil(count / cols)
     ---@type BraisedPorkPlateItem[]
     local items = {}
     for i, piece in ipairs(pieces) do
+        local row = (i - 1) // cols
+        local col = (i - 1) % cols
+        -- 末行块数可能更少，按本行实际块数居中
+        local rowCount = math.min(cols, count - row * cols)
         local worldPos = piece.worldPosition
         local worldRot = piece.worldRotation
         piece:SetParent(trayNode)
         local startLocal = trayNode:WorldToLocal(worldPos)
+        local startRot = trayRotInv * worldRot
         piece.position = startLocal
-        piece.rotation = trayRotInv * worldRot
+        piece.rotation = startRot
+        -- 切块原本沿 Z 横放；绕盘面 Y 轴转 90° 让长度轴朝 X，
+        -- 端盘时切块铺满整个视野宽度，而不是前后排成一条
+        local targetRot = Quaternion(-90.0, Vector3.UP) * startRot
         items[#items + 1] = {
             node = piece,
             fromPos = startLocal,
-            toPos = Vector3(0.0, PLATE_PIECE_Y, firstZ + (i - 1) * step),
+            toPos = Vector3(
+                (col - (rowCount - 1) * 0.5) * PLATE_COL_STEP,
+                PLATE_PIECE_Y,
+                (row - (rows - 1) * 0.5) * PLATE_ROW_STEP),
+            fromRot = startRot,
+            toRot = targetRot,
         }
     end
     plate_ = { t = 0.0, items = items }
@@ -975,6 +990,7 @@ function BraisedPork.Update(dt)
             local p = item.fromPos:Lerp(item.toPos, e)
             p.y = p.y + math.sin(math.pi * e) * 0.035
             item.node.position = p
+            item.node.rotation = item.fromRot:Slerp(item.toRot, e)
         end
         if k >= 1.0 then
             plate_ = nil
