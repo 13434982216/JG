@@ -40,6 +40,8 @@ local chopButton_
 ---@type Button|nil
 local hookButton_
 ---@type Button|nil
+local placeButton_
+---@type Button|nil
 local leaveButton_
 ---@type Panel|nil
 local subtitlePanel_
@@ -49,8 +51,6 @@ local subtitleLabel_
 local subtitleText_
 local doneTimer_ = 0.0
 local wasPlaced_ = false
-local wasCarried_ = false
-local carryGrace_ = 0.0
 local chopPanelVisible_ = true
 local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
@@ -400,6 +400,34 @@ function CreateUI()
                     end
                 end,
             },
+            -- 端盘时显示：手动把餐盘放进前台空槽
+            UI.Button {
+                id = "placeTrayBtn",
+                text = "放下",
+                fontSize = 20,
+                width = 108,
+                height = 108,
+                borderRadius = 54,
+                position = "absolute",
+                right = 30,
+                bottom = 34,
+                backgroundColor = { 70, 112, 74, 240 },
+                hoverBackgroundColor = { 92, 140, 94, 248 },
+                pressedBackgroundColor = { 50, 86, 56, 248 },
+                borderWidth = 1,
+                borderColor = { 202, 234, 198, 205 },
+                boxShadow = {
+                    { x = 0, y = 6, blur = 14, spread = 0, color = { 0, 0, 0, 120 } },
+                    { x = 0, y = 1, blur = 0, spread = 0, color = { 236, 255, 230, 60 }, inset = true },
+                },
+                textColor = { 248, 255, 246, 255 },
+                onClick = function()
+                    local index = Tray.FindSlotNear(cameraNode_.position)
+                    if index ~= nil and Tray.Place(index) then
+                        print(string.format("[清馨] 快餐盘放入第 %d 个餐槽", index))
+                    end
+                end,
+            },
             UI.Button {
                 id = "chopTrotterBtn",
                 text = "剁猪脚",
@@ -471,6 +499,14 @@ function CreateUI()
     end
     chopButtonVisible_ = false
     hookButton_ = uiRoot:FindById("hookTrotterBtn") --[[@as Button]]
+    if hookButton_ ~= nil then
+        -- 玩家出生在门口，离炖锅很远，先不显示
+        hookButton_:SetVisible(false)
+    end
+    placeButton_ = uiRoot:FindById("placeTrayBtn") --[[@as Button]]
+    if placeButton_ ~= nil then
+        placeButton_:SetVisible(false)
+    end
     leaveButton_ = uiRoot:FindById("leaveFocusBtn") --[[@as Button]]
     if leaveButton_ ~= nil then
         leaveButton_:SetVisible(false)
@@ -565,40 +601,31 @@ function UpdateTrayPhase(dt)
         doneTimer_ = math.max(0.0, doneTimer_ - dt)
     end
 
-    -- 端着盘子走到前台，靠近空槽自动放入（端稳一小会儿再判定，避免刚端起就落槽）
-    local carriedNow = Tray.IsCarried()
-    if carriedNow and not wasCarried_ then
-        carryGrace_ = 1.0
-    end
-    wasCarried_ = carriedNow
-    if carryGrace_ > 0.0 then
-        carryGrace_ = math.max(0.0, carryGrace_ - dt)
-    end
-    if carriedNow and carryGrace_ <= 0.0 then
-        local index = Tray.FindSlotNear(cameraNode_.position)
-        if index ~= nil and Tray.Place(index) then
-            print(string.format("[清馨] 快餐盘放入第 %d 个餐槽", index))
-        end
-    end
-
     -- 提前离开镜头后才剁完的情况：自动把盘子端起来
     if TrayReady() and focusMode_ == nil and Tray.Grab() then
         print("[清馨] 端起了剁好的猪脚")
     end
 
-    -- 右下角「离开」只在聚焦时出现；端盘途中隐藏「勾猪脚」
+    -- 右下角「离开」只在聚焦时出现；端盘时换成「放下」手动落槽
     if leaveButton_ ~= nil then
         leaveButton_:SetVisible(focusMode_ == "in")
     end
+
+    local carrying = Tray.IsCarried()
+    if placeButton_ ~= nil and placeButton_:IsVisible() ~= carrying then
+        placeButton_:SetVisible(carrying)
+    end
+
     if hookButton_ ~= nil then
-        local busy = Tray.IsBusy()
-        if hookButton_:IsVisible() == busy then
-            hookButton_:SetVisible(not busy)
+        local hookVisible = Restaurant.CanHookTrotter()
+            and Restaurant.IsNearTrotter(cameraNode_.position)
+        if hookButton_:IsVisible() ~= hookVisible then
+            hookButton_:SetVisible(hookVisible)
         end
     end
 
     if Tray.IsCarried() or Tray.IsPlacing() then
-        SetSubtitle("端到前台餐槽，靠近槽口自动放入")
+        SetSubtitle("端到前台空餐槽旁 · 点「放下」摆盘")
     elseif doneTimer_ > 0.0 then
         SetSubtitle("上菜完成！")
     elseif TrayReady() then

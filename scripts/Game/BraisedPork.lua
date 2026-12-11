@@ -40,6 +40,18 @@ local hookNode_
 local hookParent_
 ---@type Node|nil
 local pieceParent_
+---@class BraisedPorkPlateItem
+---@field node Node
+---@field fromPos Vector3
+---@field toPos Vector3
+---@type { t: number, items: BraisedPorkPlateItem[] }|nil
+local plate_ = nil
+local PLATE_TIME = 0.38
+local PLATE_STEP = 0.095
+-- 切块在餐盘局部坐标里的中心高度（盘底上表面 + 半个切块）
+local PLATE_PIECE_Y = 0.054
+---@type fun()|nil
+local chopCompleteHandler_ = nil
 ---@type Material|nil
 local hookMaterial_
 ---@type PropBuilderProp|nil
@@ -564,10 +576,70 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
     return node
 end
 
---- 设定剁下猪脚块的挂载节点（菜板上的快餐盘），让切块跟着盘子走
+--- 设定剁下猪脚块的挂载节点；nil 表示切块留在菜板上（世界坐标）
 ---@param node Node|nil
 function BraisedPork.SetPieceParent(node)
     pieceParent_ = node
+end
+
+--- 剁完整只猪脚时回调（由厨房创建餐盘并收块）
+---@param fn fun()|nil
+function BraisedPork.SetChopCompleteHandler(fn)
+    chopCompleteHandler_ = fn
+end
+
+--- 是否还有正在勾取或等待剁切的猪脚
+---@return boolean
+function BraisedPork.CanHook()
+    for _, e in ipairs(trotters_) do
+        if e.state == "moving" or e.state == "board" then
+            return false
+        end
+    end
+    if chop_ ~= nil and chop_.active then
+        return false
+    end
+    return true
+end
+
+--- 把菜板上剁好的切块收进餐盘
+---@param trayNode Node
+function BraisedPork.PlatePieces(trayNode)
+    if trayNode == nil or hookParent_ == nil then
+        return
+    end
+    local root = hookParent_
+    ---@type Node[]
+    local pieces = {}
+    for i = 0, root.numChildren - 1 do
+        local child = root:GetChild(i)
+        if child.name:sub(1, 12) == "ChoppedPiece" then
+            pieces[#pieces + 1] = child
+        end
+    end
+    if #pieces == 0 then
+        return
+    end
+    pieceParent_ = trayNode
+    local trayRotInv = trayNode.worldRotation:Inverse()
+    local count = #pieces
+    local firstZ = -(count - 1) * PLATE_STEP * 0.5
+    ---@type BraisedPorkPlateItem[]
+    local items = {}
+    for i, piece in ipairs(pieces) do
+        local worldPos = piece.worldPosition
+        local worldRot = piece.worldRotation
+        piece:SetParent(trayNode)
+        local startLocal = trayNode:WorldToLocal(worldPos)
+        piece.position = startLocal
+        piece.rotation = trayRotInv * worldRot
+        items[#items + 1] = {
+            node = piece,
+            fromPos = startLocal,
+            toPos = Vector3(0.0, PLATE_PIECE_Y, firstZ + (i - 1) * PLATE_STEP),
+        }
+    end
+    plate_ = { t = 0.0, items = items }
 end
 
 -- ===== 铁钩勾取动画 =====
@@ -871,6 +943,9 @@ function BraisedPork.Update(dt)
                         node:SetDeepEnabled(false)
                         entry.state = "chopped"
                         chopLinger_ = 0.9
+                        if chopCompleteHandler_ ~= nil then
+                            chopCompleteHandler_()
+                        end
                     else
                         node.scale = Vector3(baseScale, baseScale * after, baseScale)
                     end
@@ -881,6 +956,20 @@ function BraisedPork.Update(dt)
                 cleaver:SetDeepEnabled(false)
             end
             chop_ = nil
+        end
+    end
+
+    if plate_ ~= nil then
+        plate_.t = plate_.t + dt
+        local k = math.min(plate_.t / PLATE_TIME, 1.0)
+        local e = EaseInOut(k)
+        for _, item in ipairs(plate_.items) do
+            local p = item.fromPos:Lerp(item.toPos, e)
+            p.y = p.y + math.sin(math.pi * e) * 0.035
+            item.node.position = p
+        end
+        if k >= 1.0 then
+            plate_ = nil
         end
     end
 

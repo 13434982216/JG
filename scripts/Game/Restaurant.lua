@@ -59,6 +59,19 @@ function Restaurant.ChopTrotter()
     Kitchen.ChopTrotter()
 end
 
+--- 玩家是否已经走到炖锅旁，可以勾取猪脚
+---@param pos Vector3
+---@return boolean
+function Restaurant.IsNearTrotter(pos)
+    return Kitchen.IsNearTrotter(pos)
+end
+
+--- 当前是否可以勾取猪脚
+---@return boolean
+function Restaurant.CanHookTrotter()
+    return Kitchen.CanHookTrotter()
+end
+
 --- 当前剁切进度（已剁节数 / 总节数 / 是否有可剁的整只猪脚）
 ---@return integer filled
 ---@return integer total

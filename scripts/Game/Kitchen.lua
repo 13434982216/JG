@@ -13,7 +13,10 @@ local BACK_X = 11.5
 
 -- 后墙菜板（勾起的猪脚落点）
 local BOARD_Z = 3.9
--- 菜板上先放一只快餐盘，猪脚和剁好的切块都落在盘里
+-- 炖锅中心（勾猪脚时判断玩家是否靠近）
+local STEW_Z = 2.6
+local HOOK_NEAR_DIST = 2.4
+-- 剁完装盘的餐盘落点与切块高度
 local BOARD_TRAY_Y = 1.010
 local BOARD_TROTTER_Y = 1.073
 local BOARD_PIECE_Y = 1.064
@@ -566,7 +569,7 @@ local function BuildEquipment(root, mats, atlas)
     Decals.Place(root, atlas, "ricepanel", 0.18, Vector3(riceCx - 0.403, 1.27, riceCz), Vector3(-1, 0, 0))
 
     -- 菜板右侧的圆形炖锅（炖猪脚）
-    local stewCz = 2.6
+    local stewCz = STEW_Z
     local stewCx = BACK_X
 
     local stewPot = root:CreateChild("StewPot")
@@ -1040,9 +1043,9 @@ function Kitchen.UpdateDoors(position, dt)
     end
 end
 
---- 用铁钩从锅里勾一只卤猪脚放到菜板的快餐盘上（按钮触发）
+--- 用铁钩从锅里勾一只卤猪脚放到菜板上（按钮触发）
 function Kitchen.HookTrotter()
-    if Tray.IsBusy() then
+    if not Kitchen.CanHookTrotter() then
         return
     end
     local index = boardPlaced_ + 1
@@ -1051,11 +1054,24 @@ function Kitchen.HookTrotter()
     local target = Vector3(BACK_X + offset, BOARD_TROTTER_Y, BOARD_Z - 0.160)
     if BraisedPork.HookNext(target, Quaternion(90, Vector3.RIGHT)) then
         boardPlaced_ = boardPlaced_ + 1
-        local trayNode = Tray.BeginOnBoard(Vector3(BACK_X, BOARD_TRAY_Y, BOARD_Z))
-        if trayNode ~= nil then
-            BraisedPork.SetPieceParent(trayNode)
-        end
+        -- 剁切阶段切块留在菜板上，剁完才由回调装盘
+        BraisedPork.SetPieceParent(nil)
     end
+end
+
+--- 玩家是否已经走到炖锅旁，可以勾取猪脚
+---@param pos Vector3
+---@return boolean
+function Kitchen.IsNearTrotter(pos)
+    local dx = pos.x - BACK_X
+    local dz = pos.z - STEW_Z
+    return dx * dx + dz * dz <= HOOK_NEAR_DIST * HOOK_NEAR_DIST
+end
+
+--- 是否可以再勾一只猪脚（菜板空闲、没有待端的餐盘）
+---@return boolean
+function Kitchen.CanHookTrotter()
+    return not Tray.IsBusy() and not Tray.IsOnBoard() and BraisedPork.CanHook()
 end
 
 --- 用菜刀把菜板上的整只卤猪脚剁成几段
@@ -1091,6 +1107,14 @@ function Kitchen.Build(root, mats, atlas)
     BuildEquipment(root, mats, atlas)
     BuildPantryCorner(root, mats, atlas)
     BuildDishStation(root, mats)
+
+    -- 剁完整只猪脚后：在菜板上摆出餐盘，并把切块收进盘里
+    BraisedPork.SetChopCompleteHandler(function()
+        local trayNode = Tray.BeginOnBoard(Vector3(BACK_X, BOARD_TRAY_Y, BOARD_Z))
+        if trayNode ~= nil then
+            BraisedPork.PlatePieces(trayNode)
+        end
+    end)
 
     -- 快餐盘复用前台这排槽位（只有 x/z，落槽高度在 Tray 里按盘沿算）
     local slots = {}
