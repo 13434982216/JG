@@ -86,6 +86,8 @@ function ExitFocusCamera()
     if focusMode_ ~= "in" then
         return
     end
+    -- 只带走在点击时已经落刀的切块，正在下落的这一刀作废
+    Restaurant.CancelChop()
     if Restaurant.PlateTrotter() then
         print("[清馨] 剁好的猪脚已装盘")
     end

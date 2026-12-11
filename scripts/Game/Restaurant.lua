@@ -78,6 +78,11 @@ function Restaurant.ChoppedPieceCount()
     return Kitchen.ChoppedPieceCount()
 end
 
+--- 取消还没落刀的剁切
+function Restaurant.CancelChop()
+    Kitchen.CancelChop()
+end
+
 --- 把菜板上已经剁好的切块装进餐盘
 ---@return boolean
 function Restaurant.PlateTrotter()

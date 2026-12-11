@@ -1055,7 +1055,6 @@ function Kitchen.HookTrotter()
     if BraisedPork.HookNext(target, Quaternion(90, Vector3.RIGHT)) then
         boardPlaced_ = boardPlaced_ + 1
         -- 剁切阶段切块留在菜板上，点「离开」时才装盘
-        BraisedPork.SetPieceParent(nil)
     end
 end
 
@@ -1092,6 +1091,11 @@ end
 ---@return integer
 function Kitchen.ChoppedPieceCount()
     return BraisedPork.ChoppedPieceCount()
+end
+
+--- 取消还没落刀的剁切
+function Kitchen.CancelChop()
+    BraisedPork.CancelChop()
 end
 
 --- 用菜刀把菜板上的整只卤猪脚剁成几段

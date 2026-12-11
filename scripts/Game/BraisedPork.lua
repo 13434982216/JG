@@ -38,8 +38,6 @@ local trotters_ = {}
 local hookNode_
 ---@type Node|nil
 local hookParent_
----@type Node|nil
-local pieceParent_
 ---@class BraisedPorkPlateItem
 ---@field node Node
 ---@field fromPos Vector3
@@ -574,12 +572,6 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
     return node
 end
 
---- 设定剁下猪脚块的挂载节点；nil 表示切块留在菜板上（世界坐标）
----@param node Node|nil
-function BraisedPork.SetPieceParent(node)
-    pieceParent_ = node
-end
-
 --- 是否还能再勾一只猪脚（锅里还有、且没有正在勾取的）
 ---@return boolean
 function BraisedPork.CanHook()
@@ -593,6 +585,16 @@ function BraisedPork.CanHook()
         end
     end
     return hasPot
+end
+
+--- 取消还没落刀的剁切动画（不产生切块）
+function BraisedPork.CancelChop()
+    if chop_ ~= nil then
+        chop_ = nil
+        if cleaverNode_ ~= nil then
+            cleaverNode_:SetDeepEnabled(false)
+        end
+    end
 end
 
 --- 菜板上还没装盘的切块数量
@@ -629,7 +631,6 @@ function BraisedPork.PlatePieces(trayNode)
     if #pieces == 0 then
         return
     end
-    pieceParent_ = trayNode
     local trayRotInv = trayNode.worldRotation:Inverse()
     local count = #pieces
     -- 块多时收紧间距，保证整排都落在盘内
@@ -809,7 +810,7 @@ end
 ---@param segLenWorld number
 ---@param pieceY number
 local function SpawnSegment(entry, distWorld, segLenWorld, pieceY)
-    local parent = pieceParent_ or hookParent_
+    local parent = hookParent_
     if parent == nil or pieceProp_ == nil or pieceMaterials_ == nil then
         return
     end
@@ -821,13 +822,9 @@ local function SpawnSegment(entry, distWorld, segLenWorld, pieceY)
     piece:AddTag("NoStaticMerge")
     local worldPos = Vector3(base.x + axis.x * distWorld, pieceY, base.z + axis.z * distWorld)
     local worldRot = Quaternion(((entry.chops % 3) - 1) * 8.0, Vector3.UP) * rot
-    if pieceParent_ ~= nil and pieceParent_ ~= hookParent_ then
-        piece.position = pieceParent_:WorldToLocal(worldPos)
-        piece.rotation = pieceParent_.worldRotation:Inverse() * worldRot
-    else
-        piece.position = worldPos
-        piece.rotation = worldRot
-    end
+    -- 切块始终留在菜板上，装盘时再统一收进餐盘
+    piece.position = worldPos
+    piece.rotation = worldRot
     -- 切段略短于实际节长，让相邻两节之间留出可见缝隙
     piece.scale = Vector3(1.0, (segLenWorld * 0.88) / 0.085, 1.0)
     PropBuilder.Attach(piece, pieceProp_, pieceMaterials_)
