@@ -23,8 +23,8 @@ local SLEEP_DISTANCE = 7.0
 local SLEEP_AFTER = 12.0
 local WAKE_DISTANCE = 3.8
 
--- 猫窝（Kitchen.BuildPantryCorner 里的 CatBed/CatCushion）
-local BED_X, BED_Z = 10.0, 7.52
+-- 猫窝（餐厅大厅东南角，对应 Kitchen.BuildPantryCorner 里的 CatBed/CatCushion）
+local BED_X, BED_Z = 4.9, 7.0
 local BED_TOP = 0.10
 local SLEEP_DROP = 0.13
 local SLEEP_HEADING = math.pi
@@ -35,18 +35,17 @@ local SLEEP_HEADING = math.pi
 
 ---@type CatWaypoint[]
 local WAYPOINTS = {
-    { x = 9.9, z = 6.9 },
-    { x = 8.4, z = 6.0 },
-    { x = 7.8, z = 3.8 },
-    { x = 8.4, z = 1.4 },
-    { x = 9.6, z = -0.8 },
-    { x = 10.4, z = -3.4 },
-    { x = 9.4, z = -5.6 },
-    { x = 8.2, z = -4.6 },
-    { x = 7.8, z = -1.8 },
-    { x = 8.6, z = 1.0 },
-    { x = 9.6, z = 4.0 },
-    { x = 10.4, z = 5.8 },
+    { x = 4.8, z = 6.9 },
+    { x = 4.8, z = 2.0 },
+    { x = 4.8, z = -2.0 },
+    { x = 4.8, z = -6.5 },
+    { x = 1.2, z = -6.8 },
+    { x = -1.8, z = -6.8 },
+    { x = -1.8, z = -3.2 },
+    { x = -1.8, z = -0.2 },
+    { x = -1.8, z = 2.8 },
+    { x = -0.5, z = 6.9 },
+    { x = 2.2, z = 6.9 },
 }
 
 ---@class CatBone

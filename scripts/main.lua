@@ -10,11 +10,13 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 150.0
-local pitch_ = -3.0
+local yaw_ = 90.0
+local pitch_ = 28.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
+local debugChopTimer_ = 0.0
+local debugChopped_ = false
 
 local CONFIG = {
     Title = "清馨快餐店",
@@ -50,6 +52,7 @@ function Start()
     CreateScene()
     SetupCamera()
     Restaurant.Build(scene_)
+    Restaurant.HookTrotter() -- 调试：验证勾取 + 剁切
     CreateRain()
     CreateUI()
     CreateTouchControls()
@@ -115,7 +118,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(0, EYE_HEIGHT, 6.3)
+    cameraNode_.position = Vector3(10.35, 1.7, 3.9)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
@@ -185,7 +188,7 @@ function CreateUI()
                 textAlign = "center",
             },
             fpsLabel_,
-            -- 右下角大拇指操作位：勾一只锅里的卤猪脚到菜板上
+            -- 右下角大拇指操作位：勾猪脚 / 剁猪脚
             UI.Button {
                 id = "hookTrotterBtn",
                 text = "勾猪脚",
@@ -202,6 +205,24 @@ function CreateUI()
                 textColor = { 255, 246, 228, 255 },
                 onClick = function()
                     Restaurant.HookTrotter()
+                end,
+            },
+            UI.Button {
+                id = "chopTrotterBtn",
+                text = "剁猪脚",
+                fontSize = 17,
+                width = 108,
+                height = 108,
+                borderRadius = 54,
+                position = "absolute",
+                right = 30,
+                bottom = 154,
+                backgroundColor = { 150, 54, 38, 235 },
+                hoverBackgroundColor = { 176, 70, 50, 245 },
+                pressedBackgroundColor = { 120, 40, 28, 245 },
+                textColor = { 255, 244, 236, 255 },
+                onClick = function()
+                    Restaurant.ChopTrotter()
                 end,
             },
         },
@@ -254,6 +275,11 @@ end
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
+    debugChopTimer_ = debugChopTimer_ + dt
+    if debugChopTimer_ > 2.2 and not debugChopped_ then
+        debugChopped_ = true
+        Restaurant.ChopTrotter()
+    end
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)

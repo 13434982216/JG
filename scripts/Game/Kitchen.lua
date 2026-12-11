@@ -13,6 +13,7 @@ local BACK_X = 11.5
 -- 后墙菜板（勾起的猪脚落点）
 local BOARD_Z = 3.9
 local BOARD_TROTTER_Y = 1.065
+local BOARD_PIECE_Y = 1.058
 local BOARD_OFFSETS = { 0.0, -0.11, 0.11, -0.22, 0.22 }
 ---@type integer
 local boardPlaced_ = 0
@@ -923,7 +924,7 @@ local function BuildPantryCorner(root, mats, atlas)
     AddCanister(11.1, 2.13, 7.68, mats.foodRed, "label_bean")
 
     -- 底层猫窝：软垫（蓝猫的床，猫由 Cat 模块驱动）
-    local catX, catZ = 10.0, 7.52
+    local catX, catZ = 4.9, 7.0
 
     local bed = root:CreateChild("CatBed")
     bed.position = Vector3(catX, 0.04, catZ)
@@ -1045,6 +1046,11 @@ function Kitchen.HookTrotter()
     if BraisedPork.HookNext(target, Quaternion(90, Vector3.RIGHT)) then
         boardPlaced_ = boardPlaced_ + 1
     end
+end
+
+--- 用菜刀把菜板上的整只卤猪脚剁成几段
+function Kitchen.ChopTrotter()
+    BraisedPork.ChopNext(BOARD_PIECE_Y)
 end
 
 --- 每帧推进厨房可动道具的动画

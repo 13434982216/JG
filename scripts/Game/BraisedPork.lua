@@ -13,6 +13,12 @@ local skinMaterial_
 local materials_
 ---@type PropBuilderProp|nil
 local prop_
+---@type Texture2D|nil
+local skinAlbedo_
+---@type Texture2D|nil
+local skinOrm_
+---@type Texture2D|nil
+local skinNormal_
 
 -- 已放置在场景里的猪脚（供铁钩勾取）
 ---@class BraisedTrotterEntry
@@ -33,6 +39,18 @@ local hookNode_
 local hookParent_
 ---@type Material|nil
 local hookMaterial_
+---@type PropBuilderProp|nil
+local pieceProp_
+---@type table<string, Material>|nil
+local pieceMaterials_
+---@type Node|nil
+local cleaverNode_
+---@type Material|nil
+local cleaverMetal_
+---@type Material|nil
+local cleaverHandle_
+---@type { active: boolean, t: number, impact: boolean, entry: BraisedTrotterEntry|nil, x: number, z: number, startY: number, endY: number, pieceY: number }|nil
+local chop_ = nil
 local RISE_TIME = 0.45
 local FLY_TIME = 0.9
 
@@ -220,9 +238,19 @@ local function BakeSkinTextures()
 end
 
 --- 卤猪脚皮肤材质：复用 TextureBaker 的 PBR 表面着色器，接自己的三套贴图
+---@param uvX number
+---@param uvY number
 ---@return Material
-local function CreateSkinMaterial()
-    local albedo, orm, normal = BakeSkinTextures()
+local function MakeSkinMaterial(uvX, uvY)
+    if skinAlbedo_ == nil or skinOrm_ == nil or skinNormal_ == nil then
+        skinAlbedo_, skinOrm_, skinNormal_ = BakeSkinTextures()
+    end
+    local albedo = skinAlbedo_
+    local orm = skinOrm_
+    local normal = skinNormal_
+    if albedo == nil or orm == nil or normal == nil then
+        error("BraisedPork: skin textures failed")
+    end
     local mat = Material:new()
     mat:SetSurfaceShader("urhox-libs/Rendering/TextureBaker/Shaders/BakedOpaqueVertexColor.shader")
     mat:SetSurfaceTexture("albedo_map", albedo)
@@ -234,7 +262,7 @@ local function CreateSkinMaterial()
     mat:SetShaderParameter("roughness_scale", Variant(1.0))
     mat:SetShaderParameter("metallic_scale", Variant(1.0))
     mat:SetShaderParameter("normal_strength", Variant(1.0))
-    mat:SetShaderParameter("uv_scale", Variant(Vector2(2.0, 1.0)))
+    mat:SetShaderParameter("uv_scale", Variant(Vector2(uvX, uvY)))
     mat:SetShaderParameter("macro_params", Variant(Vector4(0, 0, 0, 0)))
     mat:SetShaderParameter("macro_ground", Variant(0.0))
     return mat
@@ -426,18 +454,62 @@ local function BuildProp()
     return b:Build()
 end
 
+--- 切好的一小段猪脚：带皮肉块，两端露出骨头断面
+---@return PropBuilderProp
+local function BuildPieceProp()
+    local len = 0.085
+    local half = len * 0.5
+    local skin = CylinderGeometry(0.046, 0.046, len, 26)
+    skin:Deform(function(x, y, z)
+        local s = 1.0 + 0.05 * math.sin(y * 120.0 + x * 9.0)
+        return x * s, y, z * s
+    end)
+    skin = ToCreasedNormals(skin, math.rad(80))
+    local capTop = CircleGeometry(0.043, 26)
+        :ApplyQuaternion(Quaternion(90, Vector3.RIGHT))
+        :Translate(0, half + 0.0015, 0)
+    local capBot = CircleGeometry(0.043, 26)
+        :ApplyQuaternion(Quaternion(-90, Vector3.RIGHT))
+        :Translate(0, -half - 0.0015, 0)
+    ---@param x number
+    ---@param y number
+    ---@return ProceduralGeometry
+    local function Bone(x, y)
+        return CylinderGeometry(0.0095, 0.009, 0.007, 12):Translate(x, y, 0)
+    end
+    local b = PropBuilder.new()
+    b:Add("skin", skin)
+    b:Add("meat", capTop)
+    b:Add("meat", capBot)
+    b:Add("bone", Bone(-0.0115, half + 0.004))
+    b:Add("bone", Bone(0.0115, half + 0.004))
+    b:Add("bone", Bone(-0.0115, -half - 0.004))
+    b:Add("bone", Bone(0.0115, -half - 0.004))
+    return b:Build()
+end
+
 --- 懒加载资源（贴图只生成一次）
 local function EnsureResources()
     if prop_ ~= nil then
         return
     end
-    skinMaterial_ = CreateSkinMaterial()
+    skinMaterial_ = MakeSkinMaterial(2.0, 1.0)
+    local meatMat = Solid(Color(0.42, 0.17, 0.11), 0.0, 0.52)
+    local boneMat = Solid(Color(0.72, 0.65, 0.51), 0.0, 0.4)
     materials_ = {
         skin = skinMaterial_,
-        meat = Solid(Color(0.42, 0.17, 0.11), 0.0, 0.52),
-        bone = Solid(Color(0.72, 0.65, 0.51), 0.0, 0.4),
+        meat = meatMat,
+        bone = boneMat,
     }
+    pieceMaterials_ = {
+        skin = MakeSkinMaterial(2.0, 0.35),
+        meat = meatMat,
+        bone = boneMat,
+    }
+    cleaverMetal_ = Solid(Color(0.52, 0.54, 0.57), 0.85, 0.25)
+    cleaverHandle_ = Solid(Color(0.14, 0.09, 0.055), 0.0, 0.7)
     prop_ = BuildProp()
+    pieceProp_ = BuildPieceProp()
     print("[清馨] 卤猪脚模型与皮肤贴图已生成")
 end
 
@@ -531,6 +603,9 @@ function BraisedPork.HookNext(targetPos, targetRot)
     if hook == nil then
         return false
     end
+    if chop_ ~= nil and chop_.active then
+        return false
+    end
     for _, e in ipairs(trotters_) do
         if e.state == "moving" then
             return false
@@ -559,7 +634,107 @@ function BraisedPork.HookNext(targetPos, targetRot)
     return true
 end
 
---- 每帧推进勾取动画
+-- ===== 剁猪脚 =====
+
+--- 在场景里建一把菜刀（只建一次），刀刃下沿在节点原点，默认隐藏
+local function EnsureCleaver()
+    if cleaverNode_ ~= nil then
+        return
+    end
+    EnsureResources()
+    local parent = hookParent_
+    if parent == nil then
+        return
+    end
+    local blade = cleaverMetal_
+    local handle = cleaverHandle_
+    if blade == nil or handle == nil then
+        return
+    end
+    local b = PropBuilder.new()
+    -- 刀身：刀背在上，刀刃贴着 y=0
+    b:Add("blade", ChamferBoxGeometry(0.20, 0.16, 0.008, 0.0015):Translate(0, 0.08, 0))
+    b:Add("blade", ChamferBoxGeometry(0.21, 0.02, 0.012, 0.002):Translate(0, 0.165, 0))
+    -- 刀柄
+    b:Add("handle", CylinderGeometry(0.014, 0.016, 0.16, 10):Translate(0.095, 0.24, 0))
+
+    local node = parent:CreateChild("Cleaver")
+    node:AddTag("NoStaticMerge")
+    PropBuilder.Attach(node, b:Build(), { blade = blade, handle = handle })
+    node:SetDeepEnabled(false)
+    cleaverNode_ = node
+end
+
+--- 把菜板上的整只猪脚切成几段
+---@param entry BraisedTrotterEntry
+---@param pieceY number
+local function SpawnPieces(entry, pieceY)
+    local parent = hookParent_
+    if parent == nil or pieceProp_ == nil or pieceMaterials_ == nil then
+        return
+    end
+    local node = entry.node
+    local rot = node.rotation
+    local scale = node.scale.x
+    local axis = rot * Vector3(0.0, 1.0, 0.0)
+    local base = node.position
+    local dists = { 0.055, 0.145, 0.235 }
+    local index = 0
+    for _, d in ipairs(dists) do
+        index = index + 1
+        local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(index))
+        piece:AddTag("NoStaticMerge")
+        piece.position = Vector3(base.x + axis.x * d * scale, pieceY, base.z + axis.z * d * scale)
+        piece.rotation = Quaternion((index - 2) * 6.0, Vector3.UP) * rot
+        PropBuilder.Attach(piece, pieceProp_, pieceMaterials_)
+    end
+end
+
+--- 剁菜板上的下一只整猪脚；pieceY 为切段中心高度
+---@param pieceY number
+---@return boolean
+function BraisedPork.ChopNext(pieceY)
+    EnsureResources()
+    EnsureCleaver()
+    local cleaver = cleaverNode_
+    if cleaver == nil then
+        return false
+    end
+    if chop_ ~= nil and chop_.active then
+        return false
+    end
+    local chosen = nil --[[@as BraisedTrotterEntry|nil]]
+    for _, e in ipairs(trotters_) do
+        if e.state == "board" then
+            chosen = e
+            break
+        end
+    end
+    if chosen == nil then
+        return false
+    end
+    local node = chosen.node
+    local axis = node.rotation * Vector3(0.0, 1.0, 0.0)
+    local cx = node.position.x + axis.x * 0.14
+    local cz = node.position.z + axis.z * 0.14
+    local startY = node.position.y + 0.40
+    cleaver.position = Vector3(cx, startY, cz)
+    cleaver:SetDeepEnabled(true)
+    chop_ = {
+        active = true,
+        t = 0.0,
+        impact = false,
+        entry = chosen,
+        x = cx,
+        z = cz,
+        startY = startY,
+        endY = 1.02,
+        pieceY = pieceY,
+    }
+    return true
+end
+
+--- 每帧推进勾取与剁切动画
 ---@param dt number
 function BraisedPork.Update(dt)
     local hook = hookNode_
@@ -578,7 +753,7 @@ function BraisedPork.Update(dt)
             else
                 node.position = e.targetPos
                 node.rotation = e.targetRot
-                e.state = "done"
+                e.state = "board"
                 if hook ~= nil then
                     hook:SetDeepEnabled(false)
                 end
@@ -586,6 +761,34 @@ function BraisedPork.Update(dt)
             if e.state == "moving" and hook ~= nil then
                 hook.position = node:LocalToWorld(Vector3(0.0, 0.14, 0.0))
             end
+        end
+    end
+
+    if chop_ ~= nil and chop_.active then
+        local c = chop_
+        local cleaver = cleaverNode_
+        c.t = c.t + dt
+        if not c.impact then
+            local k = Clamp(c.t / 0.24, 0.0, 1.0)
+            local e = k * k
+            if cleaver ~= nil then
+                cleaver.position = Vector3(c.x, Lerp(c.startY, c.endY, e), c.z)
+            end
+            if k >= 1.0 then
+                c.impact = true
+                c.t = 0.0
+                local entry = c.entry
+                if entry ~= nil then
+                    SpawnPieces(entry, c.pieceY)
+                    entry.node:SetDeepEnabled(false)
+                    entry.state = "chopped"
+                end
+            end
+        elseif c.t > 0.30 then
+            if cleaver ~= nil then
+                cleaver:SetDeepEnabled(false)
+            end
+            chop_ = nil
         end
     end
 end

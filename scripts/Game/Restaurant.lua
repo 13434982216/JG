@@ -54,6 +54,11 @@ function Restaurant.HookTrotter()
     Kitchen.HookTrotter()
 end
 
+--- 把菜板上的整只卤猪脚剁成几段
+function Restaurant.ChopTrotter()
+    Kitchen.ChopTrotter()
+end
+
 --- 每帧推进厨房可动道具（猪脚勾取动画）
 ---@param dt number
 function Restaurant.UpdateKitchenProps(dt)
