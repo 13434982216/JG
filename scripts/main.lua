@@ -52,6 +52,7 @@ local chopWasActive_ = false
 local focusSavedPos_ = Vector3(0, 0, 0)
 local focusSavedYaw_ = 0.0
 local focusSavedPitch_ = 0.0
+local focusDbgT_ = 0.0
 
 ---@param from number
 ---@param to number
@@ -507,6 +508,14 @@ function UpdateFocusCamera(dt)
     pitch_ = pitch_ + (targetPitch - pitch_) * k
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = pos
+
+    focusDbgT_ = focusDbgT_ + dt
+    if focusDbgT_ > 0.5 then
+        focusDbgT_ = 0.0
+        print(string.format("[DBG] cam=%.2f,%.2f,%.2f yaw=%.1f pitch=%.1f mode=%s target=%.2f,%.2f,%.2f",
+            pos.x, pos.y, pos.z, yaw_, pitch_, tostring(focusMode_),
+            targetPos.x, targetPos.y, targetPos.z))
+    end
 
     if focusMode_ == "out" then
         local dx = pos.x - targetPos.x
