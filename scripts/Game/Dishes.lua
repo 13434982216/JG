@@ -3,8 +3,8 @@ local Tray = require("Game.Tray")
 
 local Dishes = {}
 
--- 菜堆外廓比槽内腔（0.454 x 0.524）略大，边缘高度趋近 0，正好顶到盘壁
-local FOOD_W = 0.48
+-- 贴图近等比铺开（0.52 x 0.54），边缘略压过盘壁，整盘看起来是满的
+local FOOD_W = 0.52
 local FOOD_L = 0.54
 -- 整体堆高：盘壁高 0.052，菜面顶到盘口附近
 local FOOD_H = 0.046
@@ -92,9 +92,9 @@ end
 function Dishes.Build(root, mats, slots)
     ---@type DishEntry[]
     local entries = {
-        { index = 2, name = "PepperPork", texture = "image/dish_pepper_pork_noplate_20261211190829.png" },
-        { index = 3, name = "TomatoEgg", texture = "image/dish_tomato_egg_noplate_20261211190827.png" },
-        { index = 4, name = "SpicyFish", texture = "image/dish_spicy_fish_noplate_20261211190830.png" },
+        { index = 2, name = "PepperPork", texture = "image/dish_pepper_pork_masked.png" },
+        { index = 3, name = "TomatoEgg", texture = "image/dish_tomato_egg_masked.png" },
+        { index = 4, name = "SpicyFish", texture = "image/dish_spicy_fish_masked.png" },
     }
 
     for _, entry in ipairs(entries) do
