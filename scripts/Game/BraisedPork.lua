@@ -303,7 +303,11 @@ local function BuildProp()
     skin:Deform(function(x, y, z)
         local t = y / LENGTH
         local r = math.sqrt(x * x + z * z)
-        local bend = 0.038 * t * t
+        local bend = 0.015 * t * t
+        if t > 0.72 then
+            local k = (t - 0.72) / 0.28
+            bend = bend + 0.022 * k
+        end
         if r < 1e-6 then
             return x, y, z + bend
         end
@@ -338,7 +342,8 @@ local function BuildProp()
         local s = 1.0 + bump / r + heel / r + fold + lobe
         return x * s, y, z * s * flat + bend
     end)
-    skin:ComputeVertexNormals(true)
+    -- 切口与蹄缝保留硬边，避免端面被平滑成圆头
+    skin = ToCreasedNormals(skin, math.rad(50))
     -- 顶点色：轻微沿腿的皮肤起伏 + 蹄部略深的角质色
     skin:ApplyNoiseColor({ scale = Vector3(0, 12, 0), base = 0.93, range = 0.07, seed = 9 })
     skin:ApplyGradientColor({
@@ -351,7 +356,7 @@ local function BuildProp()
 
     -- 两瓣蹄：前伸、压扁的蹄甲，左右略微外撇，中间留深蹄缝
     local toeY = 0.244
-    local toeZ = 0.033
+    local toeZ = 0.030
     ---@param dx number
     ---@param splay number
     local function Toe(dx, splay)

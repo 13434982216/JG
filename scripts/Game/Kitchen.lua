@@ -12,7 +12,7 @@ local BACK_X = 11.5
 
 -- 后墙菜板（勾起的猪脚落点）
 local BOARD_Z = 3.9
-local BOARD_TROTTER_Y = 1.078
+local BOARD_TROTTER_Y = 1.076
 local BOARD_OFFSETS = { 0.0, -0.11, 0.11, -0.22, 0.22 }
 ---@type integer
 local boardPlaced_ = 0
