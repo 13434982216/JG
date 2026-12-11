@@ -12,7 +12,7 @@ local BACK_X = 11.5
 
 -- 后墙菜板（勾起的猪脚落点）
 local BOARD_Z = 3.9
-local BOARD_TROTTER_Y = 1.092
+local BOARD_TROTTER_Y = 1.065
 local BOARD_OFFSETS = { 0.0, -0.11, 0.11, -0.22, 0.22 }
 ---@type integer
 local boardPlaced_ = 0
@@ -1041,7 +1041,7 @@ function Kitchen.HookTrotter()
     local index = boardPlaced_ + 1
     local offset = BOARD_OFFSETS[math.min(index, #BOARD_OFFSETS)] or 0.0
     -- 猪脚以切口端为轴心，pivot 放在菜板中心偏 -Z 半个身位，整只正好居中
-    local target = Vector3(BACK_X + offset, BOARD_TROTTER_Y, BOARD_Z - 0.153)
+    local target = Vector3(BACK_X + offset, BOARD_TROTTER_Y, BOARD_Z - 0.160)
     if BraisedPork.HookNext(target, Quaternion(90, Vector3.RIGHT)) then
         boardPlaced_ = boardPlaced_ + 1
     end
