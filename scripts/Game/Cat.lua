@@ -460,23 +460,22 @@ function Cat.Update(cameraNode, dt)
     bearing = math.min(math.max(bearing, -0.7), 0.7)
     local idleSway = math.sin(c.animTime * 0.9) * 0.07 * c.idleBlend
     local headPitch = -upAngle * 0.78 * c.lookBlend + 0.42 * c.sleepBlend
-        + math.sin(phase) * 0.045 * walk
+        + math.sin(phase) * 0.02 * walk
     local headYaw = bearing * 0.55 * c.lookBlend + idleSway + 0.72 * c.sleepBlend
     local neckPitch = -upAngle * 0.28 * c.lookBlend + 0.34 * c.sleepBlend
     SetBoneAngle2(c, "Head", headPitch, headYaw)
     SetBoneAngle(c, "NeckTwist01", neckPitch)
 
     local breathe = math.sin(c.animTime * 2.1) * 0.010 * (1.0 - c.sleepBlend)
-    SetBoneAngle(c, "Spine01", math.sin(phase) * 0.025 * walk + breathe * c.idleBlend)
+    SetBoneAngle(c, "Spine01", breathe * c.idleBlend)
     SetBoneAngle(c, "Spine02", breathe * 0.5)
 
-    -- 身体起伏 / 睡觉下沉 / 垫子高度
+    -- 走路时身体保持平稳，只让四肢摆动；睡觉时下沉到垫子上
     if c.state == "sleep" then
         x, z = BED_X, BED_Z
     end
-    local bob = math.abs(math.sin(phase)) * 0.008 * walk
     local slowBreath = math.sin(c.animTime * 1.1) * 0.004 * c.sleepBlend
-    local y = c.baseY + bob + slowBreath
+    local y = c.baseY + slowBreath
         - SLEEP_DROP * c.sleepBlend + BED_TOP * c.sleepBlend
 
     c.node.position = Vector3(x, y, z)
