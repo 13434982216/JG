@@ -274,6 +274,7 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
             c.state = "wake"
             c.wakeTimer = 0.0
             c.awayTimer = 0.0
+            print(string.format("[清馨] 蓝猫被吵醒：距离 %.2f", dist))
             Meow(c)
         end
     elseif c.state == "wake" then
@@ -298,6 +299,7 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
                 c.awayTimer = c.awayTimer + dt
                 if c.awayTimer >= SLEEP_AFTER then
                     c.state = "goto_bed"
+                    print("[清馨] 蓝猫困了，回猫窝")
                 end
             else
                 c.awayTimer = 0.0
@@ -315,6 +317,7 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
             if bd <= 0.12 then
                 c.state = "sleep"
                 c.heading = SLEEP_HEADING
+                print(string.format("[清馨] 蓝猫趴下睡觉：%.2f, %.2f", c.node.position.x, c.node.position.z))
             else
                 moving = true
             end
