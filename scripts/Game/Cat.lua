@@ -448,25 +448,24 @@ function Cat.Update(cameraNode, dt)
     local liftRH = math.max(0.0, math.sin(pRH))
     local liftRF = math.max(0.0, math.sin(pRF))
 
-    -- 右后腿的蒙皮把一块屁股网格挂在大腿/小腿上，髋部大摆会拖着后半身上下起伏；
-    -- 后腿只在抬脚相做一点前摆，正好抵消屈膝带来的上浮，同时仍看得出迈步。
-    local swingHind = 0.05
+    -- 后腿的 Thigh 骨骼错位且带着一大块臀部蒙皮权重，摆大腿会把整个后半身带起来；
+    -- 改用 Calf 做前后摆动，既能看见迈腿，后半身也能保持平稳。
+    local swingHind = 0.30
+    local hindFoot = 0.14
     local swingFront = 0.23
-    SetBoneAngle(c, "L_Thigh", -liftLH * swingHind * walk)
-    SetBoneAngle(c, "R_Thigh", -liftRH * swingHind * walk)
+    SetBoneAngle(c, "L_Thigh", 0)
+    SetBoneAngle(c, "R_Thigh", 0)
+    SetBoneAngle(c, "L_Calf", Swing(pLH, swingHind))
+    SetBoneAngle(c, "R_Calf", Swing(pRH, swingHind))
+    SetBoneAngle(c, "L_Foot", -Swing(pLH, hindFoot) - liftLH * 0.10 * walk)
+    SetBoneAngle(c, "R_Foot", -Swing(pRH, hindFoot) - liftRH * 0.10 * walk)
     SetBoneAngle(c, "L_Upperarm", Swing(pLF, swingFront))
     SetBoneAngle(c, "R_Upperarm", Swing(pRF, swingFront))
 
-    -- 抬腿相屈膝，爪子回正保持贴地
-    local kneeHind = 0.45
+    -- 前腿屈膝，爪子回正保持贴地
     local kneeFront = 0.33
-    local footHind = 0.22
-    SetBoneAngle(c, "L_Calf", liftLH * kneeHind * walk)
-    SetBoneAngle(c, "R_Calf", liftRH * kneeHind * walk)
     SetBoneAngle(c, "L_Forearm", liftLF * kneeFront * walk)
     SetBoneAngle(c, "R_Forearm", liftRF * kneeFront * walk)
-    SetBoneAngle(c, "L_Foot", -liftLH * footHind * walk)
-    SetBoneAngle(c, "R_Foot", -liftRH * footHind * walk)
     SetBoneAngle(c, "L_Hand", -liftLF * kneeFront * 0.40 * walk)
     SetBoneAngle(c, "R_Hand", -liftRF * kneeFront * 0.40 * walk)
 
