@@ -151,27 +151,44 @@ function HandleUpdate(eventType, eventData)
     end
 
     if elapsed_ > 0.05 and elapsed_ < 2.2 then
-        -- 睡觉：趴成猫饼，四肢收拢，头压低侧转
+        -- 睡觉：四肢骨骼缩进身体，整体压低成猫饼，头压低侧转
         local p = catNode_.position
-        catNode_.position = Vector3(p.x, baseY_ - 0.045, p.z)
-        SetRot("R_Thigh", bones_["R_Thigh"].axisX, -60.0)
-        SetRot("L_Thigh", bones_["L_Thigh"].axisX, -60.0)
-        SetRot("R_Calf", bones_["R_Calf"].axisX, 100.0)
-        SetRot("L_Calf", bones_["L_Calf"].axisX, 100.0)
-        SetRot("R_Foot", bones_["R_Foot"].axisX, -35.0)
-        SetRot("L_Foot", bones_["L_Foot"].axisX, -35.0)
-        SetRot("R_Upperarm", bones_["R_Upperarm"].axisX, 55.0)
-        SetRot("L_Upperarm", bones_["L_Upperarm"].axisX, 55.0)
-        SetRot("R_Forearm", bones_["R_Forearm"].axisX, -115.0)
-        SetRot("L_Forearm", bones_["L_Forearm"].axisX, -115.0)
-        SetRot("R_Hand", bones_["R_Hand"].axisX, 35.0)
-        SetRot("L_Hand", bones_["L_Hand"].axisX, 35.0)
-        SetRot("NeckTwist01", bones_["NeckTwist01"].axisX, 18.0)
-        SetRot2("Head", bones_["Head"].axisX, 22.0, bones_["Head"].axisUp, 25.0)
+        catNode_.position = Vector3(p.x, baseY_ - 0.13, p.z)
+        for _, name in ipairs({ "R_Thigh", "L_Thigh" }) do
+            local b = bones_[name]
+            if b ~= nil then
+                b.node.rotation = b.bind
+                b.node.scale = Vector3(1.0, 0.16, 1.0)
+            end
+        end
+        for _, name in ipairs({ "R_Upperarm", "L_Upperarm" }) do
+            local b = bones_[name]
+            if b ~= nil then
+                b.node.rotation = b.bind
+                b.node.scale = Vector3(1.0, 0.16, 1.0)
+            end
+        end
+        SetRot("R_Calf", bones_["R_Calf"].axisX, 0.0)
+        SetRot("L_Calf", bones_["L_Calf"].axisX, 0.0)
+        SetRot("R_Foot", bones_["R_Foot"].axisX, 0.0)
+        SetRot("L_Foot", bones_["L_Foot"].axisX, 0.0)
+        SetRot("R_Forearm", bones_["R_Forearm"].axisX, 0.0)
+        SetRot("L_Forearm", bones_["L_Forearm"].axisX, 0.0)
+        SetRot("R_Hand", bones_["R_Hand"].axisX, 0.0)
+        SetRot("L_Hand", bones_["L_Hand"].axisX, 0.0)
+        SetRot("NeckTwist01", bones_["NeckTwist01"].axisX, 20.0)
+        SetRot2("Head", bones_["Head"].axisX, 24.0, bones_["Head"].axisUp, 40.0)
     elseif elapsed_ >= 2.2 then
         -- 抬头看人：四腿站直，头颈上抬
         local p = catNode_.position
         catNode_.position = Vector3(p.x, baseY_, p.z)
+        for _, name in ipairs({ "R_Thigh", "L_Thigh", "R_Upperarm", "L_Upperarm" }) do
+            local b = bones_[name]
+            if b ~= nil then
+                b.node.rotation = b.bind
+                b.node.scale = Vector3.ONE
+            end
+        end
         SetRot("R_Thigh", bones_["R_Thigh"].axisX, 0.0)
         SetRot("L_Thigh", bones_["L_Thigh"].axisX, 0.0)
         SetRot("R_Calf", bones_["R_Calf"].axisX, 0.0)
