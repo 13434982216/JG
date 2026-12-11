@@ -367,7 +367,7 @@ local function BuildProduceBasket(root, mats, name, cz)
     rim.rotation = Quaternion(90, Vector3.RIGHT)
     local rm = rim:CreateComponent("StaticModel")
     rm.model = TorusGeometry(BASKET_R, 0.011, 8, 30):ToModel()
-    rm.material = mats.woodDark
+    rm.material = woodMat
     rm.castShadows = true
 end
 
