@@ -130,11 +130,13 @@ local function BakeSkinTextures()
             local base = Fbm(u, v)
             local fine = SmoothNoise(u * 48.0, v * 24.0, 48)
             local pore = SmoothNoise(u * 120.0, v * 60.0, 120)
+            -- 沿长度方向的细皱纹
+            local wrinkle = SmoothNoise(u * 72.0, v * 8.0, 72)
             local idx = y * size + x + 1
             bases[idx] = base
             fines[idx] = fine
             pores[idx] = pore
-            heights[idx] = base * 0.60 + fine * 0.25 + pore * 0.15
+            heights[idx] = base * 0.55 + fine * 0.22 + pore * 0.13 + wrinkle * 0.10
         end
     end
 
@@ -145,7 +147,7 @@ local function BakeSkinTextures()
     local normalImg = Image.new()
     normalImg:SetSize(size, size, 4)
 
-    local normalStrength = 3.2
+    local normalStrength = 4.0
     for y = 0, size - 1 do
         local row = y * size
         for x = 0, size - 1 do
@@ -159,14 +161,14 @@ local function BakeSkinTextures()
             local r, g, b
             if t < 0.5 then
                 local k = t / 0.5
-                r = Lerp(0.24, 0.46, k)
-                g = Lerp(0.10, 0.205, k)
-                b = Lerp(0.045, 0.085, k)
+                r = Lerp(0.26, 0.50, k)
+                g = Lerp(0.11, 0.225, k)
+                b = Lerp(0.05, 0.095, k)
             else
                 local k = (t - 0.5) / 0.5
-                r = Lerp(0.46, 0.70, k)
-                g = Lerp(0.205, 0.395, k)
-                b = Lerp(0.085, 0.185, k)
+                r = Lerp(0.50, 0.76, k)
+                g = Lerp(0.225, 0.44, k)
+                b = Lerp(0.095, 0.21, k)
             end
             -- 细颗粒感
             local grain = (fine - 0.5) * 0.10
@@ -175,7 +177,7 @@ local function BakeSkinTextures()
             b = b + grain * 0.5
             -- 毛孔：稀疏暗点
             local pk = SmoothStep(0.62, 0.92, pore)
-            local poreK = 1.0 - 0.24 * pk
+            local poreK = 1.0 - 0.18 * pk
             r = Clamp(r * poreK, 0.0, 1.0)
             g = Clamp(g * poreK, 0.0, 1.0)
             b = Clamp(b * poreK, 0.0, 1.0)
@@ -289,9 +291,9 @@ local function BuildProp()
     end)
     skin:ComputeVertexNormals(true)
 
-    -- 蹄尖的两瓣（从皮下一路收拢到尖端）
-    local toeL = SphereGeometry(0.016, 12, 10):Scale(0.95, 1.3, 0.95):Translate(-0.011, 0.231, 0.041)
-    local toeR = SphereGeometry(0.016, 12, 10):Scale(0.95, 1.3, 0.95):Translate(0.011, 0.231, 0.041)
+    -- 蹄尖的两瓣（从皮下一路收拢到尖端，做出分瓣蹄）
+    local toeL = SphereGeometry(0.017, 12, 10):Scale(1.0, 1.5, 0.9):Translate(-0.013, 0.232, 0.041)
+    local toeR = SphereGeometry(0.017, 12, 10):Scale(1.0, 1.5, 0.9):Translate(0.013, 0.232, 0.041)
 
     -- 切口：外围皮、熟肉、中心骨与骨髓
     local meat = CircleGeometry(0.033, 24):ApplyQuaternion(Quaternion(-90, Vector3.RIGHT)):Translate(0, -0.001, 0)

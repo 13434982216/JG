@@ -638,10 +638,26 @@ local function BuildEquipment(root, mats, atlas)
     BraisedPork.Spawn(root, "StewTrotterC",
         Vector3(stewCx - 0.07, 1.412, stewCz + 0.10),
         Quaternion(112, Vector3.UP) * Quaternion(88, Vector3.RIGHT), 1.1)
-    -- 斜靠着一只：蹄尖朝上、朝镜头，玩家从台面前方能直接看清整只猪脚的轮廓
+    -- 斜靠着的一只：蹄尖朝上，玩家从台面前方能看清整只猪脚的轮廓
     BraisedPork.Spawn(root, "StewTrotterD",
-        Vector3(stewCx - 0.10, 1.320, stewCz - 0.08),
-        Quaternion(-20, Vector3.UP) * Quaternion(50, Vector3.RIGHT), 1.1)
+        Vector3(stewCx - 0.10, 1.335, stewCz - 0.08),
+        Quaternion(-18, Vector3.UP) * Quaternion(38, Vector3.RIGHT), 1.1)
+
+    -- 汤面上点缀两根干辣椒
+    local chiliSpots = {
+        { x = stewCx + 0.12, z = stewCz - 0.16, yaw = 20.0 },
+        { x = stewCx - 0.02, z = stewCz + 0.24, yaw = -35.0 },
+    }
+    for i, c in ipairs(chiliSpots) do
+        local chili = root:CreateChild("StewChili" .. i)
+        chili:AddTag("NoStaticMerge")
+        chili.position = Vector3(c.x, 1.381, c.z)
+        chili.rotation = Quaternion(c.yaw, Vector3.UP) * Quaternion(90, Vector3.RIGHT)
+        local cm = chili:CreateComponent("StaticModel")
+        cm.model = ConeGeometry(0.012, 0.07, 10):ToModel()
+        cm.material = mats.foodRed
+        cm.castShadows = true
+    end
 
     -- 墙面挂杆 + 厨具模型（挂件离开墙面一段，避免被墙面/壁纸裁切）
     local railX = 11.94
