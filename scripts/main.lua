@@ -58,7 +58,7 @@ local focusDbgT_ = 0.0
 ---@param to number
 ---@return number
 local function ShortestAngleDelta(from, to)
-    return (to - from + math.pi) % (2.0 * math.pi) - math.pi
+    return (to - from + 180.0) % 360.0 - 180.0
 end
 ---@type Vector3
 local lastPos_
