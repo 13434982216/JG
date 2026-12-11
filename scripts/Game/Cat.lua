@@ -15,6 +15,9 @@ local BED_SPEED = 0.24
 local TURN_RATE = 2.4
 local NEAR_DISTANCE = 3.6
 local MEOW_DISTANCE = 6.0
+-- 头部可转到的角度；超出后身体才慢慢跟着转，避免整只猫死板地拧过去
+local LOOK_BODY_LIMIT = 0.95
+local LOOK_BODY_TURN_SCALE = 0.25
 local WAYPOINT_REACH = 0.26
 local SLEEP_DISTANCE = 7.0
 local SLEEP_AFTER = 12.0
@@ -287,8 +290,10 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
         end
     elseif c.state == "wake" then
         c.wakeTimer = c.wakeTimer + dt
-        c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * 0.5 * dt)
-        desiredHeading = YawTo(dx, dz)
+        if math.abs(ShortestAngle(c.heading, YawTo(dx, dz))) > LOOK_BODY_LIMIT then
+            c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * 0.5 * dt)
+            desiredHeading = YawTo(dx, dz)
+        end
         targetDist = dist
         if c.wakeTimer >= 0.9 then
             c.state = near and "look" or "patrol"
@@ -317,8 +322,11 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
         end
 
         if c.state == "look" then
-            c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * dt)
-            desiredHeading = YawTo(dx, dz)
+            -- 身子停住，主要用头颈看玩家；玩家转到头够不着时才慢慢转身
+            if math.abs(ShortestAngle(c.heading, YawTo(dx, dz))) > LOOK_BODY_LIMIT then
+                c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * LOOK_BODY_TURN_SCALE * dt)
+                desiredHeading = YawTo(dx, dz)
+            end
             targetDist = dist
         elseif c.state == "goto_bed" then
             local bx = BED_X - c.node.position.x
@@ -408,9 +416,10 @@ function Cat.Update(cameraNode, dt)
     local idleTarget = (not moving and c.state ~= "sleep" and c.state ~= "look") and 1.0 or 0.0
     c.idleBlend = Approach(c.idleBlend, idleTarget, 3.0, dt)
 
-    -- 原地转身时迈碎步，避免整只猫像转盘一样直接拧过去
+    -- 只有身体真的要转（玩家超出头部活动范围）时才迈碎步
     local turnErr = math.abs(ShortestAngle(c.heading, YawTo(dx, dz)))
-    local shuffling = (c.state == "look" or c.state == "wake") and turnErr > 0.18 and dist > 0.7
+    local shuffling = (c.state == "look" or c.state == "wake") and desiredHeading ~= nil
+        and not moving and turnErr > 0.18 and dist > 0.7
     c.shuffleBlend = Approach(c.shuffleBlend, shuffling and 1.0 or 0.0, 5.0, dt)
     if shuffling then
         c.walkPhase = c.walkPhase + dt * 7.5
@@ -484,14 +493,16 @@ function Cat.Update(cameraNode, dt)
         upAngle = math.min(math.max(upAngle, 0.0), 1.0)
     end
     local bearing = ShortestAngle(c.heading, YawTo(dx, dz))
-    bearing = math.min(math.max(bearing, -0.7), 0.7)
+    bearing = math.min(math.max(bearing, -1.0), 1.0)
     local idleSway = math.sin(c.animTime * 0.9) * 0.07 * c.idleBlend
     local headPitch = -upAngle * 0.78 * c.lookBlend + 0.42 * c.sleepBlend
         + math.sin(phase) * 0.02 * walk
-    local headYaw = bearing * 0.55 * c.lookBlend + idleSway + 0.72 * c.sleepBlend
+    -- 看人主要靠转头：头多转一些，脖子补一点
+    local headYaw = bearing * 0.85 * c.lookBlend + idleSway + 0.72 * c.sleepBlend
+    local neckYaw = bearing * 0.35 * c.lookBlend
     local neckPitch = -upAngle * 0.28 * c.lookBlend + 0.34 * c.sleepBlend
     SetBoneAngle2(c, "Head", headPitch, headYaw)
-    SetBoneAngle(c, "NeckTwist01", neckPitch)
+    SetBoneAngle2(c, "NeckTwist01", neckPitch, neckYaw)
 
     local breathe = math.sin(c.animTime * 2.1) * 0.010 * (1.0 - c.sleepBlend)
     SetBoneAngle(c, "Spine01", breathe * c.idleBlend)
