@@ -381,8 +381,8 @@ local function BuildPepperModel(root)
 
     local rings = 20
     local segs = 16
-    local height = 0.088
-    local radius = 0.040
+    local height = 0.096
+    local radius = 0.045
 
     ---@param v0 number
     ---@param v1 number
@@ -539,22 +539,23 @@ local function BuildProduceBaskets(root, mats)
     local pepperStemModel = CylinderGeometry(0.007, 0.009, 0.020, 8):ToModel()
     local pepperCalyxModel = ConeGeometry(0.030, 0.014, 10):ToModel()
     local pepperSpots = {
-        { -0.085, -0.060, 15 }, { 0.020, -0.085, -28 }, { 0.095, 0.010, 52 },
-        { -0.045, 0.080, -8 }, { 0.020, 0.020, 96 },
+        { -0.100, -0.062, 15 }, { -0.012, -0.102, -28 }, { 0.088, -0.066, 55 },
+        { 0.118, 0.030, -40 }, { 0.032, 0.100, 18 }, { -0.082, 0.082, -62 },
+        { -0.122, 0.008, 40 }, { 0.008, 0.002, 96 },
     }
     for i, o in ipairs(pepperSpots) do
-        local y = BASKET_CY + 0.018 + (i % 2) * 0.011
+        local y = BASKET_CY + 0.016 + (i % 3) * 0.012
         local yaw = o[3]
         Place("Pepper" .. i, pepperModel, pepperMat,
             BASKET_CX + o[1], y, basketZ[2] + o[2], 1, 1, 1, yaw, 0)
         Place("PepperCalyx" .. i, pepperCalyxModel, mats.leaf,
-            BASKET_CX + o[1], y + 0.088, basketZ[2] + o[2], 1, 1, 1, yaw, 0)
+            BASKET_CX + o[1], y + 0.096, basketZ[2] + o[2], 1, 1, 1, yaw, 0)
         Place("PepperStem" .. i, pepperStemModel, mats.leaf,
-            BASKET_CX + o[1], y + 0.099, basketZ[2] + o[2], 1, 1, 1, yaw, 0)
+            BASKET_CX + o[1], y + 0.107, basketZ[2] + o[2], 1, 1, 1, yaw, 0)
     end
     -- 顶层横躺一只，压出满篮的感觉
     Place("PepperLay", pepperModel, pepperMat,
-        BASKET_CX - 0.020, BASKET_CY + 0.120, basketZ[2] + 0.030,
+        BASKET_CX - 0.020, BASKET_CY + 0.142, basketZ[2] + 0.030,
         1, 1, 1, 115, 82)
 
     -- 洋葱：紫皮贴图的球体 + 干枯尖
