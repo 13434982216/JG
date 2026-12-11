@@ -30,6 +30,8 @@ local BED_X, BED_Z = 9.0, 7.60
 local BED_TOP = 0.10
 local SLEEP_DROP = 0.13
 local SLEEP_HEADING = math.pi
+-- 睡着时整只猫前倾趴进窝里；模型没有尾巴骨，靠整体前倾把竖起的尾巴放平
+local SLEEP_LAY = math.rad(78)
 
 ---@class CatWaypoint
 ---@field x number
@@ -220,7 +222,7 @@ function Cat.Build(root)
     local names = {
         "L_Thigh", "L_Calf", "L_Foot", "R_Thigh", "R_Calf", "R_Foot",
         "L_Upperarm", "L_Forearm", "L_Hand", "R_Upperarm", "R_Forearm", "R_Hand",
-        "Spine01", "Spine02", "NeckTwist01", "Head",
+        "Spine01", "Spine02", "NeckTwist01", "Head", "Hip",
     }
     for _, name in ipairs(names) do
         CaptureBone(skel, name, bones)
@@ -543,6 +545,9 @@ function Cat.Update(cameraNode, dt)
     SetBoneLength(c, "R_Thigh", legScale)
     SetBoneLength(c, "L_Upperarm", legScale)
     SetBoneLength(c, "R_Upperarm", legScale)
+
+    -- 睡着时整只猫前倾趴进窝里，竖着的尾巴跟着放平
+    SetBoneAngle(c, "Hip", SLEEP_LAY * c.sleepBlend)
 
     -- 抬头看玩家
     local upAngle = 0.0
