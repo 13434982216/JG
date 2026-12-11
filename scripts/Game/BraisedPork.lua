@@ -762,7 +762,7 @@ function BraisedPork.ChopNext(pieceY)
     local cutDist = remainingAfter * CHOP_LEN * node.scale.x
     local cx = node.position.x + axis.x * cutDist
     local cz = node.position.z + axis.z * cutDist
-    local startY = node.position.y + 0.20
+    local startY = node.position.y + 0.14
     cleaver.position = Vector3(cx, startY, cz)
     cleaver:SetDeepEnabled(true)
     chop_ = {
@@ -830,7 +830,7 @@ function BraisedPork.Update(dt)
         local cleaver = cleaverNode_
         c.t = c.t + dt
         if not c.impact then
-            local k = Clamp(c.t / 20.0, 0.0, 1.0)
+            local k = Clamp(c.t / 0.24, 0.0, 1.0)
             local e = k * k
             if cleaver ~= nil then
                 cleaver.position = Vector3(c.x, Lerp(c.startY, c.endY, e), c.z)
