@@ -16,9 +16,9 @@ local LIP_H = 0.014
 -- 台面高度：盘沿底面压在这里
 local COUNTER_TOP_Y = 1.11
 
--- 端在手里的姿态（相机局部坐标）
-local HAND_POS = Vector3(0.0, -0.22, 0.60)
-local HAND_TILT = Quaternion(14, Vector3.RIGHT)
+-- 端在手里的姿态（相机局部坐标）：盘面向怀里倾，正好看到盘里的猪脚
+local HAND_POS = Vector3(0.0, -0.23, 0.88)
+local HAND_TILT = Quaternion(-16, Vector3.RIGHT)
 local PLACE_TIME = 0.45
 
 local STATE_NONE = 0
