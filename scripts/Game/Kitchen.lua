@@ -627,12 +627,15 @@ local function BuildEquipment(root, mats, atlas)
     BraisedPork.Spawn(root, "StewTrotterA",
         Vector3(stewCx - 0.06, 1.392, stewCz - 0.20),
         Quaternion(6, Vector3.UP) * Quaternion(90, Vector3.RIGHT))
+    BraisedPork.Spawn(root, "StewTrotterD",
+        Vector3(stewCx - 0.14, 1.358, stewCz - 0.10),
+        Quaternion(30, Vector3.UP) * Quaternion(85, Vector3.RIGHT))
     BraisedPork.Spawn(root, "StewTrotterB",
         Vector3(stewCx - 0.14, 1.418, stewCz + 0.02),
         Quaternion(62, Vector3.UP) * Quaternion(87, Vector3.RIGHT))
     BraisedPork.Spawn(root, "StewTrotterC",
-        Vector3(stewCx + 0.03, 1.372, stewCz + 0.15),
-        Quaternion(100, Vector3.UP) * Quaternion(86, Vector3.RIGHT))
+        Vector3(stewCx + 0.03, 1.462, stewCz + 0.15),
+        Quaternion(118, Vector3.UP) * Quaternion(88, Vector3.RIGHT))
 
     -- 墙面挂杆 + 厨具模型（挂件离开墙面一段，避免被墙面/壁纸裁切）
     local railX = 11.94

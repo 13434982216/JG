@@ -154,19 +154,19 @@ local function BakeSkinTextures()
             local fine = fines[idx] or 0.5
             local pore = pores[idx] or 0.0
 
-            -- 卤汁焦糖色：暗红棕 -> 琥珀色
+            -- 卤汁焦糖色：红棕 -> 琥珀色，整体调亮方便在暖光暗场景里看清
             local t = SmoothStep(0.22, 0.82, base)
             local r, g, b
             if t < 0.5 then
                 local k = t / 0.5
-                r = Lerp(0.16, 0.36, k)
-                g = Lerp(0.055, 0.135, k)
-                b = Lerp(0.028, 0.058, k)
+                r = Lerp(0.24, 0.46, k)
+                g = Lerp(0.10, 0.205, k)
+                b = Lerp(0.045, 0.085, k)
             else
                 local k = (t - 0.5) / 0.5
-                r = Lerp(0.36, 0.58, k)
-                g = Lerp(0.135, 0.30, k)
-                b = Lerp(0.058, 0.13, k)
+                r = Lerp(0.46, 0.70, k)
+                g = Lerp(0.205, 0.395, k)
+                b = Lerp(0.085, 0.185, k)
             end
             -- 细颗粒感
             local grain = (fine - 0.5) * 0.10
@@ -181,9 +181,9 @@ local function BakeSkinTextures()
             b = Clamp(b * poreK, 0.0, 1.0)
             albedoImg:SetPixel(x, y, Color(r, g, b, 1.0))
 
-            -- ORM：AO / 粗糙度 / 金属度
-            local ao = Clamp(0.80 + 0.20 * base - 0.12 * pk, 0.55, 1.0)
-            local rough = Clamp(0.34 - 0.14 * (t - 0.5) + 0.08 * (fine - 0.5) + 0.06 * pk, 0.16, 0.54)
+            -- ORM：AO / 粗糙度 / 金属度（挂汁表面偏光滑）
+            local ao = Clamp(0.82 + 0.18 * base - 0.12 * pk, 0.58, 1.0)
+            local rough = Clamp(0.26 - 0.12 * (t - 0.5) + 0.07 * (fine - 0.5) + 0.05 * pk, 0.12, 0.46)
             ormImg:SetPixel(x, y, Color(ao, rough, 0.02, 1.0))
 
             -- 法线：由高度场做中心差分（环绕平铺）
