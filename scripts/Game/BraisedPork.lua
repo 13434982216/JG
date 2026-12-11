@@ -688,8 +688,9 @@ local function SpawnSegment(entry, distWorld, segLenWorld, pieceY)
     local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(entry.chops + 1))
     piece:AddTag("NoStaticMerge")
     piece.position = Vector3(base.x + axis.x * distWorld, pieceY, base.z + axis.z * distWorld)
-    piece.rotation = Quaternion(((entry.chops % 3) - 1) * 5.0, Vector3.UP) * rot
-    piece.scale = Vector3(1.0, segLenWorld / 0.085, 1.0)
+    piece.rotation = Quaternion(((entry.chops % 3) - 1) * 8.0, Vector3.UP) * rot
+    -- 切段略短于实际节长，让相邻两节之间留出可见缝隙
+    piece.scale = Vector3(1.0, (segLenWorld * 0.88) / 0.085, 1.0)
     PropBuilder.Attach(piece, pieceProp_, pieceMaterials_)
 end
 

@@ -252,12 +252,17 @@ function CreateUI()
             UI.Panel {
                 id = "chopProgress",
                 position = "absolute",
-                right = 30,
-                bottom = 152,
-                width = 108,
-                height = 10,
+                right = 24,
+                bottom = 150,
+                width = 120,
+                height = 18,
+                padding = 4,
                 flexDirection = "row",
                 gap = 4,
+                backgroundColor = { 28, 16, 11, 205 },
+                borderRadius = 9,
+                borderWidth = 1,
+                borderColor = { 196, 132, 66, 140 },
                 pointerEvents = "none",
                 children = chopPipChildren,
             },
@@ -276,11 +281,17 @@ function UpdateChopProgress()
     chopFilled_ = filled
     for i, pip in ipairs(chopPips_) do
         if i <= filled then
-            pip:SetBackgroundColor({ 236, 126, 56, 255 })
-            pip:SetBorderColor({ 255, 184, 120, 230 })
+            pip:SetStyle({
+                backgroundColor = { 236, 126, 56, 255 },
+                borderColor = { 255, 196, 140, 240 },
+                boxShadow = { { x = 0, y = 0, blur = 6, spread = 0, color = { 255, 140, 60, 130 } } },
+            })
         else
-            pip:SetBackgroundColor({ 74, 42, 30, 210 })
-            pip:SetBorderColor({ 150, 96, 56, 170 })
+            pip:SetStyle({
+                backgroundColor = { 74, 42, 30, 210 },
+                borderColor = { 150, 96, 56, 170 },
+                boxShadow = {},
+            })
         end
     end
 end
@@ -330,7 +341,7 @@ end
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     debugTimer_ = debugTimer_ + dt
-    if debugChops_ < 5 and debugTimer_ > 2.0 + debugChops_ then
+    if debugChops_ < 3 and debugTimer_ > 2.0 + debugChops_ then
         debugChops_ = debugChops_ + 1
         Restaurant.ChopTrotter()
     end
