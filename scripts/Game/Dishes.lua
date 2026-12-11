@@ -3,12 +3,10 @@ local Tray = require("Game.Tray")
 
 local Dishes = {}
 
--- 贴图里白盘直径约占画面 92%，铺到槽内腔（0.454 x 0.524）里留一点边
-local PLATE_SIZE = 0.44
+-- 菜品贴图不带盘，直接铺满槽内腔（0.454 x 0.524）
+local PLATE_SIZE = 0.48
 -- 高出盘底一点点，避免与盘底共面闪烁
 local PLATE_LIFT = 0.004
--- 鱼是横向出片的，转 90° 让鱼身顺着托盘长边（z 方向）摆
-local PLATE_YAW = 90.0
 
 ---@class DishSlot
 ---@field x number
@@ -37,7 +35,6 @@ end
 local function BuildTexture(parent, texturePath)
     local node = parent:CreateChild("DishPlate")
     node.position = Vector3(0, Tray.FloorTop() + PLATE_LIFT, 0)
-    node.rotation = Quaternion(PLATE_YAW, Vector3.UP)
     node.scale = Vector3(PLATE_SIZE, 1, PLATE_SIZE)
     local model = node:CreateComponent("StaticModel")
     model.model = cache:GetResource("Model", "Models/Plane.mdl")
@@ -52,9 +49,9 @@ end
 function Dishes.Build(root, mats, slots)
     ---@type DishEntry[]
     local entries = {
-        { index = 2, name = "PepperPork", texture = "image/dish_pepper_pork_20261211184206.png" },
-        { index = 3, name = "TomatoEgg", texture = "image/dish_tomato_egg_20261211184207.png" },
-        { index = 4, name = "SpicyFish", texture = "image/dish_spicy_fish_20261211184207.png" },
+        { index = 2, name = "PepperPork", texture = "image/dish_pepper_pork_noplate_20261211190829.png" },
+        { index = 3, name = "TomatoEgg", texture = "image/dish_tomato_egg_noplate_20261211190827.png" },
+        { index = 4, name = "SpicyFish", texture = "image/dish_spicy_fish_noplate_20261211190830.png" },
     }
 
     for _, entry in ipairs(entries) do
