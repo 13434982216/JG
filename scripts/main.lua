@@ -24,9 +24,21 @@ local CONFIG = {
     MouseSensitivity = 0.12,
 }
 
----@type Label
-local fpsLabel_
-local fpsTimer_ = 0.0
+-- UI 材料：做旧点菜单纸 + 红搪瓷牌 + 木质小牌，统一成店里的实体道具感
+local UI_PAPER = "image/ui_paper_20261211183136.png"
+local C_PAPER = { 236, 221, 190, 252 }
+local C_PAPER_HOVER = { 246, 234, 207, 254 }
+local C_PAPER_DOWN = { 214, 196, 162, 254 }
+local C_INK = { 44, 29, 16, 255 }
+local C_INK_SOFT = { 99, 71, 46, 235 }
+local C_INK_LINE = { 122, 87, 52, 240 }
+local C_SEAL = { 162, 44, 31, 252 }
+local C_SEAL_HOVER = { 184, 58, 41, 252 }
+local C_SEAL_DOWN = { 132, 33, 23, 252 }
+local C_ENAMEL_RIM = { 245, 229, 197, 240 }
+local SHADOW_PAPER = { { x = 0, y = 5, blur = 0, spread = 0, color = { 18, 11, 6, 120 } } }
+local SHADOW_BUTTON = { { x = 0, y = 5, blur = 0, spread = 0, color = { 18, 11, 6, 135 } } }
+
 local EYE_HEIGHT = 1.7
 ---@type Widget[]
 local chopPips_ = {}
@@ -206,27 +218,18 @@ function CreateUI()
         hintText = "左下摇杆走，右侧拖屏幕转视角"
     end
 
-    fpsLabel_ = UI.Label {
-        text = "FPS: --",
-        fontSize = 11,
-        fontColor = { 255, 240, 200, 160 },
-        position = "absolute",
-        top = 20,
-        right = 20,
-    }
-
     -- 剁猪脚进度：一节一个刻度
     local _, chopTotal = Restaurant.GetChopProgress()
     local chopPipChildren = {}
     chopPips_ = {}
     for i = 1, math.max(3, chopTotal) do
         local pip = UI.Panel {
-            height = 8,
+            height = 9,
             flexGrow = 1,
-            borderRadius = 4,
-            backgroundColor = { 74, 42, 30, 210 },
+            borderRadius = 1,
+            backgroundColor = { 232, 216, 185, 255 },
             borderWidth = 1,
-            borderColor = { 150, 96, 56, 170 },
+            borderColor = { 150, 112, 70, 210 },
             pointerEvents = "none",
             transition = "backgroundColor 0.16s easeOut, borderColor 0.16s easeOut",
         }
@@ -239,25 +242,28 @@ function CreateUI()
     chopProgressLabel_ = UI.Label {
         text = "0/5 节",
         fontSize = 11,
-        fontColor = { 246, 196, 138, 235 },
+        fontColor = C_INK,
     }
     local chopPanel = UI.Panel {
         id = "chopPanel",
         position = "absolute",
         left = 24,
         top = 88,
-        width = 216,
+        width = 224,
         padding = 10,
         flexDirection = "column",
         gap = 8,
-        backgroundColor = { 24, 14, 10, 228 },
-        borderColor = { 224, 176, 96, 210 },
-        borderWidth = 1,
-        borderRadius = 12,
+        backgroundColor = C_PAPER,
+        backgroundImage = UI_PAPER,
+        backgroundFit = "cover",
+        borderColor = C_INK_LINE,
+        borderWidth = 2,
+        borderRadius = 4,
+        rotate = -1.5,
         opacity = 0,
         translateX = -16,
         transition = "opacity 0.22s easeOut, translateX 0.22s easeOut",
-        boxShadow = { { x = 0, y = 8, blur = 18, spread = 0, color = { 0, 0, 0, 110 } } },
+        boxShadow = SHADOW_PAPER,
         children = {
             UI.Panel {
                 flexDirection = "row",
@@ -267,9 +273,9 @@ function CreateUI()
                     UI.Panel {
                         width = 64,
                         height = 64,
-                        borderRadius = 8,
-                        borderWidth = 1,
-                        borderColor = { 150, 100, 58, 170 },
+                        borderRadius = 2,
+                        borderWidth = 2,
+                        borderColor = C_INK_LINE,
                         backgroundImage = "image/ingredient_trotter_20261211111422.png",
                         backgroundFit = "cover",
                     },
@@ -283,17 +289,18 @@ function CreateUI()
                                 text = "卤猪脚",
                                 fontSize = 16,
                                 fontWeight = "bold",
-                                fontColor = { 255, 208, 122, 255 },
+                                fontColor = C_INK,
+                                letterSpacing = 1,
                             },
                             UI.Label {
                                 text = "猪前蹄，老卤浸透",
                                 fontSize = 10,
-                                fontColor = { 206, 180, 148, 190 },
+                                fontColor = C_INK_SOFT,
                             },
                             UI.Label {
-                                text = "上案板，一节一节剁开",
+                                text = "上案板，一节节剁开",
                                 fontSize = 10,
-                                fontColor = { 232, 222, 206, 205 },
+                                fontColor = C_INK_SOFT,
                                 width = "100%",
                                 whiteSpace = "normal",
                             },
@@ -313,14 +320,36 @@ function CreateUI()
                         padding = 3,
                         flexDirection = "row",
                         gap = 3,
-                        backgroundColor = { 18, 10, 7, 200 },
-                        borderRadius = 7,
+                        backgroundColor = { 206, 186, 148, 255 },
+                        borderRadius = 1,
                         borderWidth = 1,
-                        borderColor = { 176, 118, 60, 120 },
+                        borderColor = { 132, 96, 58, 220 },
                         pointerEvents = "none",
                         children = chopPipChildren,
                     },
                     chopProgressLabel_,
+                },
+            },
+            -- 红色“卤”字印章，给纸卡一个手盖的落款
+            UI.Panel {
+                position = "absolute",
+                right = 9,
+                top = 9,
+                width = 26,
+                height = 26,
+                borderWidth = 2,
+                borderColor = C_SEAL,
+                borderRadius = 2,
+                rotate = 8,
+                justifyContent = "center",
+                alignItems = "center",
+                pointerEvents = "none",
+                children = {
+                    UI.Label {
+                        text = "卤",
+                        fontSize = 14,
+                        fontColor = C_SEAL,
+                    },
                 },
             },
         },
@@ -330,23 +359,27 @@ function CreateUI()
     chopPanelVisible_ = false
     chopLabelFilled_ = -1
 
-    -- 屏幕下方字幕：一条深色小横条，居中显示当前操作提示
+    -- 屏幕下方字幕：一条手写点菜单纸，居中显示当前操作提示
     subtitleLabel_ = UI.Label {
         text = "",
         fontSize = 15,
-        fontColor = { 255, 240, 210, 255 },
+        fontColor = C_INK,
         textAlign = "center",
         whiteSpace = "normal",
         width = "100%",
+        letterSpacing = 0.5,
     }
     local subtitleCard = UI.Panel {
         width = "60%",
-        paddingHorizontal = 18,
-        paddingVertical = 9,
-        backgroundColor = { 22, 13, 8, 210 },
-        borderWidth = 1,
-        borderColor = { 224, 176, 96, 180 },
-        borderRadius = 18,
+        paddingHorizontal = 20,
+        paddingVertical = 8,
+        backgroundColor = C_PAPER,
+        backgroundImage = UI_PAPER,
+        backgroundFit = "cover",
+        borderWidth = 2,
+        borderColor = C_INK_LINE,
+        borderRadius = 3,
+        boxShadow = SHADOW_PAPER,
         children = { subtitleLabel_ },
     }
     subtitlePanel_ = UI.Panel {
@@ -370,17 +403,35 @@ function CreateUI()
         height = "100%",
         pointerEvents = "box-none",
         children = {
-            UI.Label {
-                text = hintText,
-                fontSize = 13,
-                fontColor = { 255, 246, 214, 200 },
+            -- 操作提示：底部一张小纸签，不抢字幕和按钮
+            UI.Panel {
                 position = "absolute",
                 left = 0,
                 right = 0,
-                bottom = 16,
-                textAlign = "center",
+                bottom = 10,
+                flexDirection = "row",
+                justifyContent = "center",
+                pointerEvents = "none",
+                children = {
+                    UI.Panel {
+                        paddingHorizontal = 12,
+                        paddingVertical = 5,
+                        backgroundImage = UI_PAPER,
+                        backgroundFit = "cover",
+                        borderWidth = 1,
+                        borderColor = C_INK_LINE,
+                        borderRadius = 3,
+                        children = {
+                            UI.Label {
+                                text = hintText,
+                                fontSize = 11,
+                                fontColor = C_INK_SOFT,
+                                letterSpacing = 0.5,
+                            },
+                        },
+                    },
+                },
             },
-            fpsLabel_,
             -- 屏幕下方字幕（画在按钮下层，窄屏也不遮按钮）
             subtitlePanel_,
             -- 右下角大拇指操作位：钩一只 / 剁一节
@@ -388,16 +439,20 @@ function CreateUI()
                 id = "hookTrotterBtn",
                 text = "钩一只",
                 fontSize = 17,
+                letterSpacing = 1,
                 width = 108,
                 height = 108,
-                borderRadius = 54,
+                borderRadius = 20,
                 position = "absolute",
                 right = 30,
                 bottom = 34,
-                backgroundColor = { 172, 110, 44, 235 },
-                hoverBackgroundColor = { 200, 136, 60, 245 },
-                pressedBackgroundColor = { 140, 86, 30, 245 },
-                textColor = { 255, 246, 228, 255 },
+                backgroundColor = C_SEAL,
+                hoverBackgroundColor = C_SEAL_HOVER,
+                pressedBackgroundColor = C_SEAL_DOWN,
+                borderWidth = 3,
+                borderColor = C_ENAMEL_RIM,
+                boxShadow = SHADOW_BUTTON,
+                textColor = C_PAPER,
                 onClick = function()
                     if not Tray.IsBusy() then
                         Restaurant.HookTrotter()
@@ -409,21 +464,20 @@ function CreateUI()
                 id = "placeTrayBtn",
                 text = "上柜",
                 fontSize = 20,
+                letterSpacing = 2,
                 width = 108,
                 height = 108,
-                borderRadius = 54,
+                borderRadius = 20,
                 position = "absolute",
                 right = 30,
                 bottom = 34,
-                backgroundColor = { 240, 226, 196, 248 },
-                hoverBackgroundColor = { 250, 238, 212, 252 },
-                pressedBackgroundColor = { 220, 202, 170, 252 },
-                borderWidth = 2,
-                borderColor = { 150, 108, 58, 235 },
-                boxShadow = {
-                    { x = 0, y = 5, blur = 10, spread = 0, color = { 0, 0, 0, 110 } },
-                },
-                textColor = { 58, 36, 22, 255 },
+                backgroundColor = C_SEAL,
+                hoverBackgroundColor = C_SEAL_HOVER,
+                pressedBackgroundColor = C_SEAL_DOWN,
+                borderWidth = 3,
+                borderColor = C_ENAMEL_RIM,
+                boxShadow = SHADOW_BUTTON,
+                textColor = C_PAPER,
                 onClick = function()
                     local index = Tray.FindSlotNear(cameraNode_.position)
                     if index ~= nil and Tray.Place(index) then
@@ -435,16 +489,20 @@ function CreateUI()
                 id = "chopTrotterBtn",
                 text = "剁一节",
                 fontSize = 15,
+                letterSpacing = 1,
                 width = 88,
                 height = 88,
-                borderRadius = 44,
+                borderRadius = 18,
                 position = "absolute",
                 right = 40,
                 bottom = 176,
-                backgroundColor = { 150, 54, 38, 235 },
-                hoverBackgroundColor = { 176, 70, 50, 245 },
-                pressedBackgroundColor = { 120, 40, 28, 245 },
-                textColor = { 255, 244, 236, 255 },
+                backgroundColor = C_SEAL,
+                hoverBackgroundColor = C_SEAL_HOVER,
+                pressedBackgroundColor = C_SEAL_DOWN,
+                borderWidth = 3,
+                borderColor = C_ENAMEL_RIM,
+                boxShadow = SHADOW_BUTTON,
+                textColor = C_PAPER,
                 onClick = function()
                     Restaurant.ChopTrotter()
                 end,
@@ -454,35 +512,23 @@ function CreateUI()
             UI.Button {
                 id = "leaveFocusBtn",
                 text = "← 回去",
-                fontSize = 17,
+                fontSize = 16,
+                letterSpacing = 1,
                 width = 132,
                 height = 52,
-                borderRadius = 26,
+                borderRadius = 4,
                 position = "absolute",
                 right = 30,
                 bottom = 284,
-                backgroundColor = { 38, 24, 16, 245 },
-                backgroundGradient = {
-                    direction = "to-bottom",
-                    from = { 84, 53, 32, 245 },
-                    to = { 38, 24, 16, 245 },
-                },
-                hoverBackgroundGradient = {
-                    direction = "to-bottom",
-                    from = { 110, 71, 43, 250 },
-                    to = { 52, 33, 21, 250 },
-                },
-                pressedBackgroundGradient = {
-                    direction = "to-bottom",
-                    from = { 60, 37, 23, 250 },
-                    to = { 26, 16, 11, 250 },
-                },
-                borderWidth = 1,
-                borderColor = { 255, 208, 132, 225 },
-                boxShadow = {
-                    { x = 0, y = 5, blur = 12, spread = 0, color = { 0, 0, 0, 120 } },
-                },
-                textColor = { 255, 240, 214, 255 },
+                backgroundColor = C_PAPER,
+                hoverBackgroundColor = C_PAPER_HOVER,
+                pressedBackgroundColor = C_PAPER_DOWN,
+                backgroundImage = UI_PAPER,
+                backgroundFit = "cover",
+                borderWidth = 2,
+                borderColor = C_INK_LINE,
+                boxShadow = SHADOW_PAPER,
+                textColor = C_INK,
                 onClick = function()
                     ExitFocusCamera()
                 end,
@@ -551,14 +597,14 @@ function UpdateChopProgress()
         for i, pip in ipairs(chopPips_) do
             if i <= filled then
                 pip:SetStyle({
-                    backgroundColor = { 236, 126, 56, 255 },
-                    borderColor = { 255, 196, 140, 240 },
-                    boxShadow = { { x = 0, y = 0, blur = 6, spread = 0, color = { 255, 140, 60, 130 } } },
+                    backgroundColor = C_SEAL,
+                    borderColor = { 120, 32, 22, 255 },
+                    boxShadow = {},
                 })
             else
                 pip:SetStyle({
-                    backgroundColor = { 74, 42, 30, 210 },
-                    borderColor = { 150, 96, 56, 170 },
+                    backgroundColor = { 232, 216, 185, 255 },
+                    borderColor = { 150, 112, 70, 210 },
                     boxShadow = {},
                 })
             end
@@ -696,12 +742,6 @@ function HandleUpdate(eventType, eventData)
     UpdateChopProgress()
     UpdateTrayPhase(dt)
     Restaurant.UpdateCat(cameraNode_, dt)
-
-    fpsTimer_ = fpsTimer_ + dt
-    if fpsLabel_ ~= nil and fpsTimer_ >= 0.3 and dt > 0 then
-        fpsLabel_:SetText(string.format("FPS: %d", math.floor(1.0 / dt)))
-        fpsTimer_ = fpsTimer_ - 0.3
-    end
 end
 
 --- 镜头自动靠近菜板 / 返回原位
