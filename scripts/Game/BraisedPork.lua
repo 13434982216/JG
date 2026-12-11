@@ -318,9 +318,9 @@ local function EnsureResources()
     skinMaterial_ = CreateSkinMaterial()
     materials_ = {
         skin = skinMaterial_,
-        meat = Solid(Color(0.42, 0.19, 0.13), 0.0, 0.5),
-        bone = Solid(Color(0.84, 0.78, 0.62), 0.0, 0.34),
-        marrow = Solid(Color(0.38, 0.14, 0.10), 0.0, 0.5),
+        meat = Solid(Color(0.38, 0.16, 0.11), 0.0, 0.52),
+        bone = Solid(Color(0.76, 0.70, 0.55), 0.0, 0.34),
+        marrow = Solid(Color(0.33, 0.115, 0.085), 0.0, 0.5),
     }
     prop_ = BuildProp()
     print("[清馨] 卤猪脚模型与皮肤贴图已生成")
