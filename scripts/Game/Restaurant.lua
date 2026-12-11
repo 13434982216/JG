@@ -72,6 +72,18 @@ function Restaurant.CanHookTrotter()
     return Kitchen.CanHookTrotter()
 end
 
+--- 整只猪脚是否已剁完、切块还在菜板上
+---@return boolean
+function Restaurant.IsChopDone()
+    return Kitchen.IsChopDone()
+end
+
+--- 把菜板上剁好的切块装进餐盘
+---@return boolean
+function Restaurant.PlateTrotter()
+    return Kitchen.PlateTrotter()
+end
+
 --- 当前剁切进度（已剁节数 / 总节数 / 是否有可剁的整只猪脚）
 ---@return integer filled
 ---@return integer total

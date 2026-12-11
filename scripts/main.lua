@@ -85,10 +85,13 @@ local function TrayReady()
     return total > 0 and Tray.PieceCount() >= total
 end
 
---- 离开聚焦镜头；剁好的猪脚顺手端起来
+--- 离开聚焦镜头；剁好的猪脚在此时装盘并顺手端起来
 function ExitFocusCamera()
     if focusMode_ ~= "in" then
         return
+    end
+    if Restaurant.IsChopDone() and Restaurant.PlateTrotter() then
+        print("[清馨] 剁好的猪脚已装盘")
     end
     if TrayReady() then
         if Tray.Grab() then
@@ -601,7 +604,10 @@ function UpdateTrayPhase(dt)
         doneTimer_ = math.max(0.0, doneTimer_ - dt)
     end
 
-    -- 提前离开镜头后才剁完的情况：自动把盘子端起来
+    -- 提前离开镜头后才剁完的情况：没有「离开」可点，自动装盘并端起来
+    if focusMode_ == nil and Restaurant.IsChopDone() then
+        Restaurant.PlateTrotter()
+    end
     if TrayReady() and focusMode_ == nil and Tray.Grab() then
         print("[清馨] 端起了剁好的猪脚")
     end
@@ -628,7 +634,7 @@ function UpdateTrayPhase(dt)
         SetSubtitle("端到前台空餐槽旁 · 点「放下」摆盘")
     elseif doneTimer_ > 0.0 then
         SetSubtitle("上菜完成！")
-    elseif TrayReady() then
+    elseif TrayReady() or Restaurant.IsChopDone() then
         SetSubtitle("猪脚剁好了 · 点「离开」端起餐盘")
     elseif focusMode_ == "in" and Tray.IsOnBoard() then
         SetSubtitle("按「剁猪脚」逐块剁开")
