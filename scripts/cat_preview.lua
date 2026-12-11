@@ -10,6 +10,10 @@ local catNode_
 local cameraNode_
 local elapsed_ = 0.0
 local printed_ = false
+---@type AnimatedModel
+local animated_
+---@type table<string, Quaternion>
+local bindRot_ = {}
 
 function Start()
     graphics.windowTitle = "Cat Preview"
@@ -60,6 +64,7 @@ function Start()
 
     catNode_ = scene_:CreateChild("Cat")
     local animated = catNode_:CreateComponent("AnimatedModel")
+    animated_ = animated
     animated:SetModel(mesh)
     animated.material = material
     animated.castShadows = true
@@ -84,19 +89,16 @@ function Start()
     if skel ~= nil then
         print(string.format("[CatPreview] bones=%d", skel.numBones))
         local names = {
-            "Root", "Hip", "Pelvis", "Spine01", "Spine02", "NeckTwist01", "Head",
-            "L_Thigh", "L_Calf", "L_Foot", "L_ToeBase",
-            "R_Thigh", "R_Calf", "R_Foot", "R_ToeBase",
+            "Hip", "Pelvis", "Spine01", "Spine02", "NeckTwist01", "Head",
+            "L_Thigh", "L_Calf", "L_Foot",
+            "R_Thigh", "R_Calf", "R_Foot",
             "L_Upperarm", "L_Forearm", "L_Hand",
             "R_Upperarm", "R_Forearm", "R_Hand",
         }
         for _, name in ipairs(names) do
             local bone = skel:GetBone(name)
             if bone ~= nil and bone.node ~= nil then
-                local wp = bone.node.worldPosition / s
-                local irot = bone.initialRotation
-                print(string.format("[CatPreview] %-14s pos=(%.3f,%.3f,%.3f) roll=%.1f pitch=%.1f yaw=%.1f",
-                    name, wp.x, wp.y, wp.z, irot:RollAngle() * 57.2958, irot:PitchAngle() * 57.2958, irot:YawAngle() * 57.2958))
+                bindRot_[name] = bone.initialRotation
             end
         end
     end
@@ -111,8 +113,24 @@ function HandleUpdate(eventType, eventData)
     elapsed_ = elapsed_ + dt
     -- 缓慢自转，方便多帧截图看不同朝向
     catNode_.rotation = Quaternion(math.deg(elapsed_ * 25.0), Vector3.UP)
-    if not printed_ and elapsed_ > 0.2 then
+    if not printed_ and elapsed_ > 0.15 then
         printed_ = true
+        local skel = animated_:GetSkeleton()
+        local names = {
+            "Hip", "Pelvis", "Spine01", "Spine02", "NeckTwist01", "Head",
+            "L_Thigh", "L_Calf", "L_Foot", "R_Thigh", "R_Calf", "R_Foot",
+            "L_Upperarm", "L_Forearm", "L_Hand", "R_Upperarm", "R_Forearm", "R_Hand",
+        }
+        for _, name in ipairs(names) do
+            local bone = skel:GetBone(name)
+            if bone ~= nil and bone.node ~= nil then
+                local worldRot = bone.node.worldRotation
+                local xLocal = (worldRot:Inverse() * (catNode_.worldRotation * Vector3(1, 0, 0))):Normalized()
+                local yLocal = (worldRot:Inverse() * (catNode_.worldRotation * Vector3(0, 1, 0))):Normalized()
+                print(string.format("[CatPreviewAxis] %-14s x=(%.2f,%.2f,%.2f) up=(%.2f,%.2f,%.2f)",
+                    name, xLocal.x, xLocal.y, xLocal.z, yLocal.x, yLocal.y, yLocal.z))
+            end
+        end
         print(string.format("[CatPreview] 旋转开始，yaw=%.1f", elapsed_ * 25.0))
     end
 end
