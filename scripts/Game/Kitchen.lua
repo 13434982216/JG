@@ -307,21 +307,28 @@ local function BuildKitchenWallpaper(root, mats, atlas)
         Vector3(wallX - 0.02, y0 - 0.035, 0))
 end
 
--- 琥珀色油瓶的额外纯色材质
----@type Material|nil
-local amberMat_
+-- 道具用的贴图 PBR 材质（按贴图 + 粗糙度缓存，避免重复创建）
+---@type table<string, Material>
+local texturedMats_ = {}
+
+---@param texturePath string
+---@param roughness number
 ---@return Material
-local function AmberMaterial()
-    if amberMat_ == nil then
-        local m = Material:new()
-        m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"))
-        m:SetShaderParameter("MatDiffColor", Variant(Color(0.42, 0.20, 0.04, 1.0)))
-        m:SetShaderParameter("MatSpecColor", Variant(Color(0.55, 0.55, 0.55, 1.0)))
-        m:SetShaderParameter("Metallic", Variant(0.0))
-        m:SetShaderParameter("Roughness", Variant(0.16))
-        amberMat_ = m
+local function TexturedMaterial(texturePath, roughness)
+    local key = texturePath .. "|" .. string.format("%.2f", roughness)
+    local cached = texturedMats_[key]
+    if cached ~= nil then
+        return cached
     end
-    return amberMat_
+    local m = Material:new()
+    m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRDiff.xml"))
+    m:SetTexture(TU_DIFFUSE, cache:GetResource("Texture2D", texturePath))
+    m:SetShaderParameter("MatDiffColor", Variant(Color(1, 1, 1, 1)))
+    m:SetShaderParameter("MatSpecColor", Variant(Color(0.3, 0.3, 0.3, 1.0)))
+    m:SetShaderParameter("Metallic", Variant(0.0))
+    m:SetShaderParameter("Roughness", Variant(roughness))
+    texturedMats_[key] = m
+    return m
 end
 
 -- 备菜篮：水龙头左侧台面上的一排木条篮
@@ -335,11 +342,12 @@ local BASKET_H = 0.15
 ---@param name string
 ---@param cz number
 local function BuildProduceBasket(root, mats, name, cz)
+    local woodMat = TexturedMaterial("image/tex_basket_wood.png", 0.62)
     local bottom = root:CreateChild(name .. "Bottom")
     bottom.position = Vector3(BASKET_CX, BASKET_CY + 0.012, cz)
     local bm = bottom:CreateComponent("StaticModel")
     bm.model = CylinderGeometry(BASKET_R - 0.012, BASKET_R - 0.03, 0.024, 20):ToModel()
-    bm.material = mats.woodDark
+    bm.material = woodMat
     bm.castShadows = true
 
     for i = 0, 17 do
@@ -350,7 +358,7 @@ local function BuildProduceBasket(root, mats, name, cz)
         slat.rotation = Quaternion(math.deg(a), Vector3.UP)
         local sm = slat:CreateComponent("StaticModel")
         sm.model = ChamferBoxGeometry(0.058, BASKET_H, 0.012, 0.004):ToModel()
-        sm.material = mats.woodLight
+        sm.material = woodMat
         sm.castShadows = true
     end
 
@@ -363,68 +371,7 @@ local function BuildProduceBasket(root, mats, name, cz)
     rm.castShadows = true
 end
 
---- 把俯视蔬菜照片铺成圆丘，堆在篮子里
----@param root Node
----@param texturePath string
----@param cx number
----@param baseY number
----@param cz number
----@param radius number
----@param height number
-local function BuildProduceMound(root, texturePath, cx, baseY, cz, radius, height)
-    local node = root:CreateChild("ProduceMound")
-    node:AddTag("NoStaticMerge")
-    local geometry = node:CreateComponent("CustomGeometry")
-    geometry.castShadows = false
-
-    local material = Material:new()
-    material:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
-    material:SetTexture(TU_DIFFUSE, cache:GetResource("Texture2D", texturePath))
-    material:SetShaderParameter("MatDiffColor", Variant(Color(1, 1, 1, 1)))
-    material.cullMode = CULL_NONE
-    geometry.material = material
-    geometry:BeginGeometry(0, TRIANGLE_LIST)
-
-    local rings = 5
-    local segs = 30
-
-    ---@param ri integer
-    ---@param si integer
-    local function Vertex(ri, si)
-        local t = ri / rings
-        local a = si / segs * math.pi * 2.0
-        local taper = 1.0
-        if t > 0.78 then
-            local k = (1.0 - t) / 0.22
-            taper = k * k * (3.0 - 2.0 * k)
-        end
-        local sx, sz = math.sin(a), math.cos(a)
-        geometry:DefineVertex(Vector3(cx + sx * radius * t, baseY + height * taper,
-            cz + sz * radius * t))
-        geometry:DefineNormal(Vector3.UP)
-        geometry:DefineTexCoord(Vector2(0.5 + sx * t * 0.5, 0.5 + sz * t * 0.5))
-    end
-
-    -- 中心扇形
-    for si = 0, segs - 1 do
-        geometry:DefineVertex(Vector3(cx, baseY + height, cz))
-        geometry:DefineNormal(Vector3.UP)
-        geometry:DefineTexCoord(Vector2(0.5, 0.5))
-        Vertex(1, si)
-        Vertex(1, si + 1)
-    end
-
-    -- 外圈环带
-    for ri = 1, rings - 1 do
-        for si = 0, segs - 1 do
-            Vertex(ri, si); Vertex(ri + 1, si); Vertex(ri, si + 1)
-            Vertex(ri + 1, si); Vertex(ri + 1, si + 1); Vertex(ri, si + 1)
-        end
-    end
-    geometry:Commit()
-end
-
---- 水龙头左侧台面：西红柿、青椒、洋葱各一篮（篮里铺真实照片）
+--- 水龙头左侧台面：西红柿、青椒、洋葱各一篮（真实表皮贴图的 3D 蔬菜）
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildProduceBaskets(root, mats)
@@ -433,12 +380,95 @@ local function BuildProduceBaskets(root, mats)
     BuildProduceBasket(root, mats, "PepperBasket", basketZ[2])
     BuildProduceBasket(root, mats, "OnionBasket", basketZ[3])
 
-    BuildProduceMound(root, "image/produce_tomato.png",
-        BASKET_CX, BASKET_CY + 0.026, basketZ[1], 0.206, 0.134)
-    BuildProduceMound(root, "image/produce_pepper.png",
-        BASKET_CX, BASKET_CY + 0.026, basketZ[2], 0.206, 0.134)
-    BuildProduceMound(root, "image/produce_onion.png",
-        BASKET_CX, BASKET_CY + 0.026, basketZ[3], 0.206, 0.134)
+    local tomatoMat = TexturedMaterial("image/tex_tomato_skin.png", 0.35)
+    local pepperMat = TexturedMaterial("image/tex_pepper_skin.png", 0.30)
+    local onionMat = TexturedMaterial("image/tex_onion_skin.png", 0.38)
+
+    ---@param name string
+    ---@param model Model
+    ---@param mat Material
+    ---@param x number
+    ---@param y number
+    ---@param z number
+    ---@param sx number
+    ---@param sy number
+    ---@param sz number
+    ---@param yaw number
+    ---@param tilt number
+    local function Place(name, model, mat, x, y, z, sx, sy, sz, yaw, tilt)
+        local n = root:CreateChild(name)
+        n.position = Vector3(x, y, z)
+        n.scale = Vector3(sx, sy, sz)
+        n.rotation = Quaternion(yaw, Vector3.UP) * Quaternion(tilt, Vector3.RIGHT)
+        local sm = n:CreateComponent("StaticModel")
+        sm.model = model
+        sm.material = mat
+        sm.castShadows = true
+    end
+
+    -- 西红柿：番茄皮贴图的球体 + 绿蒂
+    local tomatoModel = SphereGeometry(1, 18, 14):ToModel()
+    local calyxModel = ConeGeometry(0.020, 0.012, 8):ToModel()
+    local tomatoOffsets = {
+        { -0.095, -0.045 }, { -0.020, -0.105 }, { 0.075, -0.070 },
+        { 0.115, 0.035 }, { 0.040, 0.105 }, { -0.055, 0.095 },
+        { -0.125, 0.030 }, { 0.000, -0.020 },
+    }
+    for i, o in ipairs(tomatoOffsets) do
+        local y = BASKET_CY + 0.090 + (i % 3) * 0.012
+        local r = 0.042 + (i % 2) * 0.004
+        Place("Tomato" .. i, tomatoModel, tomatoMat,
+            BASKET_CX + o[1], y, basketZ[1] + o[2], r, r * 0.90, r, i * 37.0, 0)
+        Place("TomatoCalyx" .. i, calyxModel, mats.leaf,
+            BASKET_CX + o[1], y + r * 0.84, basketZ[1] + o[2], 1, 1, 1, i * 43.0, 0)
+    end
+    Place("TomatoTop", tomatoModel, tomatoMat,
+        BASKET_CX + 0.005, BASKET_CY + 0.150, basketZ[1] - 0.005,
+        0.044, 0.040, 0.044, 20, 0)
+
+    -- 青椒：辣椒皮贴图的椭球 + 端头深绿蒂
+    local pepperModel = SphereGeometry(1, 16, 12):ToModel()
+    local pepperStemModel = CylinderGeometry(0.006, 0.008, 0.022, 6):ToModel()
+    local pepperOffsets = {
+        { -0.100, -0.070, 12 }, { -0.010, -0.100, -28 }, { 0.090, -0.060, 55 },
+        { 0.120, 0.045, -40 }, { 0.030, 0.105, 18 }, { -0.070, 0.090, -62 },
+        { -0.125, 0.015, 40 }, { 0.000, 0.000, -8 }, { 0.060, 0.010, 72 },
+    }
+    for i, o in ipairs(pepperOffsets) do
+        local y = BASKET_CY + 0.093 + (i % 3) * 0.016
+        local yaw = o[3]
+        Place("Pepper" .. i, pepperModel, pepperMat,
+            BASKET_CX + o[1], y, basketZ[2] + o[2],
+            0.034, 0.031, 0.080, yaw, (i % 3 - 1) * 12)
+        local dir = math.rad(yaw)
+        Place("PepperStem" .. i, pepperStemModel, mats.leaf,
+            BASKET_CX + o[1] + math.sin(dir) * 0.078,
+            y + 0.012,
+            basketZ[2] + o[2] + math.cos(dir) * 0.078,
+            1, 1, 1, yaw, 90)
+    end
+    Place("PepperTop", pepperModel, pepperMat,
+        BASKET_CX - 0.010, BASKET_CY + 0.156, basketZ[2] + 0.010,
+        0.032, 0.029, 0.075, 65, 10)
+
+    -- 洋葱：紫皮贴图的球体 + 干枯尖
+    local onionModel = SphereGeometry(1, 18, 14):ToModel()
+    local onionTipModel = ConeGeometry(0.014, 0.034, 8):ToModel()
+    local onionOffsets = {
+        { -0.095, -0.055 }, { -0.015, -0.100 }, { 0.080, -0.070 },
+        { 0.110, 0.035 }, { 0.035, 0.100 }, { -0.060, 0.090 }, { -0.115, 0.020 },
+    }
+    for i, o in ipairs(onionOffsets) do
+        local y = BASKET_CY + 0.093 + (i % 3) * 0.013
+        local r = 0.048 + (i % 2) * 0.004
+        Place("Onion" .. i, onionModel, onionMat,
+            BASKET_CX + o[1], y, basketZ[3] + o[2], r, r * 0.90, r, i * 47.0, 0)
+        Place("OnionTip" .. i, onionTipModel, mats.woodLight,
+            BASKET_CX + o[1], y + r * 0.92, basketZ[3] + o[2], 1, 1, 1, 0, 0)
+    end
+    Place("OnionTop", onionModel, onionMat,
+        BASKET_CX + 0.010, BASKET_CY + 0.152, basketZ[3] - 0.010,
+        0.050, 0.045, 0.050, 30, 0)
 end
 
 --- 灶台上方后墙的两层木架：油盐酱醋瓶瓶罐罐
@@ -527,22 +557,25 @@ local function BuildSpiceWall(root, mats, atlas)
         end
     end
 
+    local darkGlass = TexturedMaterial("image/tex_dark_glass.png", 0.16)
+    local amberGlass = TexturedMaterial("image/tex_amber_glass.png", 0.14)
+
     local lowerY = shelfYs[1]
-    Bottle("SpiceSoy", lowerY, -1.38, mats.darkSteel, mats.accentRed, 0.036, 0.20, "label_soy_sauce")
+    Bottle("SpiceSoy", lowerY, -1.38, darkGlass, mats.accentRed, 0.036, 0.20, "label_soy_sauce")
     Bottle("SpiceVinegar", lowerY, -1.02, mats.porcelain, mats.woodLight, 0.033, 0.18, "label_vinegar")
-    Bottle("SpiceOil", lowerY, -0.66, AmberMaterial(), mats.steel, 0.040, 0.22, "label_oil")
+    Bottle("SpiceOil", lowerY, -0.66, amberGlass, mats.steel, 0.040, 0.22, "label_oil")
     Jar("SpiceChiliOil", lowerY, -0.26, mats.glass, mats.accentRed, 0.052, 0.13, "label_chili_oil")
-    Bottle("SpiceWine", lowerY, 0.10, mats.leaf, mats.woodLight, 0.032, 0.18, "label_wine")
+    Bottle("SpiceWine", lowerY, 0.10, darkGlass, mats.woodLight, 0.032, 0.18, "label_wine")
     Jar("SpiceSalt", lowerY, 0.48, mats.porcelain, mats.steel, 0.055, 0.11, "label_salt")
-    Bottle("SpiceSesameOil", lowerY, 0.86, AmberMaterial(), mats.blackMetal, 0.034, 0.16, "label_oil")
+    Bottle("SpiceSesameOil", lowerY, 0.86, amberGlass, mats.blackMetal, 0.034, 0.16, "label_oil")
     Jar("SpiceSugar", lowerY, 1.20, mats.glass, mats.woodLight, 0.050, 0.12, "label_sugar")
-    Bottle("SpicePepper", lowerY, 1.44, mats.darkSteel, mats.blackMetal, 0.030, 0.13, "label_pepper")
+    Bottle("SpicePepper", lowerY, 1.44, darkGlass, mats.blackMetal, 0.030, 0.13, "label_pepper")
 
     local upperY = shelfYs[2]
     Jar("SpiceStarAnise", upperY, -1.32, mats.porcelain, mats.steel, 0.045, 0.10, "label_star_anise")
     Jar("SpiceCinnamon", upperY, -0.96, mats.glass, mats.woodLight, 0.045, 0.11, "label_cinnamon")
     Jar("SpiceChiliFlake", upperY, -0.60, mats.porcelain, mats.accentRed, 0.050, 0.12, "label_chili_flake")
-    Bottle("SpiceSoyLight", upperY, -0.20, mats.darkSteel, mats.steel, 0.030, 0.15, "label_soy_sauce")
+    Bottle("SpiceSoyLight", upperY, -0.20, darkGlass, mats.steel, 0.030, 0.15, "label_soy_sauce")
     Jar("SpicePepperCorn", upperY, 0.16, mats.glass, mats.blackMetal, 0.045, 0.10, "label_pepper")
     Jar("SpiceSugarCube", upperY, 0.52, mats.porcelain, mats.steel, 0.050, 0.11, "label_sugar")
     Bottle("SpiceRiceWine", upperY, 0.90, mats.porcelain, mats.woodLight, 0.033, 0.17, "label_wine")
