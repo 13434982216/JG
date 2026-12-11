@@ -70,6 +70,11 @@ local WAYPOINTS = {
 ---@field awayTimer number
 ---@field meowTimer number
 ---@field wakeTimer number
+---@field lookTimer number
+---@field lookCooldown number
+---@field napTimer number
+---@field bedVisitCooldown number
+---@field bedVisit boolean
 ---@field moveBlend number
 ---@field shuffleBlend number
 ---@field lookBlend number
@@ -127,7 +132,7 @@ local function Meow(c)
         return
     end
     local pitch = 0.94 + math.random() * 0.16
-    c.source:Play(c.sound, c.sound:GetFrequency() * pitch, 0.75)
+    c.source:Play(c.sound, c.sound:GetFrequency() * pitch, 1.0)
     print("[清馨] 蓝猫：喵~")
 end
 
@@ -236,7 +241,7 @@ function Cat.Build(root)
     local sound = cache:GetResource("Sound", MEOW_PATH)
     local source = node:CreateComponent("SoundSource")
     source.soundType = SOUND_EFFECT
-    source.gain = 0.75
+    source.gain = 1.0
 
     runtime_ = {
         node = node,
@@ -252,6 +257,11 @@ function Cat.Build(root)
         awayTimer = 0.0,
         meowTimer = 2.0,
         wakeTimer = 0.0,
+        lookTimer = 0.0,
+        lookCooldown = 0.0,
+        napTimer = 0.0,
+        bedVisitCooldown = 10.0,
+        bedVisit = false,
         moveBlend = 0.0,
         shuffleBlend = 0.0,
         lookBlend = 0.0,
@@ -279,6 +289,10 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
     local moving = false
     local desiredHeading = nil
     local targetDist = nil
+    local yawToPlayer = YawTo(dx, dz)
+
+    c.lookCooldown = math.max(0.0, c.lookCooldown - dt)
+    c.bedVisitCooldown = math.max(0.0, c.bedVisitCooldown - dt)
 
     if c.state == "sleep" then
         if dist <= WAKE_DISTANCE then
@@ -288,32 +302,67 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
             print(string.format("[清馨] 蓝猫被吵醒：距离 %.2f", dist))
             Meow(c)
         end
+    elseif c.state == "nap" then
+        c.napTimer = c.napTimer - dt
+        if dist <= WAKE_DISTANCE or c.napTimer <= 0.0 then
+            c.state = "wake"
+            c.wakeTimer = 0.0
+            if dist <= WAKE_DISTANCE then
+                print(string.format("[清馨] 蓝猫午睡被打断：距离 %.2f", dist))
+                Meow(c)
+            else
+                print("[清馨] 蓝猫睡醒了")
+            end
+        end
     elseif c.state == "wake" then
         c.wakeTimer = c.wakeTimer + dt
-        if math.abs(ShortestAngle(c.heading, YawTo(dx, dz))) > LOOK_BODY_LIMIT then
-            c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * 0.5 * dt)
-            desiredHeading = YawTo(dx, dz)
+        if math.abs(ShortestAngle(c.heading, yawToPlayer)) > LOOK_BODY_LIMIT then
+            c.heading = TurnToward(c.heading, yawToPlayer, TURN_RATE * 0.5 * dt)
+            desiredHeading = yawToPlayer
         end
         targetDist = dist
         if c.wakeTimer >= 0.9 then
-            c.state = near and "look" or "patrol"
+            if near and c.lookCooldown <= 0.0 then
+                c.state = "look"
+                c.lookTimer = 2.5 + math.random() * 2.0
+                c.meowTimer = 0.0
+            else
+                c.state = "patrol"
+            end
         end
     else
-        if near then
-            if c.state ~= "look" then
-                c.state = "look"
-                c.meowTimer = 0.0
+        -- 看人只持续一小会儿，看够了就继续逛；冷却结束前不会一直盯着
+        if c.state == "look" then
+            c.lookTimer = c.lookTimer - dt
+            if not near then
+                c.state = "patrol"
+                c.lookCooldown = 3.0 + math.random() * 2.0
+            elseif c.lookTimer <= 0.0 then
+                c.state = "patrol"
+                c.lookCooldown = 7.0 + math.random() * 6.0
+            else
+                -- 身子停住，主要用头颈看玩家；玩家转到头够不着时才慢慢转身
+                if math.abs(ShortestAngle(c.heading, yawToPlayer)) > LOOK_BODY_LIMIT then
+                    c.heading = TurnToward(c.heading, yawToPlayer, TURN_RATE * LOOK_BODY_TURN_SCALE * dt)
+                    desiredHeading = yawToPlayer
+                end
+                targetDist = dist
             end
+        elseif c.state ~= "goto_bed" and near and c.lookCooldown <= 0.0 then
+            c.state = "look"
+            c.lookTimer = 2.5 + math.random() * 2.0
+            c.meowTimer = 0.0
             c.awayTimer = 0.0
-        elseif c.state == "look" then
-            c.state = "patrol"
         end
 
         if c.state == "patrol" or c.state == "idle" then
-            if far then
+            if near then
+                c.awayTimer = 0.0
+            elseif far then
                 c.awayTimer = c.awayTimer + dt
                 if c.awayTimer >= SLEEP_AFTER then
                     c.state = "goto_bed"
+                    c.bedVisit = false
                     print("[清馨] 蓝猫困了，回猫窝")
                 end
             else
@@ -321,14 +370,7 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
             end
         end
 
-        if c.state == "look" then
-            -- 身子停住，主要用头颈看玩家；玩家转到头够不着时才慢慢转身
-            if math.abs(ShortestAngle(c.heading, YawTo(dx, dz))) > LOOK_BODY_LIMIT then
-                c.heading = TurnToward(c.heading, YawTo(dx, dz), TURN_RATE * LOOK_BODY_TURN_SCALE * dt)
-                desiredHeading = YawTo(dx, dz)
-            end
-            targetDist = dist
-        elseif c.state == "goto_bed" then
+        if c.state == "goto_bed" then
             local bx = BED_X - c.node.position.x
             local bz = BED_Z - c.node.position.z
             local bd = math.sqrt(bx * bx + bz * bz)
@@ -337,9 +379,15 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
             desiredHeading = desired
             targetDist = bd
             if bd <= 0.20 then
-                c.state = "sleep"
                 c.heading = SLEEP_HEADING
-                print(string.format("[清馨] 蓝猫趴下睡觉：%.2f, %.2f", c.node.position.x, c.node.position.z))
+                if c.bedVisit then
+                    c.state = "nap"
+                    c.napTimer = 5.0 + math.random() * 4.0
+                    print(string.format("[清馨] 蓝猫到猫窝趴一会儿：%.2f, %.2f", c.node.position.x, c.node.position.z))
+                else
+                    c.state = "sleep"
+                    print(string.format("[清馨] 蓝猫趴下睡觉：%.2f, %.2f", c.node.position.x, c.node.position.z))
+                end
             else
                 moving = true
             end
@@ -352,6 +400,13 @@ local function UpdateBehaviour(c, dt, dx, dz, dist)
                 c.target = (c.target % #WAYPOINTS) + 1
                 c.idleTimer = 1.0 + math.random() * 1.6
                 c.state = "idle"
+                -- 走着走着偶尔拐回猫窝趴一会儿
+                if c.bedVisitCooldown <= 0.0 and math.random() < 0.28 then
+                    c.bedVisitCooldown = 25.0 + math.random() * 20.0
+                    c.bedVisit = true
+                    c.state = "goto_bed"
+                    print("[清馨] 蓝猫溜达回猫窝")
+                end
             else
                 c.heading = TurnToward(c.heading, YawTo(wx, wz), TURN_RATE * dt)
                 desiredHeading = YawTo(wx, wz)
@@ -412,8 +467,9 @@ function Cat.Update(cameraNode, dt)
     -- 行为权重
     c.moveBlend = Approach(c.moveBlend, moving and 1.0 or 0.0, 6.0, dt)
     c.lookBlend = Approach(c.lookBlend, c.state == "look" and 1.0 or 0.0, 4.0, dt)
-    c.sleepBlend = Approach(c.sleepBlend, c.state == "sleep" and 1.0 or 0.0, 1.2, dt)
-    local idleTarget = (not moving and c.state ~= "sleep" and c.state ~= "look") and 1.0 or 0.0
+    local resting = c.state == "sleep" or c.state == "nap"
+    c.sleepBlend = Approach(c.sleepBlend, resting and 1.0 or 0.0, 1.2, dt)
+    local idleTarget = (not moving and not resting and c.state ~= "look") and 1.0 or 0.0
     c.idleBlend = Approach(c.idleBlend, idleTarget, 3.0, dt)
 
     -- 只有身体真的要转（玩家超出头部活动范围）时才迈碎步
@@ -508,8 +564,8 @@ function Cat.Update(cameraNode, dt)
     SetBoneAngle(c, "Spine01", breathe * c.idleBlend)
     SetBoneAngle(c, "Spine02", breathe * 0.5)
 
-    -- 走路时身体保持平稳，只让四肢摆动；睡觉时下沉到垫子上
-    if c.state == "sleep" then
+    -- 走路时身体保持平稳，只让四肢摆动；睡觉/午睡时下沉到垫子上
+    if resting then
         x, z = BED_X, BED_Z
     end
     local slowBreath = math.sin(c.animTime * 1.1) * 0.004 * c.sleepBlend
