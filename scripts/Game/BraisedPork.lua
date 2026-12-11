@@ -58,6 +58,12 @@ local FLY_TIME = 0.9
 local CHOP_SEGMENTS = 5
 local CHOP_LEN = 0.285
 local chopLinger_ = 0.0
+local CHOP_SOUND_PATH = "audio/sfx/chop_trotter.mp3"
+---@type Sound|nil
+local chopSound_
+---@type SoundSource|nil
+local chopSource_
+local chopSoundWarned_ = false
 
 -- ===== 程序化皮肤贴图 =====
 
@@ -671,6 +677,31 @@ local function EnsureCleaver()
     cleaverNode_ = node
 end
 
+--- 创建剁切音效（独立节点，菜刀隐藏时也能正常出声）
+local function EnsureChopAudio()
+    if chopSource_ ~= nil then
+        return
+    end
+    local parent = hookParent_
+    if parent == nil then
+        return
+    end
+    chopSound_ = cache:GetResource("Sound", CHOP_SOUND_PATH)
+    if chopSound_ == nil then
+        if not chopSoundWarned_ then
+            chopSoundWarned_ = true
+            print("[清馨] 剁猪脚音效加载失败")
+        end
+        return
+    end
+    local node = parent:CreateChild("ChopAudio")
+    node:AddTag("NoStaticMerge")
+    chopSource_ = node:CreateComponent("SoundSource")
+    if chopSource_ ~= nil then
+        chopSource_.soundType = SOUND_EFFECT
+    end
+end
+
 --- 从整只猪脚上切下一节，放到 distWorld 处
 ---@param entry BraisedTrotterEntry
 ---@param distWorld number
@@ -700,6 +731,7 @@ end
 function BraisedPork.ChopNext(pieceY)
     EnsureResources()
     EnsureCleaver()
+    EnsureChopAudio()
     local cleaver = cleaverNode_
     if cleaver == nil then
         return false
@@ -740,19 +772,20 @@ function BraisedPork.ChopNext(pieceY)
     return true
 end
 
---- 当前整只猪脚的剁切进度（已剁节数 / 总节数）
+--- 当前整只猪脚的剁切进度（已剁节数 / 总节数 / 是否有可剁的整只猪脚）
 ---@return integer filled
 ---@return integer total
+---@return boolean active
 function BraisedPork.GetChopProgress()
     for _, e in ipairs(trotters_) do
         if e.state == "board" then
-            return e.chops, CHOP_SEGMENTS
+            return e.chops, CHOP_SEGMENTS, true
         end
     end
     if chopLinger_ > 0.0 then
-        return CHOP_SEGMENTS, CHOP_SEGMENTS
+        return CHOP_SEGMENTS, CHOP_SEGMENTS, true
     end
-    return 0, CHOP_SEGMENTS
+    return 0, CHOP_SEGMENTS, false
 end
 
 --- 每帧推进勾取与剁切动画
@@ -798,6 +831,10 @@ function BraisedPork.Update(dt)
             if k >= 1.0 then
                 c.impact = true
                 c.t = 0.0
+                if chopSound_ ~= nil and chopSource_ ~= nil then
+                    local freq = chopSound_:GetFrequency() * (0.94 + math.random() * 0.12)
+                    chopSource_:Play(chopSound_, freq, 1.0)
+                end
                 local entry = c.entry
                 if entry ~= nil then
                     local node = entry.node

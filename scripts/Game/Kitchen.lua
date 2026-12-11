@@ -1053,9 +1053,10 @@ function Kitchen.ChopTrotter()
     BraisedPork.ChopNext(BOARD_PIECE_Y)
 end
 
---- 当前剁切进度（已剁节数 / 总节数）
+--- 当前剁切进度（已剁节数 / 总节数 / 是否有可剁的整只猪脚）
 ---@return integer filled
 ---@return integer total
+---@return boolean active
 function Kitchen.GetChopProgress()
     return BraisedPork.GetChopProgress()
 end

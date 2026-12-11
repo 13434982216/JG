@@ -10,11 +10,13 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 150.0
-local pitch_ = -3.0
+local yaw_ = 90.0
+local pitch_ = 28.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
+local debugTimer_ = 0.0
+local debugChops_ = 0
 
 local CONFIG = {
     Title = "清馨快餐店",
@@ -30,6 +32,12 @@ local EYE_HEIGHT = 1.7
 ---@type Widget[]
 local chopPips_ = {}
 local chopFilled_ = -1
+---@type Panel|nil
+local chopPanel_
+---@type Label|nil
+local chopProgressLabel_
+local chopPanelVisible_ = true
+local chopLabelFilled_ = -1
 ---@type Vector3
 local lastPos_
 
@@ -53,6 +61,7 @@ function Start()
     CreateScene()
     SetupCamera()
     Restaurant.Build(scene_)
+    Restaurant.HookTrotter() -- 调试
     CreateRain()
     CreateUI()
     CreateTouchControls()
@@ -118,7 +127,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(0, EYE_HEIGHT, 6.3)
+    cameraNode_.position = Vector3(10.35, 1.7, 3.9)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
@@ -165,6 +174,68 @@ function CreateUI()
         chopPips_[i] = pip
     end
     chopFilled_ = -1
+
+    -- 左侧食材弹窗：显示食材说明与逐节剁切进度
+    chopProgressLabel_ = UI.Label {
+        text = "已剁 0 / 5 节",
+        fontSize = 12,
+        fontColor = { 246, 196, 138, 235 },
+    }
+    local chopPanel = UI.Panel {
+        id = "chopPanel",
+        position = "absolute",
+        left = 22,
+        top = 118,
+        width = 250,
+        padding = 14,
+        flexDirection = "column",
+        gap = 6,
+        backgroundColor = { 28, 16, 11, 218 },
+        borderColor = { 214, 168, 88, 200 },
+        borderWidth = 1,
+        borderRadius = 12,
+        children = {
+            UI.Label {
+                text = "卤猪脚",
+                fontSize = 20,
+                fontWeight = "bold",
+                fontColor = { 255, 208, 122, 255 },
+            },
+            UI.Label {
+                text = "食材 · 整只猪前脚",
+                fontSize = 11,
+                fontColor = { 206, 180, 148, 190 },
+            },
+            UI.Label {
+                text = "卤至软糯，先勾上案板，再一节一节剁开。",
+                fontSize = 12,
+                fontColor = { 232, 222, 206, 225 },
+                width = "100%",
+            },
+            UI.Panel {
+                height = 1,
+                width = "100%",
+                backgroundColor = { 140, 96, 58, 110 },
+            },
+            UI.Panel {
+                height = 16,
+                padding = 3,
+                flexDirection = "row",
+                gap = 4,
+                backgroundColor = { 18, 10, 7, 200 },
+                borderRadius = 8,
+                borderWidth = 1,
+                borderColor = { 176, 118, 60, 120 },
+                pointerEvents = "none",
+                children = chopPipChildren,
+            },
+            chopProgressLabel_,
+        },
+    }
+    chopPanel_ = chopPanel
+    chopPanel:SetVisible(false)
+    chopPanelVisible_ = false
+    chopLabelFilled_ = -1
 
     local uiRoot = UI.Panel {
         id = "sceneUI",
@@ -245,51 +316,45 @@ function CreateUI()
                     Restaurant.ChopTrotter()
                 end,
             },
-            -- 剁切进度：剁下一节，点亮一格
-            UI.Panel {
-                id = "chopProgress",
-                position = "absolute",
-                right = 24,
-                bottom = 150,
-                width = 120,
-                height = 18,
-                padding = 4,
-                flexDirection = "row",
-                gap = 4,
-                backgroundColor = { 28, 16, 11, 205 },
-                borderRadius = 9,
-                borderWidth = 1,
-                borderColor = { 196, 132, 66, 140 },
-                pointerEvents = "none",
-                children = chopPipChildren,
-            },
+            -- 左侧食材弹窗（默认隐藏，菜板上有整只猪脚时弹出）
+            chopPanel,
         },
     }
 
     UI.SetRoot(uiRoot)
 end
 
---- 刷新剁猪脚进度条：一节一个刻度
+--- 刷新左侧食材弹窗：说明与逐节剁切进度
 function UpdateChopProgress()
-    local filled, total = Restaurant.GetChopProgress()
-    if total <= 0 or filled == chopFilled_ then
+    local filled, total, active = Restaurant.GetChopProgress()
+    if chopPanel_ ~= nil and active ~= chopPanelVisible_ then
+        chopPanelVisible_ = active
+        chopPanel_:SetVisible(active)
+    end
+    if total <= 0 then
         return
     end
-    chopFilled_ = filled
-    for i, pip in ipairs(chopPips_) do
-        if i <= filled then
-            pip:SetStyle({
-                backgroundColor = { 236, 126, 56, 255 },
-                borderColor = { 255, 196, 140, 240 },
-                boxShadow = { { x = 0, y = 0, blur = 6, spread = 0, color = { 255, 140, 60, 130 } } },
-            })
-        else
-            pip:SetStyle({
-                backgroundColor = { 74, 42, 30, 210 },
-                borderColor = { 150, 96, 56, 170 },
-                boxShadow = {},
-            })
+    if filled ~= chopFilled_ then
+        chopFilled_ = filled
+        for i, pip in ipairs(chopPips_) do
+            if i <= filled then
+                pip:SetStyle({
+                    backgroundColor = { 236, 126, 56, 255 },
+                    borderColor = { 255, 196, 140, 240 },
+                    boxShadow = { { x = 0, y = 0, blur = 6, spread = 0, color = { 255, 140, 60, 130 } } },
+                })
+            else
+                pip:SetStyle({
+                    backgroundColor = { 74, 42, 30, 210 },
+                    borderColor = { 150, 96, 56, 170 },
+                    boxShadow = {},
+                })
+            end
         end
+    end
+    if chopProgressLabel_ ~= nil and filled ~= chopLabelFilled_ then
+        chopLabelFilled_ = filled
+        chopProgressLabel_:SetText(string.format("已剁 %d / %d 节", filled, total))
     end
 end
 
@@ -337,6 +402,11 @@ end
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
+    debugTimer_ = debugTimer_ + dt
+    if debugChops_ < 3 and debugTimer_ > 2.0 + debugChops_ then
+        debugChops_ = debugChops_ + 1
+        Restaurant.ChopTrotter()
+    end
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)

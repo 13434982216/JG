@@ -59,9 +59,10 @@ function Restaurant.ChopTrotter()
     Kitchen.ChopTrotter()
 end
 
---- 当前剁切进度（已剁节数 / 总节数）
+--- 当前剁切进度（已剁节数 / 总节数 / 是否有可剁的整只猪脚）
 ---@return integer filled
 ---@return integer total
+---@return boolean active
 function Restaurant.GetChopProgress()
     return Kitchen.GetChopProgress()
 end
