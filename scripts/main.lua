@@ -540,6 +540,16 @@ function UpdateTrayPhase(dt)
             tostring(focusMode_), tostring(Tray.IsOnBoard()), tostring(Tray.IsCarried()),
             Tray.PieceCount(), tostring(TrayReady()), tostring(subtitlePanel_ == nil),
             tostring(subtitleText_)))
+        if subtitlePanel_ ~= nil then
+            local l = subtitlePanel_:GetAbsoluteLayout()
+            print(string.format("[DBG2] panel x=%.1f y=%.1f w=%.1f h=%.1f vis=%s",
+                l.x, l.y, l.w, l.h, tostring(subtitlePanel_:IsVisible())))
+            if subtitleLabel_ ~= nil then
+                local lb = subtitleLabel_:GetAbsoluteLayout()
+                print(string.format("[DBG2] label x=%.1f y=%.1f w=%.1f h=%.1f",
+                    lb.x, lb.y, lb.w, lb.h))
+            end
+        end
     end
     -- 盘子落进槽位后提示上菜完成
     local placedNow = Tray.IsPlaced()
