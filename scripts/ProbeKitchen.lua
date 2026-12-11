@@ -25,10 +25,10 @@ function Start()
     Kitchen.Build(root, mats, atlas)
 
     local cameraNode = scene_:CreateChild("ProbeCamera")
-    cameraNode.position = Vector3(9.2, 1.80, 0.0)
-    cameraNode:LookAt(Vector3(11.85, 1.75, 0.0), Vector3.UP)
+    cameraNode.position = Vector3(9.9, 1.62, 5.92)
+    cameraNode:LookAt(Vector3(11.45, 1.03, 5.92), Vector3.UP)
     local camera = cameraNode:CreateComponent("Camera")
-    camera.fov = 55.0
+    camera.fov = 60.0
     camera.nearClip = 0.05
     renderer:SetViewport(0, Viewport:new(scene_, camera))
     print("[ProbeKitchen] 场景已就绪")
