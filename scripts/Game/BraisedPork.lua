@@ -171,7 +171,7 @@ local function BakeSkinTextures()
     local normalImg = Image.new()
     normalImg:SetSize(size, size, 4)
 
-    local normalStrength = 3.0
+    local normalStrength = 2.2
     for y = 0, size - 1 do
         local row = y * size
         for x = 0, size - 1 do
@@ -181,8 +181,8 @@ local function BakeSkinTextures()
             local pore = pores[idx] or 0.0
 
             -- 均匀的枣红色卤皮，颜色只做轻微起伏，层次交给皮褶和反光
-            local r = 0.44 + 0.11 * (base - 0.5) + 0.025 * (fine - 0.5)
-            local g = 0.17 + 0.05 * (base - 0.5) + 0.012 * (fine - 0.5)
+            local r = 0.48 + 0.11 * (base - 0.5) + 0.025 * (fine - 0.5)
+            local g = 0.175 + 0.05 * (base - 0.5) + 0.012 * (fine - 0.5)
             local b = 0.068 + 0.022 * (base - 0.5) + 0.006 * (fine - 0.5)
             -- 毛孔：稀疏暗点
             local pk = SmoothStep(0.60, 0.90, pore)
@@ -194,7 +194,7 @@ local function BakeSkinTextures()
 
             -- ORM：AO / 粗糙度 / 金属度（卤汁挂皮，偏亮）
             local ao = Clamp(0.84 + 0.16 * base - 0.10 * pk, 0.62, 1.0)
-            local rough = Clamp(0.34 + 0.06 * (base - 0.5) + 0.05 * (fine - 0.5) + 0.03 * pk, 0.22, 0.52)
+            local rough = Clamp(0.46 + 0.05 * (base - 0.5) + 0.04 * (fine - 0.5) + 0.03 * pk, 0.34, 0.62)
             ormImg:SetPixel(x, y, Color(ao, rough, 0.0, 1.0))
 
             -- 法线：由高度场做中心差分（环绕平铺）
