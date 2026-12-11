@@ -25,6 +25,7 @@ local skinNormal_
 ---@field node Node
 ---@field state string
 ---@field t number
+---@field chops integer
 ---@field fromPos Vector3
 ---@field fromRot Quaternion
 ---@field liftPos Vector3
@@ -53,6 +54,10 @@ local cleaverHandle_
 local chop_ = nil
 local RISE_TIME = 0.45
 local FLY_TIME = 0.9
+-- 一只整猪脚总共剁成几节，以及身体在模型局部坐标里的长度
+local CHOP_SEGMENTS = 5
+local CHOP_LEN = 0.285
+local chopLinger_ = 0.0
 
 -- ===== 程序化皮肤贴图 =====
 
@@ -541,6 +546,7 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
         node = node,
         state = "pot",
         t = 0.0,
+        chops = 0,
         fromPos = node.position,
         fromRot = node.rotation,
         liftPos = node.position,
@@ -665,32 +671,29 @@ local function EnsureCleaver()
     cleaverNode_ = node
 end
 
---- 把菜板上的整只猪脚切成几段
+--- 从整只猪脚上切下一节，放到 distWorld 处
 ---@param entry BraisedTrotterEntry
+---@param distWorld number
+---@param segLenWorld number
 ---@param pieceY number
-local function SpawnPieces(entry, pieceY)
+local function SpawnSegment(entry, distWorld, segLenWorld, pieceY)
     local parent = hookParent_
     if parent == nil or pieceProp_ == nil or pieceMaterials_ == nil then
         return
     end
     local node = entry.node
     local rot = node.rotation
-    local scale = node.scale.x
     local axis = rot * Vector3(0.0, 1.0, 0.0)
     local base = node.position
-    local dists = { 0.055, 0.145, 0.235 }
-    local index = 0
-    for _, d in ipairs(dists) do
-        index = index + 1
-        local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(index))
-        piece:AddTag("NoStaticMerge")
-        piece.position = Vector3(base.x + axis.x * d * scale, pieceY, base.z + axis.z * d * scale)
-        piece.rotation = Quaternion((index - 2) * 6.0, Vector3.UP) * rot
-        PropBuilder.Attach(piece, pieceProp_, pieceMaterials_)
-    end
+    local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(entry.chops + 1))
+    piece:AddTag("NoStaticMerge")
+    piece.position = Vector3(base.x + axis.x * distWorld, pieceY, base.z + axis.z * distWorld)
+    piece.rotation = Quaternion(((entry.chops % 3) - 1) * 5.0, Vector3.UP) * rot
+    piece.scale = Vector3(1.0, segLenWorld / 0.085, 1.0)
+    PropBuilder.Attach(piece, pieceProp_, pieceMaterials_)
 end
 
---- 剁菜板上的下一只整猪脚；pieceY 为切段中心高度
+--- 剁菜板上的下一只整猪脚（一次切下一节）；pieceY 为切段中心高度
 ---@param pieceY number
 ---@return boolean
 function BraisedPork.ChopNext(pieceY)
@@ -705,7 +708,7 @@ function BraisedPork.ChopNext(pieceY)
     end
     local chosen = nil --[[@as BraisedTrotterEntry|nil]]
     for _, e in ipairs(trotters_) do
-        if e.state == "board" then
+        if e.state == "board" and e.chops < CHOP_SEGMENTS then
             chosen = e
             break
         end
@@ -715,8 +718,10 @@ function BraisedPork.ChopNext(pieceY)
     end
     local node = chosen.node
     local axis = node.rotation * Vector3(0.0, 1.0, 0.0)
-    local cx = node.position.x + axis.x * 0.14
-    local cz = node.position.z + axis.z * 0.14
+    local remainingAfter = 1.0 - (chosen.chops + 1) / CHOP_SEGMENTS
+    local cutDist = remainingAfter * CHOP_LEN * node.scale.x
+    local cx = node.position.x + axis.x * cutDist
+    local cz = node.position.z + axis.z * cutDist
     local startY = node.position.y + 0.40
     cleaver.position = Vector3(cx, startY, cz)
     cleaver:SetDeepEnabled(true)
@@ -732,6 +737,21 @@ function BraisedPork.ChopNext(pieceY)
         pieceY = pieceY,
     }
     return true
+end
+
+--- 当前整只猪脚的剁切进度（已剁节数 / 总节数）
+---@return integer filled
+---@return integer total
+function BraisedPork.GetChopProgress()
+    for _, e in ipairs(trotters_) do
+        if e.state == "board" then
+            return e.chops, CHOP_SEGMENTS
+        end
+    end
+    if chopLinger_ > 0.0 then
+        return CHOP_SEGMENTS, CHOP_SEGMENTS
+    end
+    return 0, CHOP_SEGMENTS
 end
 
 --- 每帧推进勾取与剁切动画
@@ -779,9 +799,21 @@ function BraisedPork.Update(dt)
                 c.t = 0.0
                 local entry = c.entry
                 if entry ~= nil then
-                    SpawnPieces(entry, c.pieceY)
-                    entry.node:SetDeepEnabled(false)
-                    entry.state = "chopped"
+                    local node = entry.node
+                    local baseScale = node.scale.x
+                    local before = 1.0 - entry.chops / CHOP_SEGMENTS
+                    local after = 1.0 - (entry.chops + 1) / CHOP_SEGMENTS
+                    local segLocal = CHOP_LEN / CHOP_SEGMENTS
+                    local centerLocal = (before + after) * 0.5 * CHOP_LEN
+                    SpawnSegment(entry, centerLocal * baseScale, segLocal * baseScale, c.pieceY)
+                    entry.chops = entry.chops + 1
+                    if entry.chops >= CHOP_SEGMENTS then
+                        node:SetDeepEnabled(false)
+                        entry.state = "chopped"
+                        chopLinger_ = 0.9
+                    else
+                        node.scale = Vector3(baseScale, baseScale * after, baseScale)
+                    end
                 end
             end
         elseif c.t > 0.30 then
@@ -790,6 +822,10 @@ function BraisedPork.Update(dt)
             end
             chop_ = nil
         end
+    end
+
+    if chopLinger_ > 0.0 then
+        chopLinger_ = math.max(0.0, chopLinger_ - dt)
     end
 end
 

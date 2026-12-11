@@ -59,6 +59,13 @@ function Restaurant.ChopTrotter()
     Kitchen.ChopTrotter()
 end
 
+--- 当前剁切进度（已剁节数 / 总节数）
+---@return integer filled
+---@return integer total
+function Restaurant.GetChopProgress()
+    return Kitchen.GetChopProgress()
+end
+
 --- 每帧推进厨房可动道具（猪脚勾取动画）
 ---@param dt number
 function Restaurant.UpdateKitchenProps(dt)

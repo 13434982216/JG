@@ -10,11 +10,13 @@ local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 local scene_
 ---@type Node
 local cameraNode_
-local yaw_ = 150.0
-local pitch_ = -3.0
+local yaw_ = 90.0
+local pitch_ = 28.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
+local debugTimer_ = 0.0
+local debugChops_ = 0
 
 local CONFIG = {
     Title = "清馨快餐店",
@@ -27,6 +29,9 @@ local CONFIG = {
 local fpsLabel_
 local fpsTimer_ = 0.0
 local EYE_HEIGHT = 1.7
+---@type Widget[]
+local chopPips_ = {}
+local chopFilled_ = -1
 ---@type Vector3
 local lastPos_
 
@@ -50,6 +55,7 @@ function Start()
     CreateScene()
     SetupCamera()
     Restaurant.Build(scene_)
+    Restaurant.HookTrotter() -- 调试：自动勾一只
     CreateRain()
     CreateUI()
     CreateTouchControls()
@@ -115,7 +121,7 @@ end
 
 function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(0, EYE_HEIGHT, 6.3)
+    cameraNode_.position = Vector3(10.35, 1.7, 3.9)
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 
@@ -142,6 +148,26 @@ function CreateUI()
         top = 20,
         right = 20,
     }
+
+    -- 剁猪脚进度：一节一个刻度
+    local _, chopTotal = Restaurant.GetChopProgress()
+    local chopPipChildren = {}
+    chopPips_ = {}
+    for i = 1, math.max(3, chopTotal) do
+        local pip = UI.Panel {
+            height = 10,
+            flexGrow = 1,
+            borderRadius = 5,
+            backgroundColor = { 74, 42, 30, 210 },
+            borderWidth = 1,
+            borderColor = { 150, 96, 56, 170 },
+            pointerEvents = "none",
+            transition = "backgroundColor 0.16s easeOut, borderColor 0.16s easeOut",
+        }
+        chopPipChildren[i] = pip
+        chopPips_[i] = pip
+    end
+    chopFilled_ = -1
 
     local uiRoot = UI.Panel {
         id = "sceneUI",
@@ -207,13 +233,13 @@ function CreateUI()
             UI.Button {
                 id = "chopTrotterBtn",
                 text = "剁猪脚",
-                fontSize = 17,
-                width = 108,
-                height = 108,
-                borderRadius = 54,
+                fontSize = 15,
+                width = 88,
+                height = 88,
+                borderRadius = 44,
                 position = "absolute",
-                right = 30,
-                bottom = 154,
+                right = 40,
+                bottom = 176,
                 backgroundColor = { 150, 54, 38, 235 },
                 hoverBackgroundColor = { 176, 70, 50, 245 },
                 pressedBackgroundColor = { 120, 40, 28, 245 },
@@ -222,10 +248,41 @@ function CreateUI()
                     Restaurant.ChopTrotter()
                 end,
             },
+            -- 剁切进度：剁下一节，点亮一格
+            UI.Panel {
+                id = "chopProgress",
+                position = "absolute",
+                right = 30,
+                bottom = 152,
+                width = 108,
+                height = 10,
+                flexDirection = "row",
+                gap = 4,
+                pointerEvents = "none",
+                children = chopPipChildren,
+            },
         },
     }
 
     UI.SetRoot(uiRoot)
+end
+
+--- 刷新剁猪脚进度条：一节一个刻度
+function UpdateChopProgress()
+    local filled, total = Restaurant.GetChopProgress()
+    if total <= 0 or filled == chopFilled_ then
+        return
+    end
+    chopFilled_ = filled
+    for i, pip in ipairs(chopPips_) do
+        if i <= filled then
+            pip:SetBackgroundColor({ 236, 126, 56, 255 })
+            pip:SetBorderColor({ 255, 184, 120, 230 })
+        else
+            pip:SetBackgroundColor({ 74, 42, 30, 210 })
+            pip:SetBorderColor({ 150, 96, 56, 170 })
+        end
+    end
 end
 
 --- 移动端：左下虚拟摇杆 + 右侧拖动转视角
@@ -272,9 +329,15 @@ end
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
+    debugTimer_ = debugTimer_ + dt
+    if debugChops_ < 5 and debugTimer_ > 2.0 + debugChops_ then
+        debugChops_ = debugChops_ + 1
+        Restaurant.ChopTrotter()
+    end
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)
+    UpdateChopProgress()
     Restaurant.UpdateCat(cameraNode_, dt)
 
     fpsTimer_ = fpsTimer_ + dt
