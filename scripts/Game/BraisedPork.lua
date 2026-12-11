@@ -50,8 +50,6 @@ local PLATE_TIME = 0.38
 local PLATE_STEP = 0.095
 -- 切块在餐盘局部坐标里的中心高度（盘底上表面 + 半个切块）
 local PLATE_PIECE_Y = 0.054
----@type fun()|nil
-local chopCompleteHandler_ = nil
 ---@type Material|nil
 local hookMaterial_
 ---@type PropBuilderProp|nil
@@ -582,24 +580,35 @@ function BraisedPork.SetPieceParent(node)
     pieceParent_ = node
 end
 
---- 剁完整只猪脚时回调（由厨房创建餐盘并收块）
----@param fn fun()|nil
-function BraisedPork.SetChopCompleteHandler(fn)
-    chopCompleteHandler_ = fn
-end
-
---- 是否还有正在勾取或等待剁切的猪脚
+--- 是否还能再勾一只猪脚（锅里还有、且没有正在勾取的）
 ---@return boolean
 function BraisedPork.CanHook()
+    local hasPot = false
     for _, e in ipairs(trotters_) do
-        if e.state == "moving" or e.state == "board" then
+        if e.state == "moving" then
             return false
         end
+        if e.state == "pot" then
+            hasPot = true
+        end
     end
-    if chop_ ~= nil and chop_.active then
-        return false
+    return hasPot
+end
+
+--- 菜板上还没装盘的切块数量
+---@return integer
+function BraisedPork.ChoppedPieceCount()
+    if hookParent_ == nil then
+        return 0
     end
-    return true
+    local count = 0
+    for i = 0, hookParent_.numChildren - 1 do
+        local child = hookParent_:GetChild(i)
+        if child.name:sub(1, 12) == "ChoppedPiece" then
+            count = count + 1
+        end
+    end
+    return count
 end
 
 --- 把菜板上剁好的切块收进餐盘
@@ -943,9 +952,6 @@ function BraisedPork.Update(dt)
                         node:SetDeepEnabled(false)
                         entry.state = "chopped"
                         chopLinger_ = 0.9
-                        if chopCompleteHandler_ ~= nil then
-                            chopCompleteHandler_()
-                        end
                     else
                         node.scale = Vector3(baseScale, baseScale * after, baseScale)
                     end

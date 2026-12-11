@@ -23,8 +23,6 @@ local BOARD_PIECE_Y = 1.064
 local BOARD_OFFSETS = { 0.0, -0.11, 0.11, -0.22, 0.22 }
 ---@type integer
 local boardPlaced_ = 0
--- 整只猪脚已剁完、切块还留在菜板上，等待装盘
-local chopDone_ = false
 
 -- 收银台面上一排餐盘槽（横向：z 方向更长），槽口与台面齐平，槽体下沉
 local SLOT_COUNT = 8
@@ -1057,21 +1055,14 @@ function Kitchen.HookTrotter()
     if BraisedPork.HookNext(target, Quaternion(90, Vector3.RIGHT)) then
         boardPlaced_ = boardPlaced_ + 1
         -- 剁切阶段切块留在菜板上，点「离开」时才装盘
-        chopDone_ = false
         BraisedPork.SetPieceParent(nil)
     end
 end
 
---- 整只猪脚是否已剁完、切块还在菜板上
----@return boolean
-function Kitchen.IsChopDone()
-    return chopDone_
-end
-
---- 把菜板上剁好的切块装进餐盘（点「离开」时调用）
+--- 把菜板上已经剁好的切块装进餐盘（点「离开」时调用）
 ---@return boolean
 function Kitchen.PlateTrotter()
-    if not chopDone_ then
+    if BraisedPork.ChoppedPieceCount() == 0 then
         return false
     end
     local trayNode = Tray.BeginOnBoard(Vector3(BACK_X, BOARD_TRAY_Y, BOARD_Z))
@@ -1079,7 +1070,6 @@ function Kitchen.PlateTrotter()
         return false
     end
     BraisedPork.PlatePieces(trayNode)
-    chopDone_ = false
     return true
 end
 
@@ -1092,10 +1082,16 @@ function Kitchen.IsNearTrotter(pos)
     return dx * dx + dz * dz <= HOOK_NEAR_DIST * HOOK_NEAR_DIST
 end
 
---- 是否可以再勾一只猪脚（菜板空闲、没有待装盘的切块或待端的餐盘）
+--- 是否可以再勾一只猪脚（菜板空闲、没有待端的餐盘）
 ---@return boolean
 function Kitchen.CanHookTrotter()
-    return not chopDone_ and not Tray.IsBusy() and not Tray.IsOnBoard() and BraisedPork.CanHook()
+    return not Tray.IsBusy() and not Tray.IsOnBoard() and BraisedPork.CanHook()
+end
+
+--- 菜板上还没装盘的切块数量
+---@return integer
+function Kitchen.ChoppedPieceCount()
+    return BraisedPork.ChoppedPieceCount()
 end
 
 --- 用菜刀把菜板上的整只卤猪脚剁成几段
@@ -1126,17 +1122,11 @@ end
 function Kitchen.Build(root, mats, atlas)
     flaps_ = {}
     boardPlaced_ = 0
-    chopDone_ = false
     BuildGlassWall(root, mats, atlas)
     BuildKitchenWallpaper(root, mats, atlas)
     BuildEquipment(root, mats, atlas)
     BuildPantryCorner(root, mats, atlas)
     BuildDishStation(root, mats)
-
-    -- 剁完整只猪脚：切块留在菜板上，等玩家点「离开」再装盘
-    BraisedPork.SetChopCompleteHandler(function()
-        chopDone_ = true
-    end)
 
     -- 快餐盘复用前台这排槽位（只有 x/z，落槽高度在 Tray 里按盘沿算）
     local slots = {}
