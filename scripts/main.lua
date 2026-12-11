@@ -15,6 +15,8 @@ local pitch_ = -3.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
+local debugTimer_ = 0.0
+local debugChops_ = 0
 
 local CONFIG = {
     Title = "清馨快餐店",
@@ -80,6 +82,7 @@ function Start()
     CreateScene()
     SetupCamera()
     Restaurant.Build(scene_)
+    Restaurant.HookTrotter() -- 调试
     CreateRain()
     CreateUI()
     CreateTouchControls()
@@ -458,6 +461,11 @@ end
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
+    debugTimer_ = debugTimer_ + dt
+    if debugChops_ < 5 and debugTimer_ > 2.2 + debugChops_ then
+        debugChops_ = debugChops_ + 1
+        Restaurant.ChopTrotter()
+    end
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)
