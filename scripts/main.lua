@@ -11,7 +11,7 @@ local scene_
 ---@type Node
 local cameraNode_
 local yaw_ = 49.0
-local pitch_ = -30.0
+local pitch_ = 32.0
 
 local touchMoveX_ = 0.0
 local touchMoveY_ = 0.0
