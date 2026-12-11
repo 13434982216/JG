@@ -5,6 +5,10 @@ local MEOW_PATH = "audio/sfx/cat_meow.mp3"
 local MODEL_PATH = "model/e10ba9bbfc7f427f9e5482ec3ca3c465/Meshes/rig-1-9eb4a631-c169-4a18-8702-a987cb7c1e62.mdl"
 local MATERIAL_PATH = "model/e10ba9bbfc7f427f9e5482ec3ca3c465/Materials/rig-1-9eb4a631-c169-4a18-8702-a987cb7c1e62_00_tripo_material_909e9403-b0ad-4751-9158-db9e29e82cc0.xml"
 
+-- 绑定姿势下模型身体朝向比 +Z 偏约 41°（头偏向 -X），节点朝向与摆腿轴都要按这个补偿
+local MODEL_YAW_OFFSET = math.rad(41)
+local BODY_LATERAL = Quaternion(-math.deg(MODEL_YAW_OFFSET), Vector3.UP) * Vector3(1, 0, 0)
+
 local TARGET_LENGTH = 0.62
 local MOVE_SPEED = 0.30
 local BED_SPEED = 0.24
@@ -124,7 +128,7 @@ local function Meow(c)
     print("[清馨] 蓝猫：喵~")
 end
 
---- 绑定姿势下捕获骨骼：local 轴取模型侧向 X / 竖直 Y
+--- 绑定姿势下捕获骨骼：local 轴取身体侧向 / 竖直 Y
 ---@param skel Skeleton
 ---@param name string
 ---@param bones table<string, CatBone>
@@ -138,7 +142,7 @@ local function CaptureBone(skel, name, bones)
         node = bone.node,
         bind = bone.initialRotation,
         bindScale = bone.node.scale,
-        axisX = (wr:Inverse() * Vector3(1, 0, 0)):Normalized(),
+        axisX = (wr:Inverse() * BODY_LATERAL):Normalized(),
         axisUp = (wr:Inverse() * Vector3(0, 1, 0)):Normalized(),
     }
 end
@@ -223,7 +227,7 @@ function Cat.Build(root)
     end
 
     local heading = -math.pi * 0.5
-    node.rotation = Quaternion(math.deg(heading), Vector3.UP)
+    node.rotation = Quaternion(math.deg(heading + MODEL_YAW_OFFSET), Vector3.UP)
 
     ---@type Sound
     local sound = cache:GetResource("Sound", MEOW_PATH)
@@ -500,7 +504,7 @@ function Cat.Update(cameraNode, dt)
         - SLEEP_DROP * c.sleepBlend + BED_TOP * c.sleepBlend
 
     c.node.position = Vector3(x, y, z)
-    c.node.rotation = Quaternion(math.deg(c.heading), Vector3.UP)
+    c.node.rotation = Quaternion(math.deg(c.heading + MODEL_YAW_OFFSET), Vector3.UP)
 end
 
 return Cat
