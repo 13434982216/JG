@@ -201,9 +201,9 @@ function SetupCamera()
 end
 
 function CreateUI()
-    local hintText = "WASD 移动  ·  右键拖动视角  ·  Shift 加速"
+    local hintText = "WASD 走动，右键拖着转视角，Shift 小跑"
     if PlatformUtils.NeedsVirtualJoystick() then
-        hintText = "左下摇杆移动  ·  右侧拖动转视角"
+        hintText = "左下摇杆走，右侧拖屏幕转视角"
     end
 
     fpsLabel_ = UI.Label {
@@ -286,12 +286,12 @@ function CreateUI()
                                 fontColor = { 255, 208, 122, 255 },
                             },
                             UI.Label {
-                                text = "食材 · 猪前脚",
+                                text = "猪前蹄，老卤浸透",
                                 fontSize = 10,
                                 fontColor = { 206, 180, 148, 190 },
                             },
                             UI.Label {
-                                text = "上案板后逐节剁开",
+                                text = "上案板，一节一节剁开",
                                 fontSize = 10,
                                 fontColor = { 232, 222, 206, 205 },
                                 width = "100%",
@@ -383,10 +383,10 @@ function CreateUI()
             fpsLabel_,
             -- 屏幕下方字幕（画在按钮下层，窄屏也不遮按钮）
             subtitlePanel_,
-            -- 右下角大拇指操作位：勾猪脚 / 剁猪脚
+            -- 右下角大拇指操作位：钩一只 / 剁一节
             UI.Button {
                 id = "hookTrotterBtn",
-                text = "勾猪脚",
+                text = "钩一只",
                 fontSize = 17,
                 width = 108,
                 height = 108,
@@ -407,7 +407,7 @@ function CreateUI()
             -- 端盘时显示：手动把餐盘放进前台空槽
             UI.Button {
                 id = "placeTrayBtn",
-                text = "放下",
+                text = "上柜",
                 fontSize = 20,
                 width = 108,
                 height = 108,
@@ -415,16 +415,15 @@ function CreateUI()
                 position = "absolute",
                 right = 30,
                 bottom = 34,
-                backgroundColor = { 70, 112, 74, 240 },
-                hoverBackgroundColor = { 92, 140, 94, 248 },
-                pressedBackgroundColor = { 50, 86, 56, 248 },
-                borderWidth = 1,
-                borderColor = { 202, 234, 198, 205 },
+                backgroundColor = { 240, 226, 196, 248 },
+                hoverBackgroundColor = { 250, 238, 212, 252 },
+                pressedBackgroundColor = { 220, 202, 170, 252 },
+                borderWidth = 2,
+                borderColor = { 150, 108, 58, 235 },
                 boxShadow = {
-                    { x = 0, y = 6, blur = 14, spread = 0, color = { 0, 0, 0, 120 } },
-                    { x = 0, y = 1, blur = 0, spread = 0, color = { 236, 255, 230, 60 }, inset = true },
+                    { x = 0, y = 5, blur = 10, spread = 0, color = { 0, 0, 0, 110 } },
                 },
-                textColor = { 248, 255, 246, 255 },
+                textColor = { 58, 36, 22, 255 },
                 onClick = function()
                     local index = Tray.FindSlotNear(cameraNode_.position)
                     if index ~= nil and Tray.Place(index) then
@@ -434,7 +433,7 @@ function CreateUI()
             },
             UI.Button {
                 id = "chopTrotterBtn",
-                text = "剁猪脚",
+                text = "剁一节",
                 fontSize = 15,
                 width = 88,
                 height = 88,
@@ -451,10 +450,10 @@ function CreateUI()
                 end,
             },
             -- 右下角拇指区：离开聚焦镜头（剁好后顺手端起餐盘）
-            -- 叠在「剁猪脚」上方，右手拇指不用换位置就能按到
+            -- 叠在「剁一节」上方，右手拇指不用换位置就能按到
             UI.Button {
                 id = "leaveFocusBtn",
-                text = "← 离开",
+                text = "← 回去",
                 fontSize = 17,
                 width = 132,
                 height = 52,
@@ -481,8 +480,7 @@ function CreateUI()
                 borderWidth = 1,
                 borderColor = { 255, 208, 132, 225 },
                 boxShadow = {
-                    { x = 0, y = 6, blur = 16, spread = 0, color = { 0, 0, 0, 130 } },
-                    { x = 0, y = 1, blur = 0, spread = 0, color = { 255, 226, 170, 70 }, inset = true },
+                    { x = 0, y = 5, blur = 12, spread = 0, color = { 0, 0, 0, 120 } },
                 },
                 textColor = { 255, 240, 214, 255 },
                 onClick = function()
@@ -535,7 +533,7 @@ function UpdateChopProgress()
         chopButton_:SetVisible(active)
     end
 
-    -- 肉落到菜板后自动靠近并锁定镜头；离开由右下角「离开」或移动操作触发
+    -- 肉落到菜板后自动靠近并锁定镜头；回去由右下角「回去」或移动操作触发
     if active and not chopWasActive_ then
         if focusMode_ == nil then
             focusSavedPos_ = cameraNode_.position
@@ -633,15 +631,15 @@ function UpdateTrayPhase(dt)
 
     local _, _, chopping = Restaurant.GetChopProgress()
     if Tray.IsCarried() or Tray.IsPlacing() then
-        SetSubtitle("端到前台空餐槽旁 · 点「放下」摆盘")
+        SetSubtitle("端到前台，挑个空槽摆上")
     elseif doneTimer_ > 0.0 then
-        SetSubtitle("上菜完成！")
+        SetSubtitle("摆好了，出餐！")
     elseif TrayReady() then
-        SetSubtitle("猪脚剁好了 · 点「离开」装盘端走")
+        SetSubtitle("剁好了，回去装盘端走")
     elseif focusMode_ == "in" and Restaurant.ChoppedPieceCount() > 0 then
-        SetSubtitle("继续剁，或点「离开」装盘端走")
+        SetSubtitle("没剁够就接着剁，剁够了回去装盘")
     elseif focusMode_ == "in" and chopping then
-        SetSubtitle("按「剁猪脚」逐块剁开")
+        SetSubtitle("一刀一节，慢慢来")
     else
         SetSubtitle(nil)
     end
