@@ -64,8 +64,11 @@ local function MakeMaterial(texPath, mirror)
     -- Technique 默认 0.6 会压暗贴图，这里保持原色
     mat:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 1.0, 1.0, 1.0)))
     mat.cullMode = CULL_NONE
+    -- 引擎纹理 V 轴与程序化平面 UV 相反，先垂直翻转；mirror 时再水平翻转
     if mirror then
-        mat:SetUVTransform(Vector2(1.0, 0.0), 0.0, Vector2(-1.0, 1.0))
+        mat:SetUVTransform(Vector2(1.0, 1.0), 0.0, Vector2(-1.0, -1.0))
+    else
+        mat:SetUVTransform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, -1.0))
     end
     return mat
 end
