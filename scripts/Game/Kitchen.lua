@@ -371,7 +371,15 @@ local function BuildProduceBasket(root, mats, name, cz)
     rm.castShadows = true
 end
 
---- 真实青椒（菜椒）造型：四棱鼓身、底部圆、顶部收肩，带短蒂
+-- 长弯椒尺寸：15cm 长、约 4.4cm 粗、向后弯出 70°
+local PEPPER_LEN = 0.15
+local PEPPER_RAD = 0.022
+local PEPPER_SWEEP = math.rad(70)
+local PEPPER_ARC = PEPPER_LEN / PEPPER_SWEEP
+local PEPPER_MID_X = PEPPER_ARC * (1.0 - math.cos(PEPPER_SWEEP * 0.5))
+local PEPPER_MID_Z = PEPPER_ARC * math.sin(PEPPER_SWEEP * 0.5)
+
+--- 真实长弯椒造型：细长、明显弯曲、带纵向棱、尖端收细的 3D 椒身
 ---@param root Node
 ---@return Model
 local function BuildPepperModel(root)
@@ -379,45 +387,68 @@ local function BuildPepperModel(root)
     local geometry = prototype:CreateComponent("CustomGeometry")
     geometry:BeginGeometry(0, TRIANGLE_LIST)
 
-    local rings = 20
-    local segs = 16
-    local height = 0.096
-    local radius = 0.045
+    local rings = 22
+    local segs = 14
 
     ---@param v0 number
     ---@param v1 number
     ---@param k number
     ---@return number
     local function Mix(v0, v1, k)
-        local s = k * k * (3.0 - 2.0 * k)
-        return v0 + (v1 - v0) * s
+        local t = k * k * (3.0 - 2.0 * k)
+        return v0 + (v1 - v0) * t
     end
 
-    --- 沿高度的轮廓（0 底部 .. 1 顶部），四棱鼓形
+    --- 沿长度的粗细轮廓（0 蒂头 .. 1 尖端）
     ---@param t number
     ---@return number
     local function Profile(t)
-        if t < 0.12 then
-            return Mix(0.30, 0.82, t / 0.12)
-        elseif t < 0.38 then
-            return Mix(0.82, 1.00, (t - 0.12) / 0.26)
-        elseif t < 0.58 then
-            return Mix(1.00, 0.97, (t - 0.38) / 0.20)
-        elseif t < 0.76 then
-            return Mix(0.97, 0.80, (t - 0.58) / 0.18)
-        elseif t < 0.90 then
-            return Mix(0.80, 0.55, (t - 0.76) / 0.14)
+        if t < 0.15 then
+            return Mix(0.55, 0.86, t / 0.15)
+        elseif t < 0.32 then
+            return Mix(0.86, 1.00, (t - 0.15) / 0.17)
+        elseif t < 0.60 then
+            return Mix(1.00, 0.74, (t - 0.32) / 0.28)
+        elseif t < 0.86 then
+            return Mix(0.74, 0.34, (t - 0.60) / 0.26)
         end
-        return Mix(0.55, 0.26, (t - 0.90) / 0.10)
+        return Mix(0.34, 0.03, (t - 0.86) / 0.14)
+    end
+
+    ---@param t number
+    ---@return Vector3
+    local function Center(t)
+        local phi = PEPPER_SWEEP * t
+        return Vector3(PEPPER_ARC * (1.0 - math.cos(phi)) - PEPPER_MID_X, 0.0,
+            PEPPER_ARC * math.sin(phi) - PEPPER_MID_Z)
+    end
+
+    ---@param t number
+    ---@return Vector3
+    local function Tangent(t)
+        local phi = PEPPER_SWEEP * t
+        return Vector3(math.sin(phi), 0.0, math.cos(phi))
     end
 
     ---@param t number
     ---@param a number
     ---@return Vector3
     local function Surface(t, a)
-        local lobe = 1.0 + 0.075 * math.cos(4.0 * a + 0.6)
-        local rr = radius * Profile(t) * lobe
-        return Vector3(math.cos(a) * rr, t * height, math.sin(a) * rr)
+        local phi = PEPPER_SWEEP * t
+        local rr = PEPPER_RAD * Profile(t) * (1.0 + 0.09 * math.cos(3.0 * a + 0.5))
+        local side = Vector3(math.cos(phi), 0.0, -math.sin(phi))
+        local c = Center(t)
+        return Vector3(c.x + side.x * math.cos(a) * rr, math.sin(a) * rr,
+            c.z + side.z * math.cos(a) * rr)
+    end
+
+    ---@param t number
+    ---@param a number
+    ---@return Vector3
+    local function SurfaceNormal(t, a)
+        local phi = PEPPER_SWEEP * t
+        local side = Vector3(math.cos(phi), 0.0, -math.sin(phi))
+        return Vector3(side.x * math.cos(a), math.sin(a), side.z * math.cos(a))
     end
 
     ---@param t number
@@ -425,7 +456,7 @@ local function BuildPepperModel(root)
     ---@param u number
     local function Vertex(t, a, u)
         geometry:DefineVertex(Surface(t, a))
-        geometry:DefineNormal(Vector3(math.cos(a), 0, math.sin(a)))
+        geometry:DefineNormal(SurfaceNormal(t, a))
         geometry:DefineTexCoord(Vector2(u, t))
     end
 
@@ -437,38 +468,42 @@ local function BuildPepperModel(root)
             local a1 = (i + 1) / segs * math.pi * 2.0
             local u0 = i / segs
             local u1 = (i + 1) / segs
-            Vertex(t0, a0, u0); Vertex(t1, a0, u0); Vertex(t0, a1, u1)
-            Vertex(t1, a0, u0); Vertex(t1, a1, u1); Vertex(t0, a1, u1)
+            Vertex(t0, a0, u0); Vertex(t0, a1, u1); Vertex(t1, a0, u0)
+            Vertex(t1, a0, u0); Vertex(t0, a1, u1); Vertex(t1, a1, u1)
         end
     end
 
-    -- 底部封口（朝下）
+    -- 蒂头端盖（朝 -切线）
+    local rootCenter = Center(0.0)
+    local rootNormal = -Tangent(0.0)
     for i = 0, segs - 1 do
         local a0 = i / segs * math.pi * 2.0
         local a1 = (i + 1) / segs * math.pi * 2.0
-        geometry:DefineVertex(Vector3(0, 0, 0))
-        geometry:DefineNormal(Vector3(0, -1, 0))
-        geometry:DefineTexCoord(Vector2(0.5, 0.5))
-        geometry:DefineVertex(Surface(0.0, a0))
-        geometry:DefineNormal(Vector3(0, -1, 0))
+        geometry:DefineVertex(rootCenter)
+        geometry:DefineNormal(rootNormal)
         geometry:DefineTexCoord(Vector2(0.5, 0.5))
         geometry:DefineVertex(Surface(0.0, a1))
-        geometry:DefineNormal(Vector3(0, -1, 0))
+        geometry:DefineNormal(rootNormal)
+        geometry:DefineTexCoord(Vector2(0.5, 0.5))
+        geometry:DefineVertex(Surface(0.0, a0))
+        geometry:DefineNormal(rootNormal)
         geometry:DefineTexCoord(Vector2(0.5, 0.5))
     end
 
-    -- 顶部封口（朝上）
+    -- 尖端端盖
+    local tipCenter = Center(1.0)
+    local tipNormal = Tangent(1.0)
     for i = 0, segs - 1 do
         local a0 = i / segs * math.pi * 2.0
         local a1 = (i + 1) / segs * math.pi * 2.0
-        geometry:DefineVertex(Vector3(0, height, 0))
-        geometry:DefineNormal(Vector3(0, 1, 0))
-        geometry:DefineTexCoord(Vector2(0.5, 0.5))
-        geometry:DefineVertex(Surface(1.0, a1))
-        geometry:DefineNormal(Vector3(0, 1, 0))
+        geometry:DefineVertex(tipCenter)
+        geometry:DefineNormal(tipNormal)
         geometry:DefineTexCoord(Vector2(0.5, 0.5))
         geometry:DefineVertex(Surface(1.0, a0))
-        geometry:DefineNormal(Vector3(0, 1, 0))
+        geometry:DefineNormal(tipNormal)
+        geometry:DefineTexCoord(Vector2(0.5, 0.5))
+        geometry:DefineVertex(Surface(1.0, a1))
+        geometry:DefineNormal(tipNormal)
         geometry:DefineTexCoord(Vector2(0.5, 0.5))
     end
 
@@ -534,29 +569,32 @@ local function BuildProduceBaskets(root, mats)
         BASKET_CX + 0.005, BASKET_CY + 0.150, basketZ[1] - 0.005,
         0.044, 0.040, 0.044, 20, 0)
 
-    -- 青椒：四棱鼓身的菜椒模型 + 短蒂
+    -- 青椒：长条弯椒模型 + 短蒂
     local pepperModel = BuildPepperModel(root)
     local pepperStemModel = CylinderGeometry(0.007, 0.009, 0.020, 8):ToModel()
-    local pepperCalyxModel = ConeGeometry(0.030, 0.014, 10):ToModel()
     local pepperSpots = {
-        { -0.100, -0.062, 15 }, { -0.012, -0.102, -28 }, { 0.088, -0.066, 55 },
-        { 0.118, 0.030, -40 }, { 0.032, 0.100, 18 }, { -0.082, 0.082, -62 },
-        { -0.122, 0.008, 40 }, { 0.008, 0.002, 96 },
+        { -0.095, -0.065, 15 }, { -0.010, -0.105, -38 }, { 0.090, -0.065, 58 },
+        { 0.118, 0.035, -52 }, { 0.032, 0.100, 12 }, { -0.082, 0.082, -70 },
+        { -0.122, 0.010, 42 }, { 0.008, 0.000, 96 },
     }
+    local startX = -PEPPER_MID_X
+    local startZ = -PEPPER_MID_Z
     for i, o in ipairs(pepperSpots) do
-        local y = BASKET_CY + 0.016 + (i % 3) * 0.012
+        local y = BASKET_CY + 0.050 + (i % 3) * 0.012
         local yaw = o[3]
+        local rot = Quaternion(yaw, Vector3.UP)
         Place("Pepper" .. i, pepperModel, pepperMat,
             BASKET_CX + o[1], y, basketZ[2] + o[2], 1, 1, 1, yaw, 0)
-        Place("PepperCalyx" .. i, pepperCalyxModel, mats.leaf,
-            BASKET_CX + o[1], y + 0.096, basketZ[2] + o[2], 1, 1, 1, yaw, 0)
+        local stemOffset = rot * Vector3(startX - 0.006, 0.0, startZ - 0.004)
         Place("PepperStem" .. i, pepperStemModel, mats.leaf,
-            BASKET_CX + o[1], y + 0.107, basketZ[2] + o[2], 1, 1, 1, yaw, 0)
+            BASKET_CX + o[1] + stemOffset.x, y, basketZ[2] + o[2] + stemOffset.z,
+            1, 1, 1, yaw, 90)
     end
-    -- 顶层横躺一只，压出满篮的感觉
-    Place("PepperLay", pepperModel, pepperMat,
-        BASKET_CX - 0.020, BASKET_CY + 0.142, basketZ[2] + 0.030,
-        1, 1, 1, 115, 82)
+    -- 顶层再压两只，堆出满篮的感觉
+    Place("PepperTopA", pepperModel, pepperMat,
+        BASKET_CX - 0.030, BASKET_CY + 0.098, basketZ[2] + 0.040, 1, 1, 1, 130, 0)
+    Place("PepperTopB", pepperModel, pepperMat,
+        BASKET_CX + 0.040, BASKET_CY + 0.104, basketZ[2] - 0.030, 1, 1, 1, -55, 0)
 
     -- 洋葱：紫皮贴图的球体 + 干枯尖
     local onionModel = SphereGeometry(1, 18, 14):ToModel()
