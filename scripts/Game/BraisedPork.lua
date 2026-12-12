@@ -990,7 +990,7 @@ local function SpawnSegment(entry, boardTop)
     piece:AddTag("NoStaticMerge")
     -- 沿长度略微收短：相邻两段之间留出刀缝，切块不会又拼回一整根；
     -- 最后一段没有下一段，保持原长，落刀瞬间与剩余身体无缝替换
-    local lengthScale = (index >= CHOP_SEGMENTS) and 1.0 or 0.90
+    local lengthScale = (index >= CHOP_SEGMENTS) and 1.0 or 0.88
     piece.scale = Vector3(baseScale, baseScale * lengthScale, baseScale)
     local worldPos = Vector3(base.x + axis.x * centerLocal * baseScale, base.y,
         base.z + axis.z * centerLocal * baseScale)
