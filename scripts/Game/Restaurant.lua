@@ -6,6 +6,7 @@ local Furniture = require("Game.Furniture")
 local Kitchen = require("Game.Kitchen")
 local Decor = require("Game.Decor")
 local Cat = require("Game.Cat")
+local Customer = require("Game.Customer")
 local Collision = require("Game.Collision")
 
 local Restaurant = {}
@@ -31,6 +32,9 @@ function Restaurant.Build(scene)
     -- 避免玩家从大门绕到建筑侧面/背面后从外面看穿室内
     Collision.AddBlock(-30.0, -11.7, 6.8, 18.0)
     Collision.AddBlock(11.7, 30.0, 6.8, 18.0)
+
+    -- 2D 三视图顾客：必须在自动碰撞生成后创建，才能补上自己的落脚阻挡
+    Customer.Build(root)
 
     -- 静态合批：减少 draw call（玻璃等半透明材质会自动跳过）
     local merger = root:CreateComponent("StaticModelMerger")
@@ -108,6 +112,13 @@ end
 ---@param dt number
 function Restaurant.UpdateCat(cameraNode, dt)
     Cat.Update(cameraNode, dt)
+end
+
+--- 更新三视图顾客的朝向与视角切换
+---@param cameraNode Node
+---@param dt number
+function Restaurant.UpdateCustomer(cameraNode, dt)
+    Customer.Update(cameraNode, dt)
 end
 
 return Restaurant

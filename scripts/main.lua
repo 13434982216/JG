@@ -742,6 +742,7 @@ function HandleUpdate(eventType, eventData)
     UpdateChopProgress()
     UpdateTrayPhase(dt)
     Restaurant.UpdateCat(cameraNode_, dt)
+    Restaurant.UpdateCustomer(cameraNode_, dt)
 end
 
 --- 镜头自动靠近菜板 / 返回原位
