@@ -334,6 +334,7 @@ local function Solid(color, metallic, roughness)
 end
 
 -- 猪脚侧轮廓（半径 → y）：切段网格也按这条轮廓裁剪
+---@type { [1]: number, [2]: number }[]
 local PROFILE = {
     { 0.000, 0.000 },
     { 0.047, 0.000 },
@@ -422,17 +423,26 @@ end
 ---@param y number
 ---@return number
 local function ProfileRadius(y)
+    local prev = PROFILE[1]
+    if prev == nil then
+        return 0.0
+    end
     for i = 2, #PROFILE do
-        local y1 = PROFILE[i][2]
+        local cur = PROFILE[i]
+        if cur == nil then
+            break
+        end
+        local y1 = cur[2]
+        local y0 = prev[2]
+        local r0 = prev[1]
+        local r1 = cur[1]
         if y <= y1 then
-            local y0 = PROFILE[i - 1][2]
             if y1 - y0 <= 1e-6 then
-                return PROFILE[i][1]
+                return r1
             end
-            local r0 = PROFILE[i - 1][1]
-            local r1 = PROFILE[i][1]
             return r0 + (r1 - r0) * ((y - y0) / (y1 - y0))
         end
+        prev = cur
     end
     return 0.0
 end
@@ -450,10 +460,16 @@ local function ProfileSlice(y0, y1)
             pts[#pts + 1] = Vector2(p[1], py)
         end
     end
-    if #pts == 0 or pts[1].y > y0 + 1e-6 then
-        table.insert(pts, 1, Vector2(ProfileRadius(y0), y0))
+    if #pts == 0 then
+        pts[#pts + 1] = Vector2(ProfileRadius(y0), y0)
+    else
+        local first = pts[1]
+        if first ~= nil and first.y > y0 + 1e-6 then
+            table.insert(pts, 1, Vector2(ProfileRadius(y0), y0))
+        end
     end
-    if #pts == 0 or pts[#pts].y < y1 - 1e-6 then
+    local last = pts[#pts]
+    if last == nil or last.y < y1 - 1e-6 then
         pts[#pts + 1] = Vector2(ProfileRadius(y1), y1)
     end
     return pts
@@ -662,6 +678,7 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
     -- 模型挂在一个子节点上，剁的时候只换这里的网格
     local modelNode = node:CreateChild("TrotterModel")
     modelNode:AddTag("NoStaticMerge")
+    ---@type StaticModel[]|nil
     local modelComponents = nil
     if stageProps_[0] ~= nil and mats ~= nil then
         modelComponents = PropBuilder.Attach(modelNode, stageProps_[0], mats)
@@ -971,8 +988,10 @@ local function SpawnSegment(entry, boardTop)
 
     local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(index))
     piece:AddTag("NoStaticMerge")
-    -- 沿长度略微收短：相邻两段之间留出刀缝，切块不会又拼回一整根
-    piece.scale = Vector3(baseScale, baseScale * 0.90, baseScale)
+    -- 沿长度略微收短：相邻两段之间留出刀缝，切块不会又拼回一整根；
+    -- 最后一段没有下一段，保持原长，落刀瞬间与剩余身体无缝替换
+    local lengthScale = (index >= CHOP_SEGMENTS) and 1.0 or 0.90
+    piece.scale = Vector3(baseScale, baseScale * lengthScale, baseScale)
     local worldPos = Vector3(base.x + axis.x * centerLocal * baseScale, base.y,
         base.z + axis.z * centerLocal * baseScale)
     local worldRot = Quaternion(((entry.chops % 3) - 1) * 8.0, Vector3.UP) * rot
