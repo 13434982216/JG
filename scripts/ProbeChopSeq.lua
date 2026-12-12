@@ -6,7 +6,7 @@ local Kitchen = require("Game.Kitchen")
 local frame_ = 0
 local lastCount_ = 0
 -- 停在指定帧，便于在任意绝对帧截图（启动耗时每次不同）
-local FREEZE_AT = 104
+local FREEZE_AT = 212
 local frozen_ = false
 ---@type Node|nil
 local root_ = nil

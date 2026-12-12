@@ -971,7 +971,8 @@ local function SpawnSegment(entry, boardTop)
 
     local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(index))
     piece:AddTag("NoStaticMerge")
-    piece.scale = Vector3(baseScale, baseScale, baseScale)
+    -- 沿长度略微收短：相邻两段之间留出刀缝，切块不会又拼回一整根
+    piece.scale = Vector3(baseScale, baseScale * 0.90, baseScale)
     local worldPos = Vector3(base.x + axis.x * centerLocal * baseScale, base.y,
         base.z + axis.z * centerLocal * baseScale)
     local worldRot = Quaternion(((entry.chops % 3) - 1) * 8.0, Vector3.UP) * rot
