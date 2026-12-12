@@ -63,8 +63,8 @@ local function MakeMaterial(texPath)
     local mat = Material:new()
     mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
     mat:SetTexture(TU_DIFFUSE, texture)
-    -- Technique 默认 0.6 会压暗贴图；这里稍压暗并偏冷，融进雨夜店内的灯光
-    mat:SetShaderParameter("MatDiffColor", Variant(Color(0.88, 0.90, 0.95, 1.0)))
+    -- Technique 默认 0.6 会压暗贴图；这里压暗并偏冷，融进雨夜店内的灯光
+    mat:SetShaderParameter("MatDiffColor", Variant(Color(0.62, 0.64, 0.70, 1.0)))
     mat.cullMode = CULL_NONE
     return mat
 end
@@ -181,8 +181,8 @@ function Customer.Update(cameraNode, dt)
         view = VIEW_BACK
     else
         view = VIEW_SIDE
-        -- 顾客面向 +Z 时，玩家在其右侧（+X，rel>0）看到的人物侧脸朝画面左，需要镜像
-        mirror = relDeg > 0.0
+        -- 顾客面向 +Z 时，玩家在其左侧（-X，rel<0）才需要水平镜像
+        mirror = relDeg < 0.0
     end
 
     if view ~= c.view then
