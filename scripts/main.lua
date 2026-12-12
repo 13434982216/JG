@@ -449,7 +449,7 @@ function CreateUI()
         position = "absolute",
         left = 0,
         right = 0,
-        top = 84,
+        top = 20,
         flexDirection = "row",
         justifyContent = "center",
         pointerEvents = "none",
