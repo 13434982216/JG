@@ -31,6 +31,9 @@ local skinNormal_
 ---@field liftPos Vector3
 ---@field targetPos Vector3
 ---@field targetRot Quaternion
+---@field yScaleFrom number
+---@field yScaleTo number
+---@field yScaleT number
 
 ---@type BraisedTrotterEntry[]
 local trotters_ = {}
@@ -71,9 +74,24 @@ local RISE_TIME = 0.45
 local FLY_TIME = 0.9
 -- 一只整猪脚总共剁成几节，以及身体在模型局部坐标里的长度
 local CHOP_SEGMENTS = 4
-local CHOP_LEN = 0.285
+local CHOP_LEN = LENGTH
 local chopLinger_ = 0.0
 local CHOP_SOUND_PATH = "audio/sfx/chop_trotter.mp3"
+-- 切块被剁下后向镜头一侧滑开并落板，读起来才是“一刀两断”
+local PIECE_FALL_TIME = 0.40
+local PIECE_SLIDE_X = -0.055
+local PIECE_SLIDE_Z = 0.014
+
+---@class BraisedPorkSettlePiece
+---@field node Node
+---@field fromPos Vector3
+---@field toPos Vector3
+---@field fromRot Quaternion
+---@field toRot Quaternion
+---@field t number
+---@field dur number
+---@type BraisedPorkSettlePiece[]
+local settlePieces_ = {}
 ---@type Sound|nil
 local chopSound_
 ---@type SoundSource|nil
@@ -573,6 +591,9 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
         liftPos = node.position,
         targetPos = node.position,
         targetRot = node.rotation,
+        yScaleFrom = 1.0,
+        yScaleTo = 1.0,
+        yScaleT = 1.0,
     }
     return node
 end
@@ -625,6 +646,8 @@ function BraisedPork.PlatePieces(trayNode)
         return
     end
     local root = hookParent_
+    -- 装盘接管切块位置，先停掉还在进行的落板动画
+    settlePieces_ = {}
     ---@type Node[]
     local pieces = {}
     for i = 0, root.numChildren - 1 do
@@ -837,12 +860,30 @@ local function SpawnSegment(entry, distWorld, segLenWorld, pieceY)
     piece:AddTag("NoStaticMerge")
     local worldPos = Vector3(base.x + axis.x * distWorld, pieceY, base.z + axis.z * distWorld)
     local worldRot = Quaternion(((entry.chops % 3) - 1) * 8.0, Vector3.UP) * rot
-    -- 切块始终留在菜板上，装盘时再统一收进餐盘
-    piece.position = worldPos
-    piece.rotation = worldRot
     -- 切段略短于实际节长，让相邻两节之间留出可见缝隙
     piece.scale = Vector3(1.0, (segLenWorld * 0.88) / 0.085, 1.0)
     PropBuilder.Attach(piece, pieceProp_, pieceMaterials_)
+
+    -- 切块从断面处向镜头一侧滑开、微微翻滚后落回菜板；
+    -- 最后一刀没有剩余身体，滚得更远一点，让“一分为二”看得清楚
+    local isFinal = entry.chops + 1 >= CHOP_SEGMENTS
+    local rollDeg = (entry.chops % 2 == 0) and -14.0 or 14.0
+    if isFinal then
+        rollDeg = (entry.chops % 2 == 0) and -30.0 or 30.0
+    end
+    local slideX = PIECE_SLIDE_X - (isFinal and 0.014 or 0.0)
+    local startPos = Vector3(worldPos.x, pieceY + 0.012, worldPos.z)
+    piece.position = startPos
+    piece.rotation = worldRot
+    settlePieces_[#settlePieces_ + 1] = {
+        node = piece,
+        fromPos = startPos,
+        toPos = Vector3(worldPos.x + slideX, pieceY, worldPos.z + PIECE_SLIDE_Z),
+        fromRot = worldRot,
+        toRot = Quaternion(rollDeg, Vector3.FORWARD) * worldRot,
+        t = 0.0,
+        dur = PIECE_FALL_TIME,
+    }
 end
 
 --- 剁菜板上的下一只整猪脚（一次切下一节）；pieceY 为切段中心高度
@@ -886,7 +927,7 @@ function BraisedPork.ChopNext(pieceY)
         x = cx,
         z = cz,
         startY = startY,
-        endY = 1.02,
+        endY = 1.002,
         pieceY = pieceY,
     }
     return true
@@ -936,6 +977,13 @@ function BraisedPork.Update(dt)
                 hook.position = node:LocalToWorld(Vector3(0.0, 0.14, 0.0))
             end
         end
+        -- 剁切后残余猪脚的回弹
+        if e.yScaleT < 0.2 and e.yScaleTo > 0.0 then
+            e.yScaleT = e.yScaleT + dt
+            local k = math.min(e.yScaleT / 0.2, 1.0)
+            local sx = e.node.scale.x
+            e.node.scale = Vector3(sx, Lerp(e.yScaleFrom, e.yScaleTo, EaseOut(k)), sx)
+        end
     end
 
     if chop_ ~= nil and chop_.active then
@@ -970,15 +1018,47 @@ function BraisedPork.Update(dt)
                         entry.state = "chopped"
                         chopLinger_ = 0.9
                     else
-                        node.scale = Vector3(baseScale, baseScale * after, baseScale)
+                        -- 落刀瞬间残余身体被压一下再弹回，剁感更实
+                        local target = baseScale * after
+                        entry.yScaleFrom = target * 0.96
+                        entry.yScaleTo = target
+                        entry.yScaleT = 0.0
+                        node.scale = Vector3(baseScale, entry.yScaleFrom, baseScale)
                     end
                 end
             end
-        elseif c.t > 0.30 then
-            if cleaver ~= nil then
-                cleaver:SetDeepEnabled(false)
+        else
+            -- 落刀后先吃住 0.06s，再顺着刀口抬回，避免菜刀在肉里凭空消失
+            if c.t > 0.06 then
+                local k = Clamp((c.t - 0.06) / 0.26, 0.0, 1.0)
+                local e = EaseOut(k)
+                if cleaver ~= nil then
+                    cleaver.position = Vector3(c.x, Lerp(c.endY, c.startY, e), c.z)
+                end
+                if k >= 1.0 then
+                    if cleaver ~= nil then
+                        cleaver:SetDeepEnabled(false)
+                    end
+                    chop_ = nil
+                end
             end
-            chop_ = nil
+        end
+    end
+
+    -- 剁下的切块滑开、翻滚、落板
+    for i = #settlePieces_, 1, -1 do
+        local p = settlePieces_[i]
+        p.t = p.t + dt
+        local k = math.min(p.t / p.dur, 1.0)
+        local e = EaseOut(k)
+        local pos = p.fromPos:Lerp(p.toPos, e)
+        pos.y = pos.y + math.sin(math.pi * k) * 0.010
+        p.node.position = pos
+        p.node.rotation = p.fromRot:Slerp(p.toRot, e)
+        if k >= 1.0 then
+            p.node.position = p.toPos
+            p.node.rotation = p.toRot
+            table.remove(settlePieces_, i)
         end
     end
 

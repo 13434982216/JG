@@ -17,10 +17,10 @@ local BOARD_Z = 3.9
 -- 炖锅中心（勾猪脚时判断玩家是否靠近）
 local STEW_Z = 2.6
 local HOOK_NEAR_DIST = 2.4
--- 剁完装盘的餐盘落点与切块高度
+-- 剁完装盘的餐盘落点与切块高度（猪脚/切块贴着菜板上表面）
 local BOARD_TRAY_Y = 1.010
-local BOARD_TROTTER_Y = 1.073
-local BOARD_PIECE_Y = 1.064
+local BOARD_TROTTER_Y = 1.067
+local BOARD_PIECE_Y = 1.059
 local BOARD_OFFSETS = { 0.0, -0.09, 0.09, -0.18, 0.18 }
 ---@type integer
 local boardPlaced_ = 0
