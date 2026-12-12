@@ -4,6 +4,12 @@ local Decals = require("Game.Decals")
 local Kitchen = require("Game.Kitchen")
 
 local frame_ = 0
+local lastCount_ = 0
+-- 停在指定帧，便于在任意绝对帧截图（启动耗时每次不同）
+local FREEZE_AT = 104
+local frozen_ = false
+---@type Node|nil
+local root_ = nil
 
 function Start()
     local scene_ = Scene()
@@ -24,6 +30,7 @@ function Start()
     local mats = Materials.Create()
     local atlas = Decals.Create()
     local root = scene_:CreateChild("KitchenRoot")
+    root_ = root
     Kitchen.Build(root, mats, atlas)
 
     local cameraNode = scene_:CreateChild("ProbeCamera")
@@ -39,6 +46,24 @@ end
 
 function HandleUpdate(eventType, eventData)
     frame_ = frame_ + 1
+    if frozen_ then
+        return
+    end
+    if frame_ >= FREEZE_AT then
+        frozen_ = true
+        if root_ ~= nil then
+            for i = 0, root_.numChildren - 1 do
+                local child = root_:GetChild(i)
+                local n = child.name
+                if n:sub(1, 12) == "ChoppedPiece" or n:find("^BraisedPork") or n:find("Trotter") then
+                    local p = child.worldPosition
+                    print(string.format("[Probe] node=%s enabled=%s pos=%.3f,%.3f,%.3f scale=%s",
+                        n, tostring(child.enabled), p.x, p.y, p.z, tostring(child.scale)))
+                end
+            end
+        end
+        return
+    end
     local dt = 1.0 / 60.0
     Kitchen.UpdateProps(dt)
     if frame_ == 2 then
@@ -48,5 +73,10 @@ function HandleUpdate(eventType, eventData)
     if frame_ > 20 and Kitchen.ChopTrotter() then
         local filled, total = Kitchen.GetChopProgress()
         print(string.format("[Probe] frame=%d chop start %d/%d", frame_, filled, total))
+    end
+    local count = Kitchen.ChoppedPieceCount()
+    if count ~= lastCount_ then
+        lastCount_ = count
+        print(string.format("[Probe] frame=%d pieces=%d", frame_, count))
     end
 end

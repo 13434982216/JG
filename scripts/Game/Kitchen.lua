@@ -17,10 +17,10 @@ local BOARD_Z = 3.9
 -- 炖锅中心（勾猪脚时判断玩家是否靠近）
 local STEW_Z = 2.6
 local HOOK_NEAR_DIST = 2.4
--- 剁完装盘的餐盘落点与切块高度（猪脚/切块贴着菜板上表面）
+-- 菜板上表面与猪脚整体缩放（贴板高度由 BraisedPork 按实际网格算）
+local BOARD_TOP_Y = 1.010
 local BOARD_TRAY_Y = 1.010
-local BOARD_TROTTER_Y = 1.067
-local BOARD_PIECE_Y = 1.059
+local TROTTER_SCALE = 1.1
 local BOARD_OFFSETS = { 0.0, -0.09, 0.09, -0.18, 0.18 }
 ---@type integer
 local boardPlaced_ = 0
@@ -1066,20 +1066,20 @@ local function BuildEquipment(root, mats, atlas)
     -- 每只都是独立节点（NoStaticMerge），后续可以用铁钩勾起、搬到菜板上剁。
     BraisedPork.Spawn(root, "StewTrotterA",
         Vector3(stewCx - 0.08, 1.395, stewCz - 0.24),
-        Quaternion(90, Vector3.RIGHT), 1.1)
+        Quaternion(90, Vector3.RIGHT), TROTTER_SCALE)
     BraisedPork.Spawn(root, "StewTrotterB",
         Vector3(stewCx + 0.06, 1.415, stewCz + 0.18),
-        Quaternion(-90, Vector3.RIGHT), 1.1)
+        Quaternion(-90, Vector3.RIGHT), TROTTER_SCALE)
     BraisedPork.Spawn(root, "StewTrotterC",
         Vector3(stewCx - 0.16, 1.405, stewCz - 0.10),
-        Quaternion(90, Vector3.RIGHT), 1.1)
+        Quaternion(90, Vector3.RIGHT), TROTTER_SCALE)
     -- 斜靠着的一只：蹄口朝上，整只轮廓露在汤面之上
     BraisedPork.Spawn(root, "StewTrotterD",
         Vector3(stewCx - 0.10, 1.340, stewCz + 0.08),
-        Quaternion(-18, Vector3.UP) * Quaternion(35, Vector3.RIGHT), 1.1)
+        Quaternion(-18, Vector3.UP) * Quaternion(35, Vector3.RIGHT), TROTTER_SCALE)
     BraisedPork.Spawn(root, "StewTrotterE",
         Vector3(stewCx + 0.14, 1.388, stewCz + 0.02),
-        Quaternion(-90, Vector3.RIGHT), 1.1)
+        Quaternion(-90, Vector3.RIGHT), TROTTER_SCALE)
 
     -- 汤面上点缀两根干辣椒
     local chiliSpots = {
@@ -1513,7 +1513,7 @@ function Kitchen.HookTrotter()
     local index = boardPlaced_ + 1
     local offset = BOARD_OFFSETS[math.min(index, #BOARD_OFFSETS)] or 0.0
     -- 猪脚以切口端为轴心，pivot 放在菜板中心偏 -Z 半个身位，整只正好居中
-    local target = Vector3(BACK_X + offset, BOARD_TROTTER_Y, BOARD_Z - 0.160)
+    local target = Vector3(BACK_X + offset, BraisedPork.RestY(BOARD_TOP_Y, TROTTER_SCALE), BOARD_Z - 0.160)
     if BraisedPork.HookNext(target, Quaternion(90, Vector3.RIGHT)) then
         boardPlaced_ = boardPlaced_ + 1
         -- 剁切阶段切块留在菜板上，点「离开」时才装盘
@@ -1565,7 +1565,7 @@ function Kitchen.ChopTrotter()
     if Tray.IsBusy() then
         return
     end
-    BraisedPork.ChopNext(BOARD_PIECE_Y)
+    BraisedPork.ChopNext(BOARD_TOP_Y)
 end
 
 --- 当前剁切进度（已剁节数 / 总节数 / 是否有可剁的整只猪脚）

@@ -11,8 +11,17 @@ local TEX_SIZE = 256
 local skinMaterial_
 ---@type table<string, Material>|nil
 local materials_
----@type PropBuilderProp|nil
-local prop_
+-- 整只 / 剁掉 1~3 节后的剩余猪脚（索引为已剁节数）
+---@type table<number, PropBuilderProp>
+local stageProps_ = {}
+-- 四段切块（索引 1 为蹄尖那段）
+---@type table<number, PropBuilderProp>
+local pieceProps_ = {}
+-- 每段切块贴板时轴心距菜板上表面的高度（猪脚局部单位）
+---@type table<number, number>
+local pieceRestZ_ = {}
+-- 整只猪脚贴板时的轴心高度（猪脚局部单位）
+local restZWhole_ = 0.0
 ---@type Texture2D|nil
 local skinAlbedo_
 ---@type Texture2D|nil
@@ -34,6 +43,8 @@ local skinNormal_
 ---@field yScaleFrom number
 ---@field yScaleTo number
 ---@field yScaleT number
+---@field modelNode Node|nil
+---@field modelComponents StaticModel[]|nil
 
 ---@type BraisedTrotterEntry[]
 local trotters_ = {}
@@ -58,29 +69,24 @@ local PLATE_MAX_COLS = 5
 local PLATE_PIECE_Y = 0.054
 ---@type Material|nil
 local hookMaterial_
----@type PropBuilderProp|nil
-local pieceProp_
----@type table<string, Material>|nil
-local pieceMaterials_
 ---@type Node|nil
 local cleaverNode_
 ---@type Material|nil
 local cleaverMetal_
 ---@type Material|nil
 local cleaverHandle_
----@type { active: boolean, t: number, impact: boolean, entry: BraisedTrotterEntry|nil, x: number, z: number, startY: number, endY: number, pieceY: number }|nil
+---@type { active: boolean, t: number, impact: boolean, entry: BraisedTrotterEntry|nil, x: number, z: number, startY: number, endY: number, boardTop: number }|nil
 local chop_ = nil
 local RISE_TIME = 0.45
 local FLY_TIME = 0.9
 -- 一只整猪脚总共剁成几节，以及身体在模型局部坐标里的长度
 local CHOP_SEGMENTS = 4
-local CHOP_LEN = LENGTH
 local chopLinger_ = 0.0
 local CHOP_SOUND_PATH = "audio/sfx/chop_trotter.mp3"
 -- 切块被剁下后向镜头一侧滑开并落板，读起来才是“一刀两断”
 local PIECE_FALL_TIME = 0.40
 local PIECE_SLIDE_X = -0.055
-local PIECE_SLIDE_Z = 0.014
+local PIECE_SLIDE_Z = 0.026
 
 ---@class BraisedPorkSettlePiece
 ---@field node Node
@@ -327,137 +333,170 @@ local function Solid(color, metallic, roughness)
     return material
 end
 
---- 单只猪脚的几何体（切口端在 y=0，蹄尖朝 +Y）
---- 参考真实猪前脚：短粗的小腿肉 → 脚踝收细并起皱 → 脚掌外扩 → 两瓣蹄
----@return PropBuilderProp
-local function BuildProp()
-    -- 侧轮廓（x 半径）：切端接近满径，腿身近圆柱、缓慢收细
-    local profile = {
-        { 0.000, 0.000 },
-        { 0.047, 0.000 },
-        { 0.050, 0.014 },
-        { 0.051, 0.045 },
-        { 0.051, 0.085 },
-        { 0.049, 0.125 },
-        { 0.046, 0.160 },
-        { 0.043, 0.190 },
-        { 0.041, 0.215 },
-        { 0.040, 0.234 },
-        { 0.038, 0.248 },
-        { 0.033, 0.258 },
-        { 0.024, 0.265 },
-        { 0.000, 0.270 },
-    }
-    ---@type Vector2[]
-    local pts = {}
-    for i, p in ipairs(profile) do
-        pts[i] = Vector2(p[1], p[2])
-    end
+-- 猪脚侧轮廓（半径 → y）：切段网格也按这条轮廓裁剪
+local PROFILE = {
+    { 0.000, 0.000 },
+    { 0.047, 0.000 },
+    { 0.050, 0.014 },
+    { 0.051, 0.045 },
+    { 0.051, 0.085 },
+    { 0.049, 0.125 },
+    { 0.046, 0.160 },
+    { 0.043, 0.190 },
+    { 0.041, 0.215 },
+    { 0.040, 0.234 },
+    { 0.038, 0.248 },
+    { 0.033, 0.258 },
+    { 0.024, 0.265 },
+    { 0.000, 0.270 },
+}
 
-    -- 轻微弯曲的体轴线（真实卤猪脚接近直的粗圆柱，只在末端略弯）
-    ---@param t number
-    ---@return number
-    local function BendZ(t)
-        return 0.012 * t * t
-    end
-    ---@param t number
-    ---@return number
-    local function BendSlope(t)
-        return 0.024 * t / LENGTH
-    end
+-- 轻微弯曲的体轴线（真实卤猪脚接近直的粗圆柱，只在末端略弯）
+---@param t number
+---@return number
+local function BendZ(t)
+    return 0.012 * t * t
+end
 
-    local skin = LatheGeometry(pts, 44)
-    skin:Scale(1.0, 1.0, 0.85)
-    skin:Deform(function(x, y, z)
-        local t = y / LENGTH
-        local r = math.sqrt(x * x + z * z)
+---@param t number
+---@return number
+local function BendSlope(t)
+    return 0.024 * t / LENGTH
+end
 
-        local s = 1.0
-        local flat = 1.0
-        if r > 1e-6 then
-            local dirX = x / r
-            local dirZ = z / r
+--- 皮肤表面形变：肌肉起伏、皱纹、深皮褶、脚掌两瓣
+---@param x number
+---@param y number
+---@param z number
+---@return number
+---@return number
+---@return number
+local function DeformSkin(x, y, z)
+    local t = y / LENGTH
+    local r = math.sqrt(x * x + z * z)
 
-            -- 小腿的轻微肌肉起伏
-            local bump = 0.003 * math.exp(-((t - 0.30) / 0.20) ^ 2) * math.max(0.0, dirZ)
+    local s = 1.0
+    local flat = 1.0
+    if r > 1e-6 then
+        local dirX = x / r
+        local dirZ = z / r
 
-            -- 细碎皱纹
-            local wrinkle = 0.012 * math.sin(y * 700.0 + 1.6 * dirX)
-                + 0.008 * math.sin(y * 1400.0 + 2.4 * dirZ)
-            -- 五道明显凹进去的深皮褶
-            local groove = -(0.075 * math.exp(-((t - 0.15) / 0.022) ^ 2)
-                + 0.085 * math.exp(-((t - 0.28) / 0.020) ^ 2)
-                + 0.080 * math.exp(-((t - 0.41) / 0.018) ^ 2)
-                + 0.105 * math.exp(-((t - 0.58) / 0.018) ^ 2)
-                + 0.095 * math.exp(-((t - 0.70) / 0.016) ^ 2))
-            groove = groove * (0.60 + 0.40 * math.sin(2.0 * math.atan(z, x) + 1.3))
-            wrinkle = wrinkle + groove
+        -- 小腿的轻微肌肉起伏
+        local bump = 0.003 * math.exp(-((t - 0.30) / 0.20) ^ 2) * math.max(0.0, dirZ)
 
-            -- 脚掌沿 X 方向略微分成两瓣
-            local lobe = 0.0
-            if t > 0.82 then
-                local k = (t - 0.82) / 0.18
-                lobe = 0.18 * k * (dirX * dirX - dirZ * dirZ)
-            end
+        -- 细碎皱纹
+        local wrinkle = 0.012 * math.sin(y * 700.0 + 1.6 * dirX)
+            + 0.008 * math.sin(y * 1400.0 + 2.4 * dirZ)
+        -- 五道明显凹进去的深皮褶
+        local groove = -(0.075 * math.exp(-((t - 0.15) / 0.022) ^ 2)
+            + 0.085 * math.exp(-((t - 0.28) / 0.020) ^ 2)
+            + 0.080 * math.exp(-((t - 0.41) / 0.018) ^ 2)
+            + 0.105 * math.exp(-((t - 0.58) / 0.018) ^ 2)
+            + 0.095 * math.exp(-((t - 0.70) / 0.016) ^ 2))
+        groove = groove * (0.60 + 0.40 * math.sin(2.0 * math.atan(z, x) + 1.3))
+        wrinkle = wrinkle + groove
 
-            -- 脚掌略压扁
-            if t > 0.78 then
-                flat = 1.0 - 0.16 * (t - 0.78) / 0.22
-            end
-
-            s = 1.0 + bump / r + wrinkle + lobe
+        -- 脚掌沿 X 方向略微分成两瓣
+        local lobe = 0.0
+        if t > 0.82 then
+            local k = (t - 0.82) / 0.18
+            lobe = 0.18 * k * (dirX * dirX - dirZ * dirZ)
         end
 
-        local offX = x * s
-        local offZ = z * s * flat
-        local theta = math.atan(BendSlope(t))
-        local cosT, sinT = math.cos(theta), math.sin(theta)
-        return offX, y - offZ * sinT, BendZ(t) + offZ * cosT
-    end)
-    -- 切口与蹄缝保留硬边
-    skin = ToCreasedNormals(skin, math.rad(70))
-    skin:ApplyGradientColor({
-        axis = Vector3.UP,
-        from = 0.20,
-        to = 0.275,
-        colorFrom = Color(1, 1, 1),
-        colorTo = Color(0.76, 0.66, 0.60),
-    })
+        -- 脚掌略压扁
+        if t > 0.78 then
+            flat = 1.0 - 0.16 * (t - 0.78) / 0.22
+        end
 
-    -- 两瓣大蹄：前伸、压扁、向尖端收窄，中间形成 V 形蹄缝
-    local toeT = 0.90
-    local toeBaseY = toeT * LENGTH
-    local toeBaseZ = BendZ(toeT)
-    local toeTheta = math.atan(BendSlope(toeT))
-    local toeDirY, toeDirZ = math.cos(toeTheta), math.sin(toeTheta)
-    local toeY = toeBaseY + toeDirY * 0.008
-    local toeZ = toeBaseZ + toeDirZ * 0.008
-    local toeAngle = math.deg(toeTheta)
-    ---@param dx number
-    ---@param splay number
-    local function Toe(dx, splay)
-        local g = SphereGeometry(0.023, 16, 12):Scale(0.95, 1.55, 0.85)
-        -- 蹄甲向尖端收窄
-        g:Deform(function(x, y, z)
-            local k = 1.0 - 0.18 * ((y + 0.03565) / 0.0713)
-            return x * k, y, z * k
-        end)
-        g:ApplyQuaternion(Quaternion(toeAngle, Vector3.RIGHT))
-        g:ApplyQuaternion(Quaternion(splay, Vector3.FORWARD))
-        g:Translate(dx, toeY, toeZ)
-        g:ApplyGradientColor({
-            axis = Vector3.UP,
-            from = 0.22,
-            to = 0.295,
-            colorFrom = Color(0.95, 0.89, 0.85),
-            colorTo = Color(0.62, 0.52, 0.47),
-        })
-        return g
+        s = 1.0 + bump / r + wrinkle + lobe
     end
-    local toeL = Toe(-0.025, 6.0)
-    local toeR = Toe(0.025, -6.0)
 
-    -- 切口：不规则熟肉断面 + 四根参差的骨茬
+    local offX = x * s
+    local offZ = z * s * flat
+    local theta = math.atan(BendSlope(t))
+    local cosT, sinT = math.cos(theta), math.sin(theta)
+    return offX, y - offZ * sinT, BendZ(t) + offZ * cosT
+end
+
+--- 轮廓在高度 y 处的半径
+---@param y number
+---@return number
+local function ProfileRadius(y)
+    for i = 2, #PROFILE do
+        local y1 = PROFILE[i][2]
+        if y <= y1 then
+            local y0 = PROFILE[i - 1][2]
+            if y1 - y0 <= 1e-6 then
+                return PROFILE[i][1]
+            end
+            local r0 = PROFILE[i - 1][1]
+            local r1 = PROFILE[i][1]
+            return r0 + (r1 - r0) * ((y - y0) / (y1 - y0))
+        end
+    end
+    return 0.0
+end
+
+--- 轮廓在 [y0, y1] 之间的折线，用于生成一段皮肤
+---@param y0 number
+---@param y1 number
+---@return Vector2[]
+local function ProfileSlice(y0, y1)
+    ---@type Vector2[]
+    local pts = {}
+    for _, p in ipairs(PROFILE) do
+        local py = p[2]
+        if py >= y0 - 1e-6 and py <= y1 + 1e-6 then
+            pts[#pts + 1] = Vector2(p[1], py)
+        end
+    end
+    if #pts == 0 or pts[1].y > y0 + 1e-6 then
+        table.insert(pts, 1, Vector2(ProfileRadius(y0), y0))
+    end
+    if #pts == 0 or pts[#pts].y < y1 - 1e-6 then
+        pts[#pts + 1] = Vector2(ProfileRadius(y1), y1)
+    end
+    return pts
+end
+
+-- 两瓣大蹄的位置：前伸、压扁、向尖端收窄，中间形成 V 形蹄缝
+local TOE_T = 0.90
+local TOE_BASE_Y = TOE_T * LENGTH
+local TOE_BASE_Z = BendZ(TOE_T)
+local TOE_THETA = math.atan(BendSlope(TOE_T))
+local TOE_DIR_Y = math.cos(TOE_THETA)
+local TOE_DIR_Z = math.sin(TOE_THETA)
+local TOE_Y = TOE_BASE_Y + TOE_DIR_Y * 0.008
+local TOE_Z = TOE_BASE_Z + TOE_DIR_Z * 0.008
+local TOE_ANGLE = math.deg(TOE_THETA)
+
+---@param dx number
+---@param splay number
+---@return ProceduralGeometry
+local function BuildToe(dx, splay)
+    local g = SphereGeometry(0.023, 16, 12):Scale(0.95, 1.55, 0.85)
+    -- 蹄甲向尖端收窄
+    g:Deform(function(x, y, z)
+        local k = 1.0 - 0.18 * ((y + 0.03565) / 0.0713)
+        return x * k, y, z * k
+    end)
+    g:ApplyQuaternion(Quaternion(TOE_ANGLE, Vector3.RIGHT))
+    g:ApplyQuaternion(Quaternion(splay, Vector3.FORWARD))
+    g:Translate(dx, TOE_Y, TOE_Z)
+    g:ApplyGradientColor({
+        axis = Vector3.UP,
+        from = 0.22,
+        to = 0.295,
+        colorFrom = Color(0.95, 0.89, 0.85),
+        colorTo = Color(0.62, 0.52, 0.47),
+    })
+    return g
+end
+
+--- 整只猪脚原有的切口断面：不规则熟肉 + 四根参差骨茬
+---@param b PropBuilder
+---@param offset number 切段重新居中时的平移
+local function AddBaseFace(b, offset)
     local meat = CircleGeometry(0.044, 36)
     meat:Deform(function(x, y, z)
         local a = math.atan(y, x)
@@ -466,7 +505,8 @@ local function BuildProp()
     end)
     meat:Scale(1.0, 0.85, 1.0)
     meat:ApplyQuaternion(Quaternion(-90, Vector3.RIGHT))
-    meat:Translate(0, -0.0015, 0)
+    meat:Translate(0, -0.0015 + offset, 0)
+    b:Add("meat", meat)
 
     ---@param x number
     ---@param z number
@@ -478,63 +518,86 @@ local function BuildProp()
         local g = CylinderGeometry(radius, radius * 0.9, len, 12)
         g:ApplyQuaternion(Quaternion(tiltX, Vector3.RIGHT))
         g:ApplyQuaternion(Quaternion(tiltZ, Vector3.FORWARD))
-        g:Translate(x, -len * 0.42, z)
+        g:Translate(x, -len * 0.42 + offset, z)
         return g
     end
-    local bone1 = BoneStub(-0.011, 0.004, 0.011, 0.034, 7.0, -5.0)
-    local bone2 = BoneStub(0.011, -0.006, 0.009, 0.030, -6.0, 6.0)
-    local bone3 = BoneStub(0.003, 0.014, 0.007, 0.024, 9.0, 2.0)
-    local bone4 = BoneStub(-0.007, -0.014, 0.006, 0.020, -8.0, -7.0)
-
-    local b = PropBuilder.new()
-    b:Add("skin", skin)
-    b:Add("skin", toeL)
-    b:Add("skin", toeR)
-    b:Add("meat", meat)
-    b:Add("bone", bone1)
-    b:Add("bone", bone2)
-    b:Add("bone", bone3)
-    b:Add("bone", bone4)
-    return b:Build()
+    b:Add("bone", BoneStub(-0.011, 0.004, 0.011, 0.034, 7.0, -5.0))
+    b:Add("bone", BoneStub(0.011, -0.006, 0.009, 0.030, -6.0, 6.0))
+    b:Add("bone", BoneStub(0.003, 0.014, 0.007, 0.024, 9.0, 2.0))
+    b:Add("bone", BoneStub(-0.007, -0.014, 0.006, 0.020, -8.0, -7.0))
 end
 
---- 切好的一小段猪脚：带皮肉块，两端露出骨头断面
+--- 新切开的断面：熟肉圆片 + 两根骨茬
+---@param b PropBuilder
+---@param y number 切面高度（猪脚局部坐标）
+---@param up boolean 切面是否朝 +Y
+---@param offset number 切段重新居中时的平移
+local function AddCutFace(b, y, up, offset)
+    local cap = CircleGeometry(ProfileRadius(y) * 0.98, 30)
+    cap:ApplyQuaternion(Quaternion(up and 90.0 or -90.0, Vector3.RIGHT))
+    cap:Translate(0, y + offset + (up and -0.0015 or 0.0015), 0)
+    b:Add("meat", cap)
+
+    local boneY = y + offset + (up and 0.0022 or -0.0022)
+    b:Add("bone", CylinderGeometry(0.0095, 0.009, 0.007, 12):Translate(-0.0115, boneY, 0))
+    b:Add("bone", CylinderGeometry(0.0095, 0.009, 0.007, 12):Translate(0.0115, boneY, 0))
+end
+
+--- 猪脚的一段（整只、剩余、切块共用同一套皮肤与断面）。
+--- recenter 为 true 时把原点移到该段中心，并把蹄与断面一起平移。
+---@param y0 number
+---@param y1 number
+---@param recenter boolean
 ---@return PropBuilderProp
-local function BuildPieceProp()
-    local len = 0.085
-    local half = len * 0.5
-    local skin = CylinderGeometry(0.046, 0.046, len, 26)
-    skin:Deform(function(x, y, z)
-        local s = 1.0 + 0.05 * math.sin(y * 120.0 + x * 9.0)
-        return x * s, y, z * s
-    end)
-    skin = ToCreasedNormals(skin, math.rad(80))
-    local capTop = CircleGeometry(0.043, 26)
-        :ApplyQuaternion(Quaternion(90, Vector3.RIGHT))
-        :Translate(0, half + 0.0015, 0)
-    local capBot = CircleGeometry(0.043, 26)
-        :ApplyQuaternion(Quaternion(-90, Vector3.RIGHT))
-        :Translate(0, -half - 0.0015, 0)
-    ---@param x number
-    ---@param y number
-    ---@return ProceduralGeometry
-    local function Bone(x, y)
-        return CylinderGeometry(0.0095, 0.009, 0.007, 12):Translate(x, y, 0)
-    end
+---@return number restZ 段身在局部 +Z 方向的最大半径（猪脚局部 +Z 朝下），供贴板高度使用
+local function BuildTrotterPart(y0, y1, recenter)
+    local center = (y0 + y1) * 0.5
+    local offset = recenter and -center or 0.0
     local b = PropBuilder.new()
+
+    local skin = LatheGeometry(ProfileSlice(y0, y1), 44)
+    skin:Scale(1.0, 1.0, 0.85)
+    skin:Deform(DeformSkin)
+    skin = ToCreasedNormals(skin, math.rad(70))
+    skin:ApplyGradientColor({
+        axis = Vector3.UP,
+        from = 0.20,
+        to = 0.275,
+        colorFrom = Color(1, 1, 1),
+        colorTo = Color(0.76, 0.66, 0.60),
+    })
+    local box = skin:GetBoundingBox() --[[@as BoundingBox]]
+    local restZ = box.max.z
+    skin:Translate(0, offset, 0)
     b:Add("skin", skin)
-    b:Add("meat", capTop)
-    b:Add("meat", capBot)
-    b:Add("bone", Bone(-0.0115, half + 0.004))
-    b:Add("bone", Bone(0.0115, half + 0.004))
-    b:Add("bone", Bone(-0.0115, -half - 0.004))
-    b:Add("bone", Bone(0.0115, -half - 0.004))
-    return b:Build()
+
+    -- 只有包含蹄尖的那一段才有两瓣大蹄
+    if y1 >= LENGTH - 1e-6 then
+        local toeL = BuildToe(-0.025, 6.0)
+        local toeR = BuildToe(0.025, -6.0)
+        if recenter then
+            toeL:Translate(0, offset, 0)
+            toeR:Translate(0, offset, 0)
+        end
+        b:Add("skin", toeL)
+        b:Add("skin", toeR)
+    end
+
+    if y0 <= 1e-6 then
+        AddBaseFace(b, offset)
+    else
+        AddCutFace(b, y0, false, offset)
+    end
+    if y1 < LENGTH - 1e-6 then
+        AddCutFace(b, y1, true, offset)
+    end
+
+    return b:Build(), restZ
 end
 
---- 懒加载资源（贴图只生成一次）
+--- 懒加载资源（贴图与各段模型只生成一次）
 local function EnsureResources()
-    if prop_ ~= nil then
+    if stageProps_[0] ~= nil then
         return
     end
     skinMaterial_ = MakeSkinMaterial(2.0, 1.0)
@@ -545,16 +608,36 @@ local function EnsureResources()
         meat = meatMat,
         bone = boneMat,
     }
-    pieceMaterials_ = {
-        skin = MakeSkinMaterial(2.0, 0.35),
-        meat = meatMat,
-        bone = boneMat,
-    }
     cleaverMetal_ = Solid(Color(0.52, 0.54, 0.57), 0.85, 0.25)
     cleaverHandle_ = Solid(Color(0.14, 0.09, 0.055), 0.0, 0.7)
-    prop_ = BuildProp()
-    pieceProp_ = BuildPieceProp()
+
+    -- 整只与剩余猪脚：按四等分裁剪，剁完一刀就换成真正切短的网格
+    for stage = 0, CHOP_SEGMENTS - 1 do
+        local y1 = LENGTH * (1.0 - stage / CHOP_SEGMENTS)
+        local prop, restZ = BuildTrotterPart(0.0, y1, false)
+        stageProps_[stage] = prop
+        if stage == 0 then
+            restZWhole_ = restZ
+        end
+    end
+    -- 四段切块：第 1 段带蹄尖，最后一段带原始切口断面
+    for k = 1, CHOP_SEGMENTS do
+        local y1 = LENGTH * (1.0 - (k - 1) / CHOP_SEGMENTS)
+        local y0 = LENGTH * (1.0 - k / CHOP_SEGMENTS)
+        local prop, restZ = BuildTrotterPart(y0, y1, true)
+        pieceProps_[k] = prop
+        pieceRestZ_[k] = restZ
+    end
     print("[清馨] 卤猪脚模型与皮肤贴图已生成")
+end
+
+--- 整只猪脚贴板时的轴心高度
+---@param boardTop number 菜板上表面高度
+---@param scale number 猪脚整体缩放
+---@return number
+function BraisedPork.RestY(boardTop, scale)
+    EnsureResources()
+    return boardTop + restZWhole_ * scale
 end
 
 --- 放置一只卤猪脚。pivot 在切口端，scale 为整体缩放。
@@ -566,7 +649,6 @@ end
 ---@return Node
 function BraisedPork.Spawn(parent, name, position, rotation, scale)
     EnsureResources()
-    local prop = prop_
     local mats = materials_
     local node = parent:CreateChild(name)
     node:AddTag("NoStaticMerge")
@@ -577,8 +659,12 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
     if scale ~= nil and scale ~= 1.0 then
         node.scale = Vector3(scale, scale, scale)
     end
-    if prop ~= nil and mats ~= nil then
-        PropBuilder.Attach(node, prop, mats)
+    -- 模型挂在一个子节点上，剁的时候只换这里的网格
+    local modelNode = node:CreateChild("TrotterModel")
+    modelNode:AddTag("NoStaticMerge")
+    local modelComponents = nil
+    if stageProps_[0] ~= nil and mats ~= nil then
+        modelComponents = PropBuilder.Attach(modelNode, stageProps_[0], mats)
     end
     hookParent_ = parent
     trotters_[#trotters_ + 1] = {
@@ -594,6 +680,8 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
         yScaleFrom = 1.0,
         yScaleTo = 1.0,
         yScaleT = 1.0,
+        modelNode = modelNode,
+        modelComponents = modelComponents,
     }
     return node
 end
@@ -842,43 +930,67 @@ local function EnsureChopAudio()
     end
 end
 
---- 从整只猪脚上切下一节，放到 distWorld 处
+--- 切换猪脚当前显示的剩余段（0=整只，1~3=剁掉后剩下的部分）
 ---@param entry BraisedTrotterEntry
----@param distWorld number
----@param segLenWorld number
----@param pieceY number
-local function SpawnSegment(entry, distWorld, segLenWorld, pieceY)
+---@param stage integer
+local function SetTrotterStage(entry, stage)
+    local modelNode = entry.modelNode
+    local mats = materials_
+    if modelNode == nil or mats == nil or stageProps_[stage] == nil then
+        return
+    end
+    local old = entry.modelComponents
+    if old ~= nil then
+        for _, component in ipairs(old) do
+            modelNode:RemoveComponent(component)
+        end
+    end
+    entry.modelComponents = PropBuilder.Attach(modelNode, stageProps_[stage], mats)
+end
+
+--- 从猪脚上切下一节：切块在原位置生成，再滑开落板
+---@param entry BraisedTrotterEntry
+---@param boardTop number 菜板上表面高度
+local function SpawnSegment(entry, boardTop)
     local parent = hookParent_
-    if parent == nil or pieceProp_ == nil or pieceMaterials_ == nil then
+    local index = entry.chops + 1
+    local prop = pieceProps_[index]
+    local mats = materials_
+    if parent == nil or prop == nil or mats == nil then
         return
     end
     local node = entry.node
     local rot = node.rotation
     local axis = rot * Vector3(0.0, 1.0, 0.0)
     local base = node.position
-    local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(entry.chops + 1))
+    local baseScale = node.scale.x
+    local y1 = LENGTH * (1.0 - (index - 1) / CHOP_SEGMENTS)
+    local y0 = LENGTH * (1.0 - index / CHOP_SEGMENTS)
+    local centerLocal = (y0 + y1) * 0.5
+    local restY = boardTop + (pieceRestZ_[index] or 0.045) * baseScale
+
+    local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(index))
     piece:AddTag("NoStaticMerge")
-    local worldPos = Vector3(base.x + axis.x * distWorld, pieceY, base.z + axis.z * distWorld)
+    piece.scale = Vector3(baseScale, baseScale, baseScale)
+    local worldPos = Vector3(base.x + axis.x * centerLocal * baseScale, base.y,
+        base.z + axis.z * centerLocal * baseScale)
     local worldRot = Quaternion(((entry.chops % 3) - 1) * 8.0, Vector3.UP) * rot
-    -- 切段略短于实际节长，让相邻两节之间留出可见缝隙
-    piece.scale = Vector3(1.0, (segLenWorld * 0.88) / 0.085, 1.0)
-    PropBuilder.Attach(piece, pieceProp_, pieceMaterials_)
+    PropBuilder.Attach(piece, prop, mats)
 
     -- 切块从断面处向镜头一侧滑开、微微翻滚后落回菜板；
     -- 最后一刀没有剩余身体，滚得更远一点，让“一分为二”看得清楚
-    local isFinal = entry.chops + 1 >= CHOP_SEGMENTS
+    local isFinal = index >= CHOP_SEGMENTS
     local rollDeg = (entry.chops % 2 == 0) and -14.0 or 14.0
     if isFinal then
         rollDeg = (entry.chops % 2 == 0) and -30.0 or 30.0
     end
     local slideX = PIECE_SLIDE_X - (isFinal and 0.014 or 0.0)
-    local startPos = Vector3(worldPos.x, pieceY + 0.012, worldPos.z)
-    piece.position = startPos
+    piece.position = worldPos
     piece.rotation = worldRot
     settlePieces_[#settlePieces_ + 1] = {
         node = piece,
-        fromPos = startPos,
-        toPos = Vector3(worldPos.x + slideX, pieceY, worldPos.z + PIECE_SLIDE_Z),
+        fromPos = worldPos,
+        toPos = Vector3(worldPos.x + slideX, restY, worldPos.z + PIECE_SLIDE_Z),
         fromRot = worldRot,
         toRot = Quaternion(rollDeg, Vector3.FORWARD) * worldRot,
         t = 0.0,
@@ -886,10 +998,10 @@ local function SpawnSegment(entry, distWorld, segLenWorld, pieceY)
     }
 end
 
---- 剁菜板上的下一只整猪脚（一次切下一节）；pieceY 为切段中心高度
----@param pieceY number
+--- 剁菜板上的下一只整猪脚（一次切下一节）
+---@param boardTop number 菜板上表面高度
 ---@return boolean
-function BraisedPork.ChopNext(pieceY)
+function BraisedPork.ChopNext(boardTop)
     EnsureResources()
     EnsureCleaver()
     EnsureChopAudio()
@@ -913,7 +1025,7 @@ function BraisedPork.ChopNext(pieceY)
     local node = chosen.node
     local axis = node.rotation * Vector3(0.0, 1.0, 0.0)
     local remainingAfter = 1.0 - (chosen.chops + 1) / CHOP_SEGMENTS
-    local cutDist = remainingAfter * CHOP_LEN * node.scale.x
+    local cutDist = remainingAfter * LENGTH * node.scale.x
     local cx = node.position.x + axis.x * cutDist
     local cz = node.position.z + axis.z * cutDist
     local startY = node.position.y + 0.14
@@ -928,7 +1040,7 @@ function BraisedPork.ChopNext(pieceY)
         z = cz,
         startY = startY,
         endY = 1.002,
-        pieceY = pieceY,
+        boardTop = boardTop,
     }
     return true
 end
@@ -1007,21 +1119,17 @@ function BraisedPork.Update(dt)
                 if entry ~= nil then
                     local node = entry.node
                     local baseScale = node.scale.x
-                    local before = 1.0 - entry.chops / CHOP_SEGMENTS
-                    local after = 1.0 - (entry.chops + 1) / CHOP_SEGMENTS
-                    local segLocal = CHOP_LEN / CHOP_SEGMENTS
-                    local centerLocal = (before + after) * 0.5 * CHOP_LEN
-                    SpawnSegment(entry, centerLocal * baseScale, segLocal * baseScale, c.pieceY)
+                    SpawnSegment(entry, c.boardTop)
                     entry.chops = entry.chops + 1
                     if entry.chops >= CHOP_SEGMENTS then
                         node:SetDeepEnabled(false)
                         entry.state = "chopped"
                         chopLinger_ = 0.9
                     else
-                        -- 落刀瞬间残余身体被压一下再弹回，剁感更实
-                        local target = baseScale * after
-                        entry.yScaleFrom = target * 0.96
-                        entry.yScaleTo = target
+                        SetTrotterStage(entry, entry.chops)
+                        -- 落刀瞬间新的一段被压一下再弹回，剁感更实
+                        entry.yScaleFrom = baseScale * 0.96
+                        entry.yScaleTo = baseScale
                         entry.yScaleT = 0.0
                         node.scale = Vector3(baseScale, entry.yScaleFrom, baseScale)
                     end
