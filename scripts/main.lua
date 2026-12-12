@@ -792,6 +792,25 @@ end
 
 ---@param dt number
 function HandleCamera(dt)
+    -- 临时调试：-customerpreview=<角度> 固定相机在顾客周围截图，-cpitch=<俯仰> 模拟上下看
+    local previewAng, previewPitch = nil, -5.0
+    for _, a in ipairs(GetArguments()) do
+        local v = a:match("^%-customerpreview=(.+)$")
+        if v ~= nil then previewAng = tonumber(v) end
+        v = a:match("^%-cpitch=(.+)$")
+        if v ~= nil then previewPitch = tonumber(v) end
+    end
+    if previewAng ~= nil then
+        local ang = math.rad(previewAng)
+        local px = -1.5 + math.sin(ang) * 3.0
+        local pz = 3.2 + math.cos(ang) * 3.0
+        cameraNode_.position = Vector3(px, 1.55, pz)
+        local yaw = math.deg(math.atan2(-1.5 - px, 3.2 - pz))
+        cameraNode_.rotation = Quaternion(previewPitch, yaw, 0)
+        lastPos_ = cameraNode_.position
+        return
+    end
+
     if focusMode_ ~= nil then
         UpdateFocusCamera(dt)
         return

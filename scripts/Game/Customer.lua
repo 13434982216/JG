@@ -123,7 +123,7 @@ function Customer.Build(root)
     node:AddTag("NoCollision")
     node.position = Vector3(POS_X, -FLOOR_LIFT, POS_Z)
     node.scale = Vector3(HEIGHT * ASPECT, HEIGHT, 1.0)
-    node.rotation = Quaternion(FACING_YAW + 180.0, Vector3.UP)
+    node.rotation = Quaternion(FACING_YAW, Vector3.UP)
 
     local modelComp = node:CreateComponent("StaticModel")
     modelComp.model = model
@@ -170,8 +170,8 @@ function Customer.Update(cameraNode, dt)
     end
     local yawToCam = math.atan2(dx, dz)
 
-    -- 屏幕对齐：平面法线指向相机、与视平面平行，绕脚底旋转，镜头俯仰时立绘不倾斜
-    c.node:LookAt(camPos, Vector3.UP)
+    -- 只做水平朝向：立绘保持竖直，绕 Y 轴转向玩家；镜头俯仰不会带动顾客
+    c.node.rotation = Quaternion(math.deg(yawToCam), Vector3.UP)
 
     -- 相机方位相对顾客自身朝向的角度
     local relDeg = math.deg(ShortestAngle(c.facing, yawToCam))
