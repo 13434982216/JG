@@ -61,6 +61,11 @@ local subtitlePanel_
 local subtitleLabel_
 ---@type string|nil
 local subtitleText_
+---@type Panel|nil
+local customerPanel_
+---@type Label|nil
+local customerLabel_
+local customerTimer_ = 0.0
 local doneTimer_ = 0.0
 local wasPlaced_ = false
 local chopPanelVisible_ = true
@@ -397,6 +402,64 @@ function CreateUI()
     subtitlePanel_:SetVisible(false)
     subtitleText_ = nil
 
+    -- 顾客走到前台点菜时，屏幕上方弹出一张手写点菜单纸
+    customerLabel_ = UI.Label {
+        text = "",
+        fontSize = 15,
+        fontColor = C_INK,
+        whiteSpace = "normal",
+        flexGrow = 1,
+        flexShrink = 1,
+        letterSpacing = 0.5,
+    }
+    local customerCard = UI.Panel {
+        width = "54%",
+        paddingHorizontal = 18,
+        paddingVertical = 10,
+        flexDirection = "row",
+        alignItems = "center",
+        gap = 10,
+        backgroundColor = C_PAPER,
+        backgroundImage = UI_PAPER,
+        backgroundFit = "cover",
+        borderWidth = 2,
+        borderColor = C_INK_LINE,
+        borderRadius = 3,
+        boxShadow = SHADOW_PAPER,
+        children = {
+            UI.Panel {
+                width = 30,
+                height = 30,
+                borderRadius = 2,
+                backgroundColor = C_SEAL,
+                justifyContent = "center",
+                alignItems = "center",
+                children = {
+                    UI.Label {
+                        text = "客",
+                        fontSize = 15,
+                        fontColor = C_PAPER,
+                    },
+                },
+            },
+            customerLabel_,
+        },
+    }
+    customerPanel_ = UI.Panel {
+        position = "absolute",
+        left = 0,
+        right = 0,
+        top = 84,
+        flexDirection = "row",
+        justifyContent = "center",
+        pointerEvents = "none",
+        opacity = 0,
+        translateY = -8,
+        transition = "opacity 0.25s easeOut, translateY 0.25s easeOut",
+        children = { customerCard },
+    }
+    customerPanel_:SetVisible(false)
+
     local uiRoot = UI.Panel {
         id = "sceneUI",
         width = "100%",
@@ -434,6 +497,8 @@ function CreateUI()
             },
             -- 屏幕下方字幕（画在按钮下层，窄屏也不遮按钮）
             subtitlePanel_,
+            -- 顾客点菜单纸
+            customerPanel_,
             -- 右下角大拇指操作位：钩一只 / 剁一节
             UI.Button {
                 id = "hookTrotterBtn",
@@ -731,6 +796,29 @@ function CreateTouchControls()
     print("[清馨] 触屏控制已启用")
 end
 
+--- 顾客走到前台后弹出点菜对白，停留几秒淡出
+---@param dt number
+function UpdateCustomerOrder(dt)
+    if Restaurant.ConsumeCustomerOrder() then
+        customerTimer_ = 8.0
+        if customerLabel_ ~= nil then
+            customerLabel_:SetText("老板，来一份招牌卤猪脚！")
+        end
+        if customerPanel_ ~= nil then
+            customerPanel_:SetVisible(true)
+            customerPanel_:SetStyle({ opacity = 1, translateY = 0 })
+        end
+    end
+
+    if customerTimer_ > 0.0 then
+        customerTimer_ = math.max(0.0, customerTimer_ - dt)
+        if customerTimer_ == 0.0 and customerPanel_ ~= nil then
+            customerPanel_:SetStyle({ opacity = 0, translateY = -8 })
+            customerPanel_:SetVisible(false)
+        end
+    end
+end
+
 ---@param eventType string
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
@@ -743,6 +831,7 @@ function HandleUpdate(eventType, eventData)
     UpdateTrayPhase(dt)
     Restaurant.UpdateCat(cameraNode_, dt)
     Restaurant.UpdateCustomer(cameraNode_, dt)
+    UpdateCustomerOrder(dt)
 end
 
 --- 镜头自动靠近菜板 / 返回原位

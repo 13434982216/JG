@@ -21,6 +21,10 @@ local MIN_HEIGHT = 0.28
 ---@type CollisionRect[]
 local rects_ = {}
 
+-- 会移动的阻挡（如走动的顾客）按 key 复用同一块矩形
+---@type table<string, CollisionRect>
+local dynamicBlocks_ = {}
+
 --- 会移动的门不参与静态碰撞（自动门滑开、挡板门摆动时玩家可以直接通过）
 local MOVING_PREFIX = { "AutoDoor", "FlapLeft", "FlapRight" }
 
@@ -109,6 +113,7 @@ function Collision.BuildFromScene(root)
     scan(root)
 
     rects_ = Dedupe(list)
+    dynamicBlocks_ = {}
     print(string.format("[碰撞] 自动生成 %d 个阻挡体", #rects_))
 end
 
@@ -124,6 +129,42 @@ end
 ---@param maxZ number
 function Collision.AddBlock(minX, maxX, minZ, maxZ)
     rects_[#rects_ + 1] = { minX = minX, maxX = maxX, minZ = minZ, maxZ = maxZ }
+end
+
+--- 新增或更新一块会移动的阻挡（同一 key 复用同一个矩形）
+---@param key string
+---@param minX number
+---@param maxX number
+---@param minZ number
+---@param maxZ number
+function Collision.UpsertBlock(key, minX, maxX, minZ, maxZ)
+    local rect = dynamicBlocks_[key]
+    if rect == nil then
+        rect = { minX = minX, maxX = maxX, minZ = minZ, maxZ = maxZ }
+        dynamicBlocks_[key] = rect
+        rects_[#rects_ + 1] = rect
+        return
+    end
+    rect.minX = minX
+    rect.maxX = maxX
+    rect.minZ = minZ
+    rect.maxZ = maxZ
+end
+
+--- 移除一块会移动的阻挡
+---@param key string
+function Collision.RemoveBlock(key)
+    local rect = dynamicBlocks_[key]
+    if rect == nil then
+        return
+    end
+    dynamicBlocks_[key] = nil
+    for i, b in ipairs(rects_) do
+        if b == rect then
+            table.remove(rects_, i)
+            break
+        end
+    end
 end
 
 --- 分轴扫掠：沿单轴从 from 走到 to，遇到阻挡体停在表面（可沿墙滑动）

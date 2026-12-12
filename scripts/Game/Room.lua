@@ -13,6 +13,10 @@ local Room = {}
 ---@type AutoDoorPanel[]
 local autoDoors_ = {}
 
+-- 第二位接近门口的活物（例如进店点餐的顾客）
+---@type Vector3|nil
+local extraTrigger_ = nil
+
 local HALF_X = 12.0
 local HALF_Z = 8.0
 local WALL_H = 4.2
@@ -236,14 +240,28 @@ function Room.Build(root, mats, atlas)
     BuildExterior(root, mats)
 end
 
---- 玩家靠近大门时自动滑开
+--- 设置第二位会触发自动门的角色位置（每帧由顾客更新）
+---@param x number
+---@param z number
+function Room.SetExtraDoorTrigger(x, z)
+    extraTrigger_ = Vector3(x, 0, z)
+end
+
+--- 玩家靠近大门时自动滑开（顾客靠近时也开）
 ---@param position Vector3
 ---@param dt number
 function Room.UpdateDoors(position, dt)
-    local dx = position.x
-    local dz = position.z - HALF_Z
+    ---@param x number
+    ---@param z number
+    local function NearDoor(x, z)
+        local dx = x
+        local dz = z - HALF_Z
+        return dx * dx + dz * dz < 20.25
+    end
+
     local target = 0.0
-    if dx * dx + dz * dz < 20.25 then
+    if NearDoor(position.x, position.z)
+        or (extraTrigger_ ~= nil and NearDoor(extraTrigger_.x, extraTrigger_.z)) then
         target = 1.0
     end
     for _, door in ipairs(autoDoors_) do

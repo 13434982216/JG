@@ -114,11 +114,17 @@ function Restaurant.UpdateCat(cameraNode, dt)
     Cat.Update(cameraNode, dt)
 end
 
---- 更新三视图顾客的朝向与视角切换
+--- 更新三视图顾客的行走、朝向与视角切换
 ---@param cameraNode Node
 ---@param dt number
 function Restaurant.UpdateCustomer(cameraNode, dt)
     Customer.Update(cameraNode, dt)
+end
+
+--- 顾客刚走到前台时返回一次 true
+---@return boolean
+function Restaurant.ConsumeCustomerOrder()
+    return Customer.ConsumeOrderEvent()
 end
 
 return Restaurant
