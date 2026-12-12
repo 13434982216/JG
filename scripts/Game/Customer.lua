@@ -6,12 +6,16 @@ local Customer = {}
 local TEX_FRONT = "image/customer_front_20261212201316.png"
 local TEX_SIDE = "image/customer_side_20261212201347.png"
 local TEX_BACK = "image/customer_back_20261212201348.png"
+local TEX_SHADOW = "image/customer_shadow.png"
 
 -- 立绘原始尺寸 576x1024，人物高约 1.71m
 local HEIGHT = 1.74
 local ASPECT = 576.0 / 1024.0
 -- 图底部约 1% 留白，抬一点让鞋底踩在地上
 local FLOOR_LIFT = 0.012
+-- 脚下柔和阴影，避免 2D 立绘像浮在半空
+local SHADOW_SIZE = 0.95
+local SHADOW_Y = 0.012
 
 local POS_X, POS_Z = -1.5, 2.6
 -- 顾客面向 +Z（大门方向）：玩家从门口进来先看到正脸
@@ -59,10 +63,40 @@ local function MakeMaterial(texPath)
     local mat = Material:new()
     mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
     mat:SetTexture(TU_DIFFUSE, texture)
-    -- Technique 默认 0.6 会压暗贴图，这里保持原色
-    mat:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 1.0, 1.0, 1.0)))
+    -- Technique 默认 0.6 会压暗贴图；这里稍压暗并偏冷，融进雨夜店内的灯光
+    mat:SetShaderParameter("MatDiffColor", Variant(Color(0.88, 0.90, 0.95, 1.0)))
     mat.cullMode = CULL_NONE
     return mat
+end
+
+--- 脚下柔和的圆形投影
+---@param root Node
+local function BuildShadow(root)
+    local texture = cache:GetResource("Texture2D", TEX_SHADOW)
+    if texture == nil then
+        return
+    end
+
+    local geo = PlaneGeometry(1, 1)
+    -- 平面默认竖直，转到水平并让正面朝上
+    geo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+
+    local node = root:CreateChild("CustomerShadow")
+    node:AddTag("NoStaticMerge")
+    node:AddTag("NoCollision")
+    node.position = Vector3(POS_X, SHADOW_Y, POS_Z)
+    node.scale = Vector3(SHADOW_SIZE, 1.0, SHADOW_SIZE)
+
+    local mat = Material:new()
+    mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
+    mat:SetTexture(TU_DIFFUSE, texture)
+    mat:SetShaderParameter("MatDiffColor", Variant(Color(0.0, 0.0, 0.0, 1.0)))
+    mat.cullMode = CULL_NONE
+
+    local comp = node:CreateComponent("StaticModel")
+    comp.model = geo:ToModel()
+    comp.material = mat
+    comp.castShadows = false
 end
 
 ---@param root Node
@@ -91,6 +125,8 @@ function Customer.Build(root)
     modelComp.model = model
     modelComp.material = matFront
     modelComp.castShadows = false
+
+    BuildShadow(root)
 
     -- 薄片不参与自动碰撞，单独给一个圆形落脚阻挡，玩家不会穿过顾客身体
     Collision.AddBlock(
