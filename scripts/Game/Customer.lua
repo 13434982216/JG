@@ -3,21 +3,21 @@ local Collision = require("Game.Collision")
 
 local Customer = {}
 
-local TEX_FRONT = "image/customer_front_20261212201316.png"
-local TEX_SIDE = "image/customer_side_20261212201347.png"
-local TEX_BACK = "image/customer_back_20261212201348.png"
+local TEX_FRONT = "image/customer_front_hd.png"
+local TEX_SIDE = "image/customer_side_hd.png"
+local TEX_BACK = "image/customer_back_hd.png"
 local TEX_SHADOW = "image/customer_shadow.png"
 
--- 立绘原始尺寸 576x1024，人物高约 1.71m
-local HEIGHT = 1.74
-local ASPECT = 576.0 / 1024.0
+-- 立绘 1024x2048，人物高约 1.8m
+local HEIGHT = 1.85
+local ASPECT = 1024.0 / 2048.0
 -- 图底部约 1% 留白，抬一点让鞋底踩在地上
-local FLOOR_LIFT = 0.012
+local FLOOR_LIFT = 0.02
 -- 脚下柔和阴影，避免 2D 立绘像浮在半空
-local SHADOW_SIZE = 0.95
+local SHADOW_SIZE = 1.02
 local SHADOW_Y = 0.012
 
-local POS_X, POS_Z = -1.5, 2.6
+local POS_X, POS_Z = -1.5, 3.2
 -- 顾客面向 +Z（大门方向）：玩家从门口进来先看到正脸
 local FACING_YAW = 0.0
 local BODY_BLOCK_RADIUS = 0.28
@@ -60,11 +60,13 @@ local function MakeMaterial(texPath)
     if texture == nil then
         return nil
     end
+    texture:SetFilterMode(FILTER_ANISOTROPIC)
+    texture:SetAnisotropy(8)
     local mat = Material:new()
     mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
     mat:SetTexture(TU_DIFFUSE, texture)
-    -- Technique 默认 0.6 会压暗贴图；这里压暗并偏冷，融进雨夜店内的灯光
-    mat:SetShaderParameter("MatDiffColor", Variant(Color(0.62, 0.64, 0.70, 1.0)))
+    -- Technique 默认 0.6 会压暗贴图；这里进一步压暗并偏冷，融进雨夜店内的灯光
+    mat:SetShaderParameter("MatDiffColor", Variant(Color(0.45, 0.47, 0.53, 1.0)))
     mat.cullMode = CULL_NONE
     return mat
 end
