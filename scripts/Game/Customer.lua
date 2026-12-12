@@ -1,5 +1,5 @@
 -- 三视图 2D 顾客：billboard 始终面向玩家，按玩家相对顾客的方位切换正视 / 侧视 / 后视
--- 从门外穿过自动门走到前台点餐，行走时播放对应朝向的走路序列帧
+-- 顾客依次从门外进店，在收银台前排成一队；行走时播放对应朝向的走路序列帧
 local Collision = require("Game.Collision")
 local Room = require("Game.Room")
 
@@ -52,21 +52,22 @@ local SHADOW_SIZE = 1.02
 local SHADOW_Y = 0.012
 local BODY_BLOCK_RADIUS = 0.28
 
--- 从门外广场穿门进店，绕开自助点餐机，停到前台点餐窗口前
+-- 收银台前的队伍：队首正对刷卡机 / 收银机，队尾沿 +z 排开
 ---@type { x: number, z: number }[]
-local PATH = {
-    { x = 0.0, z = 12.8 },
-    { x = 0.0, z = 10.4 },
-    { x = 0.0, z = 7.0 },
-    { x = 1.6, z = 5.6 },
-    { x = 3.7, z = 3.7 },
-    { x = 4.62, z = 2.05 },
+local QUEUE = {
+    { x = 4.62, z = -1.15 },
+    { x = 4.62, z = 0.10 },
+    { x = 4.62, z = 1.35 },
 }
+local SPAWN_DELAY = 1.0
+local SPAWN_INTERVAL = 4.0
+
 local WALK_SPEED = 1.25
 local TURN_SPEED = 7.0
 
--- 到柜台后转身面向 +X（点餐台方向）
+-- 队首面向 +X（收银台方向），排队的人面向队首（-Z）
 local ORDER_YAW = math.pi * 0.5
+local WAIT_YAW = math.pi
 local START_YAW = math.pi
 
 -- 正 / 后视的判定半角，其余区间显示侧视
@@ -77,7 +78,14 @@ local BACK_HALF_ANGLE = 45.0
 ---@field idle Material
 ---@field frames Material[]
 
----@class CustomerRuntime
+---@class CustomerShared
+---@field root Node
+---@field model Model
+---@field mats table<integer, CustomerViewMats>
+---@field shadowModel Model
+---@field shadowMat Material
+
+---@class CustomerUnit
 ---@field node Node
 ---@field model StaticModel
 ---@field shadow Node|nil
@@ -91,12 +99,18 @@ local BACK_HALF_ANGLE = 45.0
 ---@field facing number
 ---@field x number
 ---@field z number
+---@field path { x: number, z: number }[]
 ---@field pathIndex integer
----@field ordering boolean
+---@field slot integer
+---@field state string -- "walking" | "ordering" | "waiting"
 ---@field orderEvent boolean
 
----@type CustomerRuntime|nil
-local runtime_
+---@type CustomerShared|nil
+local shared_
+---@type CustomerUnit[]
+local units_ = {}
+local spawnClock_ = 0.0
+local nextSlot_ = 1
 
 ---@param from number
 ---@param to number
@@ -124,53 +138,117 @@ local function MakeMaterial(texPath)
     return mat
 end
 
---- 脚下柔和的圆形投影（跟顾客一起移动，不参与静态合批）
----@param root Node
+--- 每个顾客脚下的圆形投影（跟人一起移动，不参与静态合批）
 ---@param x number
 ---@param z number
 ---@return Node|nil
-local function BuildShadow(root, x, z)
-    local texture = cache:GetResource("Texture2D", "image/customer_shadow.png")
-    if texture == nil then
+local function BuildShadow(x, z)
+    local s = shared_
+    if s == nil then
         return nil
     end
 
-    local geo = PlaneGeometry(1, 1)
-    -- 平面默认竖直，转到水平并让正面朝上
-    geo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
-
-    local node = root:CreateChild("CustomerShadow")
+    local node = s.root:CreateChild("CustomerShadow")
     node:AddTag("NoStaticMerge")
     node:AddTag("NoCollision")
     node.position = Vector3(x, SHADOW_Y, z)
     node.scale = Vector3(SHADOW_SIZE, 1.0, SHADOW_SIZE)
 
-    local mat = Material:new()
-    mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
-    mat:SetTexture(TU_DIFFUSE, texture)
-    mat:SetShaderParameter("MatDiffColor", Variant(Color(0.0, 0.0, 0.0, 1.0)))
-    mat.cullMode = CULL_NONE
-
     local comp = node:CreateComponent("StaticModel")
-    comp.model = geo:ToModel()
-    comp.material = mat
+    comp.model = s.shadowModel
+    comp.material = s.shadowMat
     comp.castShadows = false
     return node
 end
 
 --- 逐帧转向目标朝向，避免瞬移式扭头
----@param c CustomerRuntime
+---@param u CustomerUnit
 ---@param desired number
 ---@param dt number
-local function TurnToward(c, desired, dt)
-    local delta = ShortestAngle(c.facing, desired)
+local function TurnToward(u, desired, dt)
+    local delta = ShortestAngle(u.facing, desired)
     local maxStep = TURN_SPEED * dt
     if delta > maxStep then
         delta = maxStep
     elseif delta < -maxStep then
         delta = -maxStep
     end
-    c.facing = (c.facing + delta + math.pi) % (2.0 * math.pi) - math.pi
+    u.facing = (u.facing + delta + math.pi) % (2.0 * math.pi) - math.pi
+end
+
+--- 从门外进店，走到自己的队列位置
+---@param slot integer
+---@return { x: number, z: number }[]
+local function BuildPath(slot)
+    local place = QUEUE[slot]
+    if place == nil then
+        return {}
+    end
+    -- 先沿大门内沿走到柜台前，再顺着队列线走到自己的位置
+    local approachZ = place.z + 1.5
+    return {
+        { x = 0.0, z = 12.8 },
+        { x = 0.0, z = 10.4 },
+        { x = 0.0, z = 7.0 },
+        { x = 1.6, z = 5.6 },
+        { x = 3.9, z = 3.2 },
+        { x = 4.62, z = approachZ },
+        { x = place.x, z = place.z },
+    }
+end
+
+--- 生成一位顾客，排到指定队列位置
+---@param slot integer
+local function SpawnUnit(slot)
+    local s = shared_
+    if s == nil then
+        return
+    end
+    local path = BuildPath(slot)
+    ---@type { x: number, z: number }|nil
+    local start = path[1]
+    if start == nil then
+        return
+    end
+
+    local node = s.root:CreateChild("Customer" .. tostring(slot))
+    node:AddTag("NoStaticMerge")
+    node:AddTag("NoCollision")
+    node.position = Vector3(start.x, -FLOOR_LIFT, start.z)
+    node.scale = Vector3(HEIGHT * ASPECT_IDLE, HEIGHT, 1.0)
+    node.rotation = Quaternion(math.deg(START_YAW), Vector3.UP)
+
+    local modelComp = node:CreateComponent("StaticModel")
+    modelComp.model = s.model
+    modelComp.material = s.mats[VIEW_FRONT].idle
+    modelComp.castShadows = false
+
+    units_[slot] = {
+        node = node,
+        model = modelComp,
+        shadow = BuildShadow(start.x, start.z),
+        mats = s.mats,
+        view = VIEW_FRONT,
+        mirror = false,
+        moving = true,
+        frame = 1,
+        frameTimer = 0.0,
+        matKey = "1_i",
+        facing = START_YAW,
+        x = start.x,
+        z = start.z,
+        path = path,
+        pathIndex = 1,
+        slot = slot,
+        state = "walking",
+        orderEvent = false,
+    }
+
+    Collision.UpsertBlock("customer_" .. tostring(slot),
+        start.x - BODY_BLOCK_RADIUS, start.x + BODY_BLOCK_RADIUS,
+        start.z - BODY_BLOCK_RADIUS, start.z + BODY_BLOCK_RADIUS)
+
+    print(string.format("[清馨] 第 %d 位顾客从门外走向收银台", slot))
 end
 
 ---@param root Node
@@ -214,120 +292,116 @@ function Customer.Build(root)
         mats[view] = { idle = idle, frames = frames }
     end
 
-    local first = PATH[1]
+    local shadowGeo = PlaneGeometry(1, 1)
+    -- 平面默认竖直，转到水平并让正面朝上
+    shadowGeo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+    local shadowModel = shadowGeo:ToModel()
+
+    local shadowTexture = cache:GetResource("Texture2D", "image/customer_shadow.png")
+    local shadowMat = nil
+    if shadowTexture ~= nil then
+        shadowMat = Material:new()
+        shadowMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
+        shadowMat:SetTexture(TU_DIFFUSE, shadowTexture)
+        shadowMat:SetShaderParameter("MatDiffColor", Variant(Color(0.0, 0.0, 0.0, 1.0)))
+        shadowMat.cullMode = CULL_NONE
+    end
+
     local frontMats = mats[VIEW_FRONT]
-    if first == nil or frontMats == nil then
+    if frontMats == nil or shadowMat == nil then
         print("[清馨] 顾客初始化失败")
         return
     end
-    local node = root:CreateChild("Customer")
-    node:AddTag("NoStaticMerge")
-    node:AddTag("NoCollision")
-    node.position = Vector3(first.x, -FLOOR_LIFT, first.z)
-    node.scale = Vector3(HEIGHT * ASPECT_IDLE, HEIGHT, 1.0)
-    node.rotation = Quaternion(math.deg(START_YAW), Vector3.UP)
 
-    local modelComp = node:CreateComponent("StaticModel")
-    modelComp.model = model
-    modelComp.material = frontMats.idle
-    modelComp.castShadows = false
-
-    runtime_ = {
-        node = node,
-        model = modelComp,
-        shadow = BuildShadow(root, first.x, first.z),
+    shared_ = {
+        root = root,
+        model = model,
         mats = mats,
-        view = VIEW_FRONT,
-        mirror = false,
-        moving = true,
-        frame = 1,
-        frameTimer = 0.0,
-        matKey = "1_i",
-        facing = START_YAW,
-        x = first.x,
-        z = first.z,
-        pathIndex = 1,
-        ordering = false,
-        orderEvent = false,
+        shadowModel = shadowModel,
+        shadowMat = shadowMat,
     }
-
-    Collision.UpsertBlock("customer",
-        first.x - BODY_BLOCK_RADIUS, first.x + BODY_BLOCK_RADIUS,
-        first.z - BODY_BLOCK_RADIUS, first.z + BODY_BLOCK_RADIUS)
-
-    print("[清馨] 顾客已从门外走向前台")
+    units_ = {}
+    spawnClock_ = 0.0
+    nextSlot_ = 1
+    print("[清馨] 顾客队列已就位（收银台前）")
 end
 
---- 每帧：沿路点移动、播放走路帧，平面绕 Y 轴对准相机并切换三视图
+--- 更新一位顾客的行走、朝向与动画
+---@param u CustomerUnit
 ---@param cameraNode Node
 ---@param dt number
-function Customer.Update(cameraNode, dt)
-    local c = runtime_
-    if c == nil then
-        return
-    end
-
+local function UpdateUnit(u, cameraNode, dt)
     -- 沿路点行走
-    if not c.ordering then
+    if u.state == "walking" then
         ---@type { x: number, z: number }|nil
-        local target = PATH[c.pathIndex + 1]
+        local target = u.path[u.pathIndex + 1]
         if target == nil then
-            c.ordering = true
-            c.moving = false
-            c.orderEvent = true
+            u.state = (u.slot == 1) and "ordering" or "waiting"
+            u.moving = false
+            if u.slot == 1 then
+                u.orderEvent = true
+                print("[清馨] 队首顾客走到收银台，开始点菜")
+            end
         else
-            local dx = target.x - c.x
-            local dz = target.z - c.z
+            local dx = target.x - u.x
+            local dz = target.z - u.z
             local dist = math.sqrt(dx * dx + dz * dz)
             if dist <= 0.06 then
-                c.x = target.x
-                c.z = target.z
-                c.pathIndex = c.pathIndex + 1
-                if PATH[c.pathIndex + 1] == nil then
-                    c.ordering = true
-                    c.moving = false
-                    c.orderEvent = true
-                    print("[清馨] 顾客走到前台，开始点菜")
+                u.x = target.x
+                u.z = target.z
+                u.pathIndex = u.pathIndex + 1
+                if u.path[u.pathIndex + 1] == nil then
+                    u.state = (u.slot == 1) and "ordering" or "waiting"
+                    u.moving = false
+                    if u.slot == 1 then
+                        u.orderEvent = true
+                        print("[清馨] 队首顾客走到收银台，开始点菜")
+                    end
                 end
             else
                 local step = math.min(WALK_SPEED * dt, dist)
-                c.x = c.x + dx / dist * step
-                c.z = c.z + dz / dist * step
-                c.moving = true
-                TurnToward(c, math.atan2(dx, dz), dt)
+                u.x = u.x + dx / dist * step
+                u.z = u.z + dz / dist * step
+                u.moving = true
+                TurnToward(u, math.atan2(dx, dz), dt)
             end
         end
-    else
-        c.moving = false
-        TurnToward(c, ORDER_YAW, dt)
+    end
+
+    if u.state == "ordering" then
+        u.moving = false
+        TurnToward(u, ORDER_YAW, dt)
+    elseif u.state == "waiting" then
+        u.moving = false
+        TurnToward(u, WAIT_YAW, dt)
     end
 
     -- 走路帧推进；停下时回到静止立绘
-    if c.moving then
-        c.frameTimer = c.frameTimer + dt
-        while c.frameTimer >= FRAME_TIME do
-            c.frameTimer = c.frameTimer - FRAME_TIME
-            c.frame = (c.frame % FRAME_COUNT) + 1
+    if u.moving then
+        u.frameTimer = u.frameTimer + dt
+        while u.frameTimer >= FRAME_TIME do
+            u.frameTimer = u.frameTimer - FRAME_TIME
+            u.frame = (u.frame % FRAME_COUNT) + 1
         end
     else
-        c.frameTimer = 0.0
+        u.frameTimer = 0.0
     end
 
-    c.node.position = Vector3(c.x, -FLOOR_LIFT, c.z)
-    if c.shadow ~= nil then
-        c.shadow.position = Vector3(c.x, SHADOW_Y, c.z)
+    u.node.position = Vector3(u.x, -FLOOR_LIFT, u.z)
+    if u.shadow ~= nil then
+        u.shadow.position = Vector3(u.x, SHADOW_Y, u.z)
     end
 
     -- 只做水平朝向：立绘保持竖直，绕 Y 轴转向玩家
     local camPos = cameraNode.position
-    local dx = camPos.x - c.x
-    local dz = camPos.z - c.z
+    local dx = camPos.x - u.x
+    local dz = camPos.z - u.z
     if dx * dx + dz * dz >= 0.0004 then
         local yawToCam = math.atan2(dx, dz)
-        c.node.rotation = Quaternion(math.deg(yawToCam), Vector3.UP)
+        u.node.rotation = Quaternion(math.deg(yawToCam), Vector3.UP)
 
         -- 相机方位相对顾客自身朝向的角度
-        local relDeg = math.deg(ShortestAngle(c.facing, yawToCam))
+        local relDeg = math.deg(ShortestAngle(u.facing, yawToCam))
         local absDeg = math.abs(relDeg)
 
         local view
@@ -341,44 +415,79 @@ function Customer.Update(cameraNode, dt)
             -- 顾客面向 +Z 时，玩家在其左侧（-X，rel<0）才需要水平镜像
             mirror = relDeg < 0.0
         end
-        c.view = view
-        c.mirror = mirror
+        u.view = view
+        u.mirror = mirror
     end
 
-    local viewMats = c.mats[c.view]
+    local viewMats = u.mats[u.view]
     local matKey
     local mat
-    if c.moving then
-        matKey = string.format("%d_w%d", c.view, c.frame)
-        mat = viewMats.frames[c.frame]
+    if u.moving then
+        matKey = string.format("%d_w%d", u.view, u.frame)
+        mat = viewMats.frames[u.frame]
     else
-        matKey = string.format("%d_i", c.view)
+        matKey = string.format("%d_i", u.view)
         mat = viewMats.idle
     end
-    if matKey ~= c.matKey then
-        c.matKey = matKey
-        c.model.material = mat
+    if matKey ~= u.matKey then
+        u.matKey = matKey
+        u.model.material = mat
     end
 
     -- 静止图与走路帧画布比例不同，切换时同步调整平面宽度
-    local aspect = c.moving and ASPECT_WALK or ASPECT_IDLE
+    local aspect = u.moving and ASPECT_WALK or ASPECT_IDLE
     local width = HEIGHT * aspect
-    c.node.scale = Vector3(c.mirror and -width or width, HEIGHT, 1.0)
+    u.node.scale = Vector3(u.mirror and -width or width, HEIGHT, 1.0)
 
-    -- 身体阻挡跟随移动，门口感应也为顾客开门
-    Collision.UpsertBlock("customer",
-        c.x - BODY_BLOCK_RADIUS, c.x + BODY_BLOCK_RADIUS,
-        c.z - BODY_BLOCK_RADIUS, c.z + BODY_BLOCK_RADIUS)
-    Room.SetExtraDoorTrigger(c.x, c.z)
+    -- 身体阻挡跟随移动
+    Collision.UpsertBlock("customer_" .. tostring(u.slot),
+        u.x - BODY_BLOCK_RADIUS, u.x + BODY_BLOCK_RADIUS,
+        u.z - BODY_BLOCK_RADIUS, u.z + BODY_BLOCK_RADIUS)
 end
 
---- 顾客刚走到前台时返回一次 true，供 UI 弹出点菜对白
+--- 每帧：按时间放顾客进店，依次走到收银台前排队
+---@param cameraNode Node
+---@param dt number
+function Customer.Update(cameraNode, dt)
+    if shared_ == nil then
+        return
+    end
+
+    spawnClock_ = spawnClock_ + dt
+    while nextSlot_ <= #QUEUE
+        and spawnClock_ >= SPAWN_DELAY + (nextSlot_ - 1) * SPAWN_INTERVAL do
+        SpawnUnit(nextSlot_)
+        nextSlot_ = nextSlot_ + 1
+    end
+
+    for _, u in ipairs(units_) do
+        UpdateUnit(u, cameraNode, dt)
+    end
+
+    -- 离大门最近的一位负责触发自动门
+    local bestX = 0.0
+    local bestZ = -100.0
+    local bestDist = math.huge
+    for _, u in ipairs(units_) do
+        local dz = u.z - 8.0
+        local d2 = u.x * u.x + dz * dz
+        if d2 < bestDist then
+            bestDist = d2
+            bestX = u.x
+            bestZ = u.z
+        end
+    end
+    Room.SetExtraDoorTrigger(bestX, bestZ)
+end
+
+--- 队首刚到收银台时返回一次 true，供 UI 弹出点菜对白
 ---@return boolean
 function Customer.ConsumeOrderEvent()
-    local c = runtime_
-    if c ~= nil and c.orderEvent then
-        c.orderEvent = false
-        return true
+    for _, u in ipairs(units_) do
+        if u.orderEvent then
+            u.orderEvent = false
+            return true
+        end
     end
     return false
 end
