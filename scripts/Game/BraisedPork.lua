@@ -70,7 +70,7 @@ local chop_ = nil
 local RISE_TIME = 0.45
 local FLY_TIME = 0.9
 -- 一只整猪脚总共剁成几节，以及身体在模型局部坐标里的长度
-local CHOP_SEGMENTS = 5
+local CHOP_SEGMENTS = 4
 local CHOP_LEN = 0.285
 local chopLinger_ = 0.0
 local CHOP_SOUND_PATH = "audio/sfx/chop_trotter.mp3"

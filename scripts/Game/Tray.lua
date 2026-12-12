@@ -41,7 +41,8 @@ local root_
 local mats_
 ---@type { x: number, z: number }[]
 local slots_ = {}
----@type table<integer, boolean>
+-- 槽位占用：true 为玩家自己放过的盘；{ node = ... } 为展示菜的托盘，可合并
+---@type table<integer, boolean|{ node: Node }>
 local occupied_ = {}
 local generation_ = 0
 local animT_ = 0.0
@@ -50,6 +51,33 @@ local startPos_ = Vector3(0, 0, 0)
 ---@type Quaternion
 local startRot_ = Quaternion()
 local placingIndex_ = 0
+---@type Node|nil
+local mergeTarget_ = nil
+-- 合并到展示盘时抬到菜面之上
+local MERGE_LIFT = 0.030
+
+--- 把端来的切块并到展示盘上
+---@param from Node
+---@param to Node
+local function MergePieces(from, to)
+    local invRot = to.worldRotation:Inverse()
+    ---@type Node[]
+    local pieces = {}
+    for i = 0, from.numChildren - 1 do
+        local child = from:GetChild(i)
+        if child.name:sub(1, 12) == "ChoppedPiece" then
+            pieces[#pieces + 1] = child
+        end
+    end
+    for _, piece in ipairs(pieces) do
+        local worldPos = piece.worldPosition
+        local worldRot = piece.worldRotation
+        piece:SetParent(to)
+        local localPos = to:WorldToLocal(worldPos)
+        piece.position = Vector3(localPos.x, localPos.y + MERGE_LIFT, localPos.z)
+        piece.rotation = invRot * worldRot
+    end
+end
 
 --- 盘底 + 四壁 + 盘沿
 ---@param node Node
@@ -145,11 +173,16 @@ function Tray.FloorTop()
     return FLOOR_H
 end
 
---- 标记槽位已被占用（展示菜占用后，玩家不会再往里放托盘）
+--- 标记槽位已被占用；传入展示盘节点时，玩家可以把新盘合并进来
 ---@param index integer
-function Tray.MarkOccupied(index)
+---@param node? Node
+function Tray.MarkOccupied(index, node)
     if slots_[index] ~= nil then
-        occupied_[index] = true
+        if node ~= nil then
+            occupied_[index] = { node = node }
+        else
+            occupied_[index] = true
+        end
     end
 end
 
@@ -204,7 +237,7 @@ function Tray.Grab()
     return true
 end
 
---- 找一个够得着的空槽位
+--- 找一个够得着的槽位：优先空槽，没有空槽时找可以合并的展示盘
 ---@param pos Vector3
 ---@return integer|nil
 function Tray.FindSlotNear(pos)
@@ -212,20 +245,29 @@ function Tray.FindSlotNear(pos)
         return nil
     end
     ---@type integer|nil
-    local bestIndex
-    local bestDist = 1.75
+    local bestEmpty
+    local bestEmptyDist = 1.75
+    ---@type integer|nil
+    local bestMerge
+    local bestMergeDist = 1.75
     for i, slot in ipairs(slots_) do
-        if not occupied_[i] then
-            local dx = pos.x - slot.x
-            local dz = pos.z - slot.z
-            local dist = math.sqrt(dx * dx + dz * dz)
-            if dist < bestDist then
-                bestDist = dist
-                bestIndex = i
+        local dx = pos.x - slot.x
+        local dz = pos.z - slot.z
+        local dist = math.sqrt(dx * dx + dz * dz)
+        local target = occupied_[i]
+        if target == nil then
+            if dist < bestEmptyDist then
+                bestEmptyDist = dist
+                bestEmpty = i
+            end
+        elseif type(target) == "table" then
+            if dist < bestMergeDist then
+                bestMergeDist = dist
+                bestMerge = i
             end
         end
     end
-    return bestIndex
+    return bestEmpty ~= nil and bestEmpty or bestMerge
 end
 
 --- 把端着的盘子放进指定槽位
@@ -235,8 +277,17 @@ function Tray.Place(index)
     if state_ ~= STATE_CARRIED or tray_ == nil then
         return false
     end
-    if slots_[index] == nil or occupied_[index] then
+    if slots_[index] == nil then
         return false
+    end
+    local target = occupied_[index]
+    if target == true then
+        return false
+    end
+    mergeTarget_ = nil
+    if type(target) == "table" then
+        local display = target --[[@as { node: Node }]]
+        mergeTarget_ = display.node
     end
     placingIndex_ = index
     animT_ = 0.0
@@ -290,7 +341,15 @@ function Tray.Update(dt, cameraNode)
         if k >= 1.0 then
             tray_.position = target
             tray_.rotation = Quaternion()
-            occupied_[placingIndex_] = true
+            if mergeTarget_ ~= nil then
+                -- 目标槽已经有展示菜：把盘里的切块并上去，空托盘收走
+                MergePieces(tray_, mergeTarget_)
+                tray_:Remove()
+                tray_ = nil
+                mergeTarget_ = nil
+            else
+                occupied_[placingIndex_] = true
+            end
             state_ = STATE_PLACED
         end
     end

@@ -110,7 +110,7 @@ function Dishes.Build(root, mats, slots)
             node.rotation = Quaternion()
             Tray.BuildEmpty(node, mats)
             BuildMound(node, entry.texture)
-            Tray.MarkOccupied(entry.index)
+            Tray.MarkOccupied(entry.index, node)
         end
     end
 end

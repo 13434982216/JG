@@ -677,7 +677,7 @@ function UpdateTrayPhase(dt)
 
     local _, _, chopping = Restaurant.GetChopProgress()
     if Tray.IsCarried() or Tray.IsPlacing() then
-        SetSubtitle("端到前台，挑个空槽摆上")
+        SetSubtitle("端到前台，放进餐槽（有菜会自动合并）")
     elseif doneTimer_ > 0.0 then
         SetSubtitle("摆好了，出餐！")
     elseif TrayReady() then
