@@ -23,12 +23,12 @@ local GRID = 14
 ---@field name string
 ---@field texture string
 
---- 无光照 + 透明通道，把照片原样显示出来
+--- 无光照 + 不透明，把满盘照片原样铺满方形托盘
 ---@param texturePath string
 ---@return Material
 local function DishMaterial(texturePath)
     local material = Material:new()
-    material:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
+    material:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlit.xml"))
     material:SetTexture(TU_DIFFUSE, cache:GetResource("Texture2D", texturePath))
     material:SetShaderParameter("MatDiffColor", Variant(Color(1, 1, 1, 1)))
     material.cullMode = CULL_NONE
@@ -92,9 +92,9 @@ end
 function Dishes.Build(root, mats, slots)
     ---@type DishEntry[]
     local entries = {
-        { index = 2, name = "PepperPork", texture = "image/dish_pepper_pork_masked.png" },
-        { index = 3, name = "TomatoEgg", texture = "image/dish_tomato_egg_masked.png" },
-        { index = 4, name = "SpicyFish", texture = "image/dish_spicy_fish_masked.png" },
+        { index = 2, name = "PepperPork", texture = "image/dish_fill_pepper_pork.png" },
+        { index = 3, name = "TomatoEgg", texture = "image/dish_fill_tomato_egg.png" },
+        { index = 4, name = "SpicyFish", texture = "image/dish_fill_spicy_fish.png" },
     }
 
     for _, entry in ipairs(entries) do
