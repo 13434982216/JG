@@ -167,8 +167,10 @@ function Tray.Init(root, mats, slots)
     mats_ = mats
     slots_ = slots
     occupied_ = {}
+    stackLayers_ = {}
     state_ = STATE_NONE
     tray_ = nil
+    mergeTarget_ = nil
 end
 
 --- 在指定节点上搭一只空餐盘（与玩家端的一致），供成品展示用
