@@ -104,7 +104,9 @@ end
 ---@param root Node
 function Customer.Build(root)
     local geo = PlaneGeometry(1, 1)
-    -- 平面默认正面朝 -Z，先转 180° 让正面朝 +Z，之后 yaw 直接对准相机即可
+    -- 旋转中心移到脚底：平面整体上移半格，节点绕脚底对准相机
+    geo:Translate(0.0, 0.5, 0.0)
+    -- 平面默认正面朝 -Z，先转 180° 让正面朝 +Z
     geo:ApplyQuaternion(Quaternion(180.0, Vector3.UP))
     local model = geo:ToModel()
 
@@ -119,9 +121,9 @@ function Customer.Build(root)
     local node = root:CreateChild("Customer")
     node:AddTag("NoStaticMerge")
     node:AddTag("NoCollision")
-    node.position = Vector3(POS_X, HEIGHT * 0.5 - FLOOR_LIFT, POS_Z)
+    node.position = Vector3(POS_X, -FLOOR_LIFT, POS_Z)
     node.scale = Vector3(HEIGHT * ASPECT, HEIGHT, 1.0)
-    node.rotation = Quaternion(FACING_YAW, Vector3.UP)
+    node.rotation = Quaternion(FACING_YAW + 180.0, Vector3.UP)
 
     local modelComp = node:CreateComponent("StaticModel")
     modelComp.model = model
@@ -168,8 +170,8 @@ function Customer.Update(cameraNode, dt)
     end
     local yawToCam = math.atan2(dx, dz)
 
-    -- billboard：正面朝 +Z 的平面绕 Y 转到相机方向
-    c.node.rotation = Quaternion(math.deg(yawToCam), Vector3.UP)
+    -- 屏幕对齐：平面与相机视平面平行，绕脚底旋转，镜头俯仰时立绘不会跟着倾斜
+    c.node.rotation = cameraNode_.rotation * Quaternion(180.0, Vector3.UP)
 
     -- 相机方位相对顾客自身朝向的角度
     local relDeg = math.deg(ShortestAngle(c.facing, yawToCam))
