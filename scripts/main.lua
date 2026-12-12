@@ -792,19 +792,6 @@ end
 
 ---@param dt number
 function HandleCamera(dt)
-    -- 临时调试：-customerpreview=<角度> 把相机固定在顾客周围用于截图验证
-    for _, arg in ipairs(GetArguments()) do
-        local v = arg:match("^%-customerpreview=(.+)$")
-        if v ~= nil then
-            local ang = math.rad(tonumber(v) or 0.0)
-            local radius = 3.2
-            cameraNode_.position = Vector3(-1.5 + math.sin(ang) * radius, 1.55, 2.6 + math.cos(ang) * radius)
-            cameraNode_:LookAt(Vector3(-1.5, 0.95, 2.6))
-            lastPos_ = cameraNode_.position
-            return
-        end
-    end
-
     if focusMode_ ~= nil then
         UpdateFocusCamera(dt)
         return
