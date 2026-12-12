@@ -1,4 +1,4 @@
--- 前台餐槽里预先摆好的五道成品菜：把成品贴图俯视投影到一块微拱的“菜堆”网格上
+-- 前台餐槽里预先摆好的七道成品菜：把成品贴图俯视投影到一块微拱的“菜堆”网格上
 local Tray = require("Game.Tray")
 
 local Dishes = {}
@@ -85,7 +85,7 @@ local function BuildMound(parent, texturePath)
     geometry:Commit()
 end
 
---- 在前台五个空槽里摆好成品菜（占用槽位，避免玩家再往这些槽里放托盘）
+--- 在前台七个空槽里摆好成品菜（占用槽位，避免玩家再往这些槽里放托盘）
 ---@param root Node
 ---@param mats GameMaterials
 ---@param slots DishSlot[]
@@ -97,6 +97,8 @@ function Dishes.Build(root, mats, slots)
         { index = 4, name = "SpicyFish", texture = "image/dish_fill_spicy_fish.png" },
         { index = 5, name = "WhiteChicken", texture = "image/dish_fill_white_chicken.png" },
         { index = 6, name = "PickledFish", texture = "image/dish_fill_pickled_fish.png" },
+        { index = 7, name = "SteamedShrimp", texture = "image/dish_fill_steamed_shrimp.png" },
+        { index = 8, name = "BeefBalls", texture = "image/dish_fill_beef_balls.png" },
     }
 
     for _, entry in ipairs(entries) do
