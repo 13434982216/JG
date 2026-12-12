@@ -41,8 +41,9 @@ local root_
 local mats_
 ---@type { x: number, z: number }[]
 local slots_ = {}
--- 槽位占用：true 为玩家自己放过的盘；{ node = ... } 为展示菜的托盘，可合并
----@type table<integer, boolean|{ node: Node }>
+-- 槽位占用：true 为不可合并的占位；{ node = ..., display = ... } 为可合并的盘，
+-- display 为 true 表示摆着的展示菜，false 表示玩家自己放下的猪脚盘
+---@type table<integer, boolean|{ node: Node, display: boolean }>
 local occupied_ = {}
 local generation_ = 0
 local animT_ = 0.0
@@ -53,13 +54,20 @@ local startRot_ = Quaternion()
 local placingIndex_ = 0
 ---@type Node|nil
 local mergeTarget_ = nil
+local mergeDisplay_ = true
 -- 合并到展示盘时抬到菜面之上
 local MERGE_LIFT = 0.030
+-- 玩家猪脚盘叠第二份时每层抬高约一块厚度
+local STACK_STEP = 0.094
+-- 目标盘已经叠了几份切块（按节点 ID 记）
+---@type table<number, integer>
+local stackLayers_ = {}
 
---- 把端来的切块并到展示盘上
+--- 把端来的切块并到目标盘上：展示盘抬到菜面之上，玩家的猪脚盘按层叠高
 ---@param from Node
 ---@param to Node
-local function MergePieces(from, to)
+---@param display boolean
+local function MergePieces(from, to, display)
     local invRot = to.worldRotation:Inverse()
     ---@type Node[]
     local pieces = {}
@@ -69,13 +77,22 @@ local function MergePieces(from, to)
             pieces[#pieces + 1] = child
         end
     end
+    local lift = MERGE_LIFT
+    local cross = Quaternion()
+    if not display then
+        -- 同款猪脚盘：整份叠到前一份上面，每层转 90° 交叉摆，看起来是多加了一份
+        local layer = (stackLayers_[to.ID] or 0) + 1
+        stackLayers_[to.ID] = layer
+        lift = STACK_STEP * layer
+        cross = Quaternion(90.0 * layer, Vector3.UP)
+    end
     for _, piece in ipairs(pieces) do
         local worldPos = piece.worldPosition
         local worldRot = piece.worldRotation
         piece:SetParent(to)
         local localPos = to:WorldToLocal(worldPos)
-        piece.position = Vector3(localPos.x, localPos.y + MERGE_LIFT, localPos.z)
-        piece.rotation = invRot * worldRot
+        piece.position = Vector3(localPos.x, localPos.y + lift, localPos.z)
+        piece.rotation = cross * invRot * worldRot
     end
 end
 
@@ -179,7 +196,7 @@ end
 function Tray.MarkOccupied(index, node)
     if slots_[index] ~= nil then
         if node ~= nil then
-            occupied_[index] = { node = node }
+            occupied_[index] = { node = node, display = true }
         else
             occupied_[index] = true
         end
@@ -237,7 +254,7 @@ function Tray.Grab()
     return true
 end
 
---- 找一个够得着的槽位：优先空槽，没有空槽时找可以合并的展示盘
+--- 找一个够得着的槽位：优先空槽，其次已有猪脚盘（合并），最后展示菜盘
 ---@param pos Vector3
 ---@return integer|nil
 function Tray.FindSlotNear(pos)
@@ -248,8 +265,11 @@ function Tray.FindSlotNear(pos)
     local bestEmpty
     local bestEmptyDist = 1.75
     ---@type integer|nil
-    local bestMerge
-    local bestMergeDist = 1.75
+    local bestPlayer
+    local bestPlayerDist = 1.75
+    ---@type integer|nil
+    local bestDisplay
+    local bestDisplayDist = 1.75
     for i, slot in ipairs(slots_) do
         local dx = pos.x - slot.x
         local dz = pos.z - slot.z
@@ -261,13 +281,25 @@ function Tray.FindSlotNear(pos)
                 bestEmpty = i
             end
         elseif type(target) == "table" then
-            if dist < bestMergeDist then
-                bestMergeDist = dist
-                bestMerge = i
+            local entry = target --[[@as { node: Node, display: boolean }]]
+            if entry.display then
+                if dist < bestDisplayDist then
+                    bestDisplayDist = dist
+                    bestDisplay = i
+                end
+            elseif dist < bestPlayerDist then
+                bestPlayerDist = dist
+                bestPlayer = i
             end
         end
     end
-    return bestEmpty ~= nil and bestEmpty or bestMerge
+    if bestEmpty ~= nil then
+        return bestEmpty
+    end
+    if bestPlayer ~= nil then
+        return bestPlayer
+    end
+    return bestDisplay
 end
 
 --- 把端着的盘子放进指定槽位
@@ -285,9 +317,11 @@ function Tray.Place(index)
         return false
     end
     mergeTarget_ = nil
+    mergeDisplay_ = true
     if type(target) == "table" then
-        local display = target --[[@as { node: Node }]]
-        mergeTarget_ = display.node
+        local entry = target --[[@as { node: Node, display: boolean }]]
+        mergeTarget_ = entry.node
+        mergeDisplay_ = entry.display
     end
     placingIndex_ = index
     animT_ = 0.0
@@ -342,13 +376,13 @@ function Tray.Update(dt, cameraNode)
             tray_.position = target
             tray_.rotation = Quaternion()
             if mergeTarget_ ~= nil then
-                -- 目标槽已经有展示菜：把盘里的切块并上去，空托盘收走
-                MergePieces(tray_, mergeTarget_)
+                -- 目标槽已经有盘：把盘里的切块并上去，空托盘收走
+                MergePieces(tray_, mergeTarget_, mergeDisplay_)
                 tray_:Remove()
                 tray_ = nil
                 mergeTarget_ = nil
             else
-                occupied_[placingIndex_] = true
+                occupied_[placingIndex_] = { node = tray_, display = false }
             end
             state_ = STATE_PLACED
         end
