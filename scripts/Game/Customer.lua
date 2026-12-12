@@ -31,7 +31,6 @@ local BACK_HALF_ANGLE = 45.0
 ---@field model StaticModel
 ---@field matFront Material
 ---@field matSide Material
----@field matSideFlip Material
 ---@field matBack Material
 ---@field view integer
 ---@field mirror boolean
@@ -49,11 +48,10 @@ local function ShortestAngle(from, to)
     return (to - from + math.pi) % (2.0 * math.pi) - math.pi
 end
 
---- 带透明通道的无光照贴图材质；mirror 时水平翻转 UV
+--- 带透明通道的无光照贴图材质
 ---@param texPath string
----@param mirror boolean
 ---@return Material|nil
-local function MakeMaterial(texPath, mirror)
+local function MakeMaterial(texPath)
     local texture = cache:GetResource("Texture2D", texPath)
     if texture == nil then
         return nil
@@ -64,12 +62,6 @@ local function MakeMaterial(texPath, mirror)
     -- Technique 默认 0.6 会压暗贴图，这里保持原色
     mat:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 1.0, 1.0, 1.0)))
     mat.cullMode = CULL_NONE
-    -- 引擎纹理 V 轴与程序化平面 UV 相反，先垂直翻转；mirror 时再水平翻转
-    if mirror then
-        mat:SetUVTransform(Vector2(1.0, 1.0), 0.0, Vector2(-1.0, -1.0))
-    else
-        mat:SetUVTransform(Vector2(0.0, 1.0), 0.0, Vector2(1.0, -1.0))
-    end
     return mat
 end
 
@@ -80,11 +72,10 @@ function Customer.Build(root)
     geo:ApplyQuaternion(Quaternion(180.0, Vector3.UP))
     local model = geo:ToModel()
 
-    local matFront = MakeMaterial(TEX_FRONT, false)
-    local matSide = MakeMaterial(TEX_SIDE, false)
-    local matSideFlip = MakeMaterial(TEX_SIDE, true)
-    local matBack = MakeMaterial(TEX_BACK, false)
-    if matFront == nil or matSide == nil or matSideFlip == nil or matBack == nil then
+    local matFront = MakeMaterial(TEX_FRONT)
+    local matSide = MakeMaterial(TEX_SIDE)
+    local matBack = MakeMaterial(TEX_BACK)
+    if matFront == nil or matSide == nil or matBack == nil then
         print("[清馨] 顾客三视图贴图加载失败")
         return
     end
@@ -111,7 +102,6 @@ function Customer.Build(root)
         model = modelComp,
         matFront = matFront,
         matSide = matSide,
-        matSideFlip = matSideFlip,
         matBack = matBack,
         view = VIEW_FRONT,
         mirror = false,
@@ -159,18 +149,22 @@ function Customer.Update(cameraNode, dt)
         mirror = relDeg > 0.0
     end
 
-    if view ~= c.view or (view == VIEW_SIDE and mirror ~= c.mirror) then
+    if view ~= c.view then
         c.view = view
-        c.mirror = mirror
         if view == VIEW_FRONT then
             c.model.material = c.matFront
         elseif view == VIEW_BACK then
             c.model.material = c.matBack
-        elseif mirror then
-            c.model.material = c.matSideFlip
         else
             c.model.material = c.matSide
         end
+    end
+
+    -- 侧视左右：节点 X 轴取负实现水平镜像，不依赖材质 UV 变换
+    if mirror ~= c.mirror then
+        c.mirror = mirror
+        local width = HEIGHT * ASPECT
+        c.node.scale = Vector3(mirror and -width or width, HEIGHT, 1.0)
     end
 end
 
