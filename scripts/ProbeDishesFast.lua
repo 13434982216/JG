@@ -36,10 +36,10 @@ function Start()
     Dishes.Build(root, mats, slots)
 
     local cameraNode = scene_:CreateChild("ProbeCamera")
-    cameraNode.position = Vector3(1.15, 1.55, 0.31)
+    cameraNode.position = Vector3(0.66, 1.30, 0.31)
     cameraNode:LookAt(Vector3(0, 1.06, 0.31), Vector3.UP)
     local camera = cameraNode:CreateComponent("Camera")
-    camera.fov = 55.0
+    camera.fov = 45.0
     camera.nearClip = 0.05
     renderer:SetViewport(0, Viewport:new(scene_, camera))
 end
