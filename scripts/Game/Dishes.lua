@@ -3,13 +3,13 @@ local Tray = require("Game.Tray")
 
 local Dishes = {}
 
--- 网格外廓收在盘壁内侧（内腔 0.454 x 0.524），裙边落进盘里，不会挂到盘壁外
-local FOOD_W = 0.48
-local FOOD_L = 0.52
+-- 方形内腔 0.454 x 0.454：贴图 1:1 完整铺满，不裁切、不拉伸
+local FOOD_W = 0.448
+local FOOD_L = 0.448
 -- 整体堆高：盘壁高 0.052，菜面顶到盘口附近
 local FOOD_H = 0.046
 -- 菜面保持满高的范围（归一化半径），之后快速落到盘底
-local PLATEAU = 0.86
+local PLATEAU = 0.90
 -- 边缘离盘底的最小高度，避免与盘底共面闪烁
 local EDGE_LIFT = 0.006
 local GRID = 14

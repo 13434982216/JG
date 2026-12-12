@@ -21,14 +21,14 @@ local HOOK_NEAR_DIST = 2.4
 local BOARD_TRAY_Y = 1.010
 local BOARD_TROTTER_Y = 1.073
 local BOARD_PIECE_Y = 1.064
-local BOARD_OFFSETS = { 0.0, -0.11, 0.11, -0.22, 0.22 }
+local BOARD_OFFSETS = { 0.0, -0.09, 0.09, -0.18, 0.18 }
 ---@type integer
 local boardPlaced_ = 0
 
 -- 收银台面上一排餐盘槽（横向：z 方向更长），槽口与台面齐平，槽体下沉
 local SLOT_COUNT = 8
 local SLOT_HOLE_W = 0.55 -- 沿 x（进深）
-local SLOT_HOLE_D = 0.62 -- 沿 z（左右横向）
+local SLOT_HOLE_D = 0.55 -- 沿 z（左右横向），方形槽口
 local SLOT_PITCH = 0.72
 local SLOT_FIRST_CZ = -0.2
 local SLOT_BOTTOM_Y = 0.82 -- 槽底上表面高度（台面为 1.11，约下沉 29cm）

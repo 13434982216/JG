@@ -3,15 +3,15 @@ local U = require("Game.Util")
 
 local Tray = {}
 
--- 盘身外廓：比槽内腔（0.51 x 0.58，槽壁占掉槽口一圈）窄 1cm 左右，落槽时四壁与槽壁留缝
+-- 方形快餐盘：比方形槽内腔（0.51 x 0.51）窄 1cm 左右，落槽时四壁与槽壁留缝
 local TRAY_W = 0.49
-local TRAY_L = 0.56
+local TRAY_L = 0.49
 local WALL_T = 0.018
 local FLOOR_H = 0.008
 local WALL_H = 0.052
 -- 盘沿外廓：大过槽口，落在台面上
 local LIP_W = 0.60
-local LIP_L = 0.67
+local LIP_L = 0.60
 local LIP_H = 0.014
 -- 台面高度：盘沿底面压在这里
 local COUNTER_TOP_Y = 1.11
