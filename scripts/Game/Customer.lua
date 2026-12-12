@@ -170,8 +170,8 @@ function Customer.Update(cameraNode, dt)
     end
     local yawToCam = math.atan2(dx, dz)
 
-    -- 屏幕对齐：平面与相机视平面平行，绕脚底旋转，镜头俯仰时立绘不会跟着倾斜
-    c.node.rotation = cameraNode_.rotation * Quaternion(180.0, Vector3.UP)
+    -- 屏幕对齐：平面法线指向相机、与视平面平行，绕脚底旋转，镜头俯仰时立绘不倾斜
+    c.node:LookAt(camPos, Vector3.UP)
 
     -- 相机方位相对顾客自身朝向的角度
     local relDeg = math.deg(ShortestAngle(c.facing, yawToCam))
