@@ -62,7 +62,7 @@ local hookParent_
 local plate_ = nil
 local PLATE_TIME = 0.38
 -- 盘内切块排成网格：列距大于块长、行距大于块粗，切块之间始终留缝，不连成一根
-local PLATE_COL_STEP = 0.080
+local PLATE_COL_STEP = 0.100
 local PLATE_ROW_STEP = 0.100
 local PLATE_MAX_COLS = 5
 -- 切块在餐盘局部坐标里的中心高度（盘底上表面 + 半个切块）
