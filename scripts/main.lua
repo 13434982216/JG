@@ -540,16 +540,16 @@ function CreateUI()
     -- 台面上所有的菜：8 个餐槽各一张小卡，4×2 固定网格一次排满，不滚动
     for i = 1, SELL_SLOT_COUNT do
         local image = UI.Panel {
-            width = 52,
-            height = 52,
-            borderRadius = 4,
+            width = 80,
+            height = 80,
+            borderRadius = 6,
             borderWidth = 1,
             borderColor = C_INK_LINE,
             backgroundFit = "cover",
         }
         local nameLabel = UI.Label {
             text = "",
-            fontSize = 11,
+            fontSize = 13,
             fontColor = C_INK,
             textAlign = "center",
             whiteSpace = "normal",
@@ -557,26 +557,26 @@ function CreateUI()
         }
         local badge = UI.Label {
             text = "点",
-            fontSize = 9,
+            fontSize = 10,
             fontColor = C_SEAL,
             borderWidth = 1,
             borderColor = C_SEAL,
             borderRadius = 2,
-            paddingHorizontal = 2,
+            paddingHorizontal = 3,
             position = "absolute",
-            top = 3,
-            right = 3,
+            top = 4,
+            right = 4,
         }
         local card = UI.Panel {
-            width = 88,
-            height = 96,
+            width = 128,
+            height = 132,
             flexDirection = "column",
             alignItems = "center",
             justifyContent = "center",
-            gap = 5,
-            paddingVertical = 6,
-            paddingHorizontal = 4,
-            borderRadius = 4,
+            gap = 8,
+            paddingVertical = 8,
+            paddingHorizontal = 6,
+            borderRadius = 5,
             borderWidth = 2,
             borderColor = { 150, 130, 100, 120 },
             backgroundColor = { 232, 216, 185, 255 },
@@ -614,14 +614,14 @@ function CreateUI()
         end
         sellDishRows[#sellDishRows + 1] = UI.Panel {
             flexDirection = "row",
-            gap = 8,
+            gap = 10,
             children = rowCards,
         }
     end
     local sellDishGrid = UI.Panel {
         width = "100%",
         flexDirection = "column",
-        gap = 8,
+        gap = 10,
         children = sellDishRows,
     }
 
@@ -656,29 +656,29 @@ function CreateUI()
     local sellSlotNodes = {}
     for i = 1, SELL_ORDER_COUNT do
         local empty = UI.Panel {
-            width = 76,
-            height = 76,
-            borderRadius = 38,
+            width = 96,
+            height = 96,
+            borderRadius = 48,
             borderWidth = 2,
             borderColor = { 176, 146, 106, 170 },
             backgroundColor = { 240, 232, 214, 90 },
             justifyContent = "center",
             alignItems = "center",
             children = {
-                UI.Label { text = "空位", fontSize = 10, fontColor = C_INK_SOFT },
+                UI.Label { text = "空位", fontSize = 12, fontColor = C_INK_SOFT },
             },
         }
         local image = UI.Panel {
-            width = 56,
-            height = 56,
-            borderRadius = 28,
+            width = 72,
+            height = 72,
+            borderRadius = 36,
             backgroundFit = "cover",
         }
         local filled = UI.Panel {
             position = "absolute",
-            width = 76,
-            height = 76,
-            borderRadius = 38,
+            width = 96,
+            height = 96,
+            borderRadius = 48,
             backgroundColor = { 250, 250, 248, 255 },
             borderWidth = 4,
             borderColor = { 224, 224, 219, 255 },
@@ -690,8 +690,8 @@ function CreateUI()
         filled:SetVisible(false)
         sellPlateSlots_[i] = { empty = empty, filled = filled, image = image }
         sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
-            width = 76,
-            height = 76,
+            width = 96,
+            height = 96,
             justifyContent = "center",
             alignItems = "center",
             children = { empty, filled },
@@ -699,27 +699,27 @@ function CreateUI()
     end
 
     local riceSlotEmpty = UI.Panel {
-        width = 76,
-        height = 76,
-        borderRadius = 38,
+        width = 96,
+        height = 96,
+        borderRadius = 48,
         borderWidth = 2,
         borderColor = { 176, 146, 106, 170 },
         backgroundColor = { 240, 232, 214, 90 },
         justifyContent = "center",
         alignItems = "center",
         children = {
-            UI.Label { text = "饭", fontSize = 11, fontColor = C_INK_SOFT },
+            UI.Label { text = "饭", fontSize = 13, fontColor = C_INK_SOFT },
         },
     }
-    local riceSlotSmall = RiceBowl(44, 10)
-    local riceSlotLarge = RiceBowl(60, 20)
+    local riceSlotSmall = RiceBowl(56, 12)
+    local riceSlotLarge = RiceBowl(76, 24)
     riceSlotSmall:SetVisible(false)
     riceSlotLarge:SetVisible(false)
     local riceSlotFilled = UI.Panel {
         position = "absolute",
-        width = 76,
-        height = 76,
-        borderRadius = 38,
+        width = 96,
+        height = 96,
+        borderRadius = 48,
         backgroundColor = { 244, 240, 228, 255 },
         borderWidth = 3,
         borderColor = { 214, 206, 188, 255 },
@@ -733,8 +733,8 @@ function CreateUI()
     sellRiceSlotSmall_ = riceSlotSmall
     sellRiceSlotLarge_ = riceSlotLarge
     sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
-        width = 76,
-        height = 76,
+        width = 96,
+        height = 96,
         justifyContent = "center",
         alignItems = "center",
         children = { riceSlotEmpty, riceSlotFilled },
@@ -742,8 +742,8 @@ function CreateUI()
 
     local sellTray = UI.Panel {
         width = "100%",
-        height = 112,
-        borderRadius = 12,
+        height = 136,
+        borderRadius = 14,
         backgroundColor = { 96, 66, 42, 255 },
         borderWidth = 3,
         borderColor = { 58, 36, 20, 255 },
@@ -751,64 +751,65 @@ function CreateUI()
         flexDirection = "row",
         justifyContent = "center",
         alignItems = "center",
-        gap = 12,
+        gap = 14,
         children = sellSlotNodes,
     }
 
     local sellRiceTag = UI.Label {
         text = "米饭：未选",
-        fontSize = 11,
+        fontSize = 13,
         fontColor = C_INK,
     }
     sellRiceTag_ = sellRiceTag
 
     local sellRiceLessBtn = UI.Panel {
-        width = 72,
-        height = 80,
-        borderRadius = 4,
+        width = 92,
+        height = 100,
+        borderRadius = 5,
         borderWidth = 1,
         borderColor = C_INK_LINE,
         backgroundColor = { 232, 216, 185, 255 },
         flexDirection = "column",
         justifyContent = "center",
         alignItems = "center",
-        gap = 3,
+        gap = 5,
         onClick = function()
             sellRice_ = "less"
             RefreshSellPanel()
         end,
         children = {
-            RiceBowl(40, 10),
-            UI.Label { text = "少量", fontSize = 11, fontColor = C_INK },
+            RiceBowl(52, 12),
+            UI.Label { text = "少量", fontSize = 13, fontColor = C_INK },
         },
     }
     sellRiceLessBtn_ = sellRiceLessBtn
     local sellRiceMoreBtn = UI.Panel {
-        width = 72,
-        height = 80,
-        borderRadius = 4,
+        width = 92,
+        height = 100,
+        borderRadius = 5,
         borderWidth = 1,
         borderColor = C_INK_LINE,
         backgroundColor = { 232, 216, 185, 255 },
         flexDirection = "column",
         justifyContent = "center",
         alignItems = "center",
-        gap = 3,
+        gap = 5,
         onClick = function()
             sellRice_ = "more"
             RefreshSellPanel()
         end,
         children = {
-            RiceBowl(52, 18),
-            UI.Label { text = "多加", fontSize = 11, fontColor = C_INK },
+            RiceBowl(68, 22),
+            UI.Label { text = "多加", fontSize = 13, fontColor = C_INK },
         },
     }
     sellRiceMoreBtn_ = sellRiceMoreBtn
     local sellOrderLabel = UI.Label {
         text = "顾客要：" .. table.concat(CUSTOMER_ORDER, "、") .. " + 一碗饭",
-        fontSize = 11,
-        fontColor = C_INK_SOFT,
+        fontSize = 14,
+        fontColor = C_INK,
         whiteSpace = "normal",
+        letterSpacing = 0.5,
     }
     sellOrderLabel_ = sellOrderLabel
 
@@ -824,43 +825,50 @@ function CreateUI()
         pointerEvents = "box-none",
         children = {
             UI.Panel {
-                width = "82%",
-                maxWidth = 860,
+                width = "92%",
+                maxWidth = 1120,
+                maxHeight = "88%",
                 flexDirection = "column",
-                paddingHorizontal = 18,
-                paddingVertical = 14,
-                gap = 10,
+                paddingHorizontal = 26,
+                paddingVertical = 20,
+                gap = 14,
                 backgroundColor = C_PAPER,
                 backgroundImage = UI_PAPER,
                 backgroundFit = "cover",
                 borderWidth = 3,
                 borderColor = C_INK_LINE,
-                borderRadius = 5,
+                borderRadius = 6,
                 boxShadow = SHADOW_PAPER,
                 children = {
                     -- 抬头：出餐单 + 清馨印章
                     UI.Panel {
                         flexDirection = "row",
                         alignItems = "center",
-                        gap = 10,
+                        gap = 12,
                         children = {
                             UI.Label {
                                 text = "出餐单",
-                                fontSize = 17,
+                                fontSize = 24,
                                 fontWeight = "bold",
                                 fontColor = C_INK,
-                                letterSpacing = 2,
+                                letterSpacing = 3,
+                            },
+                            UI.Label {
+                                text = "按台面上的菜装盘，再选米饭",
+                                fontSize = 12,
+                                fontColor = C_INK_SOFT,
+                                paddingHorizontal = 8,
                             },
                             UI.Panel { flexGrow = 1 },
                             UI.Label {
                                 text = "清馨",
-                                fontSize = 12,
+                                fontSize = 15,
                                 fontColor = C_SEAL,
                                 borderWidth = 2,
                                 borderColor = C_SEAL,
-                                borderRadius = 2,
-                                paddingHorizontal = 5,
-                                paddingVertical = 1,
+                                borderRadius = 3,
+                                paddingHorizontal = 8,
+                                paddingVertical = 2,
                                 rotate = 4,
                             },
                         },
@@ -870,12 +878,12 @@ function CreateUI()
                         width = "100%",
                         flexDirection = "row",
                         alignItems = "center",
-                        paddingHorizontal = 10,
-                        paddingVertical = 6,
+                        paddingHorizontal = 14,
+                        paddingVertical = 10,
                         backgroundColor = { 226, 208, 172, 255 },
                         borderWidth = 1,
                         borderColor = { 150, 118, 78, 160 },
-                        borderRadius = 3,
+                        borderRadius = 4,
                         children = { sellOrderLabel },
                     },
                     UI.Panel {
@@ -886,18 +894,18 @@ function CreateUI()
                     UI.Panel {
                         width = "100%",
                         flexDirection = "row",
-                        gap = 18,
+                        gap = 22,
                         children = {
                             -- 左栏：台面上的菜
                             UI.Panel {
                                 flexGrow = 3,
                                 flexBasis = 0,
                                 flexDirection = "column",
-                                gap = 8,
+                                gap = 10,
                                 children = {
                                     UI.Label {
                                         text = "台面上的菜（顾客点的高亮）",
-                                        fontSize = 11,
+                                        fontSize = 13,
                                         fontColor = C_INK_SOFT,
                                     },
                                     sellNoDishLabel,
@@ -915,18 +923,18 @@ function CreateUI()
                                 flexGrow = 2,
                                 flexBasis = 0,
                                 flexDirection = "column",
-                                gap = 10,
+                                gap = 14,
                                 children = {
                                     UI.Label {
                                         text = "顾客的餐托盘",
-                                        fontSize = 11,
+                                        fontSize = 13,
                                         fontColor = C_INK_SOFT,
                                     },
                                     sellTray,
                                     UI.Panel {
                                         flexDirection = "row",
                                         alignItems = "center",
-                                        gap = 8,
+                                        gap = 10,
                                         children = {
                                             sellRiceTag,
                                             UI.Panel { flexGrow = 1 },
@@ -947,21 +955,21 @@ function CreateUI()
                         width = "100%",
                         flexDirection = "row",
                         alignItems = "center",
-                        gap = 12,
+                        gap = 14,
                         children = {
                             UI.Label {
                                 text = "点台面上的菜装盘，选好米饭后交给顾客",
-                                fontSize = 11,
+                                fontSize = 12,
                                 fontColor = C_INK_SOFT,
                                 flexGrow = 1,
                                 flexShrink = 1,
                             },
                             UI.Button {
                                 text = "收起",
-                                fontSize = 13,
-                                width = 96,
-                                height = 36,
-                                borderRadius = 3,
+                                fontSize = 15,
+                                width = 132,
+                                height = 46,
+                                borderRadius = 4,
                                 borderWidth = 2,
                                 borderColor = C_INK_LINE,
                                 backgroundColor = { 232, 216, 185, 255 },
@@ -1192,14 +1200,22 @@ RefreshSellPanel = function()
         if ref ~= nil then
             local dish = dishBySlot[i]
             if dish == nil then
-                ref.card:SetVisible(false)
+                -- 空槽也保留一张卡位，网格不会塌陷，玩家能看出这里还能放菜
+                ref.card:SetVisible(true)
                 sellSlotNames_[i] = nil
+                ref.name:SetText("空位")
+                ref.image:SetStyle({ backgroundImage = nil, backgroundColor = { 214, 200, 172, 120 } })
+                ref.card:SetStyle({
+                    backgroundColor = { 224, 210, 180, 150 },
+                    borderColor = { 150, 130, 100, 80 },
+                })
+                ref.badge:SetVisible(false)
             else
                 ref.card:SetVisible(true)
                 sellSlotNames_[i] = dish.name
                 sellSlotImages_[i] = dish.image
                 ref.name:SetText(dish.name)
-                ref.image:SetStyle({ backgroundImage = dish.image })
+                ref.image:SetStyle({ backgroundImage = dish.image, backgroundColor = nil })
                 -- 顾客点的菜高亮，其它菜只陈列
                 local wanted = CUSTOMER_WANTS[dish.name] == true
                 ref.card:SetStyle({
@@ -1586,4 +1602,13 @@ function HandleCamera(dt)
     pos.y = EYE_HEIGHT
     cameraNode_.position = pos
     lastPos_ = pos
+end
+
+-- [临时调试] 供 -- 截图验证售卖面板布局，验证后删除
+function DebugOpenSellPanel()
+    OpenSellPanel()
+    cameraNode_.position = Vector3(9.6, 1.7, 0.2)
+    yaw_ = 90.0
+    pitch_ = -3.0
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 end
