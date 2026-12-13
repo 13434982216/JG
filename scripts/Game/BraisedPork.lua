@@ -62,7 +62,7 @@ local hookParent_
 local plate_ = nil
 local PLATE_TIME = 0.38
 -- 盘内切块排成网格：列距大于块长、行距大于块粗，切块之间始终留缝，不连成一根
-local PLATE_COL_STEP = 0.100
+local PLATE_COL_STEP = 0.094
 local PLATE_ROW_STEP = 0.100
 local PLATE_MAX_COLS = 5
 -- 切块在餐盘局部坐标里的中心高度（盘底上表面 + 半个切块）
@@ -80,7 +80,7 @@ local chop_ = nil
 local RISE_TIME = 0.45
 local FLY_TIME = 0.9
 -- 一只整猪脚总共剁成几节，以及身体在模型局部坐标里的长度
-local CHOP_SEGMENTS = 4
+local CHOP_SEGMENTS = 5
 local chopLinger_ = 0.0
 local CHOP_SOUND_PATH = "audio/sfx/chop_trotter.mp3"
 -- 切块被剁下后立刻横向甩离剩余身体，读起来才是“一刀两断”
