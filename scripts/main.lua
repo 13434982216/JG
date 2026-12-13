@@ -59,6 +59,7 @@ local hookButton_
 local placeButton_
 ---@type Button|nil
 local leaveButton_
+local leaveLabel_ = ""
 local wasPlaced_ = false
 local chopPanelVisible_ = true
 local chopButtonVisible_ = true
@@ -1631,11 +1632,8 @@ function UpdateTrayPhase(dt)
     wasPlaced_ = placedNow
 
     local _, _, chopActive = Restaurant.GetChopProgress()
-    -- 剁完（且不在落刀动画中）自动把切块收进餐盘，案板空出来可以继续勾下一只
-    if focusMode_ == "in" and not chopActive and Restaurant.ChoppedPieceCount() > 0 then
-        Restaurant.PlateTrotter()
-    end
-    -- 已经离开聚焦（没有「离开」可点）时，菜板上的切块自动装盘并端起
+    -- 剁好的切块一直留在菜板上，玩家点「离开」时才装盘端走；
+    -- 只在聚焦已结束（没有「离开」可点）时兜底收进餐盘，避免切块滞留在案板上
     if focusMode_ == nil and Restaurant.ChoppedPieceCount() > 0 then
         Restaurant.PlateTrotter()
     end
@@ -1643,9 +1641,15 @@ function UpdateTrayPhase(dt)
         print("[清馨] 端起了剁好的猪脚")
     end
 
-    -- 右下角「离开」只在聚焦时出现；端盘时换成「放下」手动落槽
+    -- 右下角「离开」只在聚焦时出现；案板上有剁好的切块时说明离开即装盘
     if leaveButton_ ~= nil then
-        leaveButton_:SetVisible(focusMode_ == "in")
+        local focused = focusMode_ == "in"
+        leaveButton_:SetVisible(focused)
+        local label = (focused and Restaurant.ChoppedPieceCount() > 0) and "装盘离开" or "← 回去"
+        if leaveLabel_ ~= label then
+            leaveLabel_ = label
+            leaveButton_:SetText(label)
+        end
     end
 
     local carrying = Tray.IsCarried()

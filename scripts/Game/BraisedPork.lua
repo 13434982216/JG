@@ -714,6 +714,10 @@ end
 --- 是否还能再勾一只猪脚（锅里还有、且没有正在勾取的）
 ---@return boolean
 function BraisedPork.CanHook()
+    -- 菜板上还有剁好的切块时不再勾新猪脚：等玩家点「离开」装盘后再勾
+    if BraisedPork.ChoppedPieceCount() > 0 then
+        return false
+    end
     local hasPot = false
     for _, e in ipairs(trotters_) do
         if e.state == "moving" or e.state == "board" then
@@ -1033,32 +1037,39 @@ local function SpawnSegment(entry, boardTop)
     }
 end
 
---- 最后一节留在案板上不再剁：原地转成可装盘的切块（与剩余身体完全重合）
+--- 把剩余还没剁下的各节原地转成切块（与剩余身体完全重合）。
+--- 剁完最后一刀时只补最后一节；剁到一半就离开时把剩下的几节一起补上。
 ---@param entry BraisedTrotterEntry
-local function ClaimRemainingSegment(entry)
+---@param fromIndex integer 从第几节开始补（1 为蹄尖段，CHOP_SEGMENTS 为切口端段）
+local function ClaimRemainingSegments(entry, fromIndex)
     local parent = hookParent_
-    local prop = pieceProps_[CHOP_SEGMENTS]
     local mats = materials_
-    if parent == nil or prop == nil or mats == nil then
+    if parent == nil or mats == nil then
         return
     end
     local node = entry.node
     local axis = node.rotation * Vector3(0.0, 1.0, 0.0)
     local base = node.position
     local baseScale = node.scale.x
-    local y1 = LENGTH * (1.0 - (CHOP_SEGMENTS - 1) / CHOP_SEGMENTS)
-    local y0 = 0.0
-    local centerLocal = (y0 + y1) * 0.5
-    local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(CHOP_SEGMENTS))
-    piece:AddTag("NoStaticMerge")
-    piece.scale = Vector3(baseScale, baseScale, baseScale)
-    piece.position = Vector3(base.x + axis.x * centerLocal * baseScale, base.y,
-        base.z + axis.z * centerLocal * baseScale)
-    piece.rotation = node.rotation
-    PropBuilder.Attach(piece, prop, mats)
+    for index = fromIndex, CHOP_SEGMENTS do
+        local prop = pieceProps_[index]
+        if prop ~= nil then
+            local y1 = LENGTH * (1.0 - (index - 1) / CHOP_SEGMENTS)
+            local y0 = LENGTH * (1.0 - index / CHOP_SEGMENTS)
+            local centerLocal = (y0 + y1) * 0.5
+            local piece = parent:CreateChild(
+                "ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(index))
+            piece:AddTag("NoStaticMerge")
+            piece.scale = Vector3(baseScale, baseScale, baseScale)
+            piece.position = Vector3(base.x + axis.x * centerLocal * baseScale, base.y,
+                base.z + axis.z * centerLocal * baseScale)
+            piece.rotation = node.rotation
+            PropBuilder.Attach(piece, prop, mats)
+        end
+    end
 end
 
---- 离开剁切台时清理案板：没剁过的原样放回锅里，剁了一半的把剩余补成切块
+--- 离开剁切台时清理案板：没剁过的原样放回锅里，剁了一半的把剩余各节补成切块
 function BraisedPork.ResetBoardTrotters()
     for _, e in ipairs(trotters_) do
         if e.state == "board" then
@@ -1069,7 +1080,7 @@ function BraisedPork.ResetBoardTrotters()
                 SetTrotterStage(e, 0)
                 e.node:SetDeepEnabled(true)
             else
-                ClaimRemainingSegment(e)
+                ClaimRemainingSegments(e, e.chops + 1)
                 e.node:SetDeepEnabled(false)
                 e.state = "done"
             end
@@ -1206,7 +1217,7 @@ function BraisedPork.Update(dt)
                     -- 剁完第 CHOP_SEGMENTS-1 刀后只剩最后一节：它留在案板上不再剁，
                     -- 原地转成切块，和剁下的前几块凑成 CHOP_SEGMENTS 块
                     if entry.chops >= CHOP_SEGMENTS - 1 then
-                        ClaimRemainingSegment(entry)
+                        ClaimRemainingSegments(entry, CHOP_SEGMENTS)
                         node:SetDeepEnabled(false)
                         entry.state = "done"
                         chopLinger_ = 0.9
