@@ -522,8 +522,8 @@ function CreateUI()
     local sellDishCardList = {}
     for i = 1, SELL_SLOT_COUNT do
         local image = UI.Panel {
-            width = 52,
-            height = 52,
+            width = 48,
+            height = 48,
             borderRadius = 4,
             borderWidth = 1,
             borderColor = C_INK_LINE,
@@ -550,7 +550,7 @@ function CreateUI()
             right = 3,
         }
         local card = UI.Panel {
-            width = 88,
+            width = 82,
             height = 88,
             flexDirection = "column",
             alignItems = "center",
@@ -741,8 +741,8 @@ function CreateUI()
         position = "absolute",
         left = 24,
         top = 56,
-        width = 320,
-        height = "88%",
+        width = 480,
+        height = "76%",
         padding = 12,
         flexDirection = "column",
         gap = 9,
