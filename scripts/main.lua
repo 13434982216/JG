@@ -24,22 +24,24 @@ local CONFIG = {
     MouseSensitivity = 0.12,
 }
 
--- UI 材料：做旧点菜单纸 + 红搪瓷牌 + 木质小牌，统一成店里的实体道具感
-local UI_PAPER = "image/ui_paper_20261211183136.png"
+-- 像素风 UI：深蓝灰实色面板 + 单一琥珀强调色
+local PixelUI = require("Game.PixelUI")
+local P = PixelUI.COL
 -- 米饭团素材（透明背景），放进出餐单的饭格
 local UI_RICE_SCOOP = "image/ui_rice_scoop.png"
-local C_PAPER = { 236, 221, 190, 252 }
-local C_PAPER_HOVER = { 246, 234, 207, 254 }
-local C_PAPER_DOWN = { 214, 196, 162, 254 }
-local C_INK = { 44, 29, 16, 255 }
-local C_INK_SOFT = { 99, 71, 46, 235 }
-local C_INK_LINE = { 122, 87, 52, 240 }
-local C_SEAL = { 162, 44, 31, 252 }
-local C_SEAL_HOVER = { 184, 58, 41, 252 }
-local C_SEAL_DOWN = { 132, 33, 23, 252 }
-local C_ENAMEL_RIM = { 245, 229, 197, 240 }
-local SHADOW_PAPER = { { x = 0, y = 5, blur = 0, spread = 0, color = { 18, 11, 6, 120 } } }
-local SHADOW_BUTTON = { { x = 0, y = 5, blur = 0, spread = 0, color = { 18, 11, 6, 135 } } }
+-- 兼容旧刷新代码里的颜色名：全部落到像素色板
+local C_PAPER = P.panel
+local C_PAPER_HOVER = P.panelHi
+local C_PAPER_DOWN = P.panelDark
+local C_INK = P.text
+local C_INK_SOFT = P.dim
+local C_INK_LINE = P.border
+local C_SEAL = P.amber
+local C_SEAL_HOVER = P.amberHi
+local C_SEAL_DOWN = P.amberLo
+local C_ENAMEL_RIM = P.amberHi
+local SHADOW_PAPER = PixelUI.BEVEL
+local SHADOW_BUTTON = PixelUI.BEVEL
 
 local EYE_HEIGHT = 1.7
 ---@type Widget[]
@@ -84,11 +86,12 @@ local coinLabel_
 local dayRevenueLabel_
 ---@type Label|nil
 local dayTargetLabel_
----@type Panel|nil
-local dayProgressFill_
+---@type Panel[]
+local dayProgressSegs_ = {}
 
 ---@class DishChipRef
 ---@field root Panel
+---@field photo Panel
 ---@field count Label
 ---@type DishChipRef[]
 local dishChips_ = {}
@@ -161,10 +164,12 @@ local sellPanel_
 ---@type Label|nil
 local sellNoDishLabel_
 ---@type Label|nil
+local sellTotalLabel_
+---@type Label|nil
 local sellRiceTag_
----@type Panel|nil
+---@type Button|nil
 local sellRiceLessBtn_
----@type Panel|nil
+---@type Button|nil
 local sellRiceMoreBtn_
 local sellPanelOpen_ = false
 ---@type string|nil
@@ -229,6 +234,9 @@ end
 
 --- 根据订单与顾客状态刷新收银按钮
 local function RefreshServeButton()
+    if sellTotalLabel_ ~= nil then
+        sellTotalLabel_:SetText("¥" .. tostring(OrderTotal()))
+    end
     if sellServeButton_ == nil then
         return
     end
@@ -259,12 +267,15 @@ local function RefreshDayHUD()
     if dayTargetLabel_ ~= nil then
         dayTargetLabel_:SetText("/ ¥" .. tostring(target))
     end
-    if dayProgressFill_ ~= nil then
+    if #dayProgressSegs_ > 0 then
         local pct = 0
         if target > 0 then
             pct = math.min(100, math.floor(todayRevenue_ * 100 / target + 0.5))
         end
-        dayProgressFill_:SetStyle({ width = tostring(pct) .. "%" })
+        local filled = math.floor(pct * #dayProgressSegs_ / 100 + 0.5)
+        for i, seg in ipairs(dayProgressSegs_) do
+            seg:SetStyle({ backgroundColor = (i <= filled) and P.amber or P.recess })
+        end
     end
 end
 
@@ -309,8 +320,8 @@ local function RefreshDishChips()
                 ref.root:SetVisible(false)
             else
                 ref.root:SetVisible(true)
-                ref.root:SetStyle({ backgroundImage = group.image })
-                ref.count:SetText("×" .. tostring(group.count))
+                ref.photo:SetStyle({ backgroundImage = group.image })
+                ref.count:SetText(tostring(group.count))
             end
         end
     end
@@ -335,7 +346,7 @@ local function UpdateDayHUD(dt)
             dayTimerText_ = text
             dayTimerLabel_:SetText(text)
             dayTimerLabel_:SetStyle({
-                fontColor = (remain <= 10) and { 190, 46, 30, 255 } or C_INK,
+                fontColor = (remain <= 10) and P.amberHi or P.amber,
             })
         end
     end
@@ -376,14 +387,7 @@ local rainMaterial_
 function Start()
     graphics.windowTitle = CONFIG.Title
 
-    UI.Init({
-        fonts = {
-            { family = "sans", weights = {
-                normal = "Fonts/MiSans-Regular.ttf",
-            } },
-        },
-        scale = UI.Scale.DEFAULT,
-    })
+    PixelUI.Init()
 
     CreateScene()
     SetupCamera()
@@ -471,140 +475,107 @@ function SetupCamera()
 end
 
 function CreateUI()
-    -- 剁猪脚进度：一节一个刻度
+    ---@param children Widget[]
+    ---@param gap? number
+    ---@return Panel
+    local function Row(children, gap)
+        return UI.Panel {
+            width = "100%",
+            flexDirection = "row",
+            alignItems = "center",
+            gap = gap or 0,
+            children = children,
+        }
+    end
+
+    ---@return Panel
+    local function Spacer()
+        return UI.Panel { flexGrow = 1 }
+    end
+
+    ---@param text string
+    ---@param size number
+    ---@param color table
+    ---@param extra? table
+    ---@return Label
+    local function Txt(text, size, color, extra)
+        return PixelUI.Label(text, size, color, extra)
+    end
+
+    -- ===== 剁猪脚进度：一节一个像素格 =====
     local _, chopTotal = Restaurant.GetChopProgress()
     local chopPipChildren = {}
     chopPips_ = {}
     for i = 1, math.max(3, chopTotal) do
         local pip = UI.Panel {
-            height = 9,
             flexGrow = 1,
-            borderRadius = 1,
-            backgroundColor = { 232, 216, 185, 255 },
-            borderWidth = 1,
-            borderColor = { 150, 112, 70, 210 },
-            pointerEvents = "none",
-            transition = "backgroundColor 0.16s easeOut, borderColor 0.16s easeOut",
+            height = 12,
+            backgroundColor = P.panelDark,
+            borderWidth = 2,
+            borderColor = P.border,
         }
         chopPipChildren[i] = pip
         chopPips_[i] = pip
     end
     chopFilled_ = -1
 
-    -- 左侧食材详情卡：紧凑卡片（食材图 + 说明 + 逐节进度）
-    chopProgressLabel_ = UI.Label {
-        text = string.format("0/%d 节", chopTotal),
-        fontSize = 11,
-        fontColor = C_INK,
-    }
+    chopProgressLabel_ = Txt(string.format("0/%d 节", chopTotal), 12, P.text)
+
     local chopPanel = UI.Panel {
         id = "chopPanel",
         position = "absolute",
         left = 24,
-        top = 208,
-        width = 224,
-        padding = 10,
+        bottom = 24,
+        width = 372,
+        padding = 12,
         flexDirection = "column",
-        gap = 8,
-        backgroundColor = C_PAPER,
-        backgroundImage = UI_PAPER,
-        backgroundFit = "cover",
-        borderColor = C_INK_LINE,
+        gap = 10,
+        backgroundColor = P.panel,
         borderWidth = 2,
-        borderRadius = 4,
-        rotate = -1.5,
+        borderColor = P.border,
+        boxShadow = PixelUI.BEVEL,
         opacity = 0,
         translateX = -16,
-        transition = "opacity 0.22s easeOut, translateX 0.22s easeOut",
-        boxShadow = SHADOW_PAPER,
         children = {
-            UI.Panel {
-                flexDirection = "row",
-                alignItems = "center",
-                gap = 10,
-                children = {
-                    UI.Panel {
-                        width = 64,
-                        height = 64,
-                        borderRadius = 2,
-                        borderWidth = 2,
-                        borderColor = C_INK_LINE,
-                        backgroundImage = "image/ingredient_trotter_20261211111422.png",
-                        backgroundFit = "cover",
-                    },
-                    UI.Panel {
-                        flexGrow = 1,
-                        flexShrink = 1,
-                        flexDirection = "column",
-                        gap = 2,
-                        children = {
-                            UI.Label {
-                                text = "卤猪脚",
-                                fontSize = 16,
-                                fontWeight = "bold",
-                                fontColor = C_INK,
-                                letterSpacing = 1,
-                            },
-                            UI.Label {
-                                text = "猪前蹄，老卤浸透",
-                                fontSize = 10,
-                                fontColor = C_INK_SOFT,
-                            },
-                            UI.Label {
-                                text = "上案板，一节节剁开",
-                                fontSize = 10,
-                                fontColor = C_INK_SOFT,
-                                width = "100%",
-                                whiteSpace = "normal",
-                            },
-                        },
+            Row({
+                UI.Panel {
+                    width = 72,
+                    height = 72,
+                    backgroundImage = "image/ingredient_trotter_20261211111422.png",
+                    backgroundFit = "cover",
+                    backgroundColor = P.panelDark,
+                    borderWidth = 2,
+                    borderColor = P.border,
+                    boxShadow = PixelUI.BEVEL_RECESS,
+                },
+                UI.Panel {
+                    flexGrow = 1,
+                    flexShrink = 1,
+                    flexDirection = "column",
+                    gap = 3,
+                    children = {
+                        Txt("卤猪脚", 20, P.text),
+                        Txt("猪前蹄，老卤浸透", 12, P.dim),
+                        Txt("上案板，一节节剁开", 12, P.dim),
                     },
                 },
-            },
-            UI.Panel {
-                flexDirection = "row",
-                alignItems = "center",
-                gap = 8,
-                children = {
-                    UI.Panel {
-                        flexGrow = 1,
-                        flexShrink = 1,
-                        height = 14,
-                        padding = 3,
-                        flexDirection = "row",
-                        gap = 3,
-                        backgroundColor = { 206, 186, 148, 255 },
-                        borderRadius = 1,
-                        borderWidth = 1,
-                        borderColor = { 132, 96, 58, 220 },
-                        pointerEvents = "none",
-                        children = chopPipChildren,
-                    },
-                    chopProgressLabel_,
+            }, 12),
+            Row({
+                UI.Panel {
+                    flexGrow = 1,
+                    flexShrink = 1,
+                    height = 20,
+                    padding = 3,
+                    flexDirection = "row",
+                    gap = 3,
+                    backgroundColor = P.recess,
+                    borderWidth = 2,
+                    borderColor = P.border,
+                    boxShadow = PixelUI.BEVEL_RECESS,
+                    children = chopPipChildren,
                 },
-            },
-            -- 红色“卤”字印章，给纸卡一个手盖的落款
-            UI.Panel {
-                position = "absolute",
-                right = 9,
-                top = 9,
-                width = 26,
-                height = 26,
-                borderWidth = 2,
-                borderColor = C_SEAL,
-                borderRadius = 2,
-                rotate = 8,
-                justifyContent = "center",
-                alignItems = "center",
-                pointerEvents = "none",
-                children = {
-                    UI.Label {
-                        text = "卤",
-                        fontSize = 14,
-                        fontColor = C_SEAL,
-                    },
-                },
-            },
+                chopProgressLabel_,
+            }, 10),
         },
     }
     chopPanel_ = chopPanel
@@ -612,75 +583,71 @@ function CreateUI()
     chopPanelVisible_ = false
     chopLabelFilled_ = -1
 
-    -- ===== 左上角经营 HUD：天数 / 倒计时 / 当日目标 / 现有菜量 =====
-    dayLabel_ = UI.Label {
-        text = "第 " .. tostring(dayNumber_) .. " 天",
-        fontSize = 13,
-        fontWeight = "bold",
-        fontColor = C_INK,
-        letterSpacing = 1,
+    -- ===== 左上角经营 HUD =====
+    dayLabel_ = Txt("第 " .. tostring(dayNumber_) .. " 天", 18, P.text)
+    dayTimerLabel_ = Txt("01:00", 18, P.amber)
+    coinLabel_ = Txt("¥" .. tostring(coins_), 20, P.amber)
+    dayRevenueLabel_ = Txt("¥" .. tostring(todayRevenue_), 22, P.amber)
+    dayTargetLabel_ = Txt("/ ¥" .. tostring(DailyTarget(dayNumber_)), 13, P.dim)
+
+    -- 分段进度条：12 个像素格
+    local daySegChildren = {}
+    dayProgressSegs_ = {}
+    for i = 1, 12 do
+        local seg = UI.Panel {
+            flexGrow = 1,
+            height = "100%",
+            backgroundColor = P.recess,
+        }
+        daySegChildren[i] = seg
+        dayProgressSegs_[i] = seg
+    end
+    local dayBar = UI.Panel {
+        width = "100%",
+        height = 18,
+        flexDirection = "row",
+        gap = 2,
+        padding = 3,
+        backgroundColor = P.recess,
+        borderWidth = 2,
+        borderColor = P.border,
+        boxShadow = PixelUI.BEVEL_RECESS,
+        children = daySegChildren,
     }
-    dayTimerLabel_ = UI.Label {
-        text = "01:00",
-        fontSize = 13,
-        fontColor = C_INK,
-        letterSpacing = 1,
-    }
-    coinLabel_ = UI.Label {
-        text = "¥" .. tostring(coins_),
-        fontSize = 14,
-        fontWeight = "bold",
-        fontColor = { 152, 98, 20, 255 },
-        letterSpacing = 1,
-    }
-    dayRevenueLabel_ = UI.Label {
-        text = "¥" .. tostring(todayRevenue_),
-        fontSize = 17,
-        fontWeight = "bold",
-        fontColor = C_SEAL,
-        letterSpacing = 1,
-    }
-    dayTargetLabel_ = UI.Label {
-        text = "/ ¥" .. tostring(DailyTarget(dayNumber_)),
-        fontSize = 10,
-        fontColor = C_INK_SOFT,
-        letterSpacing = 0.5,
-    }
-    dayProgressFill_ = UI.Panel {
-        width = "0%",
-        height = "100%",
-        borderRadius = 3,
-        backgroundColor = C_SEAL,
-    }
+
     local dishChipChildren = {}
     dishChips_ = {}
     for i = 1, MAX_DISH_CHIPS do
+        local photo = UI.Panel {
+            width = 44,
+            height = 44,
+            backgroundFit = "cover",
+        }
         local count = UI.Label {
             text = "",
             fontSize = 10,
-            fontColor = C_PAPER,
-            backgroundColor = { 30, 20, 12, 225 },
-            borderRadius = 2,
-            paddingHorizontal = 3,
+            fontColor = P.text,
+            backgroundColor = P.border,
+            paddingHorizontal = 2,
             position = "absolute",
-            right = 1,
-            bottom = 1,
+            right = 0,
+            bottom = 0,
         }
         local chip = UI.Panel {
-            width = 30,
-            height = 30,
-            borderRadius = 3,
-            borderWidth = 1,
-            borderColor = C_INK_LINE,
-            backgroundColor = { 214, 200, 172, 255 },
-            backgroundFit = "cover",
-            children = { count },
+            width = 52,
+            height = 52,
+            backgroundColor = P.panelDark,
+            borderWidth = 2,
+            borderColor = P.border,
+            boxShadow = PixelUI.BEVEL_RECESS,
+            justifyContent = "center",
+            alignItems = "center",
+            children = { photo, count },
         }
         chip:SetVisible(false)
         dishChipChildren[i] = chip
-        dishChips_[i] = { root = chip, count = count }
+        dishChips_[i] = { root = chip, photo = photo, count = count }
     end
-    -- 固定 4 × 2 两行，避免 flexWrap 在窄屏上把图标挤成一长串
     local chipRows = {}
     for row = 1, 2 do
         local rowChildren = {}
@@ -690,220 +657,121 @@ function CreateUI()
                 rowChildren[#rowChildren + 1] = dishChipChildren[index]
             end
         end
-        chipRows[#chipRows + 1] = UI.Panel {
-            flexDirection = "row",
-            gap = 4,
-            children = rowChildren,
-        }
+        chipRows[#chipRows + 1] = Row(rowChildren, 6)
     end
+
     local dayHud = UI.Panel {
         id = "dayHud",
         position = "absolute",
-        left = 16,
-        top = 16,
-        width = 210,
-        padding = 10,
+        left = 24,
+        top = 24,
+        width = 336,
+        padding = 14,
         flexDirection = "column",
-        gap = 6,
-        backgroundColor = C_PAPER,
-        backgroundImage = UI_PAPER,
-        backgroundFit = "cover",
+        gap = 8,
+        backgroundColor = P.panel,
         borderWidth = 2,
-        borderColor = C_INK_LINE,
-        borderRadius = 4,
-        boxShadow = SHADOW_PAPER,
+        borderColor = P.border,
+        boxShadow = PixelUI.BEVEL,
         children = {
-            UI.Panel {
-                flexDirection = "row",
-                alignItems = "center",
-                children = {
-                    dayLabel_,
-                    UI.Panel { flexGrow = 1 },
-                    dayTimerLabel_,
-                },
-            },
-            -- 累计金币：跨天保留，不会像当日进度那样清零
-            UI.Panel {
-                flexDirection = "row",
-                alignItems = "center",
-                children = {
-                    UI.Label {
-                        text = "金币",
-                        fontSize = 10,
-                        fontColor = C_INK_SOFT,
-                        letterSpacing = 0.5,
-                    },
-                    UI.Panel { flexGrow = 1 },
-                    coinLabel_,
-                },
-            },
-            UI.Panel {
-                flexDirection = "row",
-                alignItems = "center",
-                children = {
-                    UI.Label {
-                        text = "今日收入",
-                        fontSize = 10,
-                        fontColor = C_INK_SOFT,
-                        letterSpacing = 0.5,
-                    },
-                    UI.Panel { flexGrow = 1 },
-                    dayRevenueLabel_,
-                    dayTargetLabel_,
-                },
-            },
-            UI.Panel {
-                width = "100%",
-                height = 6,
-                borderRadius = 3,
-                backgroundColor = { 206, 186, 148, 255 },
-                borderWidth = 1,
-                borderColor = { 150, 118, 78, 150 },
-                overflow = "hidden",
-                children = { dayProgressFill_ },
-            },
-            UI.Panel {
-                width = "100%",
-                flexDirection = "row",
-                alignItems = "center",
-                gap = 6,
-                children = {
-                    UI.Label {
-                        text = "现有菜量",
-                        fontSize = 10,
-                        fontColor = C_INK_SOFT,
-                        letterSpacing = 0.5,
-                    },
-                    UI.Panel {
-                        flexGrow = 1,
-                        height = 1,
-                        backgroundColor = { 122, 87, 52, 90 },
-                    },
-                },
-            },
-            UI.Panel {
-                width = "100%",
-                flexDirection = "column",
-                gap = 4,
-                children = chipRows,
-            },
+            Row({ dayLabel_, Spacer(), dayTimerLabel_ }),
+            PixelUI.Divider(),
+            Row({ Txt("金币", 12, P.dim), Spacer(), coinLabel_ }),
+            Row({ Txt("今日收入", 12, P.dim), Spacer(), dayRevenueLabel_, dayTargetLabel_ }, 2),
+            dayBar,
+            Row({
+                Txt("现有菜量", 12, P.dim),
+                UI.Panel { flexGrow = 1, height = 2, backgroundColor = P.border },
+            }, 8),
+            chipRows[1],
+            chipRows[2],
         },
     }
 
     -- ===== 居中出餐单（售卖弹窗） =====
-    -- 弹窗按可用高度整体缩放：矮屏（手机横屏）缩字号与卡片，不出现滚动条
     local viewW, viewH = UI.GetViewportSize()
-    local uiScale = math.min(math.max(math.min(viewW / 1180.0, viewH / 760.0), 0.62), 1.15)
-    ---@param v number
-    ---@return number
-    local function S(v)
-        return math.floor(v * uiScale + 0.5)
-    end
 
-    local sellNoDishLabel = UI.Label {
-        text = "台面上还没有菜",
-        fontSize = S(12),
-        fontColor = C_INK_SOFT,
-    }
+    local sellNoDishLabel = Txt("台面上还没有菜", 12, P.dim)
     sellNoDishLabel_ = sellNoDishLabel
 
-    -- 台面上所有的菜：8 个餐槽各一张小卡，4×2 固定网格一次排满，不滚动
+    -- 台面上的菜：8 个餐槽各一张像素卡，菜品图用写实照片
     for i = 1, SELL_SLOT_COUNT do
         local image = UI.Panel {
-            width = S(80),
-            height = S(80),
-            maxWidth = "100%",
-            borderRadius = S(6),
-            borderWidth = 1,
-            borderColor = C_INK_LINE,
+            width = 112,
+            height = 78,
             backgroundFit = "cover",
+            backgroundColor = P.recess,
+            borderWidth = 2,
+            borderColor = P.border,
         }
         local nameLabel = UI.Label {
             text = "",
-            fontSize = S(13),
-            fontColor = C_INK,
+            fontSize = 13,
+            fontColor = P.text,
             textAlign = "center",
             whiteSpace = "normal",
             width = "100%",
         }
-        -- 菜价：压在菜品图左上角的小价签
         local priceLabel = UI.Label {
             text = "",
-            fontSize = S(10),
-            fontColor = C_INK,
-            backgroundColor = { 246, 236, 214, 235 },
-            borderRadius = 2,
-            paddingHorizontal = S(3),
+            fontSize = 12,
+            fontColor = P.amber,
             position = "absolute",
-            left = S(6),
-            top = S(6),
+            left = 6,
+            bottom = 4,
         }
         local badge = UI.Label {
             text = "点",
-            fontSize = S(10),
-            fontColor = C_SEAL,
-            borderWidth = 1,
-            borderColor = C_SEAL,
-            borderRadius = 2,
-            paddingHorizontal = S(3),
+            fontSize = 10,
+            fontColor = P.ink,
+            backgroundColor = P.amber,
+            paddingHorizontal = 3,
             position = "absolute",
-            top = S(4),
-            right = S(4),
+            top = 4,
+            right = 4,
         }
-        -- 置灰遮罩：顾客不要的菜整张压在下面，色相抽掉、压暗压淡
         local dim = UI.Panel {
             position = "absolute",
             width = "100%",
             height = "100%",
-            borderRadius = S(5),
-            backgroundColor = { 84, 78, 70, 108 },
+            backgroundColor = { 0, 0, 0, 150 },
         }
-        -- 已装盘：菜已放进顾客餐盘，卡片盖上印戳（不改菜色，只标状态）
         local platedMark = UI.Panel {
             position = "absolute",
             width = "100%",
             height = "100%",
-            borderRadius = S(5),
             justifyContent = "center",
             alignItems = "center",
             children = {
                 UI.Label {
                     text = "已装盘",
-                    fontSize = S(13),
-                    fontWeight = "bold",
-                    fontColor = { 248, 250, 242, 255 },
-                    letterSpacing = 1,
-                    paddingHorizontal = S(9),
-                    paddingVertical = S(3),
-                    borderRadius = 3,
-                    backgroundColor = { 46, 84, 54, 235 },
-                    borderWidth = 1,
-                    borderColor = { 214, 232, 206, 210 },
-                    rotate = -6,
+                    fontSize = 12,
+                    fontColor = P.ink,
+                    backgroundColor = P.amber,
+                    paddingHorizontal = 8,
+                    paddingVertical = 2,
                 },
             },
         }
         local card = UI.Panel {
             flexGrow = 1,
             flexBasis = 0,
-            maxWidth = S(132),
-            height = S(132),
+            maxWidth = 152,
+            height = 150,
             flexDirection = "column",
             alignItems = "center",
             justifyContent = "center",
-            gap = S(8),
-            paddingVertical = S(8),
-            paddingHorizontal = S(6),
-            borderRadius = S(5),
+            gap = 6,
+            paddingVertical = 6,
+            paddingHorizontal = 6,
+            backgroundColor = P.panelDark,
             borderWidth = 2,
-            borderColor = { 150, 130, 100, 120 },
-            backgroundColor = { 232, 216, 185, 255 },
+            borderColor = P.border,
             onClick = function()
                 local name = sellSlotNames_[i]
                 if name == nil or not CUSTOMER_WANTS[name] then
                     return
                 end
-                -- 同一道菜只装一次，顾客要几道就最多装几盘
                 for _, plated in ipairs(sellPlated_) do
                     if plated.name == name then
                         return
@@ -927,7 +795,6 @@ function CreateUI()
             platedMark = platedMark,
         }
     end
-    -- 固定 4 列 × 2 行，不依赖 flexWrap 的宽度推演，任何屏幕都是同一张网格
     ---@type Panel[]
     local sellDishRows = {}
     for row = 1, math.ceil(SELL_SLOT_COUNT / 4) do
@@ -940,95 +807,40 @@ function CreateUI()
         end
         sellDishRows[#sellDishRows + 1] = UI.Panel {
             flexDirection = "row",
-            gap = S(10),
+            gap = 8,
             children = rowCards,
         }
     end
     local sellDishGrid = UI.Panel {
         width = "100%",
         flexDirection = "column",
-        gap = S(10),
+        gap = 8,
         children = sellDishRows,
     }
 
-    -- 食堂不锈钢四格餐盘：约 35×26cm 的长方盘，上排三个菜格、下方一条通长饭格，
-    -- 四周一圈卷边，分格之间露出金属脊线，格底凹下去
-    -- 外圈卷边宽度（真实盘沿就是一圈窄卷边，太宽会变塑料托盘）
-    local TRAY_EDGE = S(7)
-    -- 井底到格壁的过渡带
-    local TRAY_WELL_PAD = S(4)
-    -- 分格之间露出的金属脊
-    local TRAY_RIDGE = S(6)
-
-    -- 单个方格：凹坑。填充时菜嵌在格底，空态显示提示字
+    -- 顾客餐托盘：像素凹槽格位
     ---@param hint string
-    ---@param extraChildren Panel[]|nil 饭格用：真实米饭团
-    ---@return Panel emptyWidget, Panel filledWidget, Panel imageWidget
+    ---@param extraChildren Panel[]|nil
+    ---@return Panel empty, Panel filled, Panel image
     local function MakeTraySlot(hint, extraChildren)
-        local emptyLabel = UI.Label {
-            text = hint,
-            fontSize = S(12),
-            fontColor = { 132, 130, 125, 225 },
-        }
-
-        -- 格底：凹坑深处不受光，整片压暗；靠近前沿的盘底才亮一点
         local empty = UI.Panel {
             width = "100%",
             height = "100%",
-            borderRadius = S(4),
-            backgroundGradient = {
-                type = "linear",
-                direction = "to-bottom",
-                from = { 148, 147, 144, 255 },
-                to = { 210, 208, 203, 255 },
-            },
-            boxShadow = {
-                { x = 0, y = S(4), blur = S(4), spread = 0, color = { 44, 48, 53, 200 }, inset = true },
-                { x = 0, y = S(-2), blur = S(2), spread = 0, color = { 255, 255, 255, 230 }, inset = true },
-            },
-            borderWidth = 1,
-            borderColor = { 120, 118, 113, 185 },
+            backgroundColor = P.recess,
+            borderWidth = 2,
+            borderColor = P.border,
+            boxShadow = PixelUI.BEVEL_RECESS,
             justifyContent = "center",
             alignItems = "center",
-            children = { emptyLabel },
+            children = { UI.Label { text = hint, fontSize = 12, fontColor = P.dim } },
         }
-
-        -- 菜盛在格底，四周留一圈窄金属边（filled 的 padding）
         local image = UI.Panel {
             width = "100%",
             height = "100%",
-            borderRadius = S(5),
             backgroundFit = "cover",
-            -- 菜堆压在盘底上，下缘落一点影子
-            boxShadow = {
-                { x = 0, y = S(2), blur = S(3), spread = 0, color = { 40, 36, 30, 120 } },
-            },
+            backgroundColor = P.recess,
         }
-        -- 堆叠光：顶面受光偏亮、底部背光偏暗，平面图才读成一堆菜
-        local mound = UI.Panel {
-            position = "absolute",
-            width = "100%",
-            height = "100%",
-            borderRadius = S(5),
-            backgroundGradient = {
-                type = "linear",
-                direction = "to-bottom",
-                from = { 255, 255, 255, 62 },
-                to = { 0, 0, 0, 58 },
-            },
-        }
-        -- 格口压边：菜在凹格里的暗角
-        local shade = UI.Panel {
-            position = "absolute",
-            width = "100%",
-            height = "100%",
-            borderRadius = S(3),
-            boxShadow = {
-                { x = 0, y = S(3), blur = S(5), spread = 0, color = { 24, 28, 32, 130 }, inset = true },
-                { x = 0, y = S(-2), blur = S(2), spread = 0, color = { 255, 255, 255, 85 }, inset = true },
-            },
-        }
-        ---@type Panel[]
+        ---@type Widget[]
         local filledChildren = {}
         if extraChildren ~= nil then
             for _, child in ipairs(extraChildren) do
@@ -1036,18 +848,15 @@ function CreateUI()
             end
         else
             filledChildren[1] = image
-            filledChildren[2] = mound
         end
-        filledChildren[#filledChildren + 1] = shade
         local filled = UI.Panel {
             position = "absolute",
             width = "100%",
             height = "100%",
-            borderRadius = S(4),
-            backgroundColor = { 209, 207, 202, 255 },
-            borderWidth = 1,
-            borderColor = { 120, 118, 113, 175 },
-            padding = S(4),
+            padding = 4,
+            backgroundColor = P.panelDark,
+            borderWidth = 2,
+            borderColor = P.amber,
             justifyContent = "center",
             alignItems = "center",
             children = filledChildren,
@@ -1056,7 +865,6 @@ function CreateUI()
         return empty, filled, image
     end
 
-    -- 上排 3 个菜格
     ---@type Panel[]
     local sellSlotNodes = {}
     for i = 1, SELL_ORDER_COUNT do
@@ -1070,8 +878,6 @@ function CreateUI()
         }
     end
 
-    -- 饭格：空态显示「饭」，选中后铺一排真实米饭团（少量两团 / 多加三团）
-    -- 饭团彼此略微交叠，铺满通长饭格，才像食堂打的那份饭
     ---@param size number
     ---@param count integer
     ---@param overlap number
@@ -1080,14 +886,13 @@ function CreateUI()
         ---@type Panel[]
         local scoops = {}
         for i = 1, count do
-            -- 大小与高低略微错开，才像随手打的几勺，而不是排队的棋子
             local jitter = ((i * 7) % 5) * 0.02
             local scale = 1.0 - jitter
-            local lift = ((i * 3) % 4) * S(2)
+            local lift = ((i * 3) % 4) * 2
             scoops[#scoops + 1] = UI.Panel {
-                width = S(math.floor(size * scale + 0.5)),
-                height = S(math.floor(size * scale + 0.5)),
-                marginLeft = (i == 1) and 0 or -S(overlap),
+                width = math.floor(size * scale + 0.5),
+                height = math.floor(size * scale + 0.5),
+                marginLeft = (i == 1) and 0 or -overlap,
                 marginTop = lift,
                 backgroundImage = UI_RICE_SCOOP,
                 backgroundFit = "contain",
@@ -1100,8 +905,8 @@ function CreateUI()
             children = scoops,
         }
     end
-    local riceSlotSmall = MakeRiceRow(60, 2, 26)
-    local riceSlotLarge = MakeRiceRow(70, 3, 28)
+    local riceSlotSmall = MakeRiceRow(54, 2, 24)
+    local riceSlotLarge = MakeRiceRow(62, 3, 26)
     riceSlotSmall:SetVisible(false)
     riceSlotLarge:SetVisible(false)
     local riceEmpty, riceFilled = MakeTraySlot("饭", { riceSlotSmall, riceSlotLarge })
@@ -1110,36 +915,27 @@ function CreateUI()
     sellRiceSlotSmall_ = riceSlotSmall
     sellRiceSlotLarge_ = riceSlotLarge
 
-    -- 盘内凹井：格位之间的 gap 露出压出来的金属脊，四周留出过渡带
-    local sellTrayWell = UI.Panel {
+    local sellTray = UI.Panel {
         width = "100%",
-        height = "100%",
-        borderRadius = S(7),
-        backgroundGradient = {
-            type = "linear",
-            direction = "to-bottom-right",
-            from = { 170, 168, 163, 255 },
-            to = { 201, 199, 193, 255 },
-        },
-        boxShadow = {
-            -- 井壁投影，盘底低于盘沿
-            { x = 0, y = S(4), blur = S(6), spread = 0, color = { 40, 44, 49, 145 }, inset = true },
-            { x = 0, y = S(-2), blur = S(3), spread = 0, color = { 255, 255, 255, 165 }, inset = true },
-        },
-        padding = TRAY_WELL_PAD,
+        maxWidth = 340,
+        aspectRatio = 1.32,
+        alignSelf = "center",
+        padding = 10,
         flexDirection = "column",
-        gap = TRAY_RIDGE,
+        gap = 6,
+        backgroundColor = P.panelDark,
+        borderWidth = 2,
+        borderColor = P.border,
+        boxShadow = PixelUI.BEVEL,
         children = {
-            -- 上排三菜格
             UI.Panel {
                 width = "100%",
                 flexGrow = 3,
                 flexBasis = 0,
                 flexDirection = "row",
-                gap = TRAY_RIDGE,
+                gap = 6,
                 children = sellSlotNodes,
             },
-            -- 下方通长饭格
             UI.Panel {
                 width = "100%",
                 flexGrow = 2,
@@ -1149,128 +945,127 @@ function CreateUI()
         },
     }
 
-    -- 盘体：约 35×26cm 的不锈钢四格盘。外圈卷边、四角倒圆，
-    -- 上缘受光、下缘背光做出卷边厚度
-    local sellTray = UI.Panel {
-        width = "100%",
-        maxWidth = S(330),
-        aspectRatio = 1.32,
-        alignSelf = "center",
-        borderRadius = S(9),
-        backgroundGradient = {
-            type = "linear",
-            direction = "to-bottom-right",
-            from = { 233, 231, 226, 255 },
-            to = { 181, 179, 173, 255 },
-        },
-        borderWidth = S(2),
-        borderColor = { 128, 126, 120, 255 },
-        boxShadow = {
-            -- 落在台面上的投影
-            { x = 0, y = S(7), blur = S(5), spread = 0, color = { 16, 20, 24, 120 } },
-            -- 卷边顶面受光
-            { x = 0, y = S(2), blur = S(2), spread = 0, color = { 255, 255, 255, 230 }, inset = true },
-            -- 卷边下缘背光
-            { x = 0, y = S(-3), blur = S(4), spread = 0, color = { 96, 104, 112, 175 }, inset = true },
-            -- 卷边内侧的窄暗线，盘沿和盘底就此分开
-            { x = 0, y = 0, blur = S(3), spread = 0, color = { 70, 78, 86, 120 }, inset = true },
-        },
-        padding = TRAY_EDGE,
-        children = {
-            -- 卷边内侧压出来的一圈亮线，盘沿才有鼓起来的厚度
-            UI.Panel {
-                width = "100%",
-                height = "100%",
-                borderRadius = S(4),
-                borderWidth = S(2),
-                borderColor = { 255, 255, 255, 205 },
-                children = { sellTrayWell --[[@as Panel]] },
-            },
-        },
-    }
-
-    local sellRiceTag = UI.Label {
-        text = "米饭：未选",
-        fontSize = S(13),
-        fontColor = C_INK,
-    }
+    local sellRiceTag = Txt("米饭：未选", 13, P.text)
     sellRiceTag_ = sellRiceTag
 
-    local sellRiceLessBtn = UI.Panel {
-        width = S(92),
-        height = S(100),
-        borderRadius = S(5),
-        borderWidth = 1,
-        borderColor = C_INK_LINE,
-        backgroundColor = { 232, 216, 185, 255 },
-        flexDirection = "column",
-        justifyContent = "center",
-        alignItems = "center",
-        gap = S(5),
+    local sellRiceLessBtn = PixelUI.Button {
+        text = "少量",
+        width = 92,
+        height = 44,
+        fontSize = 13,
+        primary = false,
         onClick = function()
             sellRice_ = "less"
             RefreshSellPanel()
         end,
-        children = {
-            UI.Panel {
-                width = S(46),
-                height = S(34),
-                backgroundImage = UI_RICE_SCOOP,
-                backgroundFit = "contain",
-            },
-            UI.Label { text = "少量", fontSize = S(13), fontColor = C_INK },
-        },
     }
     sellRiceLessBtn_ = sellRiceLessBtn
-    local sellRiceMoreBtn = UI.Panel {
-        width = S(92),
-        height = S(100),
-        borderRadius = S(5),
-        borderWidth = 1,
-        borderColor = C_INK_LINE,
-        backgroundColor = { 232, 216, 185, 255 },
-        flexDirection = "column",
-        justifyContent = "center",
-        alignItems = "center",
-        gap = S(5),
+    local sellRiceMoreBtn = PixelUI.Button {
+        text = "多加",
+        width = 92,
+        height = 44,
+        fontSize = 13,
+        primary = false,
         onClick = function()
             sellRice_ = "more"
             RefreshSellPanel()
         end,
-        children = {
-            UI.Panel {
-                width = S(58),
-                height = S(44),
-                backgroundImage = UI_RICE_SCOOP,
-                backgroundFit = "contain",
-            },
-            UI.Label { text = "多加", fontSize = S(13), fontColor = C_INK },
-        },
     }
     sellRiceMoreBtn_ = sellRiceMoreBtn
 
-    -- 配齐菜和米饭后按此收银
-    local serveButton = UI.Button {
+    local serveButton = PixelUI.Button {
         id = "serveBtn",
         text = "收银",
-        fontSize = S(15),
-        letterSpacing = 1,
-        width = S(168),
-        height = S(46),
-        borderRadius = S(4),
-        borderWidth = 2,
-        borderColor = C_ENAMEL_RIM,
-        backgroundColor = C_SEAL,
-        hoverBackgroundColor = C_SEAL_HOVER,
-        pressedBackgroundColor = C_SEAL_DOWN,
-        disabledBackgroundColor = { 214, 196, 162, 255 },
-        textColor = C_PAPER,
-        disabledTextColor = { 128, 106, 80, 255 },
+        fontSize = 16,
+        width = 170,
+        height = 48,
+        primary = true,
         onClick = function()
             ServeOrder()
         end,
     }
     sellServeButton_ = serveButton
+
+    sellTotalLabel_ = Txt("¥0", 22, P.amber)
+
+    local customerRow = UI.Panel {
+        width = "100%",
+        flexDirection = "row",
+        alignItems = "center",
+        gap = 12,
+        padding = 10,
+        backgroundColor = P.panelDark,
+        borderWidth = 2,
+        borderColor = P.border,
+        children = {
+            UI.Panel {
+                width = 64,
+                height = 64,
+                backgroundColor = P.panelDark,
+                borderWidth = 2,
+                borderColor = P.border,
+                boxShadow = PixelUI.BEVEL_RECESS,
+                justifyContent = "center",
+                alignItems = "center",
+                children = {
+                    UI.Panel {
+                        width = 52,
+                        height = 52,
+                        backgroundImage = "image/px_customer_72.png",
+                        backgroundFit = "contain",
+                    },
+                },
+            },
+            UI.Label {
+                text = CUSTOMER_LINE,
+                fontSize = 14,
+                fontColor = P.text,
+                whiteSpace = "normal",
+                lineHeight = 1.4,
+                flexGrow = 1,
+                flexShrink = 1,
+            },
+        },
+    }
+
+    local sellBody = UI.Panel {
+        width = "100%",
+        flexGrow = 1,
+        flexDirection = "row",
+        gap = 14,
+        children = {
+            UI.Panel {
+                flexGrow = 3,
+                flexBasis = 0,
+                flexDirection = "column",
+                gap = 8,
+                children = {
+                    Txt("台面上的菜", 13, P.dim),
+                    sellNoDishLabel,
+                    UI.Panel { flexGrow = 1 },
+                    sellDishGrid,
+                    UI.Panel { flexGrow = 1 },
+                },
+            },
+            UI.Panel {
+                width = 2,
+                alignSelf = "stretch",
+                backgroundColor = P.border,
+            },
+            UI.Panel {
+                flexGrow = 2,
+                flexBasis = 0,
+                flexDirection = "column",
+                gap = 10,
+                children = {
+                    Txt("顾客的餐托盘", 13, P.dim),
+                    sellTray,
+                    UI.Panel { flexGrow = 1 },
+                    Row({ sellRiceTag, Spacer(), sellRiceLessBtn, sellRiceMoreBtn }, 10),
+                },
+            },
+        },
+    }
 
     local sellPanel = UI.Panel {
         id = "sellPanel",
@@ -1281,178 +1076,65 @@ function CreateUI()
         bottom = 0,
         justifyContent = "center",
         alignItems = "center",
+        backgroundColor = P.overlay,
         pointerEvents = "box-none",
         children = {
             UI.Panel {
-                width = math.min(S(1180), viewW - S(48)),
-                maxHeight = viewH - S(48),
+                width = math.min(1140, viewW - 48),
+                maxHeight = viewH - 48,
                 flexDirection = "column",
-                paddingHorizontal = S(26),
-                paddingVertical = S(20),
-                gap = S(14),
-                backgroundColor = C_PAPER,
-                backgroundImage = UI_PAPER,
-                backgroundFit = "cover",
-                borderWidth = 3,
-                borderColor = C_INK_LINE,
-                borderRadius = S(6),
-                boxShadow = SHADOW_PAPER,
+                padding = 18,
+                gap = 10,
+                backgroundColor = P.panel,
+                borderWidth = 2,
+                borderColor = P.border,
+                boxShadow = PixelUI.BEVEL,
                 children = {
-                    -- 抬头：出餐单 + 清馨印章
-                    UI.Panel {
-                        flexDirection = "row",
-                        alignItems = "center",
-                        gap = S(12),
-                        children = {
-                            UI.Label {
-                                text = "出餐单",
-                                fontSize = S(24),
-                                fontWeight = "bold",
-                                fontColor = C_INK,
-                                letterSpacing = 3,
-                            },
-                            UI.Panel { flexGrow = 1 },
-                            UI.Label {
-                                text = "清馨",
-                                fontSize = S(15),
-                                fontColor = C_SEAL,
-                                borderWidth = 2,
-                                borderColor = C_SEAL,
-                                borderRadius = 3,
-                                paddingHorizontal = S(8),
-                                paddingVertical = S(2),
-                                rotate = 4,
-                            },
+                    Row({
+                        Txt("出餐单", 26, P.text),
+                        UI.Panel {
+                            width = 40,
+                            height = 40,
+                            borderWidth = 2,
+                            borderColor = P.amber,
+                            backgroundColor = P.panelDark,
+                            justifyContent = "center",
+                            alignItems = "center",
+                            children = { Txt("卤", 18, P.amber) },
                         },
-                    },
-                    -- 顾客点单：头像 + 一句开口的对白，删掉原来重复的订单文字
-                    UI.Panel {
-                        width = "100%",
-                        flexDirection = "row",
-                        alignItems = "center",
-                        gap = S(10),
-                        paddingHorizontal = S(14),
-                        paddingVertical = S(8),
-                        backgroundColor = { 226, 208, 172, 255 },
-                        borderWidth = 1,
-                        borderColor = { 150, 118, 78, 160 },
-                        borderRadius = S(4),
-                        children = {
-                            UI.Panel {
-                                width = S(42),
-                                height = S(42),
-                                borderRadius = S(21),
-                                borderWidth = 2,
-                                borderColor = { 246, 236, 214, 255 },
-                                backgroundColor = { 210, 196, 166, 255 },
-                                backgroundImage = "image/customer_avatar.png",
-                                backgroundFit = "cover",
-                            },
-                            UI.Label {
-                                text = "“" .. CUSTOMER_LINE .. "”",
-                                fontSize = S(13),
-                                fontColor = C_INK,
-                                whiteSpace = "normal",
-                                lineHeight = 1.4,
-                                letterSpacing = 0.5,
-                                flexGrow = 1,
-                                flexShrink = 1,
-                            },
+                        Spacer(),
+                        PixelUI.Button {
+                            text = "X",
+                            width = 44,
+                            height = 44,
+                            fontSize = 16,
+                            primary = false,
+                            onClick = function()
+                                CloseSellPanel()
+                            end,
                         },
-                    },
-                    UI.Panel {
-                        height = 1,
-                        backgroundColor = { 122, 87, 52, 90 },
-                    },
-                    -- 双栏主体：左菜品网格，右顾客托盘与米饭
-                    UI.Panel {
-                        width = "100%",
-                        flexDirection = "row",
-                        gap = S(22),
-                        children = {
-                            -- 左栏：台面上的菜
-                            UI.Panel {
-                                flexGrow = 3,
-                                flexBasis = 0,
-                                flexDirection = "column",
-                                gap = S(10),
-                                children = {
-                                    UI.Label {
-                                        text = "台面上的菜",
-                                        fontSize = S(13),
-                                        fontColor = C_INK_SOFT,
-                                    },
-                                    sellNoDishLabel,
-                                    UI.Panel { flexGrow = 1 },
-                                    sellDishGrid,
-                                    UI.Panel { flexGrow = 1 },
-                                },
-                            },
-                            -- 竖分隔线
-                            UI.Panel {
-                                width = 1,
-                                alignSelf = "stretch",
-                                backgroundColor = { 122, 87, 52, 80 },
-                            },
-                            -- 右栏：顾客餐盘 + 米饭选择
-                            UI.Panel {
-                                flexGrow = 2,
-                                flexBasis = 0,
-                                flexDirection = "column",
-                                gap = S(12),
-                                children = {
-                                    UI.Label {
-                                        text = "顾客的餐托盘",
-                                        fontSize = S(13),
-                                        fontColor = C_INK_SOFT,
-                                    },
-                                    sellTray,
-                                    UI.Panel { flexGrow = 1 },
-                                    UI.Panel {
-                                        width = "100%",
-                                        flexDirection = "row",
-                                        alignItems = "center",
-                                        gap = S(10),
-                                        children = {
-                                            sellRiceTag,
-                                            UI.Panel { flexGrow = 1 },
-                                            sellRiceLessBtn,
-                                            sellRiceMoreBtn,
-                                        },
-                                    },
-                                },
-                            },
+                    }, 12),
+                    PixelUI.Divider(),
+                    customerRow,
+                    PixelUI.Divider(),
+                    sellBody,
+                    PixelUI.Divider(),
+                    Row({
+                        Txt("合计", 13, P.dim),
+                        sellTotalLabel_,
+                        Spacer(),
+                        PixelUI.Button {
+                            text = "收起",
+                            width = 132,
+                            height = 48,
+                            fontSize = 16,
+                            primary = false,
+                            onClick = function()
+                                CloseSellPanel()
+                            end,
                         },
-                    },
-                    UI.Panel {
-                        height = 1,
-                        backgroundColor = { 122, 87, 52, 90 },
-                    },
-                    -- 底部：收起
-                    UI.Panel {
-                        width = "100%",
-                        flexDirection = "row",
-                        alignItems = "center",
-                        gap = S(14),
-                        children = {
-                            UI.Panel { flexGrow = 1 },
-                            UI.Button {
-                                text = "收起",
-                                fontSize = S(15),
-                                width = S(132),
-                                height = S(46),
-                                borderRadius = S(4),
-                                borderWidth = 2,
-                                borderColor = C_INK_LINE,
-                                backgroundColor = { 232, 216, 185, 255 },
-                                textColor = C_INK,
-                                onClick = function()
-                                    CloseSellPanel()
-                                end,
-                            },
-                            serveButton,
-                        },
-                    },
+                        serveButton,
+                    }, 12),
                 },
             },
         },
@@ -1466,52 +1148,36 @@ function CreateUI()
         height = "100%",
         pointerEvents = "box-none",
         children = {
-            -- 左上角经营 HUD
             dayHud,
-            -- 右下角大拇指操作位：钩一只 / 剁一节
-            UI.Button {
+            chopPanel,
+            sellPanel,
+            -- 右下角大拇指操作位：钩一只 / 上柜 / 售卖
+            PixelUI.Button {
                 id = "hookTrotterBtn",
                 text = "钩一只",
-                fontSize = 17,
-                letterSpacing = 1,
-                width = 108,
-                height = 108,
-                borderRadius = 20,
+                fontSize = 18,
+                width = 112,
+                height = 112,
+                primary = true,
                 position = "absolute",
-                right = 30,
-                bottom = 34,
-                backgroundColor = C_SEAL,
-                hoverBackgroundColor = C_SEAL_HOVER,
-                pressedBackgroundColor = C_SEAL_DOWN,
-                borderWidth = 3,
-                borderColor = C_ENAMEL_RIM,
-                boxShadow = SHADOW_BUTTON,
-                textColor = C_PAPER,
+                right = 24,
+                bottom = 24,
                 onClick = function()
                     if not Tray.IsBusy() then
                         Restaurant.HookTrotter()
                     end
                 end,
             },
-            -- 端盘时显示：手动把餐盘放进前台空槽
-            UI.Button {
+            PixelUI.Button {
                 id = "placeTrayBtn",
                 text = "上柜",
                 fontSize = 20,
-                letterSpacing = 2,
-                width = 108,
-                height = 108,
-                borderRadius = 20,
+                width = 112,
+                height = 112,
+                primary = true,
                 position = "absolute",
-                right = 30,
-                bottom = 34,
-                backgroundColor = C_SEAL,
-                hoverBackgroundColor = C_SEAL_HOVER,
-                pressedBackgroundColor = C_SEAL_DOWN,
-                borderWidth = 3,
-                borderColor = C_ENAMEL_RIM,
-                boxShadow = SHADOW_BUTTON,
-                textColor = C_PAPER,
+                right = 24,
+                bottom = 24,
                 onClick = function()
                     local index = Tray.FindSlotNear(cameraNode_.position)
                     if index ~= nil and Tray.Place(index) then
@@ -1519,96 +1185,59 @@ function CreateUI()
                     end
                 end,
             },
-            -- 靠近前台时显示：打开出餐单售卖
-            UI.Button {
+            PixelUI.Button {
                 id = "sellBtn",
                 text = "售卖",
                 fontSize = 20,
-                letterSpacing = 2,
-                width = 108,
-                height = 108,
-                borderRadius = 20,
+                width = 112,
+                height = 112,
+                primary = true,
                 position = "absolute",
-                right = 30,
-                bottom = 34,
-                backgroundColor = C_SEAL,
-                hoverBackgroundColor = C_SEAL_HOVER,
-                pressedBackgroundColor = C_SEAL_DOWN,
-                borderWidth = 3,
-                borderColor = C_ENAMEL_RIM,
-                boxShadow = SHADOW_BUTTON,
-                textColor = C_PAPER,
+                right = 24,
+                bottom = 24,
                 onClick = function()
                     OpenSellPanel()
                 end,
             },
-            UI.Button {
+            PixelUI.Button {
                 id = "chopTrotterBtn",
                 text = "剁一节",
-                fontSize = 15,
-                letterSpacing = 1,
-                width = 88,
-                height = 88,
-                borderRadius = 18,
+                fontSize = 16,
+                width = 96,
+                height = 96,
+                primary = true,
                 position = "absolute",
-                right = 40,
-                bottom = 176,
-                backgroundColor = C_SEAL,
-                hoverBackgroundColor = C_SEAL_HOVER,
-                pressedBackgroundColor = C_SEAL_DOWN,
-                borderWidth = 3,
-                borderColor = C_ENAMEL_RIM,
-                boxShadow = SHADOW_BUTTON,
-                textColor = C_PAPER,
+                right = 32,
+                bottom = 152,
                 onClick = function()
                     Restaurant.ChopTrotter()
                 end,
             },
-            -- 右下角拇指区：离开聚焦镜头（剁好后顺手端起餐盘）
-            -- 叠在「剁一节」上方，右手拇指不用换位置就能按到
-            UI.Button {
+            PixelUI.Button {
                 id = "leaveFocusBtn",
                 text = "← 回去",
                 fontSize = 16,
-                letterSpacing = 1,
-                width = 132,
-                height = 52,
-                borderRadius = 4,
+                width = 150,
+                height = 46,
+                primary = false,
                 position = "absolute",
-                right = 30,
-                bottom = 284,
-                backgroundColor = C_PAPER,
-                hoverBackgroundColor = C_PAPER_HOVER,
-                pressedBackgroundColor = C_PAPER_DOWN,
-                backgroundImage = UI_PAPER,
-                backgroundFit = "cover",
-                borderWidth = 2,
-                borderColor = C_INK_LINE,
-                boxShadow = SHADOW_PAPER,
-                textColor = C_INK,
+                right = 24,
+                bottom = 264,
                 onClick = function()
                     ExitFocusCamera()
                 end,
             },
-            -- 居中出餐单（默认隐藏，靠近前台点「售卖」时弹出）
-            sellPanel,
-            -- 左侧食材弹窗（默认隐藏，菜板上有整只猪脚时弹出）
-            chopPanel,
         },
     }
 
     UI.SetRoot(uiRoot)
-    RefreshDishChips()
 
-    -- 剁猪脚按钮只在菜板上有整只猪脚时显示
     chopButton_ = uiRoot:FindById("chopTrotterBtn") --[[@as Button]]
     if chopButton_ ~= nil then
         chopButton_:SetVisible(false)
     end
-    chopButtonVisible_ = false
     hookButton_ = uiRoot:FindById("hookTrotterBtn") --[[@as Button]]
     if hookButton_ ~= nil then
-        -- 玩家出生在门口，离炖锅很远，先不显示
         hookButton_:SetVisible(false)
     end
     placeButton_ = uiRoot:FindById("placeTrayBtn") --[[@as Button]]
@@ -1652,16 +1281,16 @@ RefreshSellPanel = function()
                 ref.card:SetVisible(true)
                 sellSlotNames_[i] = nil
                 ref.name:SetText("空位")
-                ref.name:SetStyle({ fontColor = C_INK })
+                ref.name:SetStyle({ fontColor = P.dim })
                 ref.image:SetStyle({
                     backgroundImage = nil,
-                    backgroundColor = { 214, 200, 172, 120 },
+                    backgroundColor = P.recess,
                     imageTint = nil,
                     backgroundImageOpacity = 1,
                 })
                 ref.card:SetStyle({
-                    backgroundColor = { 224, 210, 180, 150 },
-                    borderColor = { 150, 130, 100, 80 },
+                    backgroundColor = P.panelDark,
+                    borderColor = P.border,
                     borderWidth = 2,
                 })
                 ref.badge:SetVisible(false)
@@ -1686,10 +1315,10 @@ RefreshSellPanel = function()
                         imageTint = nil,
                         backgroundImageOpacity = 1,
                     })
-                    ref.name:SetStyle({ fontColor = C_INK })
+                    ref.name:SetStyle({ fontColor = P.text })
                     ref.card:SetStyle({
-                        backgroundColor = { 252, 240, 206, 255 },
-                        borderColor = { 196, 146, 46, 255 },
+                        backgroundColor = P.panelDark,
+                        borderColor = P.amber,
                         borderWidth = 2,
                     })
                     ref.badge:SetVisible(true)
@@ -1702,10 +1331,10 @@ RefreshSellPanel = function()
                         imageTint = { 120, 120, 116, 255 },
                         backgroundImageOpacity = 0.42,
                     })
-                    ref.name:SetStyle({ fontColor = { 128, 112, 90, 215 } })
+                    ref.name:SetStyle({ fontColor = P.dim })
                     ref.card:SetStyle({
-                        backgroundColor = { 198, 186, 164, 255 },
-                        borderColor = { 146, 134, 114, 120 },
+                        backgroundColor = P.panelDark,
+                        borderColor = P.border,
                         borderWidth = 2,
                     })
                     ref.badge:SetVisible(false)
@@ -1752,16 +1381,16 @@ RefreshSellPanel = function()
     end
     if sellRiceLessBtn_ ~= nil then
         sellRiceLessBtn_:SetStyle({
-            backgroundColor = (sellRice_ == "less") and { 246, 231, 196, 255 } or { 232, 216, 185, 255 },
-            borderColor = (sellRice_ == "less") and C_SEAL or C_INK_LINE,
-            borderWidth = (sellRice_ == "less") and 2 or 1,
+            backgroundColor = (sellRice_ == "less") and P.panelHi or P.btnDark,
+            borderColor = (sellRice_ == "less") and P.amber or P.border,
+            borderWidth = 2,
         })
     end
     if sellRiceMoreBtn_ ~= nil then
         sellRiceMoreBtn_:SetStyle({
-            backgroundColor = (sellRice_ == "more") and { 246, 231, 196, 255 } or { 232, 216, 185, 255 },
-            borderColor = (sellRice_ == "more") and C_SEAL or C_INK_LINE,
-            borderWidth = (sellRice_ == "more") and 2 or 1,
+            backgroundColor = (sellRice_ == "more") and P.panelHi or P.btnDark,
+            borderColor = (sellRice_ == "more") and P.amber or P.border,
+            borderWidth = 2,
         })
     end
     -- 菜和米饭配齐、且收银台前有顾客时才允许收银
@@ -1865,14 +1494,14 @@ function UpdateChopProgress()
         for i, pip in ipairs(chopPips_) do
             if i <= filled then
                 pip:SetStyle({
-                    backgroundColor = C_SEAL,
-                    borderColor = { 120, 32, 22, 255 },
+                    backgroundColor = P.amber,
+                    borderColor = P.amberLo,
                     boxShadow = {},
                 })
             else
                 pip:SetStyle({
-                    backgroundColor = { 232, 216, 185, 255 },
-                    borderColor = { 150, 112, 70, 210 },
+                    backgroundColor = P.panelDark,
+                    borderColor = P.border,
                     boxShadow = {},
                 })
             end
