@@ -567,7 +567,7 @@ function CreateUI()
     for i = 1, MAX_DISH_CHIPS do
         local count = UI.Label {
             text = "",
-            fontSize = 9,
+            fontSize = 10,
             fontColor = C_PAPER,
             backgroundColor = { 30, 20, 12, 225 },
             borderRadius = 2,
@@ -590,12 +590,28 @@ function CreateUI()
         dishChipChildren[i] = chip
         dishChips_[i] = { root = chip, count = count }
     end
+    -- 固定 4 × 2 两行，避免 flexWrap 在窄屏上把图标挤成一长串
+    local chipRows = {}
+    for row = 1, 2 do
+        local rowChildren = {}
+        for col = 1, 4 do
+            local index = (row - 1) * 4 + col
+            if dishChipChildren[index] ~= nil then
+                rowChildren[#rowChildren + 1] = dishChipChildren[index]
+            end
+        end
+        chipRows[#chipRows + 1] = UI.Panel {
+            flexDirection = "row",
+            gap = 4,
+            children = rowChildren,
+        }
+    end
     local dayHud = UI.Panel {
         id = "dayHud",
         position = "absolute",
         left = 16,
         top = 16,
-        width = 232,
+        width = 210,
         padding = 10,
         flexDirection = "column",
         gap = 6,
@@ -651,10 +667,9 @@ function CreateUI()
             },
             UI.Panel {
                 width = "100%",
-                flexDirection = "row",
-                flexWrap = "wrap",
+                flexDirection = "column",
                 gap = 4,
-                children = dishChipChildren,
+                children = chipRows,
             },
         },
     }
