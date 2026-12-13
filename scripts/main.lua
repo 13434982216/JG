@@ -126,6 +126,8 @@ local sellRiceMoreBtn_
 ---@type Label|nil
 local sellOrderLabel_
 local sellPanelOpen_ = false
+-- [临时调试] 截图时保持面板不自动收起，验证后删除
+DEBUG_KEEP_SELL = true
 ---@type string|nil
 local sellRice_ = nil -- nil | "less" | "more"
 local OpenSellPanel
@@ -207,6 +209,13 @@ function Start()
     CreateRain()
     CreateUI()
     CreateTouchControls()
+
+    -- [临时调试] 截图验证售卖面板，验证后删除
+    cameraNode_.position = Vector3(5.1, 1.7, 0.2)
+    yaw_ = 90.0
+    pitch_ = -6.0
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
+    OpenSellPanel()
 
     SubscribeToEvent("Update", "HandleUpdate")
 
@@ -810,6 +819,8 @@ function CreateUI()
         fontColor = C_INK,
         whiteSpace = "normal",
         letterSpacing = 0.5,
+        flexGrow = 1,
+        flexShrink = 1,
     }
     sellOrderLabel_ = sellOrderLabel
 
@@ -1309,12 +1320,13 @@ end
 --- 靠近前台时显示售卖按钮；离开时收起出餐单
 function UpdateSellUI()
     local near = Restaurant.IsNearCounter(cameraNode_.position)
+    print(string.format("[调试] cam=(%.2f, %.2f) near=%s open=%s", cameraNode_.position.x, cameraNode_.position.z, tostring(near), tostring(sellPanelOpen_)))
     local show = near and focusMode_ == nil
         and not Tray.IsCarried() and not Tray.IsPlacing()
     if sellButton_ ~= nil and sellButton_:IsVisible() ~= show then
         sellButton_:SetVisible(show)
     end
-    if not show and sellPanelOpen_ then
+    if not show and sellPanelOpen_ and not DEBUG_KEEP_SELL then
         CloseSellPanel()
     end
 end
