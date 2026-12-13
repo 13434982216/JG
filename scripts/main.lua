@@ -72,10 +72,14 @@ local dayNumber_ = 1
 local dayTimeLeft_ = DAY_SECONDS
 local dayTimerText_ = ""
 local todayRevenue_ = 0
+-- 累计金币：跨天不清零，只有当天目标进度会重置
+local coins_ = 0
 ---@type Label|nil
 local dayLabel_
 ---@type Label|nil
 local dayTimerLabel_
+---@type Label|nil
+local coinLabel_
 ---@type Label|nil
 local dayRevenueLabel_
 ---@type Label|nil
@@ -223,11 +227,31 @@ local function OrderTotal()
     return total
 end
 
---- 刷新 HUD 的天数、收入、目标与进度条
+--- 根据订单与顾客状态刷新收银按钮
+local function RefreshServeButton()
+    if sellServeButton_ == nil then
+        return
+    end
+    local complete = OrderComplete()
+    local hasCustomer = Restaurant.HasOrderingCustomer()
+    if complete and hasCustomer then
+        sellServeButton_:SetText("收银 ¥" .. tostring(OrderTotal()))
+    elseif complete then
+        sellServeButton_:SetText("等顾客")
+    else
+        sellServeButton_:SetText("收银")
+    end
+    sellServeButton_:SetDisabled(not (complete and hasCustomer))
+end
+
+--- 刷新 HUD 的天数、金币、收入、目标与进度条
 local function RefreshDayHUD()
     local target = DailyTarget(dayNumber_)
     if dayLabel_ ~= nil then
         dayLabel_:SetText("第 " .. tostring(dayNumber_) .. " 天")
+    end
+    if coinLabel_ ~= nil then
+        coinLabel_:SetText("¥" .. tostring(coins_))
     end
     if dayRevenueLabel_ ~= nil then
         dayRevenueLabel_:SetText("¥" .. tostring(todayRevenue_))
@@ -477,7 +501,7 @@ function CreateUI()
         id = "chopPanel",
         position = "absolute",
         left = 24,
-        top = 184,
+        top = 208,
         width = 224,
         padding = 10,
         flexDirection = "column",
@@ -602,6 +626,13 @@ function CreateUI()
         fontColor = C_INK,
         letterSpacing = 1,
     }
+    coinLabel_ = UI.Label {
+        text = "¥" .. tostring(coins_),
+        fontSize = 14,
+        fontWeight = "bold",
+        fontColor = { 152, 98, 20, 255 },
+        letterSpacing = 1,
+    }
     dayRevenueLabel_ = UI.Label {
         text = "¥" .. tostring(todayRevenue_),
         fontSize = 17,
@@ -689,6 +720,21 @@ function CreateUI()
                     dayLabel_,
                     UI.Panel { flexGrow = 1 },
                     dayTimerLabel_,
+                },
+            },
+            -- 累计金币：跨天保留，不会像当日进度那样清零
+            UI.Panel {
+                flexDirection = "row",
+                alignItems = "center",
+                children = {
+                    UI.Label {
+                        text = "金币",
+                        fontSize = 10,
+                        fontColor = C_INK_SOFT,
+                        letterSpacing = 0.5,
+                    },
+                    UI.Panel { flexGrow = 1 },
+                    coinLabel_,
                 },
             },
             UI.Panel {
@@ -1718,12 +1764,8 @@ RefreshSellPanel = function()
             borderWidth = (sellRice_ == "more") and 2 or 1,
         })
     end
-    -- 菜和米饭配齐后，收银按钮亮起并显示本单金额
-    if sellServeButton_ ~= nil then
-        local complete = OrderComplete()
-        sellServeButton_:SetText(complete and ("收银 ¥" .. tostring(OrderTotal())) or "收银")
-        sellServeButton_:SetDisabled(not complete)
-    end
+    -- 菜和米饭配齐、且收银台前有顾客时才允许收银
+    RefreshServeButton()
 end
 
 OpenSellPanel = function()
@@ -1755,16 +1797,18 @@ CloseSellPanel = function()
     end
 end
 
---- 收银：把配好的一单交给顾客，计入今日收入
+--- 收银：把配好的一单交给顾客，计入今日收入，顾客随后离店
 ServeOrder = function()
-    if not OrderComplete() then
+    if not OrderComplete() or not Restaurant.HasOrderingCustomer() then
         return
     end
     local total = OrderTotal()
     todayRevenue_ = todayRevenue_ + total
+    coins_ = coins_ + total
     RefreshDayHUD()
-    print(string.format("[清馨] 收银 ¥%d，今日收入 ¥%d / ¥%d",
-        total, todayRevenue_, DailyTarget(dayNumber_)))
+    print(string.format("[清馨] 收银 ¥%d，今日收入 ¥%d / ¥%d，金币 ¥%d",
+        total, todayRevenue_, DailyTarget(dayNumber_), coins_))
+    Restaurant.ServeCustomer()
     sellPlated_ = {}
     sellRice_ = nil
     RefreshSellPanel()
@@ -1781,6 +1825,9 @@ function UpdateSellUI()
     end
     if not show and sellPanelOpen_ then
         CloseSellPanel()
+    end
+    if sellPanelOpen_ then
+        RefreshServeButton()
     end
 end
 

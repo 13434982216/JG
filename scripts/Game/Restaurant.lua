@@ -129,10 +129,16 @@ function Restaurant.UpdateCustomer(cameraNode, dt)
     Customer.Update(cameraNode, dt)
 end
 
---- 顾客刚走到前台时返回一次 true
+--- 收银台前是否有顾客在等点单
 ---@return boolean
-function Restaurant.ConsumeCustomerOrder()
-    return Customer.ConsumeOrderEvent()
+function Restaurant.HasOrderingCustomer()
+    return Customer.HasOrderingCustomer()
+end
+
+--- 收银完成：顾客离店、队列前移
+---@return boolean
+function Restaurant.ServeCustomer()
+    return Customer.ServeFront()
 end
 
 return Restaurant

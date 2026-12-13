@@ -102,15 +102,20 @@ local BACK_HALF_ANGLE = 45.0
 ---@field path { x: number, z: number }[]
 ---@field pathIndex integer
 ---@field slot integer
----@field state string -- "walking" | "ordering" | "waiting"
----@field orderEvent boolean
+---@field state string -- "walking" | "ordering" | "waiting" | "leaving"
+---@field blockKey string
+---@field done boolean
 
 ---@type CustomerShared|nil
 local shared_
 ---@type CustomerUnit[]
 local units_ = {}
+-- 付完钱往门外走的顾客，不再占队列位置
+---@type CustomerUnit[]
+local leavingUnits_ = {}
 local spawnClock_ = 0.0
-local nextSlot_ = 1
+local spawnedCount_ = 0
+local spawnSerial_ = 0
 
 ---@param from number
 ---@param to number
@@ -223,6 +228,9 @@ local function SpawnUnit(slot)
     modelComp.material = s.mats[VIEW_FRONT].idle
     modelComp.castShadows = false
 
+    spawnSerial_ = spawnSerial_ + 1
+    local blockKey = "customer_" .. tostring(spawnSerial_)
+
     units_[slot] = {
         node = node,
         model = modelComp,
@@ -241,14 +249,15 @@ local function SpawnUnit(slot)
         pathIndex = 1,
         slot = slot,
         state = "walking",
-        orderEvent = false,
+        blockKey = blockKey,
+        done = false,
     }
 
-    Collision.UpsertBlock("customer_" .. tostring(slot),
+    Collision.UpsertBlock(blockKey,
         start.x - BODY_BLOCK_RADIUS, start.x + BODY_BLOCK_RADIUS,
         start.z - BODY_BLOCK_RADIUS, start.z + BODY_BLOCK_RADIUS)
 
-    print(string.format("[清馨] 第 %d 位顾客从门外走向收银台", slot))
+    print(string.format("[清馨] 第 %d 位顾客从门外走向收银台", spawnSerial_))
 end
 
 ---@param root Node
@@ -321,9 +330,25 @@ function Customer.Build(root)
         shadowMat = shadowMat,
     }
     units_ = {}
+    leavingUnits_ = {}
     spawnClock_ = 0.0
-    nextSlot_ = 1
+    spawnedCount_ = 0
+    spawnSerial_ = 0
     print("[清馨] 顾客队列已就位（收银台前）")
+end
+
+--- 走到路点终点后的状态切换；离店的顾客标记为完成
+---@param u CustomerUnit
+local function FinishWalk(u)
+    u.moving = false
+    if u.state == "leaving" then
+        u.done = true
+        return
+    end
+    u.state = (u.slot == 1) and "ordering" or "waiting"
+    if u.slot == 1 then
+        print("[清馨] 队首顾客走到收银台，开始点菜")
+    end
 end
 
 --- 更新一位顾客的行走、朝向与动画
@@ -331,17 +356,12 @@ end
 ---@param cameraNode Node
 ---@param dt number
 local function UpdateUnit(u, cameraNode, dt)
-    -- 沿路点行走
-    if u.state == "walking" then
+    -- 沿路点行走（进店排队 / 付完钱离店）
+    if u.state == "walking" or u.state == "leaving" then
         ---@type { x: number, z: number }|nil
         local target = u.path[u.pathIndex + 1]
         if target == nil then
-            u.state = (u.slot == 1) and "ordering" or "waiting"
-            u.moving = false
-            if u.slot == 1 then
-                u.orderEvent = true
-                print("[清馨] 队首顾客走到收银台，开始点菜")
-            end
+            FinishWalk(u)
         else
             local dx = target.x - u.x
             local dz = target.z - u.z
@@ -351,12 +371,7 @@ local function UpdateUnit(u, cameraNode, dt)
                 u.z = target.z
                 u.pathIndex = u.pathIndex + 1
                 if u.path[u.pathIndex + 1] == nil then
-                    u.state = (u.slot == 1) and "ordering" or "waiting"
-                    u.moving = false
-                    if u.slot == 1 then
-                        u.orderEvent = true
-                        print("[清馨] 队首顾客走到收银台，开始点菜")
-                    end
+                    FinishWalk(u)
                 end
             else
                 local step = math.min(WALK_SPEED * dt, dist)
@@ -440,9 +455,72 @@ local function UpdateUnit(u, cameraNode, dt)
     u.node.scale = Vector3(u.mirror and -width or width, HEIGHT, 1.0)
 
     -- 身体阻挡跟随移动
-    Collision.UpsertBlock("customer_" .. tostring(u.slot),
+    Collision.UpsertBlock(u.blockKey,
         u.x - BODY_BLOCK_RADIUS, u.x + BODY_BLOCK_RADIUS,
         u.z - BODY_BLOCK_RADIUS, u.z + BODY_BLOCK_RADIUS)
+end
+
+--- 当前是否有顾客站在收银台前等着点单
+---@return boolean
+function Customer.HasOrderingCustomer()
+    for _, u in ipairs(units_) do
+        if u.state == "ordering" then
+            return true
+        end
+    end
+    return false
+end
+
+--- 收银完成：队首顾客离店，后面的顾客向前补位
+---@return boolean
+function Customer.ServeFront()
+    local front = units_[1]
+    if front == nil or front.state ~= "ordering" then
+        return false
+    end
+    units_[1] = nil
+    front.state = "leaving"
+    front.moving = true
+    front.path = {
+        { x = front.x, z = front.z },
+        { x = 4.0, z = 3.2 },
+        { x = 1.2, z = 6.4 },
+        { x = 0.0, z = 9.8 },
+        { x = 0.0, z = 13.5 },
+    }
+    front.pathIndex = 1
+    leavingUnits_[#leavingUnits_ + 1] = front
+
+    -- 后面的顾客依次前移一个队位
+    for slot = 2, #QUEUE do
+        local u = units_[slot]
+        ---@type { x: number, z: number }|nil
+        local place = QUEUE[slot - 1]
+        if u ~= nil and place ~= nil then
+            units_[slot - 1] = u
+            units_[slot] = nil
+            u.slot = slot - 1
+            u.path = {
+                { x = u.x, z = u.z },
+                { x = place.x, z = place.z },
+            }
+            u.pathIndex = 1
+            u.state = "walking"
+            u.moving = true
+        end
+    end
+    print("[清馨] 顾客付完钱离开，后面顾客向前补位")
+    return true
+end
+
+--- 离店顾客走到门外后清理节点与碰撞
+---@param u CustomerUnit
+local function RemoveLeavingUnit(u)
+    u.node:Remove()
+    if u.shadow ~= nil then
+        u.shadow:Remove()
+    end
+    Collision.RemoveBlock(u.blockKey)
 end
 
 --- 每帧：按时间放顾客进店，依次走到收银台前排队
@@ -454,21 +532,44 @@ function Customer.Update(cameraNode, dt)
     end
 
     spawnClock_ = spawnClock_ + dt
-    while nextSlot_ <= #QUEUE
-        and spawnClock_ >= SPAWN_DELAY + (nextSlot_ - 1) * SPAWN_INTERVAL do
-        SpawnUnit(nextSlot_)
-        nextSlot_ = nextSlot_ + 1
+    local due = SPAWN_DELAY + spawnedCount_ * SPAWN_INTERVAL
+    while spawnClock_ >= due do
+        ---@type integer|nil
+        local freeSlot = nil
+        for slot = 1, #QUEUE do
+            if units_[slot] == nil then
+                freeSlot = slot
+                break
+            end
+        end
+        if freeSlot == nil then
+            break
+        end
+        SpawnUnit(freeSlot)
+        spawnedCount_ = spawnedCount_ + 1
+        due = SPAWN_DELAY + spawnedCount_ * SPAWN_INTERVAL
     end
 
     for _, u in ipairs(units_) do
         UpdateUnit(u, cameraNode, dt)
     end
 
-    -- 离大门最近的一位负责触发自动门
+    -- 离店的顾客继续走向门外，到门口后移除
+    for i = #leavingUnits_, 1, -1 do
+        local u = leavingUnits_[i]
+        UpdateUnit(u, cameraNode, dt)
+        if u.done then
+            RemoveLeavingUnit(u)
+            table.remove(leavingUnits_, i)
+        end
+    end
+
+    -- 离大门最近的一位负责触发自动门（含正在离店的顾客）
     local bestX = 0.0
     local bestZ = -100.0
     local bestDist = math.huge
-    for _, u in ipairs(units_) do
+    ---@param u CustomerUnit
+    local function Consider(u)
         local dz = u.z - 8.0
         local d2 = u.x * u.x + dz * dz
         if d2 < bestDist then
@@ -477,19 +578,13 @@ function Customer.Update(cameraNode, dt)
             bestZ = u.z
         end
     end
-    Room.SetExtraDoorTrigger(bestX, bestZ)
-end
-
---- 队首刚到收银台时返回一次 true，供 UI 弹出点菜对白
----@return boolean
-function Customer.ConsumeOrderEvent()
     for _, u in ipairs(units_) do
-        if u.orderEvent then
-            u.orderEvent = false
-            return true
-        end
+        Consider(u)
     end
-    return false
+    for _, u in ipairs(leavingUnits_) do
+        Consider(u)
+    end
+    Room.SetExtraDoorTrigger(bestX, bestZ)
 end
 
 return Customer
