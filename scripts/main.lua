@@ -57,11 +57,6 @@ local hookButton_
 local placeButton_
 ---@type Button|nil
 local leaveButton_
----@type Panel|nil
-local customerPanel_
----@type Label|nil
-local customerLabel_
-local customerTimer_ = 0.0
 local wasPlaced_ = false
 local chopPanelVisible_ = true
 local chopButtonVisible_ = true
@@ -93,15 +88,8 @@ local dishChipSignature_ = ""
 -- 售卖/出餐：靠近前台时显示售卖按钮，点开居中出餐单
 -- 顾客点单：3 道菜 + 一碗饭
 local CUSTOMER_ORDER = { Tray.PLAYER_DISH_NAME, "青椒炒肉", "番茄滑蛋" }
--- 顾客开口点单的一句话，两个弹窗共用
+-- 顾客开口点单的一句话，出餐单里展示
 local CUSTOMER_LINE = "老板，" .. table.concat(CUSTOMER_ORDER, "、") .. "，再来碗米饭！"
--- 点菜弹窗在窄屏上分两行，按在顿号处断开，避免把菜名拆开
-local CUSTOMER_LINE_POPUP = CUSTOMER_LINE
-if #CUSTOMER_ORDER >= 3 then
-    CUSTOMER_LINE_POPUP = "老板，"
-        .. table.concat(CUSTOMER_ORDER, "、", 1, 2) .. "、\n"
-        .. table.concat(CUSTOMER_ORDER, "、", 3) .. "，再来碗米饭！"
-end
 ---@type table<string, boolean>
 local CUSTOMER_WANTS = {}
 for _, n in ipairs(CUSTOMER_ORDER) do
@@ -673,128 +661,6 @@ function CreateUI()
             },
         },
     }
-
-    -- 顾客走到前台点菜时，屏幕上方弹出一张手写点菜单纸：
-    -- 左边是顾客头像，右边是他开口点的单
-    -- 窄屏时给左上角 HUD 让位，弹窗下移到 HUD 下面
-    local hudViewW, hudViewH = UI.GetViewportSize()
-    local customerPopupTop = 20.0
-    if hudViewW < 1100 then
-        customerPopupTop = math.min(190, math.max(20, hudViewH - 150))
-    end
-    customerLabel_ = UI.Label {
-        text = "",
-        fontSize = 15,
-        fontColor = C_INK,
-        whiteSpace = "normal",
-        flexGrow = 1,
-        flexShrink = 1,
-        lineHeight = 1.45,
-        letterSpacing = 0.5,
-    }
-    local customerCard = UI.Panel {
-        maxWidth = 600,
-        width = "62%",
-        paddingHorizontal = 18,
-        paddingVertical = 12,
-        flexDirection = "row",
-        alignItems = "center",
-        gap = 12,
-        backgroundColor = C_PAPER,
-        backgroundImage = UI_PAPER,
-        backgroundFit = "cover",
-        borderWidth = 2,
-        borderColor = C_INK_LINE,
-        borderRadius = 4,
-        boxShadow = SHADOW_PAPER,
-        children = {
-            -- 立绘裁出来的头像，压进一张手贴的相片纸
-            UI.Panel {
-                width = 92,
-                flexDirection = "column",
-                alignItems = "center",
-                gap = 5,
-                children = {
-                    UI.Panel {
-                        width = 78,
-                        height = 78,
-                        borderRadius = 39,
-                        borderWidth = 3,
-                        borderColor = { 246, 236, 214, 255 },
-                        backgroundColor = { 210, 196, 166, 255 },
-                        backgroundImage = "image/customer_avatar.png",
-                        backgroundFit = "cover",
-                        boxShadow = {
-                            { x = 0, y = 3, blur = 2, spread = 0, color = { 40, 28, 16, 110 } },
-                        },
-                    },
-                    UI.Label {
-                        text = "顾客",
-                        fontSize = 11,
-                        fontColor = C_INK_SOFT,
-                        letterSpacing = 1,
-                    },
-                },
-            },
-            -- 点单对白
-            UI.Panel {
-                flexGrow = 1,
-                flexShrink = 1,
-                flexDirection = "column",
-                gap = 6,
-                children = {
-                    UI.Label {
-                        text = "点单",
-                        fontSize = 10,
-                        fontColor = C_PAPER,
-                        backgroundColor = C_SEAL,
-                        borderRadius = 2,
-                        paddingHorizontal = 6,
-                        paddingVertical = 2,
-                        alignSelf = "flex-start",
-                        letterSpacing = 1,
-                    },
-                    customerLabel_,
-                },
-            },
-            -- 红色“点”字印章，像店员手盖在单子上
-            UI.Panel {
-                position = "absolute",
-                right = 10,
-                bottom = 10,
-                width = 26,
-                height = 26,
-                borderWidth = 2,
-                borderColor = C_SEAL,
-                borderRadius = 2,
-                rotate = -8,
-                justifyContent = "center",
-                alignItems = "center",
-                pointerEvents = "none",
-                children = {
-                    UI.Label {
-                        text = "点",
-                        fontSize = 12,
-                        fontColor = C_SEAL,
-                    },
-                },
-            },
-        },
-    }
-    customerPanel_ = UI.Panel {
-        position = "absolute",
-        left = 0,
-        right = 0,
-        top = customerPopupTop,
-        flexDirection = "row",
-        justifyContent = "center",
-        pointerEvents = "none",
-        opacity = 0,
-        translateY = -8,
-        transition = "opacity 0.25s easeOut, translateY 0.25s easeOut",
-        children = { customerCard },
-    }
-    customerPanel_:SetVisible(false)
 
     -- ===== 居中出餐单（售卖弹窗） =====
     -- 弹窗按可用高度整体缩放：矮屏（手机横屏）缩字号与卡片，不出现滚动条
@@ -1437,8 +1303,6 @@ function CreateUI()
         children = {
             -- 左上角经营 HUD
             dayHud,
-            -- 顾客点菜单纸
-            customerPanel_,
             -- 右下角大拇指操作位：钩一只 / 剁一节
             UI.Button {
                 id = "hookTrotterBtn",
@@ -1908,29 +1772,6 @@ function CreateTouchControls()
     print("[清馨] 触屏控制已启用")
 end
 
---- 顾客走到前台后弹出点菜对白，停留几秒淡出
----@param dt number
-function UpdateCustomerOrder(dt)
-    if Restaurant.ConsumeCustomerOrder() then
-        customerTimer_ = 8.0
-        if customerLabel_ ~= nil then
-            customerLabel_:SetText(CUSTOMER_LINE_POPUP)
-        end
-        if customerPanel_ ~= nil then
-            customerPanel_:SetVisible(true)
-            customerPanel_:SetStyle({ opacity = 1, translateY = 0 })
-        end
-    end
-
-    if customerTimer_ > 0.0 then
-        customerTimer_ = math.max(0.0, customerTimer_ - dt)
-        if customerTimer_ == 0.0 and customerPanel_ ~= nil then
-            customerPanel_:SetStyle({ opacity = 0, translateY = -8 })
-            customerPanel_:SetVisible(false)
-        end
-    end
-end
-
 ---@param eventType string
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
@@ -1945,7 +1786,6 @@ function HandleUpdate(eventType, eventData)
     UpdateDayHUD(dt)
     Restaurant.UpdateCat(cameraNode_, dt)
     Restaurant.UpdateCustomer(cameraNode_, dt)
-    UpdateCustomerOrder(dt)
 end
 
 --- 镜头自动靠近菜板并锁定（离开时直接瞬移，不做过渡）
