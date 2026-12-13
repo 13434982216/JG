@@ -510,17 +510,17 @@ function CreateUI()
     -- 手机紧凑尺寸：所有面板/字号按同一套参数收紧，保证 844x390 这类横屏手机放得下
     local compact = PixelUI.Compact == true
     local edge = compact and 16 or 24
-    local hudW = compact and 300 or 336
-    local hudPad = compact and 12 or 14
-    local hudGap = compact and 6 or 8
-    local chipSize = compact and 44 or 52
-    local chipIcon = compact and 38 or 44
-    local chipGap = compact and 5 or 6
-    local hudTitle = compact and 17 or 18
-    local hudCoin = compact and 19 or 20
-    local hudRevenue = compact and 20 or 22
-    local chopW = compact and 300 or 372
-    local chopPhoto = compact and 56 or 72
+    local hudW = compact and 280 or 336
+    local hudPad = compact and 10 or 14
+    local hudGap = compact and 5 or 8
+    local chipSize = compact and 40 or 52
+    local chipIcon = compact and 34 or 44
+    local chipGap = compact and 4 or 6
+    local hudTitle = compact and 16 or 18
+    local hudCoin = compact and 18 or 20
+    local hudRevenue = compact and 19 or 22
+    local chopW = compact and 280 or 372
+    local chopPhoto = compact and 52 or 72
     local chopPad = compact and 10 or 12
     local chopGap = compact and 8 or 10
 
@@ -719,8 +719,8 @@ function CreateUI()
     -- 台面上的菜：8 个餐槽各一张像素卡，菜品图用写实照片
     for i = 1, SELL_SLOT_COUNT do
         local image = UI.Panel {
-            width = compact and 36 or "100%",
-            height = compact and 36 or 78,
+            width = compact and 32 or "100%",
+            height = compact and 32 or 78,
             backgroundFit = "cover",
             backgroundColor = P.recess,
             borderWidth = 2,
@@ -728,7 +728,7 @@ function CreateUI()
         }
         local nameLabel = UI.Label {
             text = "",
-            fontSize = compact and 11 or 13,
+            fontSize = compact and 10 or 13,
             fontColor = P.text,
             textAlign = compact and "left" or "center",
             whiteSpace = "normal",
@@ -737,7 +737,7 @@ function CreateUI()
         }
         local priceProps = {
             text = "",
-            fontSize = compact and 10 or 12,
+            fontSize = compact and 9 or 12,
             fontColor = P.amber,
         }
         if not compact then
@@ -807,6 +807,7 @@ function CreateUI()
         local card = UI.Panel {
             flexGrow = 1,
             flexBasis = 0,
+            flexShrink = 1,
             maxWidth = compact and 112 or 152,
             height = compact and 56 or 150,
             flexDirection = compact and "row" or "column",
@@ -939,7 +940,7 @@ function CreateUI()
         for i = 1, count do
             local jitter = ((i * 7) % 5) * 0.02
             local scale = 1.0 - jitter
-            local lift = ((i * 3) % 4) * 2
+            local lift = ((i * 3) % 4) * (compact and 1 or 2)
             scoops[#scoops + 1] = UI.Panel {
                 width = math.floor(size * scale + 0.5),
                 height = math.floor(size * scale + 0.5),
@@ -956,8 +957,8 @@ function CreateUI()
             children = scoops,
         }
     end
-    local riceSlotSmall = MakeRiceRow(compact and 44 or 54, 2, compact and 18 or 24)
-    local riceSlotLarge = MakeRiceRow(compact and 50 or 62, 3, compact and 20 or 26)
+    local riceSlotSmall = MakeRiceRow(compact and 30 or 54, 2, compact and 12 or 24)
+    local riceSlotLarge = MakeRiceRow(compact and 34 or 62, 3, compact and 14 or 26)
     riceSlotSmall:SetVisible(false)
     riceSlotLarge:SetVisible(false)
     local riceEmpty, riceFilled = MakeTraySlot("饭", { riceSlotSmall, riceSlotLarge })
@@ -1212,9 +1213,9 @@ function CreateUI()
             PixelUI.Button {
                 id = "hookTrotterBtn",
                 text = "钩一只",
-                fontSize = compact and 16 or 18,
-                width = compact and 96 or 112,
-                height = compact and 96 or 112,
+                fontSize = compact and 15 or 18,
+                width = compact and 92 or 112,
+                height = compact and 92 or 112,
                 primary = true,
                 position = "absolute",
                 right = edge + saRight,
@@ -1228,9 +1229,9 @@ function CreateUI()
             PixelUI.Button {
                 id = "placeTrayBtn",
                 text = "上柜",
-                fontSize = compact and 18 or 20,
-                width = compact and 96 or 112,
-                height = compact and 96 or 112,
+                fontSize = compact and 17 or 20,
+                width = compact and 92 or 112,
+                height = compact and 92 or 112,
                 primary = true,
                 position = "absolute",
                 right = edge + saRight,
@@ -1245,9 +1246,9 @@ function CreateUI()
             PixelUI.Button {
                 id = "sellBtn",
                 text = "售卖",
-                fontSize = compact and 18 or 20,
-                width = compact and 96 or 112,
-                height = compact and 96 or 112,
+                fontSize = compact and 17 or 20,
+                width = compact and 92 or 112,
+                height = compact and 92 or 112,
                 primary = true,
                 position = "absolute",
                 right = edge + saRight,
@@ -1259,9 +1260,9 @@ function CreateUI()
             PixelUI.Button {
                 id = "chopTrotterBtn",
                 text = "剁一节",
-                fontSize = compact and 15 or 16,
-                width = compact and 84 or 96,
-                height = compact and 84 or 96,
+                fontSize = compact and 14 or 16,
+                width = compact and 80 or 96,
+                height = compact and 80 or 96,
                 primary = true,
                 position = "absolute",
                 right = (compact and 22 or 32) + saRight,
@@ -1273,9 +1274,9 @@ function CreateUI()
             PixelUI.Button {
                 id = "leaveFocusBtn",
                 text = "← 回去",
-                fontSize = compact and 14 or 16,
-                width = compact and 132 or 150,
-                height = compact and 40 or 46,
+                fontSize = compact and 13 or 16,
+                width = compact and 124 or 150,
+                height = compact and 38 or 46,
                 primary = false,
                 position = "absolute",
                 right = edge + saRight,
