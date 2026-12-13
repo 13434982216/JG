@@ -54,45 +54,53 @@ local startRot_ = Quaternion()
 local placingIndex_ = 0
 ---@type Node|nil
 local mergeTarget_ = nil
-local mergeDisplay_ = true
--- 合并到展示盘时抬到菜面之上
-local MERGE_LIFT = 0.030
--- 玩家猪脚盘叠第二份时每层抬高约一块厚度
-local STACK_STEP = 0.094
--- 目标盘已经叠了几份切块（按节点 ID 记）
----@type table<number, integer>
-local stackLayers_ = {}
+-- 盘内切块网格（与 BraisedPork.PlatePieces 的排布一致）：合并时所有切块重新铺开，不往上叠
+local MERGE_COL_STEP = 0.094
+local MERGE_ROW_STEP = 0.100
+local MERGE_MAX_COLS = 5
+local MERGE_PIECE_Y = 0.054
+-- 盘内切块统一朝向：长度轴朝 X、断面朝前后，整齐平铺
+local MERGE_PIECE_ROT = Quaternion(-90.0, Vector3.UP) * Quaternion(90.0, Vector3.RIGHT)
 
---- 把端来的切块并到目标盘上：展示盘抬到菜面之上，玩家的猪脚盘按层叠高
+--- 把端来的切块并到目标盘上：两批切块一起在盘里重新排成网格，不叠高
 ---@param from Node
 ---@param to Node
----@param display boolean
-local function MergePieces(from, to, display)
-    local invRot = to.worldRotation:Inverse()
+local function MergePieces(from, to)
     ---@type Node[]
     local pieces = {}
-    for i = 0, from.numChildren - 1 do
-        local child = from:GetChild(i)
+    for i = 0, to.numChildren - 1 do
+        local child = to:GetChild(i)
         if child.name:sub(1, 12) == "ChoppedPiece" then
             pieces[#pieces + 1] = child
         end
     end
-    local lift = MERGE_LIFT
-    local cross = Quaternion()
-    if not display then
-        -- 同款猪脚盘：整份叠到前一份上面，每层转 90° 交叉摆，看起来是多加了一份
-        local layer = (stackLayers_[to.ID] or 0) + 1
-        stackLayers_[to.ID] = layer
-        lift = STACK_STEP * layer
-        cross = Quaternion(90.0 * layer, Vector3.UP)
+    ---@type Node[]
+    local incoming = {}
+    for i = 0, from.numChildren - 1 do
+        local child = from:GetChild(i)
+        if child.name:sub(1, 12) == "ChoppedPiece" then
+            incoming[#incoming + 1] = child
+        end
     end
-    for _, piece in ipairs(pieces) do
-        local worldPos = piece.worldPosition
-        local worldRot = piece.worldRotation
+    for _, piece in ipairs(incoming) do
         piece:SetParent(to)
-        local localPos = to:WorldToLocal(worldPos)
-        piece.position = Vector3(localPos.x, localPos.y + lift, localPos.z)
-        piece.rotation = cross * invRot * worldRot
+        pieces[#pieces + 1] = piece
+    end
+    local count = #pieces
+    if count == 0 then
+        return
+    end
+    local cols = math.min(count, MERGE_MAX_COLS)
+    local rows = math.ceil(count / cols)
+    for i, piece in ipairs(pieces) do
+        local row = (i - 1) // cols
+        local col = (i - 1) % cols
+        local rowCount = math.min(cols, count - row * cols)
+        piece.rotation = MERGE_PIECE_ROT
+        piece.position = Vector3(
+            (col - (rowCount - 1) * 0.5) * MERGE_COL_STEP,
+            MERGE_PIECE_Y,
+            (row - (rows - 1) * 0.5) * MERGE_ROW_STEP)
     end
 end
 
@@ -167,7 +175,6 @@ function Tray.Init(root, mats, slots)
     mats_ = mats
     slots_ = slots
     occupied_ = {}
-    stackLayers_ = {}
     state_ = STATE_NONE
     tray_ = nil
     mergeTarget_ = nil
@@ -309,11 +316,9 @@ function Tray.Place(index)
         return false
     end
     mergeTarget_ = nil
-    mergeDisplay_ = true
     if type(target) == "table" then
         local entry = target --[[@as { node: Node, display: boolean }]]
         mergeTarget_ = entry.node
-        mergeDisplay_ = entry.display
     end
     placingIndex_ = index
     animT_ = 0.0
@@ -374,7 +379,7 @@ function Tray.Update(dt, cameraNode)
             tray_.rotation = Quaternion()
             if mergeTarget_ ~= nil then
                 -- 目标槽已经有盘：把盘里的切块并上去，空托盘收走
-                MergePieces(tray_, mergeTarget_, mergeDisplay_)
+                MergePieces(tray_, mergeTarget_)
                 tray_:Remove()
                 tray_ = nil
                 mergeTarget_ = nil
