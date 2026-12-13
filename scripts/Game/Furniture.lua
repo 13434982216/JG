@@ -76,10 +76,8 @@ function Furniture.Build(root, mats, atlas)
     }
 
     local columnsLeft = { -10.0, -6.9, -3.8 }
-    -- 靠厨房前台的这一片整体后移，给取餐口前留出通道
-    local columnsRight = { 0.2, 2.6 }
     local rowsLeft = { -6.2, -2.9, 0.4, 3.7 }
-    local rowsRight = { -4.4, -1.8 }
+    -- 收银台/取餐口前留出空场，不摆桌椅：给走位和以后玩家自购的桌椅留位置
 
     local index = 0
     local function addTable(x, z)
@@ -116,11 +114,6 @@ function Furniture.Build(root, mats, atlas)
 
     for _, x in ipairs(columnsLeft) do
         for _, z in ipairs(rowsLeft) do
-            addTable(x, z)
-        end
-    end
-    for _, x in ipairs(columnsRight) do
-        for _, z in ipairs(rowsRight) do
             addTable(x, z)
         end
     end

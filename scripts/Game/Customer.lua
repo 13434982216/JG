@@ -575,8 +575,12 @@ local function UpdateUnit(u, cameraNode, dt)
             view = VIEW_BACK
         else
             view = VIEW_SIDE
-            -- 顾客面向 +Z 时，玩家在其左侧（-X，rel<0）才需要水平镜像
-            mirror = relDeg < 0.0
+            -- 站立侧视素材看向 +X 一侧；坐姿素材朝向相反，镜像条件也要取反
+            if u.state == "sitting" then
+                mirror = relDeg > 0.0
+            else
+                mirror = relDeg < 0.0
+            end
         end
         u.view = view
         u.mirror = mirror
