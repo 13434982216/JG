@@ -377,6 +377,10 @@ function ExitFocusCamera()
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = focusSavedPos_
     focusMode_ = nil
+    -- 离开剁切镜头后把虚拟摇杆还给玩家
+    if PlatformUtils.NeedsVirtualJoystick() then
+        VirtualControls.SetVisible(not sellPanelOpen_)
+    end
 end
 
 ---@type CascadeParticleSystemInstance|nil
