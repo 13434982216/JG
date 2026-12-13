@@ -138,8 +138,8 @@ end
 --- 收银完成：顾客端盘去座位、队列前移
 ---@param order string[]|nil 顾客点的菜名
 ---@return boolean
-function Restaurant.ServeCustomer(order)
-    return Customer.ServeFront(order)
+function Restaurant.ServeCustomer(order, sauce)
+    return Customer.ServeFront(order, sauce)
 end
 
 return Restaurant

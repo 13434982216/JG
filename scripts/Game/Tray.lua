@@ -363,6 +363,17 @@ function Tray.BeginOnBoard(pos)
     node:AddTag("NoStaticMerge")
     node:AddTag("NoCollision")
     BuildTray(node, mats_)
+    -- 盘底一层卤汁：剁好的猪脚泡在汁里，端到前台也带着
+    local sauceGeo = CircleGeometry(0.224, 36)
+    sauceGeo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+    local sauceNode = node:CreateChild("BraiseSauce")
+    sauceNode:AddTag("NoStaticMerge")
+    sauceNode:AddTag("NoCollision")
+    sauceNode.position = Vector3(0, FLOOR_H + 0.002, 0)
+    local sauceModel = sauceNode:CreateComponent("StaticModel")
+    sauceModel.model = sauceGeo:ToModel()
+    sauceModel.material = mats_.braiseSauce
+    sauceModel.castShadows = false
     node.position = pos
     node.rotation = Quaternion()
     tray_ = node

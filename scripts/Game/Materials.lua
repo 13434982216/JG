@@ -33,6 +33,8 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field whiteGlow Material
 ---@field fireGlow Material
 ---@field gasFlame Material
+---@field braiseSauce Material
+---@field brothBubble Material
 ---@field foodGreen Material
 ---@field foodRed Material
 ---@field foodYellow Material
@@ -130,6 +132,9 @@ function Materials.Create()
     m.fireGlow = Glow(Color(1.0, 0.55, 0.15), Color(2.2, 0.9, 0.2))
     -- 燃气灶：偏蓝的火环
     m.gasFlame = Glow(Color(0.35, 0.62, 1.0), Color(0.35, 1.15, 2.6))
+    -- 卤汁：深棕油亮 / 锅里冒的油泡
+    m.braiseSauce = Solid(Color(0.28, 0.12, 0.04), 0.05, 0.16)
+    m.brothBubble = Glow(Color(0.62, 0.45, 0.28), Color(0.30, 0.18, 0.06))
 
     m.foodGreen = Solid(Color(0.25, 0.55, 0.20), 0.0, 0.6)
     m.foodRed = Solid(Color(0.75, 0.18, 0.12), 0.0, 0.6)

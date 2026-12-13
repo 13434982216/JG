@@ -27,6 +27,10 @@ local BOARD_OFFSETS = { 0.0, -0.09, 0.09, -0.18, 0.18 }
 ---@type integer
 local boardPlaced_ = 0
 
+-- 锅里冒的油泡（每帧缩放起伏）
+---@type { node: Node, x: number, z: number, y: number, t: number, speed: number }[]
+local stewBubbles_ = {}
+
 -- 收银台面上一排餐盘槽（横向：z 方向更长），槽口与台面齐平，槽体下沉
 local SLOT_COUNT = 8
 local SLOT_HOLE_W = 0.55 -- 沿 x（进深）
@@ -1131,6 +1135,33 @@ local function BuildEquipment(root, mats, atlas)
     stewSurfaceModel.material = brothMat
     stewSurfaceModel.castShadows = false
 
+    -- 卤汁沸腾：汤面持续翻滚冒油泡
+    stewBubbles_ = {}
+    for i = 1, 16 do
+        local ang = i * 2.39996
+        local rad = 0.05 + (i % 7) * 0.045
+        local bx = stewCx + math.cos(ang) * rad
+        local bz = stewCz + math.sin(ang) * rad
+        local bubble = root:CreateChild("BrothBubble" .. tostring(i))
+        bubble:AddTag("NoStaticMerge")
+        bubble:AddTag("NoCollision")
+        bubble.position = Vector3(bx, 1.378, bz)
+        local comp = bubble:CreateComponent("StaticModel")
+        local geo = CircleGeometry(0.010 + (i % 4) * 0.004, 10)
+        geo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+        comp.model = geo:ToModel()
+        comp.material = mats.brothBubble
+        comp.castShadows = false
+        stewBubbles_[#stewBubbles_ + 1] = {
+            node = bubble,
+            x = bx,
+            z = bz,
+            y = 1.378,
+            t = (i * 0.137) % 1.0,
+            speed = 0.55 + (i % 5) * 0.12,
+        }
+    end
+
     -- 锅里堆着的整只卤猪脚：横放的都让侧面朝外、蹄口朝前，骨头断面朝两侧
     -- 每只都是独立节点（NoStaticMerge），后续可以用铁钩勾起、搬到菜板上剁。
     BraisedPork.Spawn(root, "StewTrotterA",
@@ -1663,6 +1694,14 @@ end
 ---@param dt number
 function Kitchen.UpdateProps(dt)
     BraisedPork.Update(dt)
+    -- 油泡：从小到大再破掉，循环翻滚
+    for _, b in ipairs(stewBubbles_) do
+        b.t = b.t + dt * b.speed
+        local p = b.t % 1.0
+        local s = 0.35 + math.sin(p * math.pi) * 0.9
+        b.node.scale = Vector3(s, 1.0, s)
+        b.node.position = Vector3(b.x, b.y + p * 0.010, b.z)
+    end
 end
 
 ---@param root Node

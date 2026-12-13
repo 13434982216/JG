@@ -174,6 +174,16 @@ local sellRiceMoreBtn_
 local sellPanelOpen_ = false
 ---@type string|nil
 local sellRice_ = nil -- nil | "less" | "more"
+-- 顾客是否要求饭上淋卤汁 / 玩家是否已淋
+local sellSauceWanted_ = false
+local sellSauce_ = false
+---@type Label|nil
+local sellCustomerLine_
+---@type Button|nil
+local sellSauceBtn_
+---@type Panel|nil
+local sellRiceSauce_
+local sellRiceSize_ = 0
 local OpenSellPanel
 local CloseSellPanel
 local RefreshSellPanel
@@ -217,6 +227,7 @@ end
 ---@return boolean
 local function OrderComplete()
     return #sellPlated_ >= SELL_ORDER_COUNT and sellRice_ ~= nil
+        and (not sellSauceWanted_ or sellSauce_)
 end
 
 --- 当前订单应收金额
@@ -941,6 +952,16 @@ function CreateUI()
         left = riceLeft,
         top = riceTop,
     }
+    local riceSauce = UI.Panel {
+        position = "absolute",
+        width = math.floor(riceSize * 0.76 + 0.5),
+        height = math.floor(riceSize * 0.76 + 0.5),
+        backgroundImage = "image/braise_sauce.png",
+        backgroundFit = "contain",
+    }
+    riceSauce:SetVisible(false)
+    sellRiceSauce_ = riceSauce
+    sellRiceSize_ = riceSize
     local riceFilled = UI.Panel {
         position = "absolute",
         width = riceSize,
@@ -949,7 +970,7 @@ function CreateUI()
         top = riceTop,
         justifyContent = "center",
         alignItems = "center",
-        children = { riceSlotSmall, riceSlotLarge },
+        children = { riceSlotSmall, riceSlotLarge, riceSauce },
     }
     riceFilled:SetVisible(false)
     sellRiceSlotEmpty_ = riceEmpty
@@ -996,6 +1017,22 @@ function CreateUI()
     }
     sellRiceMoreBtn_ = sellRiceMoreBtn
 
+    sellSauceBtn_ = PixelUI.Button {
+        text = "淋上卤汁",
+        width = "100%",
+        height = compact and 30 or 38,
+        fontSize = compact and 12 or 14,
+        primary = false,
+        onClick = function()
+            if not sellSauceWanted_ or sellRice_ == nil then
+                return
+            end
+            sellSauce_ = not sellSauce_
+            RefreshSellPanel()
+        end,
+    }
+    sellSauceBtn_:SetVisible(false)
+
     local serveButton = PixelUI.Button {
         id = "serveBtn",
         text = "收银",
@@ -1011,6 +1048,15 @@ function CreateUI()
 
     sellTotalLabel_ = Txt("¥0", compact and 18 or 22, P.amber)
 
+    sellCustomerLine_ = UI.Label {
+        text = CUSTOMER_LINE,
+        fontSize = compact and 12 or 14,
+        fontColor = P.text,
+        whiteSpace = "normal",
+        lineHeight = 1.4,
+        flexGrow = 1,
+        flexShrink = 1,
+    }
     local customerRow = UI.Panel {
         width = "100%",
         flexDirection = "row",
@@ -1039,15 +1085,7 @@ function CreateUI()
                     },
                 },
             },
-            UI.Label {
-                text = CUSTOMER_LINE,
-                fontSize = compact and 12 or 14,
-                fontColor = P.text,
-                whiteSpace = "normal",
-                lineHeight = 1.4,
-                flexGrow = 1,
-                flexShrink = 1,
-            },
+            sellCustomerLine_,
         },
     }
 
@@ -1084,6 +1122,7 @@ function CreateUI()
                     Txt("顾客的餐托盘", compact and 12 or 13, P.dim),
                     sellTray,
                     UI.Panel { flexGrow = 1 },
+                    sellSauceBtn_,
                     Row({ sellRiceTag, Spacer(), sellRiceLessBtn, sellRiceMoreBtn }, compact and 6 or 10),
                 },
             },
@@ -1416,6 +1455,28 @@ RefreshSellPanel = function()
             borderWidth = 2,
         })
     end
+    -- 顾客要卤汁时的对白、淋汁按钮与饭上效果
+    if sellCustomerLine_ ~= nil then
+        local line = CUSTOMER_LINE
+        if sellSauceWanted_ then
+            line = line .. "饭上再淋点卤汁！"
+        end
+        sellCustomerLine_:SetText(line)
+    end
+    if sellSauceBtn_ ~= nil then
+        sellSauceBtn_:SetVisible(sellSauceWanted_)
+        sellSauceBtn_:SetText(sellSauce_ and "已淋卤汁" or "淋上卤汁")
+        sellSauceBtn_:SetStyle({
+            backgroundColor = sellSauce_ and P.amberLo or P.btnDark,
+            borderColor = sellSauce_ and P.amber or P.border,
+        })
+    end
+    if sellRiceSauce_ ~= nil then
+        local ratio = (sellRice_ == "more") and 0.96 or 0.76
+        local dim = math.floor(sellRiceSize_ * ratio + 0.5)
+        sellRiceSauce_:SetStyle({ width = dim, height = dim })
+        sellRiceSauce_:SetVisible(sellSauce_ and sellRice_ ~= nil)
+    end
     -- 菜和米饭配齐、且收银台前有顾客时才允许收银
     RefreshServeButton()
 end
@@ -1426,6 +1487,8 @@ OpenSellPanel = function()
     end
     sellPlated_ = {}
     sellRice_ = nil
+    sellSauceWanted_ = math.random() < 0.45
+    sellSauce_ = false
     sellPanelOpen_ = true
     sellPanel_:SetVisible(true)
     RefreshSellPanel()
@@ -1460,9 +1523,11 @@ ServeOrder = function()
     RefreshDayHUD()
     print(string.format("[清馨] 收银 ¥%d，今日收入 ¥%d / ¥%d，金币 ¥%d",
         total, todayRevenue_, DailyTarget(dayNumber_), coins_))
-    Restaurant.ServeCustomer(CUSTOMER_ORDER)
+    Restaurant.ServeCustomer(CUSTOMER_ORDER, sellSauce_)
     sellPlated_ = {}
     sellRice_ = nil
+    sellSauce_ = false
+    sellSauceWanted_ = false
     RefreshSellPanel()
     CloseSellPanel()
 end

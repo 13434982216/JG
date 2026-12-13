@@ -595,8 +595,9 @@ end
 
 --- 收银完成：队首顾客端盘去座位，后面的顾客向前补位
 ---@param order string[]|nil 顾客点的菜名
+---@param sauce? boolean 是否在饭上淋了卤汁
 ---@return boolean
-function Customer.ServeFront(order)
+function Customer.ServeFront(order, sauce)
     local front = units_[1]
     if front == nil or front.state ~= "ordering" then
         return false
@@ -627,6 +628,9 @@ function Customer.ServeFront(order)
             trayNode:AddTag("NoCollision")
             Tray.BuildServeTray(trayNode, shared_.gameMats)
             Dishes.BuildMealOnTray(trayNode, front.order)
+            if sauce then
+                Dishes.BuildSauceOnRice(trayNode)
+            end
             trayNode.position = Vector3(front.x, TRAY_CARRY_HEIGHT, front.z)
             front.tray = trayNode
         end

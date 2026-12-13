@@ -162,6 +162,57 @@ local function EnsureMealResources()
     mealMaterial_ = material
 end
 
+-- 顾客要求饭上淋卤汁时的酱汁贴图
+local SAUCE_TEXTURE = "image/braise_sauce.png"
+local SAUCE_SIZE = 0.158
+---@type Model|nil
+local sauceModel_ = nil
+---@type Material|nil
+local sauceMaterial_ = nil
+
+local function EnsureSauceResources()
+    if sauceModel_ ~= nil and sauceMaterial_ ~= nil then
+        return
+    end
+    local texture = cache:GetResource("Texture2D", SAUCE_TEXTURE)
+    if texture == nil then
+        print("[清馨] 卤汁贴图加载失败")
+        return
+    end
+    local geo = PlaneGeometry(SAUCE_SIZE, SAUCE_SIZE)
+    geo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+    sauceModel_ = geo:ToModel()
+
+    local material = Material:new()
+    material:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
+    material:SetTexture(TU_DIFFUSE, texture)
+    material:SetShaderParameter("MatDiffColor", Variant(Color(1, 1, 1, 1)))
+    material.cullMode = CULL_NONE
+    sauceMaterial_ = material
+end
+
+--- 在顾客餐盘的米饭格上铺一层卤汁
+---@param trayNode Node
+function Dishes.BuildSauceOnRice(trayNode)
+    EnsureSauceResources()
+    if sauceModel_ == nil or sauceMaterial_ == nil then
+        return
+    end
+    local slots = Tray.ServeSlots()
+    local slot = slots[4]
+    if slot == nil then
+        return
+    end
+    local node = trayNode:CreateChild("RiceSauce")
+    node:AddTag("NoStaticMerge")
+    node:AddTag("NoCollision")
+    node.position = Vector3(slot.x, Tray.ServeFloorTop() + 0.004, slot.z)
+    local comp = node:CreateComponent("StaticModel")
+    comp.model = sauceModel_
+    comp.material = sauceMaterial_
+    comp.castShadows = false
+end
+
 --- 在托盘上摆好三菜一饭（每格一张菜图，按托盘的菜位落座）
 ---@param trayNode Node
 ---@param order string[]|nil 顾客点的菜（当前套餐图固定为点单内容）
