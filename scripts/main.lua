@@ -28,7 +28,7 @@ local CONFIG = {
 local PixelUI = require("Game.PixelUI")
 local P = PixelUI.COL
 -- 米饭团素材（透明背景），放进出餐单的饭格
-local UI_RICE_SCOOP = "image/ui_rice_scoop.png"
+local UI_RICE_SCOOP = "image/rice_bowl.png"
 -- 兼容旧刷新代码里的颜色名：全部落到像素色板
 local C_PAPER = P.panel
 local C_PAPER_HOVER = P.panelHi
@@ -922,8 +922,8 @@ function CreateUI()
             children = scoops,
         }
     end
-    local riceSlotSmall = MakeRiceRow(compact and 42 or 60, 1, 0)
-    local riceSlotLarge = MakeRiceRow(compact and 32 or 46, 2, compact and 8 or 10)
+    local riceSlotSmall = MakeRiceRow(compact and 54 or 72, 1, 0)
+    local riceSlotLarge = MakeRiceRow(compact and 30 or 46, 2, compact and 4 or 6)
     riceSlotSmall:SetVisible(false)
     riceSlotLarge:SetVisible(false)
 
