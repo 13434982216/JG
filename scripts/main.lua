@@ -89,9 +89,9 @@ local sellPlateEmpty_
 local sellPlateFilled_
 ---@type Label|nil
 local sellRiceTag_
----@type Button|nil
+---@type Panel|nil
 local sellRiceLessBtn_
----@type Button|nil
+---@type Panel|nil
 local sellRiceMoreBtn_
 ---@type Label|nil
 local sellOrderLabel_
@@ -577,7 +577,7 @@ function CreateUI()
         justifyContent = "center",
         alignItems = "center",
         children = {
-            UI.Label { text = "空盘", fontSize = 11, fontColor = C_INK_SOFT },
+            UI.Label { text = "空位", fontSize = 11, fontColor = C_INK_SOFT },
         },
     }
     sellPlateEmpty_ = sellPlateEmpty
@@ -605,42 +605,112 @@ function CreateUI()
     sellPlateFilled_ = sellPlateFilled
     sellPlateFilled:SetVisible(false)
 
+    -- 现实里的餐托盘：深木色盘底 + 内凹槽，白盘放在里面
+    local sellTray = UI.Panel {
+        width = 116,
+        height = 94,
+        borderRadius = 10,
+        backgroundColor = { 96, 66, 42, 255 },
+        borderWidth = 3,
+        borderColor = { 58, 36, 20, 255 },
+        boxShadow = { { x = 0, y = 4, blur = 0, spread = 0, color = { 20, 10, 4, 130 } } },
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            UI.Panel {
+                position = "absolute",
+                left = 6,
+                top = 6,
+                width = 104,
+                height = 82,
+                borderRadius = 8,
+                backgroundColor = { 120, 84, 54, 255 },
+                borderWidth = 1,
+                borderColor = { 54, 34, 18, 180 },
+            },
+            UI.Panel {
+                width = 84,
+                height = 84,
+                justifyContent = "center",
+                alignItems = "center",
+                children = { sellPlateEmpty, sellPlateFilled },
+            },
+        },
+    }
+
     local sellRiceTag = UI.Label {
         text = "米饭：未选",
         fontSize = 11,
         fontColor = C_INK,
     }
     sellRiceTag_ = sellRiceTag
-    local sellRiceLessBtn = UI.Button {
-        text = "少量",
-        fontSize = 12,
-        width = 58,
-        height = 30,
-        borderRadius = 3,
+
+    -- 一碗饭的小图：白碗 + 米饭
+    ---@param bowlW integer
+    ---@param riceH integer
+    ---@return Panel
+    local function RiceBowl(bowlW, riceH)
+        return UI.Panel {
+            width = bowlW,
+            height = math.floor(bowlW * 0.52),
+            borderRadius = math.floor(bowlW * 0.26),
+            backgroundColor = { 250, 250, 248, 255 },
+            borderWidth = 1,
+            borderColor = { 205, 205, 198, 255 },
+            justifyContent = "flex-end",
+            alignItems = "center",
+            padding = 2,
+            children = {
+                UI.Panel {
+                    width = bowlW - 10,
+                    height = riceH,
+                    borderRadius = math.floor(riceH * 0.5),
+                    backgroundColor = { 236, 228, 204, 255 },
+                },
+            },
+        }
+    end
+
+    local sellRiceLessBtn = UI.Panel {
+        width = 72,
+        height = 80,
+        borderRadius = 4,
         borderWidth = 1,
         borderColor = C_INK_LINE,
         backgroundColor = { 232, 216, 185, 255 },
-        textColor = C_INK,
+        flexDirection = "column",
+        justifyContent = "center",
+        alignItems = "center",
+        gap = 3,
         onClick = function()
             sellRice_ = "less"
             RefreshSellPanel()
         end,
+        children = {
+            RiceBowl(40, 10),
+            UI.Label { text = "少量", fontSize = 11, fontColor = C_INK },
+        },
     }
     sellRiceLessBtn_ = sellRiceLessBtn
-    local sellRiceMoreBtn = UI.Button {
-        text = "多加",
-        fontSize = 12,
-        width = 58,
-        height = 30,
-        borderRadius = 3,
+    local sellRiceMoreBtn = UI.Panel {
+        width = 72,
+        height = 80,
+        borderRadius = 4,
         borderWidth = 1,
         borderColor = C_INK_LINE,
         backgroundColor = { 232, 216, 185, 255 },
-        textColor = C_INK,
+        flexDirection = "column",
+        justifyContent = "center",
+        alignItems = "center",
+        gap = 3,
         onClick = function()
             sellRice_ = "more"
             RefreshSellPanel()
         end,
+        children = {
+            RiceBowl(52, 18),
+            UI.Label { text = "多加", fontSize = 11, fontColor = C_INK },
+        },
     }
     sellRiceMoreBtn_ = sellRiceMoreBtn
     local sellOrderLabel = UI.Label {
@@ -702,11 +772,7 @@ function CreateUI()
                 alignItems = "center",
                 gap = 12,
                 children = {
-                    UI.Panel {
-                        width = 84,
-                        height = 84,
-                        children = { sellPlateEmpty, sellPlateFilled },
-                    },
+                    sellTray,
                     UI.Panel {
                         flexGrow = 1,
                         flexShrink = 1,
@@ -716,7 +782,7 @@ function CreateUI()
                             sellRiceTag,
                             UI.Panel {
                                 flexDirection = "row",
-                                gap = 6,
+                                gap = 8,
                                 children = { sellRiceLessBtn, sellRiceMoreBtn },
                             },
                         },
@@ -945,10 +1011,11 @@ RefreshSellPanel = function()
     end
     local hasDish = Tray.HasPlayerDish()
     if sellDishCard_ ~= nil then
-        sellDishCard_:SetVisible(hasDish)
+        -- 没有摆好的菜时也显示菜品图，只是灰掉，方便玩家知道要做什么
         sellDishCard_:SetStyle({
-            backgroundColor = hasDish and { 246, 231, 196, 255 } or { 232, 216, 185, 255 },
-            borderColor = hasDish and { 196, 146, 46, 255 } or { 150, 120, 80, 160 },
+            backgroundColor = hasDish and { 246, 231, 196, 255 } or { 224, 214, 198, 255 },
+            borderColor = hasDish and { 196, 146, 46, 255 } or { 150, 130, 100, 140 },
+            opacity = hasDish and 1.0 or 0.55,
         })
     end
     if sellNoDishLabel_ ~= nil then
@@ -994,6 +1061,12 @@ OpenSellPanel = function()
     sellPanelOpen_ = true
     sellPanel_:SetVisible(true)
     RefreshSellPanel()
+    -- 看单/装盘时不走路，移动端收起摇杆，避免误触
+    if PlatformUtils.NeedsVirtualJoystick() then
+        touchMoveX_ = 0.0
+        touchMoveY_ = 0.0
+        VirtualControls.SetVisible(false)
+    end
     print("[清馨] 打开出餐单")
 end
 
@@ -1001,6 +1074,9 @@ CloseSellPanel = function()
     sellPanelOpen_ = false
     if sellPanel_ ~= nil then
         sellPanel_:SetVisible(false)
+    end
+    if PlatformUtils.NeedsVirtualJoystick() then
+        VirtualControls.SetVisible(true)
     end
 end
 
