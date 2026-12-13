@@ -253,6 +253,20 @@ function Tray.PieceCount()
     return count
 end
 
+--- 前台槽里是否已经有玩家摆好的菜（可售卖）
+---@return boolean
+function Tray.HasPlayerDish()
+    for _, target in pairs(occupied_) do
+        if type(target) == "table" then
+            local entry = target --[[@as { node: Node, display: boolean }]]
+            if not entry.display then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 --- 端起菜板上的盘子
 ---@return boolean
 function Tray.Grab()

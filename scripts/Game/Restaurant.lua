@@ -70,6 +70,13 @@ function Restaurant.IsNearTrotter(pos)
     return Kitchen.IsNearTrotter(pos)
 end
 
+--- 玩家是否站在前台餐槽旁（可以售卖/取餐）
+---@param pos Vector3
+---@return boolean
+function Restaurant.IsNearCounter(pos)
+    return Kitchen.IsNearCounter(pos)
+end
+
 --- 当前是否可以勾取猪脚
 ---@return boolean
 function Restaurant.CanHookTrotter()

@@ -72,6 +72,37 @@ local chopPanelVisible_ = true
 local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
 
+-- 售卖/出餐：靠近前台时显示售卖按钮，点开左上角出餐单
+local CUSTOMER_WANT_NAME = "招牌卤猪脚"
+local CUSTOMER_WANT_IMG = "image/ingredient_trotter_20261211111422.png"
+---@type Button|nil
+local sellButton_
+---@type Panel|nil
+local sellPanel_
+---@type Panel|nil
+local sellDishCard_
+---@type Label|nil
+local sellNoDishLabel_
+---@type Panel|nil
+local sellPlateEmpty_
+---@type Panel|nil
+local sellPlateFilled_
+---@type Label|nil
+local sellRiceTag_
+---@type Button|nil
+local sellRiceLessBtn_
+---@type Button|nil
+local sellRiceMoreBtn_
+---@type Label|nil
+local sellOrderLabel_
+local sellPanelOpen_ = false
+local sellDishPlated_ = false
+---@type string|nil
+local sellRice_ = nil -- nil | "less" | "more"
+local OpenSellPanel
+local CloseSellPanel
+local RefreshSellPanel
+
 -- 剁猪脚时的自动镜头：贴近菜板并锁定，剁完返回原位
 local FOCUS_POS = Vector3(10.95, 1.40, 3.86)
 local FOCUS_YAW = 90.0
@@ -468,6 +499,247 @@ function CreateUI()
     }
     customerPanel_:SetVisible(false)
 
+    -- ===== 左上角出餐单（售卖弹窗） =====
+    local sellNoDishLabel = UI.Label {
+        text = "前台还没有摆好的菜",
+        fontSize = 12,
+        fontColor = C_INK_SOFT,
+    }
+    sellNoDishLabel_ = sellNoDishLabel
+    local sellDishCard = UI.Panel {
+        width = "100%",
+        height = 76,
+        flexDirection = "row",
+        alignItems = "center",
+        gap = 10,
+        paddingHorizontal = 10,
+        borderRadius = 4,
+        borderWidth = 3,
+        borderColor = { 196, 146, 46, 255 },
+        backgroundColor = { 246, 231, 196, 255 },
+        onClick = function()
+            if not Tray.HasPlayerDish() then
+                return
+            end
+            sellDishPlated_ = true
+            RefreshSellPanel()
+        end,
+        children = {
+            UI.Panel {
+                width = 54,
+                height = 54,
+                borderRadius = 27,
+                borderWidth = 2,
+                borderColor = C_INK_LINE,
+                backgroundImage = CUSTOMER_WANT_IMG,
+                backgroundFit = "cover",
+            },
+            UI.Panel {
+                flexGrow = 1,
+                flexShrink = 1,
+                flexDirection = "column",
+                gap = 2,
+                children = {
+                    UI.Label {
+                        text = CUSTOMER_WANT_NAME,
+                        fontSize = 15,
+                        fontWeight = "bold",
+                        fontColor = C_INK,
+                    },
+                    UI.Label {
+                        text = "点击装进顾客餐盘",
+                        fontSize = 10,
+                        fontColor = C_INK_SOFT,
+                    },
+                },
+            },
+            UI.Label {
+                text = "顾客点单",
+                fontSize = 10,
+                fontColor = C_SEAL,
+                borderWidth = 1,
+                borderColor = C_SEAL,
+                paddingHorizontal = 4,
+                borderRadius = 2,
+            },
+        },
+    }
+    sellDishCard_ = sellDishCard
+
+    local sellPlateEmpty = UI.Panel {
+        width = 84,
+        height = 84,
+        borderRadius = 42,
+        borderWidth = 2,
+        borderColor = { 176, 146, 106, 170 },
+        backgroundColor = { 240, 232, 214, 90 },
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            UI.Label { text = "空盘", fontSize = 11, fontColor = C_INK_SOFT },
+        },
+    }
+    sellPlateEmpty_ = sellPlateEmpty
+    local sellPlateFilled = UI.Panel {
+        position = "absolute",
+        width = 84,
+        height = 84,
+        borderRadius = 42,
+        backgroundColor = { 250, 250, 248, 255 },
+        borderWidth = 4,
+        borderColor = { 224, 224, 219, 255 },
+        boxShadow = SHADOW_PAPER,
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            UI.Panel {
+                width = 60,
+                height = 60,
+                borderRadius = 30,
+                backgroundImage = CUSTOMER_WANT_IMG,
+                backgroundFit = "cover",
+            },
+        },
+    }
+    sellPlateFilled_ = sellPlateFilled
+    sellPlateFilled:SetVisible(false)
+
+    local sellRiceTag = UI.Label {
+        text = "米饭：未选",
+        fontSize = 11,
+        fontColor = C_INK,
+    }
+    sellRiceTag_ = sellRiceTag
+    local sellRiceLessBtn = UI.Button {
+        text = "少量",
+        fontSize = 12,
+        width = 58,
+        height = 30,
+        borderRadius = 3,
+        borderWidth = 1,
+        borderColor = C_INK_LINE,
+        backgroundColor = { 232, 216, 185, 255 },
+        textColor = C_INK,
+        onClick = function()
+            sellRice_ = "less"
+            RefreshSellPanel()
+        end,
+    }
+    sellRiceLessBtn_ = sellRiceLessBtn
+    local sellRiceMoreBtn = UI.Button {
+        text = "多加",
+        fontSize = 12,
+        width = 58,
+        height = 30,
+        borderRadius = 3,
+        borderWidth = 1,
+        borderColor = C_INK_LINE,
+        backgroundColor = { 232, 216, 185, 255 },
+        textColor = C_INK,
+        onClick = function()
+            sellRice_ = "more"
+            RefreshSellPanel()
+        end,
+    }
+    sellRiceMoreBtn_ = sellRiceMoreBtn
+    local sellOrderLabel = UI.Label {
+        text = "顾客要：" .. CUSTOMER_WANT_NAME .. " + 米饭",
+        fontSize = 11,
+        fontColor = C_INK_SOFT,
+        whiteSpace = "normal",
+    }
+    sellOrderLabel_ = sellOrderLabel
+
+    local sellPanel = UI.Panel {
+        id = "sellPanel",
+        position = "absolute",
+        left = 24,
+        top = 88,
+        width = 320,
+        padding = 12,
+        flexDirection = "column",
+        gap = 9,
+        backgroundColor = C_PAPER,
+        backgroundImage = UI_PAPER,
+        backgroundFit = "cover",
+        borderWidth = 2,
+        borderColor = C_INK_LINE,
+        borderRadius = 4,
+        boxShadow = SHADOW_PAPER,
+        children = {
+            UI.Panel {
+                flexDirection = "row",
+                alignItems = "center",
+                children = {
+                    UI.Label {
+                        text = "出餐单",
+                        fontSize = 16,
+                        fontWeight = "bold",
+                        fontColor = C_INK,
+                        letterSpacing = 1,
+                        flexGrow = 1,
+                    },
+                    UI.Label {
+                        text = "清馨",
+                        fontSize = 12,
+                        fontColor = C_SEAL,
+                        borderWidth = 2,
+                        borderColor = C_SEAL,
+                        borderRadius = 2,
+                        paddingHorizontal = 4,
+                    },
+                },
+            },
+            sellOrderLabel,
+            UI.Label { text = "我摆的菜", fontSize = 11, fontColor = C_INK_SOFT },
+            sellDishCard,
+            sellNoDishLabel,
+            UI.Panel { height = 1, backgroundColor = { 122, 87, 52, 90 } },
+            UI.Label { text = "顾客的餐托盘", fontSize = 11, fontColor = C_INK_SOFT },
+            UI.Panel {
+                flexDirection = "row",
+                alignItems = "center",
+                gap = 12,
+                children = {
+                    UI.Panel {
+                        width = 84,
+                        height = 84,
+                        children = { sellPlateEmpty, sellPlateFilled },
+                    },
+                    UI.Panel {
+                        flexGrow = 1,
+                        flexShrink = 1,
+                        flexDirection = "column",
+                        gap = 6,
+                        children = {
+                            sellRiceTag,
+                            UI.Panel {
+                                flexDirection = "row",
+                                gap = 6,
+                                children = { sellRiceLessBtn, sellRiceMoreBtn },
+                            },
+                        },
+                    },
+                },
+            },
+            UI.Button {
+                text = "收起",
+                fontSize = 13,
+                height = 34,
+                borderRadius = 3,
+                borderWidth = 1,
+                borderColor = C_INK_LINE,
+                backgroundColor = { 232, 216, 185, 255 },
+                textColor = C_INK,
+                onClick = function()
+                    CloseSellPanel()
+                end,
+            },
+        },
+    }
+    sellPanel_ = sellPanel
+    sellPanel:SetVisible(false)
+
     local uiRoot = UI.Panel {
         id = "sceneUI",
         width = "100%",
@@ -558,6 +830,29 @@ function CreateUI()
                     end
                 end,
             },
+            -- 靠近前台时显示：打开出餐单售卖
+            UI.Button {
+                id = "sellBtn",
+                text = "售卖",
+                fontSize = 20,
+                letterSpacing = 2,
+                width = 108,
+                height = 108,
+                borderRadius = 20,
+                position = "absolute",
+                right = 30,
+                bottom = 34,
+                backgroundColor = C_SEAL,
+                hoverBackgroundColor = C_SEAL_HOVER,
+                pressedBackgroundColor = C_SEAL_DOWN,
+                borderWidth = 3,
+                borderColor = C_ENAMEL_RIM,
+                boxShadow = SHADOW_BUTTON,
+                textColor = C_PAPER,
+                onClick = function()
+                    OpenSellPanel()
+                end,
+            },
             UI.Button {
                 id = "chopTrotterBtn",
                 text = "剁一节",
@@ -606,6 +901,8 @@ function CreateUI()
                     ExitFocusCamera()
                 end,
             },
+            -- 左上角出餐单（默认隐藏，靠近前台点「售卖」时弹出）
+            sellPanel,
             -- 左侧食材弹窗（默认隐藏，菜板上有整只猪脚时弹出）
             chopPanel,
         },
@@ -631,6 +928,91 @@ function CreateUI()
     leaveButton_ = uiRoot:FindById("leaveFocusBtn") --[[@as Button]]
     if leaveButton_ ~= nil then
         leaveButton_:SetVisible(false)
+    end
+    sellButton_ = uiRoot:FindById("sellBtn") --[[@as Button]]
+    if sellButton_ ~= nil then
+        sellButton_:SetVisible(false)
+    end
+end
+
+-- ===== 售卖/出餐 =====
+
+--- 刷新出餐单：我摆的菜、顾客餐盘、米饭选择
+RefreshSellPanel = function()
+    if sellPanel_ == nil then
+        return
+    end
+    local hasDish = Tray.HasPlayerDish()
+    if sellDishCard_ ~= nil then
+        sellDishCard_:SetVisible(hasDish)
+        sellDishCard_:SetStyle({
+            backgroundColor = hasDish and { 246, 231, 196, 255 } or { 232, 216, 185, 255 },
+            borderColor = hasDish and { 196, 146, 46, 255 } or { 150, 120, 80, 160 },
+        })
+    end
+    if sellNoDishLabel_ ~= nil then
+        sellNoDishLabel_:SetVisible(not hasDish)
+    end
+    if sellPlateEmpty_ ~= nil then
+        sellPlateEmpty_:SetVisible(not sellDishPlated_)
+    end
+    if sellPlateFilled_ ~= nil then
+        sellPlateFilled_:SetVisible(sellDishPlated_)
+    end
+    if sellRiceTag_ ~= nil then
+        if sellRice_ == "less" then
+            sellRiceTag_:SetText("米饭：少量")
+        elseif sellRice_ == "more" then
+            sellRiceTag_:SetText("米饭：多加")
+        else
+            sellRiceTag_:SetText("米饭：未选")
+        end
+    end
+    if sellRiceLessBtn_ ~= nil then
+        sellRiceLessBtn_:SetStyle({
+            backgroundColor = (sellRice_ == "less") and { 246, 231, 196, 255 } or { 232, 216, 185, 255 },
+            borderColor = (sellRice_ == "less") and C_SEAL or C_INK_LINE,
+            borderWidth = (sellRice_ == "less") and 2 or 1,
+        })
+    end
+    if sellRiceMoreBtn_ ~= nil then
+        sellRiceMoreBtn_:SetStyle({
+            backgroundColor = (sellRice_ == "more") and { 246, 231, 196, 255 } or { 232, 216, 185, 255 },
+            borderColor = (sellRice_ == "more") and C_SEAL or C_INK_LINE,
+            borderWidth = (sellRice_ == "more") and 2 or 1,
+        })
+    end
+end
+
+OpenSellPanel = function()
+    if sellPanel_ == nil then
+        return
+    end
+    sellDishPlated_ = false
+    sellRice_ = nil
+    sellPanelOpen_ = true
+    sellPanel_:SetVisible(true)
+    RefreshSellPanel()
+    print("[清馨] 打开出餐单")
+end
+
+CloseSellPanel = function()
+    sellPanelOpen_ = false
+    if sellPanel_ ~= nil then
+        sellPanel_:SetVisible(false)
+    end
+end
+
+--- 靠近前台且有摆好的菜时显示售卖按钮；离开时收起出餐单
+function UpdateSellUI()
+    local near = Restaurant.IsNearCounter(cameraNode_.position)
+    local show = near and Tray.HasPlayerDish() and focusMode_ == nil
+        and not Tray.IsCarried() and not Tray.IsPlacing()
+    if sellButton_ ~= nil and sellButton_:IsVisible() ~= show then
+        sellButton_:SetVisible(show)
+    end
+    if not show and sellPanelOpen_ then
+        CloseSellPanel()
     end
 end
 
@@ -739,7 +1121,9 @@ function UpdateTrayPhase(dt)
     end
 
     if hookButton_ ~= nil then
-        local hookVisible = Restaurant.CanHookTrotter()
+        -- 剁切聚焦时不再显示「钩一只」，避免和剁切操作抢按钮
+        local hookVisible = focusMode_ == nil
+            and Restaurant.CanHookTrotter()
             and Restaurant.IsNearTrotter(cameraNode_.position)
         if hookButton_:IsVisible() ~= hookVisible then
             hookButton_:SetVisible(hookVisible)
@@ -839,6 +1223,7 @@ function HandleUpdate(eventType, eventData)
     Tray.Update(dt, cameraNode_)
     UpdateChopProgress()
     UpdateTrayPhase(dt)
+    UpdateSellUI()
     Restaurant.UpdateCat(cameraNode_, dt)
     Restaurant.UpdateCustomer(cameraNode_, dt)
     UpdateCustomerOrder(dt)

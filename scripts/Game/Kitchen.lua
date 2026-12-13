@@ -17,6 +17,8 @@ local BOARD_Z = 3.9
 -- 炖锅中心（勾猪脚时判断玩家是否靠近）
 local STEW_Z = 2.6
 local HOOK_NEAR_DIST = 2.4
+-- 站到前台餐槽多近可以售卖/取餐
+local COUNTER_NEAR_DIST = 2.4
 -- 菜板上表面与猪脚整体缩放（贴板高度由 BraisedPork 按实际网格算）
 local BOARD_TOP_Y = 1.010
 local BOARD_TRAY_Y = 1.010
@@ -1541,6 +1543,20 @@ function Kitchen.IsNearTrotter(pos)
     local dx = pos.x - BACK_X
     local dz = pos.z - STEW_Z
     return dx * dx + dz * dz <= HOOK_NEAR_DIST * HOOK_NEAR_DIST
+end
+
+--- 玩家是否站在前台餐槽旁（可以售卖/取餐）
+---@param pos Vector3
+---@return boolean
+function Kitchen.IsNearCounter(pos)
+    local dx = pos.x - BASE_X
+    for _, hole in ipairs(SLOT_HOLES) do
+        local dz = pos.z - hole.cz
+        if dx * dx + dz * dz <= COUNTER_NEAR_DIST * COUNTER_NEAR_DIST then
+            return true
+        end
+    end
+    return false
 end
 
 --- 是否可以再勾一只猪脚（菜板空闲、没有待端的餐盘）
