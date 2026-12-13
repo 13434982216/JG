@@ -45,6 +45,8 @@ local skinNormal_
 ---@field yScaleT number
 ---@field modelNode Node|nil
 ---@field modelComponents StaticModel[]|nil
+---@field potPos Vector3
+---@field potRot Quaternion
 
 ---@type BraisedTrotterEntry[]
 local trotters_ = {}
@@ -703,6 +705,8 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
         yScaleT = 1.0,
         modelNode = modelNode,
         modelComponents = modelComponents,
+        potPos = node.position,
+        potRot = node.rotation,
     }
     return node
 end
@@ -712,7 +716,7 @@ end
 function BraisedPork.CanHook()
     local hasPot = false
     for _, e in ipairs(trotters_) do
-        if e.state == "moving" then
+        if e.state == "moving" or e.state == "board" then
             return false
         end
         if e.state == "pot" then
@@ -861,7 +865,7 @@ function BraisedPork.HookNext(targetPos, targetRot)
         return false
     end
     for _, e in ipairs(trotters_) do
-        if e.state == "moving" then
+        if e.state == "moving" or e.state == "board" then
             return false
         end
     end
@@ -1053,6 +1057,26 @@ local function ClaimRemainingSegment(entry)
     piece.rotation = node.rotation
     PropBuilder.Attach(piece, prop, mats)
 end
+
+--- 离开剁切台时清理案板：没剁过的原样放回锅里，剁了一半的把剩余补成切块
+function BraisedPork.ResetBoardTrotters()
+    for _, e in ipairs(trotters_) do
+        if e.state == "board" then
+            if e.chops == 0 then
+                e.state = "pot"
+                e.node.position = e.potPos
+                e.node.rotation = e.potRot
+                SetTrotterStage(e, 0)
+                e.node:SetDeepEnabled(true)
+            else
+                ClaimRemainingSegment(e)
+                e.node:SetDeepEnabled(false)
+                e.state = "done"
+            end
+        end
+    end
+end
+
 
 --- 剁菜板上的下一只整猪脚（一次切下一节）
 ---@param boardTop number 菜板上表面高度

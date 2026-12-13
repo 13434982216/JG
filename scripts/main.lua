@@ -372,6 +372,8 @@ function ExitFocusCamera()
     end
     -- 只带走在点击时已经落刀的切块，正在下落的这一刀作废
     Restaurant.CancelChop()
+    -- 案板上没剁过的猪脚放回锅里；剁了一半的把剩余补成切块
+    Restaurant.ResetBoardTrotters()
     if Restaurant.PlateTrotter() then
         print("[清馨] 剁好的猪脚已装盘")
     end
@@ -1626,6 +1628,11 @@ function UpdateTrayPhase(dt)
     end
     wasPlaced_ = placedNow
 
+    local _, _, chopActive = Restaurant.GetChopProgress()
+    -- 剁完（且不在落刀动画中）自动把切块收进餐盘，案板空出来可以继续勾下一只
+    if focusMode_ == "in" and not chopActive and Restaurant.ChoppedPieceCount() > 0 then
+        Restaurant.PlateTrotter()
+    end
     -- 已经离开聚焦（没有「离开」可点）时，菜板上的切块自动装盘并端起
     if focusMode_ == nil and Restaurant.ChoppedPieceCount() > 0 then
         Restaurant.PlateTrotter()
@@ -1645,8 +1652,8 @@ function UpdateTrayPhase(dt)
     end
 
     if hookButton_ ~= nil then
-        -- 剁切聚焦时不再显示「钩一只」，避免和剁切操作抢按钮
-        local hookVisible = focusMode_ == nil
+        -- 剁切过程中隐藏「钩一只」；剁完（案板清空）后聚焦中也可以继续勾
+        local hookVisible = (focusMode_ == nil or (focusMode_ == "in" and not chopActive))
             and Restaurant.CanHookTrotter()
             and Restaurant.IsNearTrotter(cameraNode_.position)
         if hookButton_:IsVisible() ~= hookVisible then

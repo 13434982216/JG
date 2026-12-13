@@ -1660,7 +1660,13 @@ end
 --- 是否可以再勾一只猪脚（菜板空闲、没有待端的餐盘）
 ---@return boolean
 function Kitchen.CanHookTrotter()
-    return not Tray.IsBusy() and not Tray.IsOnBoard() and BraisedPork.CanHook()
+    -- 案板上已有装好切块的餐盘也允许继续勾：餐盘会继续复用
+    return not Tray.IsBusy() and BraisedPork.CanHook()
+end
+
+--- 离开剁切台时清理案板（没剁的放回锅里）
+function Kitchen.ResetBoardTrotters()
+    BraisedPork.ResetBoardTrotters()
 end
 
 --- 菜板上还没装盘的切块数量

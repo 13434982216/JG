@@ -101,6 +101,11 @@ function Restaurant.PlateTrotter()
     return Kitchen.PlateTrotter()
 end
 
+--- 清理案板上没剁完的整只猪脚（没剁的放回锅里）
+function Restaurant.ResetBoardTrotters()
+    Kitchen.ResetBoardTrotters()
+end
+
 --- 当前剁切进度（已剁节数 / 总节数 / 是否有可剁的整只猪脚）
 ---@return integer filled
 ---@return integer total
