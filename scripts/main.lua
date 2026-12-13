@@ -396,17 +396,6 @@ function Start()
     CreateUI()
     CreateTouchControls()
 
-    -- 临时验收：手机出餐单
-    cameraNode_.position = Vector3(4.9, 1.7, 2.4)
-    OpenSellPanel()
-    sellPlated_ = {
-        { name = "招牌卤猪脚", image = "image/ingredient_trotter_20261211111422.png" },
-        { name = "青椒炒肉", image = "image/dish_fill_pepper_pork.png" },
-        { name = "番茄滑蛋", image = "image/dish_fill_tomato_egg.png" },
-    }
-    sellRice_ = "less"
-    RefreshSellPanel()
-
     SubscribeToEvent("Update", "HandleUpdate")
 
     print("=== 清馨快餐店（雨夜）场景已加载 ===")
@@ -773,22 +762,27 @@ function CreateUI()
             height = "100%",
             backgroundColor = { 0, 0, 0, 150 },
         }
+        local platedLabelProps = {
+            text = "已装盘",
+            fontSize = compact and 9 or 12,
+            fontColor = P.ink,
+            backgroundColor = P.amber,
+            paddingHorizontal = compact and 3 or 8,
+            paddingVertical = compact and 1 or 2,
+        }
+        if compact then
+            platedLabelProps.text = "已装"
+            platedLabelProps.position = "absolute"
+            platedLabelProps.right = 2
+            platedLabelProps.bottom = 2
+        end
         local platedMark = UI.Panel {
             position = "absolute",
             width = "100%",
             height = "100%",
             justifyContent = "center",
             alignItems = "center",
-            children = {
-                UI.Label {
-                    text = "已装盘",
-                    fontSize = compact and 10 or 12,
-                    fontColor = P.ink,
-                    backgroundColor = P.amber,
-                    paddingHorizontal = compact and 4 or 8,
-                    paddingVertical = 2,
-                },
-            },
+            children = { UI.Label(platedLabelProps) },
         }
         ---@type Widget[]
         local cardChildren
@@ -1384,7 +1378,7 @@ RefreshSellPanel = function()
                         borderColor = P.amber,
                         borderWidth = 2,
                     })
-                    ref.badge:SetVisible(true)
+                    ref.badge:SetVisible(not plated)
                     ref.dim:SetVisible(false)
                 else
                     -- 顾客不要的：菜图抽掉暖色压成灰调，卡片整体压暗，名字变浅
@@ -1515,7 +1509,7 @@ function UpdateSellUI()
     if sellButton_ ~= nil and sellButton_:IsVisible() ~= show then
         sellButton_:SetVisible(show)
     end
-    if false and not show and sellPanelOpen_ then
+    if not show and sellPanelOpen_ then
         CloseSellPanel()
     end
     if sellPanelOpen_ then
