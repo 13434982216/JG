@@ -589,13 +589,12 @@ function CreateUI()
             borderRadius = S(5),
             backgroundColor = { 84, 78, 70, 108 },
         }
-        -- 已装盘：菜已放进顾客餐盘，卡片上盖一层绿印
+        -- 已装盘：菜已放进顾客餐盘，卡片盖上印戳（不改菜色，只标状态）
         local platedMark = UI.Panel {
             position = "absolute",
             width = "100%",
             height = "100%",
             borderRadius = S(5),
-            backgroundColor = { 58, 92, 66, 74 },
             justifyContent = "center",
             alignItems = "center",
             children = {
@@ -603,14 +602,15 @@ function CreateUI()
                     text = "已装盘",
                     fontSize = S(13),
                     fontWeight = "bold",
-                    fontColor = { 244, 246, 238, 255 },
+                    fontColor = { 248, 250, 242, 255 },
                     letterSpacing = 1,
-                    paddingHorizontal = S(8),
+                    paddingHorizontal = S(9),
                     paddingVertical = S(3),
                     borderRadius = 3,
-                    backgroundColor = { 46, 84, 54, 220 },
+                    backgroundColor = { 46, 84, 54, 235 },
                     borderWidth = 1,
-                    borderColor = { 214, 232, 206, 200 },
+                    borderColor = { 214, 232, 206, 210 },
+                    rotate = -6,
                 },
             },
         }
@@ -1412,7 +1412,7 @@ RefreshSellPanel = function()
                 ref.name:SetText(dish.name)
                 ref.platedMark:SetVisible(plated)
                 if wanted then
-                    -- 顾客要的：菜图原色，卡片提亮、金边加粗，右上角「点」标
+                    -- 顾客要的：菜图原色，卡片提亮 + 金边，右上角「点」标
                     ref.image:SetStyle({
                         backgroundImage = dish.image,
                         backgroundColor = nil,
@@ -1423,7 +1423,7 @@ RefreshSellPanel = function()
                     ref.card:SetStyle({
                         backgroundColor = { 252, 240, 206, 255 },
                         borderColor = { 196, 146, 46, 255 },
-                        borderWidth = 3,
+                        borderWidth = 2,
                     })
                     ref.badge:SetVisible(true)
                     ref.dim:SetVisible(false)
@@ -1432,13 +1432,13 @@ RefreshSellPanel = function()
                     ref.image:SetStyle({
                         backgroundImage = dish.image,
                         backgroundColor = nil,
-                        imageTint = { 138, 138, 134, 255 },
-                        backgroundImageOpacity = 0.55,
+                        imageTint = { 120, 120, 116, 255 },
+                        backgroundImageOpacity = 0.42,
                     })
-                    ref.name:SetStyle({ fontColor = { 122, 106, 84, 225 } })
+                    ref.name:SetStyle({ fontColor = { 128, 112, 90, 215 } })
                     ref.card:SetStyle({
-                        backgroundColor = { 196, 184, 162, 255 },
-                        borderColor = { 148, 136, 116, 130 },
+                        backgroundColor = { 198, 186, 164, 255 },
+                        borderColor = { 146, 134, 114, 120 },
                         borderWidth = 2,
                     })
                     ref.badge:SetVisible(false)
