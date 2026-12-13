@@ -116,17 +116,24 @@ function Dishes.Build(root, mats, slots)
     end
 end
 
--- 托盘套餐整图：三个白盘菜 + 一碗米饭（正俯视、透明背景）
+-- 托盘套餐整图：四个格子分别是一道菜/一碗饭（正俯视、透明背景）
 local MEAL_TEXTURE = "image/meal_top.png"
-local MEAL_SIZE = 0.45
----@type Model|nil
-local mealModel_ = nil
+-- 整图四格拆分（贴图 v=0 在图片顶边）：左上青椒炒肉、右上番茄滑蛋、左下招牌卤猪脚、右下米饭
+---@type { u: number, v: number, slot: integer }[]
+local MEAL_QUADS = {
+    { u = 0.0, v = 0.0, slot = 1 },
+    { u = 0.5, v = 0.0, slot = 2 },
+    { u = 0.0, v = 0.5, slot = 3 },
+    { u = 0.5, v = 0.5, slot = 4 },
+}
+---@type Model[]
+local mealModels_ = {}
 ---@type Material|nil
 local mealMaterial_ = nil
 
---- 托盘套餐贴图资源只建一次
+--- 托盘套餐贴图资源只建一次：每格裁成一张独立的小平面
 local function EnsureMealResources()
-    if mealModel_ ~= nil and mealMaterial_ ~= nil then
+    if #mealModels_ > 0 and mealMaterial_ ~= nil then
         return
     end
     local texture = cache:GetResource("Texture2D", MEAL_TEXTURE)
@@ -134,19 +141,28 @@ local function EnsureMealResources()
         print("[清馨] 托盘套餐贴图加载失败")
         return
     end
-    local geo = PlaneGeometry(MEAL_SIZE, MEAL_SIZE)
-    geo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
-    mealModel_ = geo:ToModel()
+
+    local size = Tray.ServePlateSize()
+    ---@type Model[]
+    local models = {}
+    for i, quad in ipairs(MEAL_QUADS) do
+        local geo = PlaneGeometry(size, size)
+        geo:TransformUV(Vector2(0.5, 0.5), Vector2(quad.u, quad.v))
+        geo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+        models[i] = geo:ToModel()
+    end
 
     local material = Material:new()
     material:SetTechnique(0, cache:GetResource("Technique", "Techniques/DiffUnlitAlpha.xml"))
     material:SetTexture(TU_DIFFUSE, texture)
     material:SetShaderParameter("MatDiffColor", Variant(Color(1, 1, 1, 1)))
     material.cullMode = CULL_NONE
+
+    mealModels_ = models
     mealMaterial_ = material
 end
 
---- 在托盘上铺一张整份套餐贴图（三白盘菜 + 米饭）
+--- 在托盘上摆好三菜一饭（每格一张菜图，按托盘的菜位落座）
 ---@param trayNode Node
 ---@param order string[]|nil 顾客点的菜（当前套餐图固定为点单内容）
 function Dishes.BuildMealOnTray(trayNode, order)
@@ -154,17 +170,24 @@ function Dishes.BuildMealOnTray(trayNode, order)
         return
     end
     EnsureMealResources()
-    if mealModel_ == nil or mealMaterial_ == nil then
+    if #mealModels_ == 0 or mealMaterial_ == nil then
         return
     end
-    local node = trayNode:CreateChild("MealTop")
-    node:AddTag("NoStaticMerge")
-    node:AddTag("NoCollision")
-    node.position = Vector3(0, Tray.ServeFloorTop() + 0.002, 0)
-    local comp = node:CreateComponent("StaticModel")
-    comp.model = mealModel_
-    comp.material = mealMaterial_
-    comp.castShadows = false
+    local slots = Tray.ServeSlots()
+    for i, quad in ipairs(MEAL_QUADS) do
+        local slot = slots[quad.slot]
+        local model = mealModels_[i]
+        if slot ~= nil and model ~= nil then
+            local node = trayNode:CreateChild("MealPlate" .. tostring(i))
+            node:AddTag("NoStaticMerge")
+            node:AddTag("NoCollision")
+            node.position = Vector3(slot.x, Tray.ServeFloorTop() + 0.002, slot.z)
+            local comp = node:CreateComponent("StaticModel")
+            comp.model = model
+            comp.material = mealMaterial_
+            comp.castShadows = false
+        end
+    end
 end
 
 return Dishes

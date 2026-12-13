@@ -191,20 +191,29 @@ function Tray.BuildEmpty(node, mats)
     BuildTray(node, mats)
 end
 
--- 顾客套餐托盘：不锈钢食堂盘。外沿一圈立边，内盘面略低、两端有握把，
--- 套餐图贴在内盘面上，盘沿只露一圈窄边，不再像一块平板
-local SERVE_W = 0.52
+-- 顾客套餐托盘：长方形不锈钢食堂盘（长边沿 X）。上排三个菜位、下方正中一个饭位，
+-- 内盘面略低、两端有握把，四张菜图分别贴在内盘面上
+local SERVE_W = 0.62
+local SERVE_D = 0.44
 local SERVE_BASE_T = 0.010
 local SERVE_FLOOR_T = 0.003
 local SERVE_RIM_T = 0.028
 local SERVE_RIM_H = 0.020
--- 内盘面上表面（套餐图贴着这层）
+-- 内盘面上表面（菜贴着这层）
 local SERVE_FLOOR_TOP = SERVE_BASE_T + SERVE_FLOOR_T
 local SERVE_HANDLE_Y = 0.024
 local SERVE_HANDLE_LEN = 0.18
--- 套餐图 0.45 见方，四个盘位中心落在 ±0.1125；每个盘位垫一圈略大的暗色凹位
-local SERVE_WELL_OFFSET = 0.1125
-local SERVE_WELL_R = 0.108
+
+-- 菜位：盘子大小固定，上排三个菜横向排开，米饭放在下方正中
+local SERVE_PLATE = 0.176
+local SERVE_WELL_R = 0.090
+---@type { x: number, z: number }[]
+local SERVE_SLOTS = {
+    { x = -0.185, z = 0.098 }, -- 上排左：青椒炒肉
+    { x = 0.0, z = 0.098 },    -- 上排中：番茄滑蛋
+    { x = 0.185, z = 0.098 },  -- 上排右：招牌卤猪脚
+    { x = 0.0, z = -0.098 },   -- 下方正中：米饭
+}
 
 --- 独立倒角的静态盒体（U.Box 固定 1cm 倒角，薄件会鼓成枕头）
 ---@param parent Node
@@ -226,44 +235,42 @@ local function BuildServeTray(node, mats)
     local inner = mats.trayFloor
 
     ChamferBox(node, "ServeTrayBase",
-        Vector3(SERVE_W, SERVE_BASE_T, SERVE_W), steel,
+        Vector3(SERVE_W, SERVE_BASE_T, SERVE_D), steel,
         Vector3(0, SERVE_BASE_T * 0.5, 0), 0.004)
     ChamferBox(node, "ServeTrayFloor",
         Vector3(SERVE_W - SERVE_RIM_T * 2 + 0.004, SERVE_FLOOR_T,
-            SERVE_W - SERVE_RIM_T * 2 + 0.004), inner,
+            SERVE_D - SERVE_RIM_T * 2 + 0.004), inner,
         Vector3(0, SERVE_BASE_T + SERVE_FLOOR_T * 0.5, 0), 0.002)
 
-    -- 四个圆盘位：垫一层比菜盘略大的暗色圆台，菜放上去不显得悬在盘面上
+    -- 每个菜位垫一层比盘子略大的暗色圆台，菜放上去不显得悬在盘面上
     local wellModel = CylinderGeometry(SERVE_WELL_R, SERVE_WELL_R, 0.0012, 28):ToModel()
-    for _, wx in ipairs({ -SERVE_WELL_OFFSET, SERVE_WELL_OFFSET }) do
-        for _, wz in ipairs({ -SERVE_WELL_OFFSET, SERVE_WELL_OFFSET }) do
-            U.Model(node, "ServeTrayWell", wellModel, mats.trayWell,
-                Vector3(wx, SERVE_FLOOR_TOP + 0.0006, wz))
-        end
+    for _, slot in ipairs(SERVE_SLOTS) do
+        U.Model(node, "ServeTrayWell", wellModel, mats.trayWell,
+            Vector3(slot.x, SERVE_FLOOR_TOP + 0.0006, slot.z))
     end
 
     local wallY = SERVE_BASE_T + SERVE_RIM_H * 0.5
     local sideX = SERVE_W * 0.5 - SERVE_RIM_T * 0.5
-    local span = SERVE_W - SERVE_RIM_T * 2
+    local sideZ = SERVE_D * 0.5 - SERVE_RIM_T * 0.5
     ChamferBox(node, "ServeTrayRimL",
-        Vector3(SERVE_RIM_T, SERVE_RIM_H, SERVE_W), steel,
+        Vector3(SERVE_RIM_T, SERVE_RIM_H, SERVE_D), steel,
         Vector3(-sideX, wallY, 0), 0.005)
     ChamferBox(node, "ServeTrayRimR",
-        Vector3(SERVE_RIM_T, SERVE_RIM_H, SERVE_W), steel,
+        Vector3(SERVE_RIM_T, SERVE_RIM_H, SERVE_D), steel,
         Vector3(sideX, wallY, 0), 0.005)
     ChamferBox(node, "ServeTrayRimF",
-        Vector3(span, SERVE_RIM_H, SERVE_RIM_T), steel,
-        Vector3(0, wallY, sideX), 0.005)
+        Vector3(SERVE_W - SERVE_RIM_T * 2, SERVE_RIM_H, SERVE_RIM_T), steel,
+        Vector3(0, wallY, sideZ), 0.005)
     ChamferBox(node, "ServeTrayRimB",
-        Vector3(span, SERVE_RIM_H, SERVE_RIM_T), steel,
-        Vector3(0, wallY, -sideX), 0.005)
+        Vector3(SERVE_W - SERVE_RIM_T * 2, SERVE_RIM_H, SERVE_RIM_T), steel,
+        Vector3(0, wallY, -sideZ), 0.005)
 
     -- 四角补一块略凸的圆角柱：两段直沿在转角处各自倒角，会留下一条 V 形缺口
     for _, sx in ipairs({ -1.0, 1.0 }) do
         for _, sz in ipairs({ -1.0, 1.0 }) do
             ChamferBox(node, "ServeTrayCorner",
                 Vector3(SERVE_RIM_T + 0.002, SERVE_RIM_H, SERVE_RIM_T + 0.002), steel,
-                Vector3(sx * sideX, wallY, sz * sideX), 0.008)
+                Vector3(sx * sideX, wallY, sz * sideZ), 0.008)
         end
     end
 
@@ -289,10 +296,22 @@ function Tray.BuildServeTray(node, mats)
     BuildServeTray(node, mats)
 end
 
---- 顾客套餐托盘内盘面上表面高度（套餐图贴着这里）
+--- 顾客套餐托盘内盘面上表面高度（菜贴着这里）
 ---@return number
 function Tray.ServeFloorTop()
     return SERVE_FLOOR_TOP
+end
+
+--- 顾客套餐托盘的菜位（托盘局部坐标）
+---@return { x: number, z: number }[]
+function Tray.ServeSlots()
+    return SERVE_SLOTS
+end
+
+--- 顾客套餐托盘上每张菜图的边长
+---@return number
+function Tray.ServePlateSize()
+    return SERVE_PLATE
 end
 
 --- 餐盘落进槽位后的节点高度（盘沿压在台面上）
