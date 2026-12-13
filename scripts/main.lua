@@ -76,6 +76,9 @@ local chopLabelFilled_ = -1
 local FOCUS_POS = Vector3(10.95, 1.40, 3.86)
 local FOCUS_YAW = 90.0
 local FOCUS_PITCH = 30.0
+-- 离开菜板后自动转向店内（-X，朝前台/玻璃隔断），端着盘子不用再手动转身
+local LEAVE_YAW = 270.0
+local LEAVE_PITCH = -3.0
 ---@type string|nil
 local focusMode_ = nil -- "in" | "out"
 local chopWasActive_ = false
@@ -113,6 +116,9 @@ function ExitFocusCamera()
             print("[清馨] 端起了装满卤猪脚的快餐盘")
         end
     end
+    -- 退出聚焦时自动转身面向店内，玩家端着盘子不用再手动转视角
+    focusSavedYaw_ = LEAVE_YAW
+    focusSavedPitch_ = LEAVE_PITCH
     focusMode_ = "out"
 end
 
