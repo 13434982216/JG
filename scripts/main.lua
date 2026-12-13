@@ -655,9 +655,9 @@ function CreateUI()
 
     -- 食堂不锈钢餐盘：扁平方盘 + 四周压边 + 盘内 3 个方菜格和 1 个方饭格，
     -- 分格之间露出金属脊线，格底凹下去（内阴影 + 由暗到亮的金属渐变）
-    local TRAY_PAD = S(14)
-    local TRAY_RIDGE = S(8)
-    local TRAY_H = S(150)
+    local TRAY_PAD = S(9)
+    local TRAY_RIDGE = S(7)
+    local TRAY_H = S(156)
 
     -- 单个方格：凹坑。填充时菜品图铺满格底，空态显示提示字
     ---@param hint string
@@ -685,6 +685,8 @@ function CreateUI()
                 { x = 0, y = S(2), blur = S(4), spread = 0, color = { 62, 70, 78, 150 }, inset = true },
                 { x = 0, y = S(-1), blur = S(1), spread = 0, color = { 255, 255, 255, 190 }, inset = true },
             },
+            borderWidth = 1,
+            borderColor = { 150, 158, 165, 150 },
             justifyContent = "center",
             alignItems = "center",
             children = { emptyLabel },
@@ -692,9 +694,9 @@ function CreateUI()
 
         -- 菜品图放在格底中央的方形区域内，四周留出金属边，避免拉伸变形
         local image = UI.Panel {
-            width = S(78),
-            height = S(78),
-            borderRadius = S(5),
+            width = "100%",
+            height = "100%",
+            borderRadius = S(6),
             backgroundFit = "cover",
         }
         local filled = UI.Panel {
@@ -703,9 +705,8 @@ function CreateUI()
             height = "100%",
             borderRadius = S(7),
             backgroundColor = { 226, 231, 234, 255 },
-            boxShadow = {
-                { x = 0, y = S(2), blur = S(3), spread = 0, color = { 62, 70, 78, 120 }, inset = true },
-            },
+            borderWidth = 1,
+            borderColor = { 150, 158, 165, 160 },
             justifyContent = "center",
             alignItems = "center",
             children = extraChildren or { image },
@@ -730,14 +731,14 @@ function CreateUI()
 
     -- 饭格：空态显示「饭」，选中后换成真实米饭团（少量小团 / 多加一大团）
     local riceSlotSmall = UI.Panel {
-        width = S(40),
-        height = S(40),
+        width = S(46),
+        height = S(46),
         backgroundImage = UI_RICE_SCOOP,
         backgroundFit = "contain",
     }
     local riceSlotLarge = UI.Panel {
-        width = S(54),
-        height = S(54),
+        width = S(64),
+        height = S(64),
         backgroundImage = UI_RICE_SCOOP,
         backgroundFit = "contain",
     }
