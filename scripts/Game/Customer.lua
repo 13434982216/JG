@@ -66,8 +66,8 @@ local SIT_FORWARD = 0.10
 -- 端着的餐盘在身体前方的高度与距离
 local TRAY_CARRY_FORWARD = 0.34
 local TRAY_CARRY_HEIGHT = 1.02
--- 桌面高度 / 托盘离桌子中心、靠顾客一侧的距离
-local TABLE_TOP_Y = 0.745
+-- 餐桌桌面高度（桌面盒厚 0.05、中心 0.745，上表面在 0.77）
+local TABLE_TOP_Y = 0.77
 local TABLE_FOOD_OFFSET = 0.36
 -- 图底部约 1% 留白，抬一点让鞋底踩在地上
 local FLOOR_LIFT = 0.02
@@ -626,7 +626,7 @@ function Customer.ServeFront(order)
             trayNode:AddTag("NoStaticMerge")
             trayNode:AddTag("NoCollision")
             Tray.BuildEmpty(trayNode, shared_.gameMats)
-            Dishes.BuildMealOnTray(trayNode, shared_.gameMats, front.order)
+            Dishes.BuildMealOnTray(trayNode, front.order)
             trayNode.position = Vector3(front.x, TRAY_CARRY_HEIGHT, front.z)
             front.tray = trayNode
         end
