@@ -2,6 +2,8 @@
 -- 顾客依次从门外进店，在收银台前排成一队；行走时播放对应朝向的走路序列帧
 local Collision = require("Game.Collision")
 local Room = require("Game.Room")
+local Furniture = require("Game.Furniture")
+local Tray = require("Game.Tray")
 
 local Customer = {}
 
@@ -41,10 +43,28 @@ local TEX_WALK = {
 local FRAME_COUNT = 4
 local FRAME_TIME = 0.13
 
+-- 坐姿三视图（正视 / 侧视 / 后视）
+---@type string[]
+local TEX_SIT = {
+    "image/customer_sit_front.png",
+    "image/customer_sit_side.png",
+    "image/customer_sit_back.png",
+}
+
 -- 立绘人物高约 1.8m；静止图 1024x2048，走路帧 480x768（比例 0.625）
 local HEIGHT = 1.85
 local ASPECT_IDLE = 1024.0 / 2048.0
 local ASPECT_WALK = 480.0 / 768.0
+-- 坐姿立绘：人物在椅子上，脚踩地
+local HEIGHT_SIT = 1.32
+local ASPECT_SIT = 512.0 / 1024.0
+-- 坐下吃一会儿再离店（秒）
+local SIT_EAT_TIME = 16.0
+-- 坐下时身体略向桌边前移，避免和椅背/椅面穿插
+local SIT_FORWARD = 0.10
+-- 端着的餐盘在身体前方的高度与距离
+local TRAY_CARRY_FORWARD = 0.34
+local TRAY_CARRY_HEIGHT = 1.02
 -- 图底部约 1% 留白，抬一点让鞋底踩在地上
 local FLOOR_LIFT = 0.02
 -- 脚下柔和阴影，避免 2D 立绘像浮在半空
@@ -82,6 +102,8 @@ local BACK_HALF_ANGLE = 45.0
 ---@field root Node
 ---@field model Model
 ---@field mats table<integer, CustomerViewMats>
+---@field sitMats table<integer, Material>
+---@field gameMats GameMaterials
 ---@field shadowModel Model
 ---@field shadowMat Material
 
@@ -102,14 +124,22 @@ local BACK_HALF_ANGLE = 45.0
 ---@field path { x: number, z: number }[]
 ---@field pathIndex integer
 ---@field slot integer
----@field state string -- "walking" | "ordering" | "waiting" | "leaving"
+---@field state string -- "walking" | "ordering" | "waiting" | "to_seat" | "sitting" | "leaving"
 ---@field blockKey string
 ---@field done boolean
+---@field sitMats table<integer, Material>
+---@field seat FurnitureSeat|nil
+---@field seatYaw number|nil
+---@field eatTimer number
+---@field tray Node|nil
 
 ---@type CustomerShared|nil
 local shared_
 ---@type CustomerUnit[]
 local units_ = {}
+-- 端盘去座位 / 正在用餐的顾客，不占队列位置
+---@type CustomerUnit[]
+local seatedUnits_ = {}
 -- 付完钱往门外走的顾客，不再占队列位置
 ---@type CustomerUnit[]
 local leavingUnits_ = {}
@@ -251,6 +281,11 @@ local function SpawnUnit(slot)
         state = "walking",
         blockKey = blockKey,
         done = false,
+        sitMats = s.sitMats,
+        seat = nil,
+        seatYaw = nil,
+        eatTimer = 0.0,
+        tray = nil,
     }
 
     Collision.UpsertBlock(blockKey,
@@ -261,7 +296,8 @@ local function SpawnUnit(slot)
 end
 
 ---@param root Node
-function Customer.Build(root)
+---@param gameMats GameMaterials
+function Customer.Build(root, gameMats)
     local geo = PlaneGeometry(1, 1)
     -- 旋转中心移到脚底：平面整体上移半格，节点绕脚底对准相机
     geo:Translate(0.0, 0.5, 0.0)
@@ -301,6 +337,23 @@ function Customer.Build(root)
         mats[view] = { idle = idle, frames = frames }
     end
 
+    -- 坐姿三视图
+    ---@type table<integer, Material>
+    local sitMats = {}
+    for view = 1, 3 do
+        local sitPath = TEX_SIT[view]
+        if sitPath == nil then
+            print("[清馨] 顾客坐姿贴图配置缺失")
+            return
+        end
+        local mat = MakeMaterial(sitPath)
+        if mat == nil then
+            print(string.format("[清馨] 顾客坐姿贴图加载失败：%s", sitPath))
+            return
+        end
+        sitMats[view] = mat
+    end
+
     local shadowGeo = PlaneGeometry(1, 1)
     -- 平面默认竖直，转到水平并让正面朝上
     shadowGeo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
@@ -326,10 +379,13 @@ function Customer.Build(root)
         root = root,
         model = model,
         mats = mats,
+        sitMats = sitMats,
+        gameMats = gameMats,
         shadowModel = shadowModel,
         shadowMat = shadowMat,
     }
     units_ = {}
+    seatedUnits_ = {}
     leavingUnits_ = {}
     spawnClock_ = 0.0
     spawnedCount_ = 0
@@ -345,6 +401,19 @@ local function FinishWalk(u)
         u.done = true
         return
     end
+    if u.state == "to_seat" then
+        u.state = "sitting"
+        if u.seatYaw ~= nil then
+            u.facing = u.seatYaw
+        end
+        u.eatTimer = SIT_EAT_TIME
+        if u.tray ~= nil then
+            u.tray:Remove()
+            u.tray = nil
+        end
+        print("[清馨] 顾客坐下开始用餐")
+        return
+    end
     u.state = (u.slot == 1) and "ordering" or "waiting"
     if u.slot == 1 then
         print("[清馨] 队首顾客走到收银台，开始点菜")
@@ -356,8 +425,8 @@ end
 ---@param cameraNode Node
 ---@param dt number
 local function UpdateUnit(u, cameraNode, dt)
-    -- 沿路点行走（进店排队 / 付完钱离店）
-    if u.state == "walking" or u.state == "leaving" then
+    -- 沿路点行走（进店排队 / 端盘去座位 / 付完钱离店）
+    if u.state == "walking" or u.state == "leaving" or u.state == "to_seat" then
         ---@type { x: number, z: number }|nil
         local target = u.path[u.pathIndex + 1]
         if target == nil then
@@ -406,6 +475,16 @@ local function UpdateUnit(u, cameraNode, dt)
     if u.shadow ~= nil then
         u.shadow.position = Vector3(u.x, SHADOW_Y, u.z)
     end
+    -- 端着的餐盘跟着人走，停在身前
+    if u.tray ~= nil then
+        local fx = math.sin(u.facing)
+        local fz = math.cos(u.facing)
+        u.tray.position = Vector3(
+            u.x + fx * TRAY_CARRY_FORWARD,
+            TRAY_CARRY_HEIGHT,
+            u.z + fz * TRAY_CARRY_FORWARD)
+        u.tray.rotation = Quaternion(math.deg(u.facing), Vector3.UP)
+    end
 
     -- 只做水平朝向：立绘保持竖直，绕 Y 轴转向玩家
     local camPos = cameraNode.position
@@ -437,7 +516,10 @@ local function UpdateUnit(u, cameraNode, dt)
     local viewMats = u.mats[u.view]
     local matKey
     local mat
-    if u.moving then
+    if u.state == "sitting" then
+        matKey = string.format("%d_sit", u.view)
+        mat = u.sitMats[u.view]
+    elseif u.moving then
         matKey = string.format("%d_w%d", u.view, u.frame)
         mat = viewMats.frames[u.frame]
     else
@@ -449,10 +531,18 @@ local function UpdateUnit(u, cameraNode, dt)
         u.model.material = mat
     end
 
-    -- 静止图与走路帧画布比例不同，切换时同步调整平面宽度
-    local aspect = u.moving and ASPECT_WALK or ASPECT_IDLE
-    local width = HEIGHT * aspect
-    u.node.scale = Vector3(u.mirror and -width or width, HEIGHT, 1.0)
+    -- 站立 / 走路 / 坐姿的画布比例不同，切换时同步调整平面尺寸
+    local aspect
+    local height
+    if u.state == "sitting" then
+        aspect = ASPECT_SIT
+        height = HEIGHT_SIT
+    else
+        aspect = u.moving and ASPECT_WALK or ASPECT_IDLE
+        height = HEIGHT
+    end
+    local width = height * aspect
+    u.node.scale = Vector3(u.mirror and -width or width, height, 1.0)
 
     -- 身体阻挡跟随移动
     Collision.UpsertBlock(u.blockKey,
@@ -471,7 +561,21 @@ function Customer.HasOrderingCustomer()
     return false
 end
 
---- 收银完成：队首顾客离店，后面的顾客向前补位
+--- 离店路线：从当前位置走到门外
+---@param x number
+---@param z number
+---@return { x: number, z: number }[]
+local function LeavePath(x, z)
+    return {
+        { x = x, z = z },
+        { x = 4.0, z = 3.2 },
+        { x = 1.2, z = 6.4 },
+        { x = 0.0, z = 9.8 },
+        { x = 0.0, z = 13.5 },
+    }
+end
+
+--- 收银完成：队首顾客端盘去座位，后面的顾客向前补位
 ---@return boolean
 function Customer.ServeFront()
     local front = units_[1]
@@ -479,17 +583,42 @@ function Customer.ServeFront()
         return false
     end
     units_[1] = nil
-    front.state = "leaving"
-    front.moving = true
-    front.path = {
-        { x = front.x, z = front.z },
-        { x = 4.0, z = 3.2 },
-        { x = 1.2, z = 6.4 },
-        { x = 0.0, z = 9.8 },
-        { x = 0.0, z = 13.5 },
-    }
-    front.pathIndex = 1
-    leavingUnits_[#leavingUnits_ + 1] = front
+
+    -- 就近找一张空椅子；没有空位就直接离店
+    local seat = Furniture.ClaimSeat(front.x, front.z)
+    if seat ~= nil then
+        front.seat = seat
+        front.seatYaw = seat.yaw
+        front.state = "to_seat"
+        front.moving = true
+        front.path = {
+            { x = front.x, z = front.z },
+            {
+                x = seat.x + math.sin(seat.yaw) * SIT_FORWARD,
+                z = seat.z + math.cos(seat.yaw) * SIT_FORWARD,
+            },
+        }
+        front.pathIndex = 1
+
+        -- 端着的餐盘：3D 餐盘跟着顾客走
+        if shared_ ~= nil and shared_.root ~= nil and shared_.gameMats ~= nil then
+            local trayNode = shared_.root:CreateChild("CustomerCarryTray")
+            trayNode:AddTag("NoStaticMerge")
+            trayNode:AddTag("NoCollision")
+            Tray.BuildEmpty(trayNode, shared_.gameMats)
+            trayNode.position = Vector3(front.x, TRAY_CARRY_HEIGHT, front.z)
+            front.tray = trayNode
+        end
+        seatedUnits_[#seatedUnits_ + 1] = front
+        print("[清馨] 顾客端着餐盘去座位")
+    else
+        front.state = "leaving"
+        front.moving = true
+        front.path = LeavePath(front.x, front.z)
+        front.pathIndex = 1
+        leavingUnits_[#leavingUnits_ + 1] = front
+        print("[清馨] 没有空座位，顾客直接离店")
+    end
 
     -- 后面的顾客依次前移一个队位
     for slot = 2, #QUEUE do
@@ -509,13 +638,16 @@ function Customer.ServeFront()
             u.moving = true
         end
     end
-    print("[清馨] 顾客付完钱离开，后面顾客向前补位")
     return true
 end
 
 --- 离店顾客走到门外后清理节点与碰撞
 ---@param u CustomerUnit
 local function RemoveLeavingUnit(u)
+    if u.tray ~= nil then
+        u.tray:Remove()
+        u.tray = nil
+    end
     u.node:Remove()
     if u.shadow ~= nil then
         u.shadow:Remove()
@@ -552,6 +684,28 @@ function Customer.Update(cameraNode, dt)
 
     for _, u in ipairs(units_) do
         UpdateUnit(u, cameraNode, dt)
+    end
+
+    -- 端盘去座位 / 正在用餐的顾客
+    for i = #seatedUnits_, 1, -1 do
+        local u = seatedUnits_[i]
+        UpdateUnit(u, cameraNode, dt)
+        if u.state == "sitting" then
+            u.eatTimer = u.eatTimer - dt
+            if u.eatTimer <= 0.0 then
+                if u.seat ~= nil then
+                    Furniture.ReleaseSeat(u.seat)
+                    u.seat = nil
+                end
+                u.state = "leaving"
+                u.moving = true
+                u.path = LeavePath(u.x, u.z)
+                u.pathIndex = 1
+                table.remove(seatedUnits_, i)
+                leavingUnits_[#leavingUnits_ + 1] = u
+                print("[清馨] 顾客吃完离店")
+            end
+        end
     end
 
     -- 离店的顾客继续走向门外，到门口后移除

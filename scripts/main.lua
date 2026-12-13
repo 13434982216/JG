@@ -93,6 +93,7 @@ local dayProgressFill_
 ---@type DishChipRef[]
 local dishChips_ = {}
 local dishChipSignature_ = ""
+local tempTest_ = true
 
 -- 售卖/出餐：靠近前台时显示售卖按钮，点开居中出餐单
 -- 顾客点单：3 道菜 + 一碗饭
@@ -1977,6 +1978,18 @@ function HandleUpdate(eventType, eventData)
     UpdateDayHUD(dt)
     Restaurant.UpdateCat(cameraNode_, dt)
     Restaurant.UpdateCustomer(cameraNode_, dt)
+
+    -- TEMP-TEST: 自动收银一次，验证端盘去座位与坐姿
+    if tempTest_ and Restaurant.HasOrderingCustomer() then
+        tempTest_ = false
+        sellPlated_ = {
+            { name = Tray.PLAYER_DISH_NAME, image = Tray.PLAYER_DISH_IMAGE },
+            { name = "青椒炒肉", image = "image/dish_fill_pepper_pork.png" },
+            { name = "番茄滑蛋", image = "image/dish_fill_tomato_egg.png" },
+        }
+        sellRice_ = "less"
+        ServeOrder()
+    end
 end
 
 --- 镜头自动靠近菜板并锁定（离开时直接瞬移，不做过渡）

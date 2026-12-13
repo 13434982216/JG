@@ -5,6 +5,16 @@ local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 
 local Furniture = {}
 
+--- 一把可以坐的餐椅：世界坐标 + 面朝餐桌的朝向
+---@class FurnitureSeat
+---@field x number
+---@field z number
+---@field yaw number
+---@field occupied boolean
+
+---@type FurnitureSeat[]
+local seats_ = {}
+
 --- 现代方桌
 ---@return PropBuilderProp
 local function BuildTableProp()
@@ -48,6 +58,7 @@ end
 ---@param mats GameMaterials
 ---@param atlas DecalAtlas
 function Furniture.Build(root, mats, atlas)
+    seats_ = {}
     local tableProp = BuildTableProp()
     local tableMaterials = {
         wood = mats.woodLight,
@@ -86,6 +97,16 @@ function Furniture.Build(root, mats, atlas)
             chairNode.position = Vector3(c[1], 0, c[2])
             chairNode.rotation = Quaternion(c[3], Vector3.UP)
             PropBuilder.Attach(chairNode, chairProp, chairMaterials)
+
+            -- 记录座位：世界坐标 + 面朝餐桌的朝向
+            local seatX = x + c[1]
+            local seatZ = z + c[2]
+            seats_[#seats_ + 1] = {
+                x = seatX,
+                z = seatZ,
+                yaw = math.atan2(x - seatX, z - seatZ),
+                occupied = false,
+            }
         end
     end
 
@@ -131,6 +152,37 @@ function Furniture.Build(root, mats, atlas)
     U.Box(root, "Cup1", Vector3(0.07, 0.09, 0.07), mats.porcelain, Vector3(0.4, 1.0, -7.58))
     U.Box(root, "Cup2", Vector3(0.07, 0.09, 0.07), mats.porcelain, Vector3(0.62, 1.0, -7.58))
     U.Box(root, "Cup3", Vector3(0.07, 0.09, 0.07), mats.porcelain, Vector3(0.84, 1.0, -7.58))
+end
+
+--- 找离 (px,pz) 最近的空座位并占用
+---@param px number
+---@param pz number
+---@return FurnitureSeat|nil
+function Furniture.ClaimSeat(px, pz)
+    ---@type FurnitureSeat|nil
+    local best = nil
+    local bestDist = math.huge
+    for _, seat in ipairs(seats_) do
+        if not seat.occupied then
+            local dx = seat.x - px
+            local dz = seat.z - pz
+            local d = dx * dx + dz * dz
+            if d < bestDist then
+                bestDist = d
+                best = seat
+            end
+        end
+    end
+    if best ~= nil then
+        best.occupied = true
+    end
+    return best
+end
+
+--- 释放座位
+---@param seat FurnitureSeat
+function Furniture.ReleaseSeat(seat)
+    seat.occupied = false
 end
 
 return Furniture

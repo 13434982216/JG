@@ -35,7 +35,7 @@ function Restaurant.Build(scene)
     Collision.AddBlock(11.7, 30.0, 6.8, 18.0)
 
     -- 2D 三视图顾客：必须在自动碰撞生成后创建，才能补上自己的落脚阻挡
-    Customer.Build(root)
+    Customer.Build(root, mats)
 
     -- 静态合批：减少 draw call（玻璃等半透明材质会自动跳过）
     local merger = root:CreateComponent("StaticModelMerger")
