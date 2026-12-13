@@ -507,6 +507,23 @@ function CreateUI()
     local saLeft, saTop = sa.left or 0, sa.top or 0
     local saRight, saBottom = sa.right or 0, sa.bottom or 0
 
+    -- 手机紧凑尺寸：所有面板/字号按同一套参数收紧，保证 844x390 这类横屏手机放得下
+    local compact = PixelUI.Compact == true
+    local edge = compact and 16 or 24
+    local hudW = compact and 300 or 336
+    local hudPad = compact and 12 or 14
+    local hudGap = compact and 6 or 8
+    local chipSize = compact and 44 or 52
+    local chipIcon = compact and 38 or 44
+    local chipGap = compact and 5 or 6
+    local hudTitle = compact and 17 or 18
+    local hudCoin = compact and 19 or 20
+    local hudRevenue = compact and 20 or 22
+    local chopW = compact and 300 or 372
+    local chopPhoto = compact and 56 or 72
+    local chopPad = compact and 10 or 12
+    local chopGap = compact and 8 or 10
+
     -- ===== 剁猪脚进度：一节一个像素格 =====
     local _, chopTotal = Restaurant.GetChopProgress()
     local chopPipChildren = {}
@@ -514,7 +531,7 @@ function CreateUI()
     for i = 1, math.max(3, chopTotal) do
         local pip = UI.Panel {
             flexGrow = 1,
-            height = 12,
+            height = compact and 10 or 12,
             backgroundColor = P.panelDark,
             borderWidth = 2,
             borderColor = P.border,
@@ -529,12 +546,12 @@ function CreateUI()
     local chopPanel = UI.Panel {
         id = "chopPanel",
         position = "absolute",
-        left = 24 + saLeft,
-        bottom = 24 + saBottom,
-        width = 372,
-        padding = 12,
+        left = edge + saLeft,
+        bottom = edge + saBottom,
+        width = chopW,
+        padding = chopPad,
         flexDirection = "column",
-        gap = 10,
+        gap = chopGap,
         backgroundColor = P.panel,
         borderWidth = 2,
         borderColor = P.border,
@@ -544,8 +561,8 @@ function CreateUI()
         children = {
             Row({
                 UI.Panel {
-                    width = 72,
-                    height = 72,
+                    width = chopPhoto,
+                    height = chopPhoto,
                     backgroundImage = "image/ingredient_trotter_20261211111422.png",
                     backgroundFit = "cover",
                     backgroundColor = P.panelDark,
@@ -559,9 +576,9 @@ function CreateUI()
                     flexDirection = "column",
                     gap = 3,
                     children = {
-                        Txt("卤猪脚", 20, P.text),
-                        Txt("猪前蹄，老卤浸透", 12, P.dim),
-                        Txt("上案板，一节节剁开", 12, P.dim),
+                        Txt("卤猪脚", compact and 17 or 20, P.text),
+                        Txt("猪前蹄，老卤浸透", compact and 11 or 12, P.dim),
+                        Txt("上案板，一节节剁开", compact and 11 or 12, P.dim),
                     },
                 },
             }, 12),
@@ -569,7 +586,7 @@ function CreateUI()
                 UI.Panel {
                     flexGrow = 1,
                     flexShrink = 1,
-                    height = 20,
+                    height = compact and 16 or 20,
                     padding = 3,
                     flexDirection = "row",
                     gap = 3,
@@ -589,10 +606,10 @@ function CreateUI()
     chopLabelFilled_ = -1
 
     -- ===== 左上角经营 HUD =====
-    dayLabel_ = Txt("第 " .. tostring(dayNumber_) .. " 天", 18, P.text)
-    dayTimerLabel_ = Txt("01:00", 18, P.amber)
-    coinLabel_ = Txt("¥" .. tostring(coins_), 20, P.amber)
-    dayRevenueLabel_ = Txt("¥" .. tostring(todayRevenue_), 22, P.amber)
+    dayLabel_ = Txt("第 " .. tostring(dayNumber_) .. " 天", hudTitle, P.text)
+    dayTimerLabel_ = Txt("01:00", hudTitle, P.amber)
+    coinLabel_ = Txt("¥" .. tostring(coins_), hudCoin, P.amber)
+    dayRevenueLabel_ = Txt("¥" .. tostring(todayRevenue_), hudRevenue, P.amber)
     dayTargetLabel_ = Txt("/ ¥" .. tostring(DailyTarget(dayNumber_)), 13, P.dim)
 
     -- 分段进度条：12 个像素格
@@ -609,7 +626,7 @@ function CreateUI()
     end
     local dayBar = UI.Panel {
         width = "100%",
-        height = 18,
+        height = compact and 16 or 18,
         flexDirection = "row",
         gap = 2,
         padding = 3,
@@ -624,8 +641,8 @@ function CreateUI()
     dishChips_ = {}
     for i = 1, MAX_DISH_CHIPS do
         local photo = UI.Panel {
-            width = 44,
-            height = 44,
+            width = chipIcon,
+            height = chipIcon,
             backgroundFit = "cover",
         }
         local count = UI.Label {
@@ -639,8 +656,8 @@ function CreateUI()
             bottom = 0,
         }
         local chip = UI.Panel {
-            width = 52,
-            height = 52,
+            width = chipSize,
+            height = chipSize,
             backgroundColor = P.panelDark,
             borderWidth = 2,
             borderColor = P.border,
@@ -662,18 +679,18 @@ function CreateUI()
                 rowChildren[#rowChildren + 1] = dishChipChildren[index]
             end
         end
-        chipRows[#chipRows + 1] = Row(rowChildren, 6)
+        chipRows[#chipRows + 1] = Row(rowChildren, chipGap)
     end
 
     local dayHud = UI.Panel {
         id = "dayHud",
         position = "absolute",
-        left = 24 + saLeft,
-        top = 24 + saTop,
-        width = 336,
-        padding = 14,
+        left = edge + saLeft,
+        top = edge + saTop,
+        width = hudW,
+        padding = hudPad,
         flexDirection = "column",
-        gap = 8,
+        gap = hudGap,
         backgroundColor = P.panel,
         borderWidth = 2,
         borderColor = P.border,
@@ -702,8 +719,8 @@ function CreateUI()
     -- 台面上的菜：8 个餐槽各一张像素卡，菜品图用写实照片
     for i = 1, SELL_SLOT_COUNT do
         local image = UI.Panel {
-            width = 112,
-            height = 78,
+            width = "100%",
+            height = compact and 50 or 78,
             backgroundFit = "cover",
             backgroundColor = P.recess,
             borderWidth = 2,
@@ -711,7 +728,7 @@ function CreateUI()
         }
         local nameLabel = UI.Label {
             text = "",
-            fontSize = 13,
+            fontSize = compact and 11 or 13,
             fontColor = P.text,
             textAlign = "center",
             whiteSpace = "normal",
@@ -719,15 +736,15 @@ function CreateUI()
         }
         local priceLabel = UI.Label {
             text = "",
-            fontSize = 12,
+            fontSize = compact and 10 or 12,
             fontColor = P.amber,
             position = "absolute",
-            left = 6,
-            bottom = 4,
+            left = compact and 4 or 6,
+            bottom = compact and 2 or 4,
         }
         local badge = UI.Label {
             text = "点",
-            fontSize = 10,
+            fontSize = compact and 9 or 10,
             fontColor = P.ink,
             backgroundColor = P.amber,
             paddingHorizontal = 3,
@@ -750,10 +767,10 @@ function CreateUI()
             children = {
                 UI.Label {
                     text = "已装盘",
-                    fontSize = 12,
+                    fontSize = compact and 10 or 12,
                     fontColor = P.ink,
                     backgroundColor = P.amber,
-                    paddingHorizontal = 8,
+                    paddingHorizontal = compact and 4 or 8,
                     paddingVertical = 2,
                 },
             },
@@ -761,14 +778,14 @@ function CreateUI()
         local card = UI.Panel {
             flexGrow = 1,
             flexBasis = 0,
-            maxWidth = 152,
-            height = 150,
+            maxWidth = compact and 110 or 152,
+            height = compact and 84 or 150,
             flexDirection = "column",
             alignItems = "center",
             justifyContent = "center",
-            gap = 6,
-            paddingVertical = 6,
-            paddingHorizontal = 6,
+            gap = compact and 3 or 6,
+            paddingVertical = compact and 4 or 6,
+            paddingHorizontal = compact and 4 or 6,
             backgroundColor = P.panelDark,
             borderWidth = 2,
             borderColor = P.border,
@@ -812,14 +829,14 @@ function CreateUI()
         end
         sellDishRows[#sellDishRows + 1] = UI.Panel {
             flexDirection = "row",
-            gap = 8,
+            gap = compact and 4 or 8,
             children = rowCards,
         }
     end
     local sellDishGrid = UI.Panel {
         width = "100%",
         flexDirection = "column",
-        gap = 8,
+        gap = compact and 4 or 8,
         children = sellDishRows,
     }
 
@@ -837,7 +854,7 @@ function CreateUI()
             boxShadow = PixelUI.BEVEL_RECESS,
             justifyContent = "center",
             alignItems = "center",
-            children = { UI.Label { text = hint, fontSize = 12, fontColor = P.dim } },
+            children = { UI.Label { text = hint, fontSize = compact and 11 or 12, fontColor = P.dim } },
         }
         local image = UI.Panel {
             width = "100%",
@@ -858,7 +875,7 @@ function CreateUI()
             position = "absolute",
             width = "100%",
             height = "100%",
-            padding = 4,
+            padding = compact and 3 or 4,
             backgroundColor = P.panelDark,
             borderWidth = 2,
             borderColor = P.amber,
@@ -910,8 +927,8 @@ function CreateUI()
             children = scoops,
         }
     end
-    local riceSlotSmall = MakeRiceRow(54, 2, 24)
-    local riceSlotLarge = MakeRiceRow(62, 3, 26)
+    local riceSlotSmall = MakeRiceRow(compact and 44 or 54, 2, compact and 18 or 24)
+    local riceSlotLarge = MakeRiceRow(compact and 50 or 62, 3, compact and 20 or 26)
     riceSlotSmall:SetVisible(false)
     riceSlotLarge:SetVisible(false)
     local riceEmpty, riceFilled = MakeTraySlot("饭", { riceSlotSmall, riceSlotLarge })
@@ -920,14 +937,14 @@ function CreateUI()
     sellRiceSlotSmall_ = riceSlotSmall
     sellRiceSlotLarge_ = riceSlotLarge
 
-    local sellTray = UI.Panel {
+    ---@type table
+    local trayProps = {
         width = "100%",
-        maxWidth = 340,
-        aspectRatio = 1.32,
+        maxWidth = compact and 300 or 340,
         alignSelf = "center",
-        padding = 10,
+        padding = compact and 8 or 10,
         flexDirection = "column",
-        gap = 6,
+        gap = compact and 4 or 6,
         backgroundColor = P.panelDark,
         borderWidth = 2,
         borderColor = P.border,
@@ -938,7 +955,7 @@ function CreateUI()
                 flexGrow = 3,
                 flexBasis = 0,
                 flexDirection = "row",
-                gap = 6,
+                gap = compact and 4 or 6,
                 children = sellSlotNodes,
             },
             UI.Panel {
@@ -949,15 +966,21 @@ function CreateUI()
             },
         },
     }
+    if compact then
+        trayProps.height = 132
+    else
+        trayProps.aspectRatio = 1.32
+    end
+    local sellTray = UI.Panel(trayProps)
 
-    local sellRiceTag = Txt("米饭：未选", 13, P.text)
+    local sellRiceTag = Txt("米饭：未选", compact and 12 or 13, P.text)
     sellRiceTag_ = sellRiceTag
 
     local sellRiceLessBtn = PixelUI.Button {
         text = "少量",
-        width = 92,
-        height = 44,
-        fontSize = 13,
+        width = compact and 76 or 92,
+        height = compact and 32 or 44,
+        fontSize = compact and 12 or 13,
         primary = false,
         onClick = function()
             sellRice_ = "less"
@@ -967,9 +990,9 @@ function CreateUI()
     sellRiceLessBtn_ = sellRiceLessBtn
     local sellRiceMoreBtn = PixelUI.Button {
         text = "多加",
-        width = 92,
-        height = 44,
-        fontSize = 13,
+        width = compact and 76 or 92,
+        height = compact and 32 or 44,
+        fontSize = compact and 12 or 13,
         primary = false,
         onClick = function()
             sellRice_ = "more"
@@ -981,9 +1004,9 @@ function CreateUI()
     local serveButton = PixelUI.Button {
         id = "serveBtn",
         text = "收银",
-        fontSize = 16,
-        width = 170,
-        height = 48,
+        fontSize = compact and 14 or 16,
+        width = compact and 132 or 170,
+        height = compact and 36 or 48,
         primary = true,
         onClick = function()
             ServeOrder()
@@ -991,21 +1014,21 @@ function CreateUI()
     }
     sellServeButton_ = serveButton
 
-    sellTotalLabel_ = Txt("¥0", 22, P.amber)
+    sellTotalLabel_ = Txt("¥0", compact and 18 or 22, P.amber)
 
     local customerRow = UI.Panel {
         width = "100%",
         flexDirection = "row",
         alignItems = "center",
-        gap = 12,
-        padding = 10,
+        gap = compact and 8 or 12,
+        padding = compact and 4 or 10,
         backgroundColor = P.panelDark,
         borderWidth = 2,
         borderColor = P.border,
         children = {
             UI.Panel {
-                width = 64,
-                height = 64,
+                width = compact and 34 or 64,
+                height = compact and 34 or 64,
                 backgroundColor = P.panelDark,
                 borderWidth = 2,
                 borderColor = P.border,
@@ -1014,8 +1037,8 @@ function CreateUI()
                 alignItems = "center",
                 children = {
                     UI.Panel {
-                        width = 52,
-                        height = 52,
+                        width = compact and 28 or 52,
+                        height = compact and 28 or 52,
                         backgroundImage = "image/px_customer_72.png",
                         backgroundFit = "contain",
                     },
@@ -1023,7 +1046,7 @@ function CreateUI()
             },
             UI.Label {
                 text = CUSTOMER_LINE,
-                fontSize = 14,
+                fontSize = compact and 12 or 14,
                 fontColor = P.text,
                 whiteSpace = "normal",
                 lineHeight = 1.4,
@@ -1037,15 +1060,15 @@ function CreateUI()
         width = "100%",
         flexGrow = 1,
         flexDirection = "row",
-        gap = 14,
+        gap = compact and 8 or 14,
         children = {
             UI.Panel {
                 flexGrow = 3,
                 flexBasis = 0,
                 flexDirection = "column",
-                gap = 8,
+                gap = compact and 6 or 8,
                 children = {
-                    Txt("台面上的菜", 13, P.dim),
+                    Txt("台面上的菜", compact and 12 or 13, P.dim),
                     sellNoDishLabel,
                     UI.Panel { flexGrow = 1 },
                     sellDishGrid,
@@ -1061,12 +1084,12 @@ function CreateUI()
                 flexGrow = 2,
                 flexBasis = 0,
                 flexDirection = "column",
-                gap = 10,
+                gap = compact and 6 or 10,
                 children = {
-                    Txt("顾客的餐托盘", 13, P.dim),
+                    Txt("顾客的餐托盘", compact and 12 or 13, P.dim),
                     sellTray,
                     UI.Panel { flexGrow = 1 },
-                    Row({ sellRiceTag, Spacer(), sellRiceLessBtn, sellRiceMoreBtn }, 10),
+                    Row({ sellRiceTag, Spacer(), sellRiceLessBtn, sellRiceMoreBtn }, compact and 6 or 10),
                 },
             },
         },
@@ -1085,34 +1108,34 @@ function CreateUI()
         pointerEvents = "box-none",
         children = {
             UI.Panel {
-                width = math.min(1140, viewW - 48),
-                maxHeight = viewH - 48,
+                width = compact and math.min(828, viewW - 16) or math.min(1140, viewW - 48),
+                maxHeight = viewH - (compact and 16 or 48),
                 flexDirection = "column",
-                padding = 18,
-                gap = 10,
+                padding = compact and 8 or 18,
+                gap = compact and 6 or 10,
                 backgroundColor = P.panel,
                 borderWidth = 2,
                 borderColor = P.border,
                 boxShadow = PixelUI.BEVEL,
                 children = {
                     Row({
-                        Txt("出餐单", 26, P.text),
+                        Txt("出餐单", compact and 22 or 26, P.text),
                         UI.Panel {
-                            width = 40,
-                            height = 40,
+                            width = compact and 30 or 40,
+                            height = compact and 30 or 40,
                             borderWidth = 2,
                             borderColor = P.amber,
                             backgroundColor = P.panelDark,
                             justifyContent = "center",
                             alignItems = "center",
-                            children = { Txt("卤", 18, P.amber) },
+                            children = { Txt("卤", compact and 14 or 18, P.amber) },
                         },
                         Spacer(),
                         PixelUI.Button {
                             text = "X",
-                            width = 44,
-                            height = 44,
-                            fontSize = 16,
+                            width = compact and 36 or 44,
+                            height = compact and 36 or 44,
+                            fontSize = compact and 14 or 16,
                             primary = false,
                             onClick = function()
                                 CloseSellPanel()
@@ -1125,14 +1148,14 @@ function CreateUI()
                     sellBody,
                     PixelUI.Divider(),
                     Row({
-                        Txt("合计", 13, P.dim),
+                        Txt("合计", compact and 12 or 13, P.dim),
                         sellTotalLabel_,
                         Spacer(),
                         PixelUI.Button {
                             text = "收起",
-                            width = 132,
-                            height = 48,
-                            fontSize = 16,
+                            width = compact and 100 or 132,
+                            height = compact and 36 or 48,
+                            fontSize = compact and 13 or 16,
                             primary = false,
                             onClick = function()
                                 CloseSellPanel()
@@ -1160,13 +1183,13 @@ function CreateUI()
             PixelUI.Button {
                 id = "hookTrotterBtn",
                 text = "钩一只",
-                fontSize = 18,
-                width = 112,
-                height = 112,
+                fontSize = compact and 16 or 18,
+                width = compact and 96 or 112,
+                height = compact and 96 or 112,
                 primary = true,
                 position = "absolute",
-                right = 24 + saRight,
-                bottom = 24 + saBottom,
+                right = edge + saRight,
+                bottom = edge + saBottom,
                 onClick = function()
                     if not Tray.IsBusy() then
                         Restaurant.HookTrotter()
@@ -1176,13 +1199,13 @@ function CreateUI()
             PixelUI.Button {
                 id = "placeTrayBtn",
                 text = "上柜",
-                fontSize = 20,
-                width = 112,
-                height = 112,
+                fontSize = compact and 18 or 20,
+                width = compact and 96 or 112,
+                height = compact and 96 or 112,
                 primary = true,
                 position = "absolute",
-                right = 24 + saRight,
-                bottom = 24 + saBottom,
+                right = edge + saRight,
+                bottom = edge + saBottom,
                 onClick = function()
                     local index = Tray.FindSlotNear(cameraNode_.position)
                     if index ~= nil and Tray.Place(index) then
@@ -1193,13 +1216,13 @@ function CreateUI()
             PixelUI.Button {
                 id = "sellBtn",
                 text = "售卖",
-                fontSize = 20,
-                width = 112,
-                height = 112,
+                fontSize = compact and 18 or 20,
+                width = compact and 96 or 112,
+                height = compact and 96 or 112,
                 primary = true,
                 position = "absolute",
-                right = 24 + saRight,
-                bottom = 24 + saBottom,
+                right = edge + saRight,
+                bottom = edge + saBottom,
                 onClick = function()
                     OpenSellPanel()
                 end,
@@ -1207,13 +1230,13 @@ function CreateUI()
             PixelUI.Button {
                 id = "chopTrotterBtn",
                 text = "剁一节",
-                fontSize = 16,
-                width = 96,
-                height = 96,
+                fontSize = compact and 15 or 16,
+                width = compact and 84 or 96,
+                height = compact and 84 or 96,
                 primary = true,
                 position = "absolute",
-                right = 32 + saRight,
-                bottom = 152 + saBottom,
+                right = (compact and 22 or 32) + saRight,
+                bottom = (compact and 132 or 152) + saBottom,
                 onClick = function()
                     Restaurant.ChopTrotter()
                 end,
@@ -1221,13 +1244,13 @@ function CreateUI()
             PixelUI.Button {
                 id = "leaveFocusBtn",
                 text = "← 回去",
-                fontSize = 16,
-                width = 150,
-                height = 46,
+                fontSize = compact and 14 or 16,
+                width = compact and 132 or 150,
+                height = compact and 40 or 46,
                 primary = false,
                 position = "absolute",
-                right = 24 + saRight,
-                bottom = 264 + saBottom,
+                right = edge + saRight,
+                bottom = (compact and 224 or 264) + saBottom,
                 onClick = function()
                     ExitFocusCamera()
                 end,

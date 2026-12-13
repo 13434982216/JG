@@ -78,6 +78,12 @@ end
 
 --- 注册像素字体子集（自定义字体族 pixel）
 function PixelUI.Init()
+    -- 手机（CSS 短边 < 540）按 CSS 像素排版并切紧凑尺寸；
+    -- 桌面/平板按 1280x720 设计分辨率缩放，保证固定面板完整落在屏内
+    local dpr = graphics:GetDPR()
+    local cssShort = math.min(graphics.width, graphics.height) / dpr
+    local compact = cssShort < 540
+    PixelUI.Compact = compact
     UI.Init({
         theme = PixelUI.Theme(),
         fonts = {
@@ -89,8 +95,7 @@ function PixelUI.Init()
                 normal = "Fonts/MiSans-Regular.ttf",
             } },
         },
-        -- 按 1280x720 设计分辨率缩放：手机/平板/桌面都按同一比例排版，不会把固定尺寸放大到占满屏
-        scale = UI.Scale.DESIGN_RESOLUTION(1280, 720),
+        scale = compact and UI.Scale.DPR or UI.Scale.DESIGN_RESOLUTION(1280, 720),
     })
 end
 
