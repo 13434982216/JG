@@ -164,7 +164,7 @@ end
 
 -- 顾客要求饭上淋卤汁时的酱汁贴图
 local SAUCE_TEXTURE = "image/braise_sauce.png"
-local SAUCE_SIZE = 0.158
+local SAUCE_SIZE = 0.132
 ---@type Model|nil
 local sauceModel_ = nil
 ---@type Material|nil

@@ -133,8 +133,8 @@ function Materials.Create()
     -- 燃气灶：偏蓝的火环
     m.gasFlame = Glow(Color(0.35, 0.62, 1.0), Color(0.35, 1.15, 2.6))
     -- 卤汁：深棕油亮 / 锅里冒的油泡
-    m.braiseSauce = Solid(Color(0.28, 0.12, 0.04), 0.05, 0.16)
-    m.brothBubble = Glow(Color(0.62, 0.45, 0.28), Color(0.30, 0.18, 0.06))
+    m.braiseSauce = Solid(Color(0.18, 0.07, 0.02), 0.02, 0.12)
+    m.brothBubble = Glow(Color(0.72, 0.55, 0.36), Color(0.38, 0.24, 0.09))
 
     m.foodGreen = Solid(Color(0.25, 0.55, 0.20), 0.0, 0.6)
     m.foodRed = Solid(Color(0.75, 0.18, 0.12), 0.0, 0.6)

@@ -1137,7 +1137,7 @@ local function BuildEquipment(root, mats, atlas)
 
     -- 卤汁沸腾：汤面持续翻滚冒油泡
     stewBubbles_ = {}
-    for i = 1, 16 do
+    for i = 1, 20 do
         local ang = i * 2.39996
         local rad = 0.05 + (i % 7) * 0.045
         local bx = stewCx + math.cos(ang) * rad
@@ -1147,7 +1147,7 @@ local function BuildEquipment(root, mats, atlas)
         bubble:AddTag("NoCollision")
         bubble.position = Vector3(bx, 1.378, bz)
         local comp = bubble:CreateComponent("StaticModel")
-        local geo = CircleGeometry(0.010 + (i % 4) * 0.004, 10)
+        local geo = CircleGeometry(0.014 + (i % 4) * 0.006, 10)
         geo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
         comp.model = geo:ToModel()
         comp.material = mats.brothBubble
@@ -1698,7 +1698,7 @@ function Kitchen.UpdateProps(dt)
     for _, b in ipairs(stewBubbles_) do
         b.t = b.t + dt * b.speed
         local p = b.t % 1.0
-        local s = 0.35 + math.sin(p * math.pi) * 0.9
+        local s = 0.4 + math.sin(p * math.pi) * 1.0
         b.node.scale = Vector3(s, 1.0, s)
         b.node.position = Vector3(b.x, b.y + p * 0.010, b.z)
     end

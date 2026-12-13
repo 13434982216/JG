@@ -1472,7 +1472,7 @@ RefreshSellPanel = function()
         })
     end
     if sellRiceSauce_ ~= nil then
-        local ratio = (sellRice_ == "more") and 0.96 or 0.76
+        local ratio = (sellRice_ == "more") and 0.72 or 0.56
         local dim = math.floor(sellRiceSize_ * ratio + 0.5)
         sellRiceSauce_:SetStyle({ width = dim, height = dim })
         sellRiceSauce_:SetVisible(sellSauce_ and sellRice_ ~= nil)
