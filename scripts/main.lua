@@ -73,8 +73,14 @@ local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
 
 -- 售卖/出餐：靠近前台时显示售卖按钮，点开左上角出餐单
-local CUSTOMER_WANT_NAME = Tray.PLAYER_DISH_NAME
-local CUSTOMER_WANT_IMG = Tray.PLAYER_DISH_IMAGE
+-- 顾客点单：3 道菜 + 一碗饭
+local CUSTOMER_ORDER = { Tray.PLAYER_DISH_NAME, "青椒炒肉", "番茄滑蛋" }
+---@type table<string, boolean>
+local CUSTOMER_WANTS = {}
+for _, n in ipairs(CUSTOMER_ORDER) do
+    CUSTOMER_WANTS[n] = true
+end
+local SELL_ORDER_COUNT = #CUSTOMER_ORDER
 -- 前台餐槽数量（与 Kitchen.SLOT_COUNT 一致）
 local SELL_SLOT_COUNT = 8
 ---@class SellDishCardRef
@@ -86,16 +92,31 @@ local SELL_SLOT_COUNT = 8
 local sellDishCards_ = {}
 ---@type table<integer, string>
 local sellSlotNames_ = {}
+---@type table<integer, string>
+local sellSlotImages_ = {}
+-- 已经装进顾客托盘的菜（按点击顺序，最多 3 道）
+---@type { name: string, image: string }[]
+local sellPlated_ = {}
+---@class SellPlateSlotRef
+---@field empty Panel
+---@field filled Panel
+---@field image Panel
+---@type SellPlateSlotRef[]
+local sellPlateSlots_ = {}
+---@type Panel|nil
+local sellRiceSlotEmpty_
+---@type Panel|nil
+local sellRiceSlotFilled_
+---@type Panel|nil
+local sellRiceSlotSmall_
+---@type Panel|nil
+local sellRiceSlotLarge_
 ---@type Button|nil
 local sellButton_
 ---@type Panel|nil
 local sellPanel_
 ---@type Label|nil
 local sellNoDishLabel_
----@type Panel|nil
-local sellPlateEmpty_
----@type Panel|nil
-local sellPlateFilled_
 ---@type Label|nil
 local sellRiceTag_
 ---@type Panel|nil
@@ -105,7 +126,6 @@ local sellRiceMoreBtn_
 ---@type Label|nil
 local sellOrderLabel_
 local sellPanelOpen_ = false
-local sellDishPlated_ = false
 ---@type string|nil
 local sellRice_ = nil -- nil | "less" | "more"
 local OpenSellPanel
@@ -563,10 +583,20 @@ function CreateUI()
             borderColor = { 150, 130, 100, 120 },
             backgroundColor = { 232, 216, 185, 255 },
             onClick = function()
-                if sellSlotNames_[i] ~= CUSTOMER_WANT_NAME then
+                local name = sellSlotNames_[i]
+                if name == nil or not CUSTOMER_WANTS[name] then
                     return
                 end
-                sellDishPlated_ = true
+                -- 同一道菜只装一次，顾客要几道就最多装几盘
+                for _, plated in ipairs(sellPlated_) do
+                    if plated.name == name then
+                        return
+                    end
+                end
+                if #sellPlated_ >= SELL_ORDER_COUNT then
+                    return
+                end
+                sellPlated_[#sellPlated_ + 1] = { name = name, image = sellSlotImages_[i] or "" }
                 RefreshSellPanel()
             end,
             children = { image, nameLabel, badge },
@@ -581,84 +611,6 @@ function CreateUI()
         gap = 8,
         children = sellDishCardList,
     }
-
-    local sellPlateEmpty = UI.Panel {
-        width = 84,
-        height = 84,
-        borderRadius = 42,
-        borderWidth = 2,
-        borderColor = { 176, 146, 106, 170 },
-        backgroundColor = { 240, 232, 214, 90 },
-        justifyContent = "center",
-        alignItems = "center",
-        children = {
-            UI.Label { text = "空位", fontSize = 11, fontColor = C_INK_SOFT },
-        },
-    }
-    sellPlateEmpty_ = sellPlateEmpty
-    local sellPlateFilled = UI.Panel {
-        position = "absolute",
-        width = 84,
-        height = 84,
-        borderRadius = 42,
-        backgroundColor = { 250, 250, 248, 255 },
-        borderWidth = 4,
-        borderColor = { 224, 224, 219, 255 },
-        boxShadow = SHADOW_PAPER,
-        justifyContent = "center",
-        alignItems = "center",
-        children = {
-            UI.Panel {
-                width = 60,
-                height = 60,
-                borderRadius = 30,
-                backgroundImage = CUSTOMER_WANT_IMG,
-                backgroundFit = "cover",
-            },
-        },
-    }
-    sellPlateFilled_ = sellPlateFilled
-    sellPlateFilled:SetVisible(false)
-
-    -- 现实里的餐托盘：深木色盘底 + 内凹槽，白盘放在里面
-    local sellTray = UI.Panel {
-        width = 116,
-        height = 94,
-        borderRadius = 10,
-        backgroundColor = { 96, 66, 42, 255 },
-        borderWidth = 3,
-        borderColor = { 58, 36, 20, 255 },
-        boxShadow = { { x = 0, y = 4, blur = 0, spread = 0, color = { 20, 10, 4, 130 } } },
-        justifyContent = "center",
-        alignItems = "center",
-        children = {
-            UI.Panel {
-                position = "absolute",
-                left = 6,
-                top = 6,
-                width = 104,
-                height = 82,
-                borderRadius = 8,
-                backgroundColor = { 120, 84, 54, 255 },
-                borderWidth = 1,
-                borderColor = { 54, 34, 18, 180 },
-            },
-            UI.Panel {
-                width = 84,
-                height = 84,
-                justifyContent = "center",
-                alignItems = "center",
-                children = { sellPlateEmpty, sellPlateFilled },
-            },
-        },
-    }
-
-    local sellRiceTag = UI.Label {
-        text = "米饭：未选",
-        fontSize = 11,
-        fontColor = C_INK,
-    }
-    sellRiceTag_ = sellRiceTag
 
     -- 一碗饭的小图：白碗 + 米饭
     ---@param bowlW integer
@@ -685,6 +637,117 @@ function CreateUI()
             },
         }
     end
+
+    -- 现实快餐托盘：3 个菜盘位 + 1 个饭碗位
+    ---@type Panel[]
+    local sellSlotNodes = {}
+    for i = 1, SELL_ORDER_COUNT do
+        local empty = UI.Panel {
+            width = 76,
+            height = 76,
+            borderRadius = 38,
+            borderWidth = 2,
+            borderColor = { 176, 146, 106, 170 },
+            backgroundColor = { 240, 232, 214, 90 },
+            justifyContent = "center",
+            alignItems = "center",
+            children = {
+                UI.Label { text = "空位", fontSize = 10, fontColor = C_INK_SOFT },
+            },
+        }
+        local image = UI.Panel {
+            width = 56,
+            height = 56,
+            borderRadius = 28,
+            backgroundFit = "cover",
+        }
+        local filled = UI.Panel {
+            position = "absolute",
+            width = 76,
+            height = 76,
+            borderRadius = 38,
+            backgroundColor = { 250, 250, 248, 255 },
+            borderWidth = 4,
+            borderColor = { 224, 224, 219, 255 },
+            boxShadow = SHADOW_PAPER,
+            justifyContent = "center",
+            alignItems = "center",
+            children = { image },
+        }
+        filled:SetVisible(false)
+        sellPlateSlots_[i] = { empty = empty, filled = filled, image = image }
+        sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
+            width = 76,
+            height = 76,
+            justifyContent = "center",
+            alignItems = "center",
+            children = { empty, filled },
+        }
+    end
+
+    local riceSlotEmpty = UI.Panel {
+        width = 76,
+        height = 76,
+        borderRadius = 38,
+        borderWidth = 2,
+        borderColor = { 176, 146, 106, 170 },
+        backgroundColor = { 240, 232, 214, 90 },
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            UI.Label { text = "饭", fontSize = 11, fontColor = C_INK_SOFT },
+        },
+    }
+    local riceSlotSmall = RiceBowl(44, 10)
+    local riceSlotLarge = RiceBowl(60, 20)
+    riceSlotSmall:SetVisible(false)
+    riceSlotLarge:SetVisible(false)
+    local riceSlotFilled = UI.Panel {
+        position = "absolute",
+        width = 76,
+        height = 76,
+        borderRadius = 38,
+        backgroundColor = { 244, 240, 228, 255 },
+        borderWidth = 3,
+        borderColor = { 214, 206, 188, 255 },
+        justifyContent = "center",
+        alignItems = "center",
+        children = { riceSlotSmall, riceSlotLarge },
+    }
+    riceSlotFilled:SetVisible(false)
+    sellRiceSlotEmpty_ = riceSlotEmpty
+    sellRiceSlotFilled_ = riceSlotFilled
+    sellRiceSlotSmall_ = riceSlotSmall
+    sellRiceSlotLarge_ = riceSlotLarge
+    sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
+        width = 76,
+        height = 76,
+        justifyContent = "center",
+        alignItems = "center",
+        children = { riceSlotEmpty, riceSlotFilled },
+    }
+
+    local sellTray = UI.Panel {
+        width = 420,
+        height = 110,
+        borderRadius = 12,
+        backgroundColor = { 96, 66, 42, 255 },
+        borderWidth = 3,
+        borderColor = { 58, 36, 20, 255 },
+        boxShadow = { { x = 0, y = 4, blur = 0, spread = 0, color = { 20, 10, 4, 130 } } },
+        flexDirection = "row",
+        justifyContent = "center",
+        alignItems = "center",
+        gap = 12,
+        children = sellSlotNodes,
+    }
+
+    local sellRiceTag = UI.Label {
+        text = "米饭：未选",
+        fontSize = 11,
+        fontColor = C_INK,
+    }
+    sellRiceTag_ = sellRiceTag
 
     local sellRiceLessBtn = UI.Panel {
         width = 72,
@@ -729,7 +792,7 @@ function CreateUI()
     }
     sellRiceMoreBtn_ = sellRiceMoreBtn
     local sellOrderLabel = UI.Label {
-        text = "顾客要：" .. CUSTOMER_WANT_NAME .. " + 米饭",
+        text = "顾客要：" .. table.concat(CUSTOMER_ORDER, "、") .. " + 一碗饭",
         fontSize = 11,
         fontColor = C_INK_SOFT,
         whiteSpace = "normal",
@@ -740,9 +803,9 @@ function CreateUI()
         id = "sellPanel",
         position = "absolute",
         left = 24,
-        top = 56,
+        top = 48,
         width = 480,
-        height = "76%",
+        height = "88%",
         padding = 12,
         flexDirection = "column",
         gap = 9,
@@ -789,25 +852,17 @@ function CreateUI()
             },
             UI.Panel { height = 1, backgroundColor = { 122, 87, 52, 90 } },
             UI.Label { text = "顾客的餐托盘", fontSize = 11, fontColor = C_INK_SOFT },
+            sellTray,
             UI.Panel {
                 flexDirection = "row",
                 alignItems = "center",
-                gap = 12,
+                gap = 10,
                 children = {
-                    sellTray,
+                    sellRiceTag,
                     UI.Panel {
-                        flexGrow = 1,
-                        flexShrink = 1,
-                        flexDirection = "column",
-                        gap = 6,
-                        children = {
-                            sellRiceTag,
-                            UI.Panel {
-                                flexDirection = "row",
-                                gap = 8,
-                                children = { sellRiceLessBtn, sellRiceMoreBtn },
-                            },
-                        },
+                        flexDirection = "row",
+                        gap = 8,
+                        children = { sellRiceLessBtn, sellRiceMoreBtn },
                     },
                 },
             },
@@ -1047,10 +1102,11 @@ RefreshSellPanel = function()
             else
                 ref.card:SetVisible(true)
                 sellSlotNames_[i] = dish.name
+                sellSlotImages_[i] = dish.image
                 ref.name:SetText(dish.name)
                 ref.image:SetStyle({ backgroundImage = dish.image })
-                -- 顾客点的那道菜高亮，其它菜只展示
-                local wanted = dish.name == CUSTOMER_WANT_NAME
+                -- 顾客点的菜高亮，其它菜只陈列
+                local wanted = CUSTOMER_WANTS[dish.name] == true
                 ref.card:SetStyle({
                     backgroundColor = wanted and { 246, 231, 196, 255 } or { 232, 216, 185, 255 },
                     borderColor = wanted and { 196, 146, 46, 255 } or { 150, 130, 100, 120 },
@@ -1062,11 +1118,29 @@ RefreshSellPanel = function()
     if sellNoDishLabel_ ~= nil then
         sellNoDishLabel_:SetVisible(#dishes == 0)
     end
-    if sellPlateEmpty_ ~= nil then
-        sellPlateEmpty_:SetVisible(not sellDishPlated_)
+    -- 顾客托盘：按已装盘的顺序填进菜位，饭碗位跟随米饭选择
+    for i = 1, SELL_ORDER_COUNT do
+        local slot = sellPlateSlots_[i]
+        if slot ~= nil then
+            local plated = sellPlated_[i]
+            slot.empty:SetVisible(plated == nil)
+            slot.filled:SetVisible(plated ~= nil)
+            if plated ~= nil then
+                slot.image:SetStyle({ backgroundImage = plated.image })
+            end
+        end
     end
-    if sellPlateFilled_ ~= nil then
-        sellPlateFilled_:SetVisible(sellDishPlated_)
+    if sellRiceSlotEmpty_ ~= nil then
+        sellRiceSlotEmpty_:SetVisible(sellRice_ == nil)
+    end
+    if sellRiceSlotFilled_ ~= nil then
+        sellRiceSlotFilled_:SetVisible(sellRice_ ~= nil)
+    end
+    if sellRiceSlotSmall_ ~= nil then
+        sellRiceSlotSmall_:SetVisible(sellRice_ == "less")
+    end
+    if sellRiceSlotLarge_ ~= nil then
+        sellRiceSlotLarge_:SetVisible(sellRice_ == "more")
     end
     if sellRiceTag_ ~= nil then
         if sellRice_ == "less" then
@@ -1097,7 +1171,7 @@ OpenSellPanel = function()
     if sellPanel_ == nil then
         return
     end
-    sellDishPlated_ = false
+    sellPlated_ = {}
     sellRice_ = nil
     sellPanelOpen_ = true
     sellPanel_:SetVisible(true)
