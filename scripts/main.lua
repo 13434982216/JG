@@ -180,6 +180,7 @@ function Start()
     CreateTouchControls()
 
     SubscribeToEvent("Update", "HandleUpdate")
+
     print("=== 清馨快餐店（雨夜）场景已加载 ===")
 end
 
