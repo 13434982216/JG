@@ -625,7 +625,7 @@ function Customer.ServeFront(order)
             local trayNode = shared_.root:CreateChild("CustomerCarryTray")
             trayNode:AddTag("NoStaticMerge")
             trayNode:AddTag("NoCollision")
-            Tray.BuildEmpty(trayNode, shared_.gameMats)
+            Tray.BuildServeTray(trayNode, shared_.gameMats)
             Dishes.BuildMealOnTray(trayNode, front.order)
             trayNode.position = Vector3(front.x, TRAY_CARRY_HEIGHT, front.z)
             front.tray = trayNode

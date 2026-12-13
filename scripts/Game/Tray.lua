@@ -191,6 +191,89 @@ function Tray.BuildEmpty(node, mats)
     BuildTray(node, mats)
 end
 
+-- 顾客套餐托盘：不锈钢食堂盘。外沿一圈立边，内盘面略低、两端有握把，
+-- 套餐图贴在内盘面上，盘沿只露一圈窄边，不再像一块平板
+local SERVE_W = 0.52
+local SERVE_BASE_T = 0.016
+local SERVE_FLOOR_T = 0.004
+local SERVE_RIM_T = 0.028
+local SERVE_RIM_H = 0.030
+-- 内盘面上表面（套餐图贴着这层）
+local SERVE_FLOOR_TOP = SERVE_BASE_T + SERVE_FLOOR_T
+local SERVE_HANDLE_Y = 0.038
+local SERVE_HANDLE_LEN = 0.18
+
+--- 独立倒角的静态盒体（U.Box 固定 1cm 倒角，薄件会鼓成枕头）
+---@param parent Node
+---@param name string
+---@param size Vector3
+---@param mat Material
+---@param pos Vector3
+---@param chamfer number
+local function ChamferBox(parent, name, size, mat, pos, chamfer)
+    local model = ChamferBoxGeometry(size.x, size.y, size.z, chamfer):ToModel()
+    U.Model(parent, name, model, mat, pos)
+end
+
+--- 顾客套餐托盘：盘底 + 内盘面 + 四周立沿 + 两端握把
+---@param node Node
+---@param mats GameMaterials
+local function BuildServeTray(node, mats)
+    local steel = mats.silverPlate
+    local inner = mats.stainless
+
+    ChamferBox(node, "ServeTrayBase",
+        Vector3(SERVE_W, SERVE_BASE_T, SERVE_W), steel,
+        Vector3(0, SERVE_BASE_T * 0.5, 0), 0.008)
+    ChamferBox(node, "ServeTrayFloor",
+        Vector3(SERVE_W - SERVE_RIM_T * 2 + 0.004, SERVE_FLOOR_T,
+            SERVE_W - SERVE_RIM_T * 2 + 0.004), inner,
+        Vector3(0, SERVE_BASE_T + SERVE_FLOOR_T * 0.5, 0), 0.002)
+
+    local wallY = SERVE_BASE_T + SERVE_RIM_H * 0.5
+    local sideX = SERVE_W * 0.5 - SERVE_RIM_T * 0.5
+    local span = SERVE_W - SERVE_RIM_T * 2
+    ChamferBox(node, "ServeTrayRimL",
+        Vector3(SERVE_RIM_T, SERVE_RIM_H, SERVE_W), steel,
+        Vector3(-sideX, wallY, 0), 0.006)
+    ChamferBox(node, "ServeTrayRimR",
+        Vector3(SERVE_RIM_T, SERVE_RIM_H, SERVE_W), steel,
+        Vector3(sideX, wallY, 0), 0.006)
+    ChamferBox(node, "ServeTrayRimF",
+        Vector3(span, SERVE_RIM_H, SERVE_RIM_T), steel,
+        Vector3(0, wallY, sideX), 0.006)
+    ChamferBox(node, "ServeTrayRimB",
+        Vector3(span, SERVE_RIM_H, SERVE_RIM_T), steel,
+        Vector3(0, wallY, -sideX), 0.006)
+
+    -- 两端握把：贴在外沿上的窄条 + 两段短臂，看起来像能上手端起的盘沿
+    for _, sx in ipairs({ -1.0, 1.0 }) do
+        local barX = sx * (SERVE_W * 0.5 + 0.016)
+        ChamferBox(node, "ServeTrayGrip",
+            Vector3(0.012, 0.016, SERVE_HANDLE_LEN), steel,
+            Vector3(barX, SERVE_HANDLE_Y, 0), 0.004)
+        for _, sz in ipairs({ -1.0, 1.0 }) do
+            ChamferBox(node, "ServeTrayGripArm",
+                Vector3(0.020, 0.014, 0.014), inner,
+                Vector3(sx * (SERVE_W * 0.5 + 0.004), SERVE_HANDLE_Y,
+                    sz * SERVE_HANDLE_LEN * 0.5), 0.003)
+        end
+    end
+end
+
+--- 在指定节点上搭一只顾客套餐托盘（空盘，菜由 Dishes 铺上去）
+---@param node Node
+---@param mats GameMaterials
+function Tray.BuildServeTray(node, mats)
+    BuildServeTray(node, mats)
+end
+
+--- 顾客套餐托盘内盘面上表面高度（套餐图贴着这里）
+---@return number
+function Tray.ServeFloorTop()
+    return SERVE_FLOOR_TOP
+end
+
 --- 餐盘落进槽位后的节点高度（盘沿压在台面上）
 ---@return number
 function Tray.RestY()
