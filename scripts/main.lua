@@ -274,7 +274,7 @@ local function RefreshDayHUD()
         end
         local filled = math.floor(pct * #dayProgressSegs_ / 100 + 0.5)
         for i, seg in ipairs(dayProgressSegs_) do
-            seg:SetStyle({ backgroundColor = (i <= filled) and P.amber or { 52, 60, 76, 255 } })
+            seg:SetStyle({ backgroundColor = (i <= filled) and P.amber or { 60, 68, 84, 255 } })
         end
     end
 end
@@ -394,6 +394,7 @@ function Start()
     Restaurant.Build(scene_)
     CreateRain()
     CreateUI()
+    RefreshDayHUD()
     CreateTouchControls()
 
     SubscribeToEvent("Update", "HandleUpdate")
@@ -510,17 +511,17 @@ function CreateUI()
     -- 手机紧凑尺寸：所有面板/字号按同一套参数收紧，保证 844x390 这类横屏手机放得下
     local compact = PixelUI.Compact == true
     local edge = compact and 16 or 24
-    local hudW = compact and 280 or 336
-    local hudPad = compact and 10 or 14
-    local hudGap = compact and 5 or 8
-    local chipSize = compact and 40 or 52
-    local chipIcon = compact and 34 or 44
-    local chipGap = compact and 4 or 6
-    local hudTitle = compact and 16 or 18
-    local hudCoin = compact and 18 or 20
-    local hudRevenue = compact and 19 or 22
-    local chopW = compact and 280 or 372
-    local chopPhoto = compact and 52 or 72
+    local hudW = compact and 256 or 336
+    local hudPad = compact and 8 or 12
+    local hudGap = compact and 4 or 6
+    local chipSize = compact and 26 or 34
+    local chipIcon = compact and 20 or 28
+    local chipGap = compact and 3 or 4
+    local hudTitle = compact and 15 or 17
+    local hudCoin = compact and 17 or 19
+    local hudRevenue = compact and 18 or 21
+    local chopW = compact and 250 or 360
+    local chopPhoto = compact and 48 or 68
     local chopPad = compact and 10 or 12
     local chopGap = compact and 8 or 10
 
@@ -531,7 +532,7 @@ function CreateUI()
     for i = 1, math.max(3, chopTotal) do
         local pip = UI.Panel {
             flexGrow = 1,
-            height = compact and 10 or 12,
+            height = compact and 8 or 12,
             backgroundColor = P.panelDark,
             borderWidth = 2,
             borderColor = P.border,
@@ -541,7 +542,7 @@ function CreateUI()
     end
     chopFilled_ = -1
 
-    chopProgressLabel_ = Txt(string.format("0/%d 节", chopTotal), 12, P.text)
+    chopProgressLabel_ = Txt(string.format("0/%d 节", chopTotal), compact and 11 or 12, P.text)
 
     local chopPanel = UI.Panel {
         id = "chopPanel",
@@ -576,9 +577,9 @@ function CreateUI()
                     flexDirection = "column",
                     gap = 3,
                     children = {
-                        Txt("卤猪脚", compact and 17 or 20, P.text),
-                        Txt("猪前蹄，老卤浸透", compact and 11 or 12, P.dim),
-                        Txt("上案板，一节节剁开", compact and 11 or 12, P.dim),
+                        Txt("卤猪脚", compact and 15 or 20, P.text),
+                        Txt("猪前蹄，老卤浸透", compact and 10 or 12, P.dim),
+                        Txt("上案板，一节节剁开", compact and 10 or 12, P.dim),
                     },
                 },
             }, 12),
@@ -586,7 +587,7 @@ function CreateUI()
                 UI.Panel {
                     flexGrow = 1,
                     flexShrink = 1,
-                    height = compact and 16 or 20,
+                    height = compact and 14 or 20,
                     padding = 3,
                     flexDirection = "row",
                     gap = 3,
@@ -610,7 +611,7 @@ function CreateUI()
     dayTimerLabel_ = Txt("01:00", hudTitle, P.amber)
     coinLabel_ = Txt("¥" .. tostring(coins_), hudCoin, P.amber)
     dayRevenueLabel_ = Txt("¥" .. tostring(todayRevenue_), hudRevenue, P.amber)
-    dayTargetLabel_ = Txt("/ ¥" .. tostring(DailyTarget(dayNumber_)), 13, P.dim)
+    dayTargetLabel_ = Txt("/ ¥" .. tostring(DailyTarget(dayNumber_)), compact and 11 or 13, P.dim)
 
     -- 分段进度条：12 个像素格
     local daySegChildren = {}
@@ -619,17 +620,17 @@ function CreateUI()
         local seg = UI.Panel {
             flexGrow = 1,
             height = "100%",
-            backgroundColor = P.recess,
+            backgroundColor = { 60, 68, 84, 255 },
         }
         daySegChildren[i] = seg
         dayProgressSegs_[i] = seg
     end
     local dayBar = UI.Panel {
         width = "100%",
-        height = compact and 16 or 18,
+        height = 16,
         flexDirection = "row",
         gap = 2,
-        padding = 3,
+        padding = compact and 2 or 3,
         backgroundColor = P.recess,
         borderWidth = 2,
         borderColor = P.border,
@@ -647,7 +648,7 @@ function CreateUI()
         }
         local count = UI.Label {
             text = "",
-            fontSize = 10,
+            fontSize = compact and 9 or 10,
             fontColor = P.text,
             backgroundColor = P.border,
             paddingHorizontal = 2,
@@ -670,17 +671,7 @@ function CreateUI()
         dishChipChildren[i] = chip
         dishChips_[i] = { root = chip, photo = photo, count = count }
     end
-    local chipRows = {}
-    for row = 1, 2 do
-        local rowChildren = {}
-        for col = 1, 4 do
-            local index = (row - 1) * 4 + col
-            if dishChipChildren[index] ~= nil then
-                rowChildren[#rowChildren + 1] = dishChipChildren[index]
-            end
-        end
-        chipRows[#chipRows + 1] = Row(rowChildren, chipGap)
-    end
+    local chipRow = Row(dishChipChildren, chipGap)
 
     local dayHud = UI.Panel {
         id = "dayHud",
@@ -698,15 +689,14 @@ function CreateUI()
         children = {
             Row({ dayLabel_, Spacer(), dayTimerLabel_ }),
             PixelUI.Divider(),
-            Row({ Txt("金币", 12, P.dim), Spacer(), coinLabel_ }),
-            Row({ Txt("今日收入", 12, P.dim), Spacer(), dayRevenueLabel_, dayTargetLabel_ }, 2),
+            Row({ Txt("金币", compact and 11 or 12, P.dim), Spacer(), coinLabel_ }),
+            Row({ Txt("今日收入", compact and 11 or 12, P.dim), Spacer(), dayRevenueLabel_, dayTargetLabel_ }, 2),
             dayBar,
             Row({
-                Txt("现有菜量", 12, P.dim),
+                Txt("现有菜量", compact and 11 or 12, P.dim),
                 UI.Panel { flexGrow = 1, height = 2, backgroundColor = P.border },
             }, 8),
-            chipRows[1],
-            chipRows[2],
+            chipRow,
         },
     }
 

@@ -95,7 +95,7 @@ function PixelUI.Init()
                 normal = "Fonts/MiSans-Regular.ttf",
             } },
         },
-        scale = compact and (dpr * 0.85) or UI.Scale.DESIGN_RESOLUTION(1280, 720),
+        scale = compact and (dpr * 0.8) or UI.Scale.DESIGN_RESOLUTION(1280, 720),
     })
 end
 
