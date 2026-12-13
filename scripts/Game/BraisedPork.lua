@@ -1003,11 +1003,7 @@ local function SpawnSegment(entry, boardTop)
 
     -- 切块从断面处横向甩开、微微翻滚后落回菜板；
     -- 甩开距离大于猪脚直径，落板后与剩余身体明确分开，一眼看出少了一节
-    local isFinal = index >= CHOP_SEGMENTS
     local rollDeg = (entry.chops % 2 == 0) and -14.0 or 14.0
-    if isFinal then
-        rollDeg = (entry.chops % 2 == 0) and -30.0 or 30.0
-    end
     local side = Vector3(axis.z, 0.0, -axis.x)
     if side:Length() < 0.001 then
         side = Vector3(1.0, 0.0, 0.0)
@@ -1033,6 +1029,31 @@ local function SpawnSegment(entry, boardTop)
     }
 end
 
+--- 最后一节留在案板上不再剁：原地转成可装盘的切块（与剩余身体完全重合）
+---@param entry BraisedTrotterEntry
+local function ClaimRemainingSegment(entry)
+    local parent = hookParent_
+    local prop = pieceProps_[CHOP_SEGMENTS]
+    local mats = materials_
+    if parent == nil or prop == nil or mats == nil then
+        return
+    end
+    local node = entry.node
+    local axis = node.rotation * Vector3(0.0, 1.0, 0.0)
+    local base = node.position
+    local baseScale = node.scale.x
+    local y1 = LENGTH * (1.0 - (CHOP_SEGMENTS - 1) / CHOP_SEGMENTS)
+    local y0 = 0.0
+    local centerLocal = (y0 + y1) * 0.5
+    local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(CHOP_SEGMENTS))
+    piece:AddTag("NoStaticMerge")
+    piece.scale = Vector3(baseScale, baseScale, baseScale)
+    piece.position = Vector3(base.x + axis.x * centerLocal * baseScale, base.y,
+        base.z + axis.z * centerLocal * baseScale)
+    piece.rotation = node.rotation
+    PropBuilder.Attach(piece, prop, mats)
+end
+
 --- 剁菜板上的下一只整猪脚（一次切下一节）
 ---@param boardTop number 菜板上表面高度
 ---@return boolean
@@ -1049,7 +1070,8 @@ function BraisedPork.ChopNext(boardTop)
     end
     local chosen = nil --[[@as BraisedTrotterEntry|nil]]
     for _, e in ipairs(trotters_) do
-        if e.state == "board" and e.chops < CHOP_SEGMENTS then
+        -- 最后一节留在案板上，不再需要剁，所以只需剁 CHOP_SEGMENTS-1 刀
+        if e.state == "board" and e.chops < CHOP_SEGMENTS - 1 then
             chosen = e
             break
         end
@@ -1156,12 +1178,15 @@ function BraisedPork.Update(dt)
                     local baseScale = node.scale.x
                     SpawnSegment(entry, c.boardTop)
                     entry.chops = entry.chops + 1
-                    if entry.chops >= CHOP_SEGMENTS then
+                    SetTrotterStage(entry, entry.chops)
+                    -- 剁完第 CHOP_SEGMENTS-1 刀后只剩最后一节：它留在案板上不再剁，
+                    -- 原地转成切块，和剁下的前几块凑成 CHOP_SEGMENTS 块
+                    if entry.chops >= CHOP_SEGMENTS - 1 then
+                        ClaimRemainingSegment(entry)
                         node:SetDeepEnabled(false)
-                        entry.state = "chopped"
+                        entry.state = "done"
                         chopLinger_ = 0.9
                     else
-                        SetTrotterStage(entry, entry.chops)
                         -- 落刀瞬间新的一段被压一下再弹回，剁感更实
                         entry.yScaleFrom = baseScale * 0.90
                         entry.yScaleTo = baseScale

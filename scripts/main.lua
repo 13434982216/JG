@@ -740,14 +740,18 @@ function UpdateTrayPhase(dt)
         end
     end
 
-    local _, _, chopping = Restaurant.GetChopProgress()
+    local _, chopTotal, chopping = Restaurant.GetChopProgress()
+    local pieces = Restaurant.ChoppedPieceCount()
+    local chopDone = chopTotal > 0 and pieces >= chopTotal
     if Tray.IsCarried() or Tray.IsPlacing() then
         SetSubtitle("端到前台，放进餐槽（有菜会自动合并）")
     elseif doneTimer_ > 0.0 then
         SetSubtitle("摆好了，出餐！")
     elseif TrayReady() then
         SetSubtitle("剁好了，回去装盘端走")
-    elseif focusMode_ == "in" and Restaurant.ChoppedPieceCount() > 0 then
+    elseif focusMode_ == "in" and chopDone then
+        SetSubtitle("剁好了，回去装盘端走")
+    elseif focusMode_ == "in" and pieces > 0 then
         SetSubtitle("没剁够就接着剁，剁够了回去装盘")
     elseif focusMode_ == "in" and chopping then
         SetSubtitle("一刀一节，慢慢来")
