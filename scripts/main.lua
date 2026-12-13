@@ -90,6 +90,8 @@ local SELL_SLOT_COUNT = 8
 ---@field image Panel
 ---@field name Label
 ---@field badge Label
+---@field dim Panel
+---@field platedMark Panel
 ---@type SellDishCardRef[]
 local sellDishCards_ = {}
 ---@type table<integer, string>
@@ -579,6 +581,39 @@ function CreateUI()
             top = S(4),
             right = S(4),
         }
+        -- 置灰遮罩：顾客不要的菜整张压在下面，色相抽掉、压暗压淡
+        local dim = UI.Panel {
+            position = "absolute",
+            width = "100%",
+            height = "100%",
+            borderRadius = S(5),
+            backgroundColor = { 84, 78, 70, 108 },
+        }
+        -- 已装盘：菜已放进顾客餐盘，卡片上盖一层绿印
+        local platedMark = UI.Panel {
+            position = "absolute",
+            width = "100%",
+            height = "100%",
+            borderRadius = S(5),
+            backgroundColor = { 58, 92, 66, 74 },
+            justifyContent = "center",
+            alignItems = "center",
+            children = {
+                UI.Label {
+                    text = "已装盘",
+                    fontSize = S(13),
+                    fontWeight = "bold",
+                    fontColor = { 244, 246, 238, 255 },
+                    letterSpacing = 1,
+                    paddingHorizontal = S(8),
+                    paddingVertical = S(3),
+                    borderRadius = 3,
+                    backgroundColor = { 46, 84, 54, 220 },
+                    borderWidth = 1,
+                    borderColor = { 214, 232, 206, 200 },
+                },
+            },
+        }
         local card = UI.Panel {
             flexGrow = 1,
             flexBasis = 0,
@@ -611,9 +646,16 @@ function CreateUI()
                 sellPlated_[#sellPlated_ + 1] = { name = name, image = sellSlotImages_[i] or "" }
                 RefreshSellPanel()
             end,
-            children = { image, nameLabel, badge },
+            children = { image, nameLabel, badge, dim, platedMark },
         }
-        sellDishCards_[i] = { card = card, image = image, name = nameLabel, badge = badge }
+        sellDishCards_[i] = {
+            card = card,
+            image = image,
+            name = nameLabel,
+            badge = badge,
+            dim = dim,
+            platedMark = platedMark,
+        }
     end
     -- 固定 4 列 × 2 行，不依赖 flexWrap 的宽度推演，任何屏幕都是同一张网格
     ---@type Panel[]
@@ -1332,6 +1374,11 @@ RefreshSellPanel = function()
     for _, dish in ipairs(dishes) do
         dishBySlot[dish.index] = dish
     end
+    -- 已装进顾客餐盘的菜名，卡片上要盖「已装盘」
+    local platedNames = {}
+    for _, plated in ipairs(sellPlated_) do
+        platedNames[plated.name] = true
+    end
     for i = 1, SELL_SLOT_COUNT do
         local ref = sellDishCards_[i]
         if ref ~= nil then
@@ -1341,25 +1388,62 @@ RefreshSellPanel = function()
                 ref.card:SetVisible(true)
                 sellSlotNames_[i] = nil
                 ref.name:SetText("空位")
-                ref.image:SetStyle({ backgroundImage = nil, backgroundColor = { 214, 200, 172, 120 } })
+                ref.name:SetStyle({ fontColor = C_INK })
+                ref.image:SetStyle({
+                    backgroundImage = nil,
+                    backgroundColor = { 214, 200, 172, 120 },
+                    imageTint = nil,
+                    backgroundImageOpacity = 1,
+                })
                 ref.card:SetStyle({
                     backgroundColor = { 224, 210, 180, 150 },
                     borderColor = { 150, 130, 100, 80 },
+                    borderWidth = 2,
                 })
                 ref.badge:SetVisible(false)
+                ref.dim:SetVisible(false)
+                ref.platedMark:SetVisible(false)
             else
                 ref.card:SetVisible(true)
                 sellSlotNames_[i] = dish.name
                 sellSlotImages_[i] = dish.image
-                ref.name:SetText(dish.name)
-                ref.image:SetStyle({ backgroundImage = dish.image, backgroundColor = nil })
-                -- 顾客点的菜高亮，其它菜只陈列
                 local wanted = CUSTOMER_WANTS[dish.name] == true
-                ref.card:SetStyle({
-                    backgroundColor = wanted and { 246, 231, 196, 255 } or { 232, 216, 185, 255 },
-                    borderColor = wanted and { 196, 146, 46, 255 } or { 150, 130, 100, 120 },
-                })
-                ref.badge:SetVisible(wanted)
+                local plated = platedNames[dish.name] == true
+                ref.name:SetText(dish.name)
+                ref.platedMark:SetVisible(plated)
+                if wanted then
+                    -- 顾客要的：菜图原色，卡片提亮、金边加粗，右上角「点」标
+                    ref.image:SetStyle({
+                        backgroundImage = dish.image,
+                        backgroundColor = nil,
+                        imageTint = nil,
+                        backgroundImageOpacity = 1,
+                    })
+                    ref.name:SetStyle({ fontColor = C_INK })
+                    ref.card:SetStyle({
+                        backgroundColor = { 252, 240, 206, 255 },
+                        borderColor = { 196, 146, 46, 255 },
+                        borderWidth = 3,
+                    })
+                    ref.badge:SetVisible(true)
+                    ref.dim:SetVisible(false)
+                else
+                    -- 顾客不要的：菜图抽掉暖色压成灰调，卡片整体压暗，名字变浅
+                    ref.image:SetStyle({
+                        backgroundImage = dish.image,
+                        backgroundColor = nil,
+                        imageTint = { 138, 138, 134, 255 },
+                        backgroundImageOpacity = 0.55,
+                    })
+                    ref.name:SetStyle({ fontColor = { 122, 106, 84, 225 } })
+                    ref.card:SetStyle({
+                        backgroundColor = { 196, 184, 162, 255 },
+                        borderColor = { 148, 136, 116, 130 },
+                        borderWidth = 2,
+                    })
+                    ref.badge:SetVisible(false)
+                    ref.dim:SetVisible(true)
+                end
             end
         end
     end
