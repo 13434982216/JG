@@ -66,11 +66,9 @@ local SIT_FORWARD = 0.10
 -- 端着的餐盘在身体前方的高度与距离
 local TRAY_CARRY_FORWARD = 0.34
 local TRAY_CARRY_HEIGHT = 1.02
--- 桌面高度 / 菜摆在顾客面前的距离 / 小盘缩放与间距
+-- 桌面高度 / 托盘离桌子中心、靠顾客一侧的距离
 local TABLE_TOP_Y = 0.745
 local TABLE_FOOD_OFFSET = 0.36
-local TABLE_DISH_SCALE = 0.45
-local TABLE_DISH_SPACING = 0.30
 -- 图底部约 1% 留白，抬一点让鞋底踩在地上
 local FLOOR_LIFT = 0.02
 -- 脚下柔和阴影，避免 2D 立绘像浮在半空
@@ -139,7 +137,6 @@ local BACK_HALF_ANGLE = 45.0
 ---@field eatTimer number
 ---@field tray Node|nil
 ---@field order string[]|nil
----@field tableDishes Node[]|nil
 
 ---@type CustomerShared|nil
 local shared_
@@ -295,7 +292,6 @@ local function SpawnUnit(slot)
         eatTimer = 0.0,
         tray = nil,
         order = nil,
-        tableDishes = nil,
     }
 
     Collision.UpsertBlock(blockKey,
@@ -403,64 +399,6 @@ function Customer.Build(root, gameMats)
     print("[清馨] 顾客队列已就位（收银台前）")
 end
 
---- 清掉桌面上的菜
----@param u CustomerUnit
-local function ClearTableDishes(u)
-    if u.tableDishes ~= nil then
-        for _, node in ipairs(u.tableDishes) do
-            node:Remove()
-        end
-        u.tableDishes = nil
-    end
-end
-
---- 把顾客点的菜和米饭摆到面前的桌面上
----@param u CustomerUnit
-local function PlaceOrderDishes(u)
-    if shared_ == nil or shared_.gameMats == nil or u.seat == nil or u.order == nil then
-        return
-    end
-    ClearTableDishes(u)
-    local seat = u.seat
-    local yaw = seat.yaw
-    local fx = math.sin(yaw)
-    local fz = math.cos(yaw)
-    -- 桌沿方向的单位向量
-    local px = math.cos(yaw)
-    local pz = -math.sin(yaw)
-    -- 菜摆在桌子靠近顾客的一侧
-    local cx = seat.tableX - fx * TABLE_FOOD_OFFSET
-    local cz = seat.tableZ - fz * TABLE_FOOD_OFFSET
-    local count = #u.order + 1
-    ---@type Node[]
-    local nodes = {}
-    for i, name in ipairs(u.order) do
-        local texture = Dishes.TextureFor(name)
-        if texture ~= nil then
-            local off = (i - (count + 1) * 0.5) * TABLE_DISH_SPACING
-            nodes[#nodes + 1] = Dishes.BuildServingAt(
-                shared_.root,
-                shared_.gameMats,
-                texture,
-                cx + px * off,
-                TABLE_TOP_Y + 0.003,
-                cz + pz * off,
-                math.deg(yaw),
-                TABLE_DISH_SCALE)
-        end
-    end
-    -- 米饭摆在最边上
-    local riceOff = (count - (count + 1) * 0.5) * TABLE_DISH_SPACING
-    nodes[#nodes + 1] = Dishes.BuildRiceBowl(
-        shared_.root,
-        shared_.gameMats,
-        cx + px * riceOff,
-        TABLE_TOP_Y,
-        cz + pz * riceOff)
-    u.tableDishes = nodes
-    print("[清馨] 顾客点的菜已摆上桌")
-end
-
 --- 走到路点终点后的状态切换；离店的顾客标记为完成
 ---@param u CustomerUnit
 local function FinishWalk(u)
@@ -475,12 +413,19 @@ local function FinishWalk(u)
             u.facing = u.seatYaw
         end
         u.eatTimer = SIT_EAT_TIME
-        if u.tray ~= nil then
-            u.tray:Remove()
-            u.tray = nil
+        -- 把端着的整份套餐托盘直接放到桌面上
+        if u.tray ~= nil and u.seat ~= nil then
+            local seat = u.seat
+            local yaw = seat.yaw
+            local fx = math.sin(yaw)
+            local fz = math.cos(yaw)
+            u.tray.position = Vector3(
+                seat.tableX - fx * TABLE_FOOD_OFFSET,
+                TABLE_TOP_Y + 0.002,
+                seat.tableZ - fz * TABLE_FOOD_OFFSET)
+            u.tray.rotation = Quaternion(math.deg(yaw), Vector3.UP)
         end
-        PlaceOrderDishes(u)
-        print("[清馨] 顾客坐下开始用餐")
+        print("[清馨] 顾客把餐盘放到桌上，开始用餐")
         return
     end
     u.state = (u.slot == 1) and "ordering" or "waiting"
@@ -544,8 +489,8 @@ local function UpdateUnit(u, cameraNode, dt)
     if u.shadow ~= nil then
         u.shadow.position = Vector3(u.x, SHADOW_Y, u.z)
     end
-    -- 端着的餐盘跟着人走，停在身前
-    if u.tray ~= nil then
+    -- 端着的餐盘跟着人走，停在身前（放到桌上后不再跟随）
+    if u.tray ~= nil and (u.state == "to_seat" or u.state == "leaving") then
         local fx = math.sin(u.facing)
         local fz = math.cos(u.facing)
         u.tray.position = Vector3(
@@ -681,6 +626,7 @@ function Customer.ServeFront(order)
             trayNode:AddTag("NoStaticMerge")
             trayNode:AddTag("NoCollision")
             Tray.BuildEmpty(trayNode, shared_.gameMats)
+            Dishes.BuildMealOnTray(trayNode, shared_.gameMats, front.order)
             trayNode.position = Vector3(front.x, TRAY_CARRY_HEIGHT, front.z)
             front.tray = trayNode
         end
@@ -719,7 +665,6 @@ end
 --- 离店顾客走到门外后清理节点与碰撞
 ---@param u CustomerUnit
 local function RemoveLeavingUnit(u)
-    ClearTableDishes(u)
     if u.tray ~= nil then
         u.tray:Remove()
         u.tray = nil
@@ -773,7 +718,10 @@ function Customer.Update(cameraNode, dt)
                     Furniture.ReleaseSeat(u.seat)
                     u.seat = nil
                 end
-                ClearTableDishes(u)
+                if u.tray ~= nil then
+                    u.tray:Remove()
+                    u.tray = nil
+                end
                 u.state = "leaving"
                 u.moving = true
                 u.path = LeavePath(u.x, u.z)

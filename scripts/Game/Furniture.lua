@@ -33,11 +33,6 @@ local function BuildTableProp()
         end
     end
 
-    -- 桌面调味托盘
-    builder:Add("accent", ChamferBoxGeometry(0.32, 0.02, 0.24, 0.005):Translate(0, 0.78, 0))
-    builder:Add("porcelain", CylinderGeometry(0.045, 0.045, 0.11, 12):Translate(-0.08, 0.85, 0))
-    builder:Add("porcelain", CylinderGeometry(0.045, 0.045, 0.11, 12):Translate(0.08, 0.85, 0))
-
     return builder:Build()
 end
 
@@ -65,7 +60,6 @@ function Furniture.Build(root, mats, atlas)
     local tableMaterials = {
         wood = mats.woodLight,
         black = mats.blackMetal,
-        accent = mats.accentYellow,
         porcelain = mats.porcelain,
     }
 

@@ -27,13 +27,6 @@ local DISH_TEXTURES = {
     ["牛肉丸"] = "image/dish_fill_beef_balls.png",
 }
 
---- 取某道菜的菜面贴图
----@param name string
----@return string|nil
-function Dishes.TextureFor(name)
-    return DISH_TEXTURES[name]
-end
-
 ---@class DishSlot
 ---@field x number
 ---@field z number
@@ -136,28 +129,6 @@ function Dishes.Build(root, mats, slots)
     end
 end
 
---- 在指定位置摆一盘菜（餐馆桌面上给顾客上菜用）
----@param parent Node
----@param mats GameMaterials
----@param texture string
----@param x number
----@param y number
----@param z number
----@param yaw number 角度（度）
----@param scale number
----@return Node
-function Dishes.BuildServingAt(parent, mats, texture, x, y, z, yaw, scale)
-    local node = parent:CreateChild("TableDish")
-    node:AddTag("NoStaticMerge")
-    node:AddTag("NoCollision")
-    node.position = Vector3(x, y, z)
-    node.rotation = Quaternion(yaw, Vector3.UP)
-    node.scale = Vector3(scale, scale, scale)
-    Tray.BuildEmpty(node, mats)
-    BuildMound(node, texture)
-    return node
-end
-
 --- 桌上的一碗米饭
 ---@param parent Node
 ---@param mats GameMaterials
@@ -184,6 +155,54 @@ function Dishes.BuildRiceBowl(parent, mats, x, tableY, z)
     rice.material = mats.porcelain
     rice.castShadows = false
     return node
+end
+
+--- 白色小盘 + 盘里的菜
+---@param parent Node
+---@param mats GameMaterials
+---@param texture string
+---@param x number
+---@param floorY number 托盘底面高度
+---@param z number
+local function BuildWhitePlate(parent, mats, texture, x, floorY, z)
+    local plateNode = parent:CreateChild("WhitePlate")
+    plateNode.position = Vector3(x, floorY + 0.008, z)
+
+    local plate = plateNode:CreateComponent("StaticModel")
+    plate.model = CylinderGeometry(0.10, 0.088, 0.016, 28):ToModel()
+    plate.material = mats.porcelain
+    plate.castShadows = false
+
+    local foodNode = plateNode:CreateChild("Food")
+    foodNode.position = Vector3(0, 0.012, 0)
+    local food = foodNode:CreateComponent("StaticModel")
+    food.model = CylinderGeometry(0.072, 0.072, 0.016, 24):ToModel()
+    food.material = DishMaterial(texture)
+    food.castShadows = false
+end
+
+--- 在托盘上摆好三菜一饭
+---@param trayNode Node
+---@param mats GameMaterials
+---@param order string[]|nil
+function Dishes.BuildMealOnTray(trayNode, mats, order)
+    if order == nil then
+        return
+    end
+    local floorY = Tray.FloorTop()
+    local spots = {
+        { x = -0.115, z = -0.115 },
+        { x = 0.115, z = -0.115 },
+        { x = -0.115, z = 0.115 },
+    }
+    for i, name in ipairs(order) do
+        local texture = DISH_TEXTURES[name]
+        local spot = spots[i]
+        if texture ~= nil and spot ~= nil then
+            BuildWhitePlate(trayNode, mats, texture, spot.x, floorY, spot.z)
+        end
+    end
+    Dishes.BuildRiceBowl(trayNode, mats, 0.115, floorY, 0.115)
 end
 
 return Dishes
