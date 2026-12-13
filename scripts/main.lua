@@ -26,6 +26,8 @@ local CONFIG = {
 
 -- UI 材料：做旧点菜单纸 + 红搪瓷牌 + 木质小牌，统一成店里的实体道具感
 local UI_PAPER = "image/ui_paper_20261211183136.png"
+-- 米饭团素材（透明背景），放进出餐单的饭格
+local UI_RICE_SCOOP = "image/ui_rice_scoop.png"
 local C_PAPER = { 236, 221, 190, 252 }
 local C_PAPER_HOVER = { 246, 234, 207, 254 }
 local C_PAPER_DOWN = { 214, 196, 162, 254 }
@@ -637,141 +639,135 @@ function CreateUI()
         children = sellDishRows,
     }
 
-    -- 一碗饭的小图：白碗 + 米饭
-    ---@param bowlW integer
-    ---@param riceH integer
-    ---@return Panel
-    local function RiceBowl(bowlW, riceH)
-        return UI.Panel {
-            width = bowlW,
-            height = math.floor(bowlW * 0.52),
-            borderRadius = math.floor(bowlW * 0.26),
-            backgroundColor = { 250, 250, 248, 255 },
-            borderWidth = 1,
-            borderColor = { 205, 205, 198, 255 },
-            justifyContent = "flex-end",
-            alignItems = "center",
-            padding = 2,
-            children = {
-                UI.Panel {
-                    width = bowlW - 10,
-                    height = riceH,
-                    borderRadius = math.floor(riceH * 0.5),
-                    backgroundColor = { 236, 228, 204, 255 },
-                },
-            },
-        }
-    end
+    -- 食堂不锈钢餐盘：一个压边的方盘，盘内挖 3 个圆菜格 + 1 个圆饭格，
+    -- 盘子做成拉丝金属感（径向渐变 + 内阴影），比一排扁圆更像真餐盘
+    local TRAY_SLOT = S(92)
+    local TRAY_PAD = S(14)
+    local TRAY_GAP = S(10)
 
-    -- 现实快餐托盘：3 个菜盘位 + 1 个饭碗位
-    ---@type Panel[]
-    local sellSlotNodes = {}
-    for i = 1, SELL_ORDER_COUNT do
+    -- 单个盘格：凹进去的圆槽（金属内壁 + 底部渐变）
+    ---@param labelText string
+    ---@param filledChildren Panel[]|nil 填充态里的内容（默认放一张菜品图）
+    ---@return Panel emptyWidget, Panel filledWidget, Panel imageWidget
+    local function MakeTraySlot(labelText, filledChildren)
+        local emptyLabel = UI.Label {
+            text = labelText,
+            fontSize = S(12),
+            fontColor = { 118, 126, 132, 220 },
+        }
         local empty = UI.Panel {
-            width = S(96),
-            height = S(96),
-            maxWidth = "100%",
-            borderRadius = S(48),
-            borderWidth = 2,
-            borderColor = { 176, 146, 106, 170 },
-            backgroundColor = { 240, 232, 214, 90 },
+            width = TRAY_SLOT,
+            height = TRAY_SLOT,
+            borderRadius = math.floor(TRAY_SLOT / 2),
+            shape = "circle",
+            backgroundGradient = {
+                type = "radial",
+                from = { 232, 236, 238, 255 },
+                to = { 176, 184, 190, 255 },
+            },
+            boxShadow = {
+                { x = 0, y = S(3), blur = S(5), spread = 0, color = { 40, 46, 52, 120 }, inset = true },
+                { x = 0, y = S(-2), blur = S(2), spread = 0, color = { 255, 255, 255, 150 }, inset = true },
+            },
             justifyContent = "center",
             alignItems = "center",
-            children = {
-                UI.Label { text = "空位", fontSize = S(12), fontColor = C_INK_SOFT },
-            },
+            children = { emptyLabel },
         }
+
         local image = UI.Panel {
-            width = S(72),
-            height = S(72),
-            maxWidth = "100%",
-            borderRadius = S(36),
+            width = TRAY_SLOT - S(8),
+            height = TRAY_SLOT - S(8),
+            borderRadius = math.floor((TRAY_SLOT - S(8)) / 2),
+            shape = "circle",
             backgroundFit = "cover",
         }
         local filled = UI.Panel {
             position = "absolute",
-            width = S(96),
-            height = S(96),
-            borderRadius = S(48),
-            backgroundColor = { 250, 250, 248, 255 },
-            borderWidth = 4,
-            borderColor = { 224, 224, 219, 255 },
-            boxShadow = SHADOW_PAPER,
+            width = TRAY_SLOT,
+            height = TRAY_SLOT,
+            borderRadius = math.floor(TRAY_SLOT / 2),
+            shape = "circle",
+            backgroundGradient = {
+                type = "radial",
+                from = { 252, 252, 250, 255 },
+                to = { 214, 216, 214, 255 },
+            },
+            boxShadow = {
+                { x = 0, y = S(2), blur = S(4), spread = 0, color = { 40, 46, 52, 90 }, inset = true },
+            },
             justifyContent = "center",
             alignItems = "center",
-            children = { image },
+            children = filledChildren or { image },
         }
         filled:SetVisible(false)
+        return empty, filled, image
+    end
+
+    -- 3 个菜格（前三个菜）+ 1 个饭格，横向排在同一个钢盘里
+    ---@type Panel[]
+    local sellSlotNodes = {}
+    for i = 1, SELL_ORDER_COUNT do
+        local empty, filled, image = MakeTraySlot("空位")
         sellPlateSlots_[i] = { empty = empty, filled = filled, image = image }
         sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
-            flexGrow = 1,
-            flexBasis = 0,
-            maxWidth = S(96),
-            height = S(96),
+            width = TRAY_SLOT,
+            height = TRAY_SLOT,
             justifyContent = "center",
             alignItems = "center",
             children = { empty, filled },
         }
     end
 
-    local riceSlotEmpty = UI.Panel {
-        width = S(96),
-        height = S(96),
-        maxWidth = "100%",
-        borderRadius = S(48),
-        borderWidth = 2,
-        borderColor = { 176, 146, 106, 170 },
-        backgroundColor = { 240, 232, 214, 90 },
-        justifyContent = "center",
-        alignItems = "center",
-        children = {
-            UI.Label { text = "饭", fontSize = S(13), fontColor = C_INK_SOFT },
-        },
+    -- 饭格：空态显示「饭」，选中后放真实米饭图（少量小团 / 多加一大团）
+    local riceSlotSmall = UI.Panel {
+        width = TRAY_SLOT - S(28),
+        height = TRAY_SLOT - S(28),
+        backgroundImage = UI_RICE_SCOOP,
+        backgroundFit = "contain",
     }
-    local riceSlotSmall = RiceBowl(S(56), S(12))
-    local riceSlotLarge = RiceBowl(S(76), S(24))
+    local riceSlotLarge = UI.Panel {
+        width = TRAY_SLOT - S(6),
+        height = TRAY_SLOT - S(6),
+        backgroundImage = UI_RICE_SCOOP,
+        backgroundFit = "contain",
+    }
     riceSlotSmall:SetVisible(false)
     riceSlotLarge:SetVisible(false)
-    local riceSlotFilled = UI.Panel {
-        position = "absolute",
-        width = S(96),
-        height = S(96),
-        borderRadius = S(48),
-        backgroundColor = { 244, 240, 228, 255 },
-        borderWidth = 3,
-        borderColor = { 214, 206, 188, 255 },
-        justifyContent = "center",
-        alignItems = "center",
-        children = { riceSlotSmall, riceSlotLarge },
-    }
-    riceSlotFilled:SetVisible(false)
-    sellRiceSlotEmpty_ = riceSlotEmpty
-    sellRiceSlotFilled_ = riceSlotFilled
+    local riceEmpty, riceFilled = MakeTraySlot("饭", { riceSlotSmall, riceSlotLarge })
+    sellRiceSlotEmpty_ = riceEmpty
+    sellRiceSlotFilled_ = riceFilled
     sellRiceSlotSmall_ = riceSlotSmall
     sellRiceSlotLarge_ = riceSlotLarge
     sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
-        flexGrow = 1,
-        flexBasis = 0,
-        maxWidth = S(96),
-        height = S(96),
+        width = TRAY_SLOT,
+        height = TRAY_SLOT,
         justifyContent = "center",
         alignItems = "center",
-        children = { riceSlotEmpty, riceSlotFilled },
+        children = { riceEmpty, riceFilled },
     }
 
+    -- 钢盘本体：压边方盘 + 拉丝金属渐变，格位之间留出盘面
     local sellTray = UI.Panel {
         width = "100%",
-        height = S(136),
-        borderRadius = S(14),
-        backgroundColor = { 96, 66, 42, 255 },
-        borderWidth = 3,
-        borderColor = { 58, 36, 20, 255 },
-        boxShadow = { { x = 0, y = 4, blur = 0, spread = 0, color = { 20, 10, 4, 130 } } },
+        height = TRAY_SLOT + TRAY_PAD * 2,
+        borderRadius = S(16),
+        backgroundGradient = {
+            type = "linear",
+            direction = "to-bottom-right",
+            from = { 226, 230, 233, 255 },
+            to = { 170, 177, 184, 255 },
+        },
+        borderWidth = S(3),
+        borderColor = { 148, 156, 163, 255 },
+        boxShadow = {
+            { x = 0, y = S(5), blur = 0, spread = 0, color = { 18, 22, 26, 120 } },
+            { x = 0, y = S(2), blur = S(4), spread = 0, color = { 255, 255, 255, 170 }, inset = true },
+        },
         flexDirection = "row",
         justifyContent = "center",
         alignItems = "center",
-        paddingHorizontal = S(12),
-        gap = S(12),
+        paddingHorizontal = TRAY_PAD,
+        gap = TRAY_GAP,
         children = sellSlotNodes,
     }
 
@@ -798,7 +794,12 @@ function CreateUI()
             RefreshSellPanel()
         end,
         children = {
-            RiceBowl(S(52), S(12)),
+            UI.Panel {
+                width = S(46),
+                height = S(34),
+                backgroundImage = UI_RICE_SCOOP,
+                backgroundFit = "contain",
+            },
             UI.Label { text = "少量", fontSize = S(13), fontColor = C_INK },
         },
     }
@@ -819,7 +820,12 @@ function CreateUI()
             RefreshSellPanel()
         end,
         children = {
-            RiceBowl(S(68), S(22)),
+            UI.Panel {
+                width = S(58),
+                height = S(44),
+                backgroundImage = UI_RICE_SCOOP,
+                backgroundFit = "contain",
+            },
             UI.Label { text = "多加", fontSize = S(13), fontColor = C_INK },
         },
     }
