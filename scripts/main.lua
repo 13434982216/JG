@@ -537,13 +537,11 @@ function CreateUI()
     }
     sellNoDishLabel_ = sellNoDishLabel
 
-    -- 台面上所有的菜：8 个餐槽各一张小卡，顾客点的那道高亮
-    ---@type Panel[]
-    local sellDishCardList = {}
+    -- 台面上所有的菜：8 个餐槽各一张小卡，4×2 固定网格一次排满，不滚动
     for i = 1, SELL_SLOT_COUNT do
         local image = UI.Panel {
-            width = 48,
-            height = 48,
+            width = 52,
+            height = 52,
             borderRadius = 4,
             borderWidth = 1,
             borderColor = C_INK_LINE,
@@ -570,12 +568,12 @@ function CreateUI()
             right = 3,
         }
         local card = UI.Panel {
-            width = 82,
-            height = 88,
+            width = 88,
+            height = 96,
             flexDirection = "column",
             alignItems = "center",
             justifyContent = "center",
-            gap = 4,
+            gap = 5,
             paddingVertical = 6,
             paddingHorizontal = 4,
             borderRadius = 4,
@@ -602,14 +600,29 @@ function CreateUI()
             children = { image, nameLabel, badge },
         }
         sellDishCards_[i] = { card = card, image = image, name = nameLabel, badge = badge }
-        sellDishCardList[#sellDishCardList + 1] = card
+    end
+    -- 固定 4 列 × 2 行，不依赖 flexWrap 的宽度推演，任何屏幕都是同一张网格
+    ---@type Panel[]
+    local sellDishRows = {}
+    for row = 1, math.ceil(SELL_SLOT_COUNT / 4) do
+        local rowCards = {}
+        for col = 1, 4 do
+            local index = (row - 1) * 4 + col
+            if sellDishCards_[index] ~= nil then
+                rowCards[#rowCards + 1] = sellDishCards_[index].card
+            end
+        end
+        sellDishRows[#sellDishRows + 1] = UI.Panel {
+            flexDirection = "row",
+            gap = 8,
+            children = rowCards,
+        }
     end
     local sellDishGrid = UI.Panel {
         width = "100%",
-        flexDirection = "row",
-        flexWrap = "wrap",
+        flexDirection = "column",
         gap = 8,
-        children = sellDishCardList,
+        children = sellDishRows,
     }
 
     -- 一碗饭的小图：白碗 + 米饭
@@ -728,8 +741,8 @@ function CreateUI()
     }
 
     local sellTray = UI.Panel {
-        width = 420,
-        height = 110,
+        width = "100%",
+        height = 112,
         borderRadius = 12,
         backgroundColor = { 96, 66, 42, 255 },
         borderWidth = 3,
@@ -802,82 +815,164 @@ function CreateUI()
     local sellPanel = UI.Panel {
         id = "sellPanel",
         position = "absolute",
-        left = 24,
-        top = 48,
-        width = 480,
-        height = "88%",
-        padding = 12,
-        flexDirection = "column",
-        gap = 9,
-        backgroundColor = C_PAPER,
-        backgroundImage = UI_PAPER,
-        backgroundFit = "cover",
-        borderWidth = 2,
-        borderColor = C_INK_LINE,
-        borderRadius = 4,
-        boxShadow = SHADOW_PAPER,
+        left = 0,
+        right = 0,
+        top = 0,
+        bottom = 0,
+        justifyContent = "center",
+        alignItems = "center",
+        pointerEvents = "box-none",
         children = {
             UI.Panel {
-                flexDirection = "row",
-                alignItems = "center",
-                children = {
-                    UI.Label {
-                        text = "出餐单",
-                        fontSize = 16,
-                        fontWeight = "bold",
-                        fontColor = C_INK,
-                        letterSpacing = 1,
-                        flexGrow = 1,
-                    },
-                    UI.Label {
-                        text = "清馨",
-                        fontSize = 12,
-                        fontColor = C_SEAL,
-                        borderWidth = 2,
-                        borderColor = C_SEAL,
-                        borderRadius = 2,
-                        paddingHorizontal = 4,
-                    },
-                },
-            },
-            sellOrderLabel,
-            UI.Label { text = "台面上的菜（顾客点的高亮）", fontSize = 11, fontColor = C_INK_SOFT },
-            sellNoDishLabel,
-            UI.ScrollView {
-                width = "100%",
-                flexGrow = 1,
-                flexBasis = 0,
-                showScrollbar = true,
-                children = { sellDishGrid },
-            },
-            UI.Panel { height = 1, backgroundColor = { 122, 87, 52, 90 } },
-            UI.Label { text = "顾客的餐托盘", fontSize = 11, fontColor = C_INK_SOFT },
-            sellTray,
-            UI.Panel {
-                flexDirection = "row",
-                alignItems = "center",
+                width = "82%",
+                maxWidth = 860,
+                flexDirection = "column",
+                paddingHorizontal = 18,
+                paddingVertical = 14,
                 gap = 10,
+                backgroundColor = C_PAPER,
+                backgroundImage = UI_PAPER,
+                backgroundFit = "cover",
+                borderWidth = 3,
+                borderColor = C_INK_LINE,
+                borderRadius = 5,
+                boxShadow = SHADOW_PAPER,
                 children = {
-                    sellRiceTag,
+                    -- 抬头：出餐单 + 清馨印章
                     UI.Panel {
                         flexDirection = "row",
-                        gap = 8,
-                        children = { sellRiceLessBtn, sellRiceMoreBtn },
+                        alignItems = "center",
+                        gap = 10,
+                        children = {
+                            UI.Label {
+                                text = "出餐单",
+                                fontSize = 17,
+                                fontWeight = "bold",
+                                fontColor = C_INK,
+                                letterSpacing = 2,
+                            },
+                            UI.Panel { flexGrow = 1 },
+                            UI.Label {
+                                text = "清馨",
+                                fontSize = 12,
+                                fontColor = C_SEAL,
+                                borderWidth = 2,
+                                borderColor = C_SEAL,
+                                borderRadius = 2,
+                                paddingHorizontal = 5,
+                                paddingVertical = 1,
+                                rotate = 4,
+                            },
+                        },
+                    },
+                    -- 顾客点单：订单直接写在抬头下方，省掉一栏高度
+                    UI.Panel {
+                        width = "100%",
+                        flexDirection = "row",
+                        alignItems = "center",
+                        paddingHorizontal = 10,
+                        paddingVertical = 6,
+                        backgroundColor = { 226, 208, 172, 255 },
+                        borderWidth = 1,
+                        borderColor = { 150, 118, 78, 160 },
+                        borderRadius = 3,
+                        children = { sellOrderLabel },
+                    },
+                    UI.Panel {
+                        height = 1,
+                        backgroundColor = { 122, 87, 52, 90 },
+                    },
+                    -- 双栏主体：左菜品网格，右顾客托盘与米饭
+                    UI.Panel {
+                        width = "100%",
+                        flexDirection = "row",
+                        gap = 18,
+                        children = {
+                            -- 左栏：台面上的菜
+                            UI.Panel {
+                                flexGrow = 3,
+                                flexBasis = 0,
+                                flexDirection = "column",
+                                gap = 8,
+                                children = {
+                                    UI.Label {
+                                        text = "台面上的菜（顾客点的高亮）",
+                                        fontSize = 11,
+                                        fontColor = C_INK_SOFT,
+                                    },
+                                    sellNoDishLabel,
+                                    sellDishGrid,
+                                },
+                            },
+                            -- 竖分隔线
+                            UI.Panel {
+                                width = 1,
+                                alignSelf = "stretch",
+                                backgroundColor = { 122, 87, 52, 80 },
+                            },
+                            -- 右栏：顾客餐盘 + 米饭选择
+                            UI.Panel {
+                                flexGrow = 2,
+                                flexBasis = 0,
+                                flexDirection = "column",
+                                gap = 10,
+                                children = {
+                                    UI.Label {
+                                        text = "顾客的餐托盘",
+                                        fontSize = 11,
+                                        fontColor = C_INK_SOFT,
+                                    },
+                                    sellTray,
+                                    UI.Panel {
+                                        flexDirection = "row",
+                                        alignItems = "center",
+                                        gap = 8,
+                                        children = {
+                                            sellRiceTag,
+                                            UI.Panel { flexGrow = 1 },
+                                            sellRiceLessBtn,
+                                            sellRiceMoreBtn,
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    UI.Panel {
+                        height = 1,
+                        backgroundColor = { 122, 87, 52, 90 },
+                    },
+                    -- 底部：操作提示 + 收起
+                    UI.Panel {
+                        width = "100%",
+                        flexDirection = "row",
+                        alignItems = "center",
+                        gap = 12,
+                        children = {
+                            UI.Label {
+                                text = "点台面上的菜装盘，选好米饭后交给顾客",
+                                fontSize = 11,
+                                fontColor = C_INK_SOFT,
+                                flexGrow = 1,
+                                flexShrink = 1,
+                            },
+                            UI.Button {
+                                text = "收起",
+                                fontSize = 13,
+                                width = 96,
+                                height = 36,
+                                borderRadius = 3,
+                                borderWidth = 2,
+                                borderColor = C_INK_LINE,
+                                backgroundColor = { 232, 216, 185, 255 },
+                                textColor = C_INK,
+                                onClick = function()
+                                    CloseSellPanel()
+                                end,
+                            },
+                        },
                     },
                 },
-            },
-            UI.Button {
-                text = "收起",
-                fontSize = 13,
-                height = 34,
-                borderRadius = 3,
-                borderWidth = 1,
-                borderColor = C_INK_LINE,
-                backgroundColor = { 232, 216, 185, 255 },
-                textColor = C_INK,
-                onClick = function()
-                    CloseSellPanel()
-                end,
             },
         },
     }
