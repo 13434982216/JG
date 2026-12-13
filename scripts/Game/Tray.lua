@@ -100,7 +100,7 @@ end
 ---@param node Node
 ---@param mats GameMaterials
 local function BuildTray(node, mats)
-    local mat = mats.accentYellow
+    local mat = mats.silverPlate
     U.Box(node, "TrayFloor", Vector3(TRAY_W, FLOOR_H, TRAY_L), mat,
         Vector3(0, FLOOR_H * 0.5, 0))
 
@@ -256,7 +256,8 @@ function Tray.Grab()
     return true
 end
 
---- 找一个够得着的槽位：优先空槽，其次已有猪脚盘（合并），最后展示菜盘
+--- 找一个够得着的槽位：优先空槽，其次已有猪脚盘（合并）；
+--- 展示菜盘只做陈列，不能被玩家的盘子覆盖
 ---@param pos Vector3
 ---@return integer|nil
 function Tray.FindSlotNear(pos)
@@ -269,9 +270,6 @@ function Tray.FindSlotNear(pos)
     ---@type integer|nil
     local bestPlayer
     local bestPlayerDist = 1.75
-    ---@type integer|nil
-    local bestDisplay
-    local bestDisplayDist = 1.75
     for i, slot in ipairs(slots_) do
         local dx = pos.x - slot.x
         local dz = pos.z - slot.z
@@ -284,12 +282,7 @@ function Tray.FindSlotNear(pos)
             end
         elseif type(target) == "table" then
             local entry = target --[[@as { node: Node, display: boolean }]]
-            if entry.display then
-                if dist < bestDisplayDist then
-                    bestDisplayDist = dist
-                    bestDisplay = i
-                end
-            elseif dist < bestPlayerDist then
+            if not entry.display and dist < bestPlayerDist then
                 bestPlayerDist = dist
                 bestPlayer = i
             end
@@ -298,10 +291,7 @@ function Tray.FindSlotNear(pos)
     if bestEmpty ~= nil then
         return bestEmpty
     end
-    if bestPlayer ~= nil then
-        return bestPlayer
-    end
-    return bestDisplay
+    return bestPlayer
 end
 
 --- 把端着的盘子放进指定槽位
@@ -363,7 +353,12 @@ function Tray.Update(dt, cameraNode)
         if slot == nil then
             return
         end
-        local target = Vector3(slot.x, SlotRestY(), slot.z)
+        -- 合并到已有盘子时停在它上方，避免新盘和旧盘在同一位置重叠
+        local targetY = SlotRestY()
+        if mergeTarget_ ~= nil then
+            targetY = targetY + 0.16
+        end
+        local target = Vector3(slot.x, targetY, slot.z)
         -- 先水平对到槽口正上方，再垂直落下；斜线插槽会让盘身扫过台面洞沿
         local hk = math.min(k / PLACE_GLIDE, 1.0)
         local h = hk * hk * (3.0 - 2.0 * hk)

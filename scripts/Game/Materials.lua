@@ -15,6 +15,7 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field steelDark Material
 ---@field steelPanel Material
 ---@field stainless Material
+---@field silverPlate Material
 ---@field darkSteel Material
 ---@field blackMetal Material
 ---@field glass Material
@@ -88,6 +89,8 @@ function Materials.Create()
     -- 操作台柜门：拉丝不锈钢
     m.steelPanel = TextureBaker.CreateMaterial("steel_bare", { macro = false })
     m.stainless = Solid(Color(0.64, 0.65, 0.66), 0.08, 0.52)
+    -- 快餐盘：银色不锈钢，略带金属反光
+    m.silverPlate = Solid(Color(0.80, 0.82, 0.85), 0.35, 0.30)
     m.darkSteel = Solid(Color(0.16, 0.16, 0.17), 0.55, 0.42)
     m.glass = Material:new()
     m.glass:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
