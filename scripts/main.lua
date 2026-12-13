@@ -77,6 +77,15 @@ local chopLabelFilled_ = -1
 -- 售卖/出餐：靠近前台时显示售卖按钮，点开居中出餐单
 -- 顾客点单：3 道菜 + 一碗饭
 local CUSTOMER_ORDER = { Tray.PLAYER_DISH_NAME, "青椒炒肉", "番茄滑蛋" }
+-- 顾客开口点单的一句话，两个弹窗共用
+local CUSTOMER_LINE = "老板，" .. table.concat(CUSTOMER_ORDER, "、") .. "，再来碗米饭！"
+-- 点菜弹窗在窄屏上分两行，按在顿号处断开，避免把菜名拆开
+local CUSTOMER_LINE_POPUP = CUSTOMER_LINE
+if #CUSTOMER_ORDER >= 3 then
+    CUSTOMER_LINE_POPUP = "老板，"
+        .. table.concat(CUSTOMER_ORDER, "、", 1, 2) .. "、\n"
+        .. table.concat(CUSTOMER_ORDER, "、", 3) .. "，再来碗米饭！"
+end
 ---@type table<string, boolean>
 local CUSTOMER_WANTS = {}
 for _, n in ipairs(CUSTOMER_ORDER) do
@@ -127,8 +136,6 @@ local sellRiceTag_
 local sellRiceLessBtn_
 ---@type Panel|nil
 local sellRiceMoreBtn_
----@type Label|nil
-local sellOrderLabel_
 local sellPanelOpen_ = false
 ---@type string|nil
 local sellRice_ = nil -- nil | "less" | "more"
@@ -475,7 +482,8 @@ function CreateUI()
     subtitlePanel_:SetVisible(false)
     subtitleText_ = nil
 
-    -- 顾客走到前台点菜时，屏幕上方弹出一张手写点菜单纸
+    -- 顾客走到前台点菜时，屏幕上方弹出一张手写点菜单纸：
+    -- 左边是顾客头像，右边是他开口点的单
     customerLabel_ = UI.Label {
         text = "",
         fontSize = 15,
@@ -483,39 +491,96 @@ function CreateUI()
         whiteSpace = "normal",
         flexGrow = 1,
         flexShrink = 1,
+        lineHeight = 1.45,
         letterSpacing = 0.5,
     }
     local customerCard = UI.Panel {
-        width = "54%",
+        maxWidth = 600,
+        width = "62%",
         paddingHorizontal = 18,
-        paddingVertical = 10,
+        paddingVertical = 12,
         flexDirection = "row",
         alignItems = "center",
-        gap = 10,
+        gap = 12,
         backgroundColor = C_PAPER,
         backgroundImage = UI_PAPER,
         backgroundFit = "cover",
         borderWidth = 2,
         borderColor = C_INK_LINE,
-        borderRadius = 3,
+        borderRadius = 4,
         boxShadow = SHADOW_PAPER,
         children = {
+            -- 立绘裁出来的头像，压进一张手贴的相片纸
             UI.Panel {
-                width = 30,
-                height = 30,
-                borderRadius = 2,
-                backgroundColor = C_SEAL,
-                justifyContent = "center",
+                width = 92,
+                flexDirection = "column",
                 alignItems = "center",
+                gap = 5,
                 children = {
+                    UI.Panel {
+                        width = 78,
+                        height = 78,
+                        borderRadius = 39,
+                        borderWidth = 3,
+                        borderColor = { 246, 236, 214, 255 },
+                        backgroundColor = { 210, 196, 166, 255 },
+                        backgroundImage = "image/customer_avatar.png",
+                        backgroundFit = "cover",
+                        boxShadow = {
+                            { x = 0, y = 3, blur = 2, spread = 0, color = { 40, 28, 16, 110 } },
+                        },
+                    },
                     UI.Label {
-                        text = "客",
-                        fontSize = 15,
-                        fontColor = C_PAPER,
+                        text = "顾客",
+                        fontSize = 11,
+                        fontColor = C_INK_SOFT,
+                        letterSpacing = 1,
                     },
                 },
             },
-            customerLabel_,
+            -- 点单对白
+            UI.Panel {
+                flexGrow = 1,
+                flexShrink = 1,
+                flexDirection = "column",
+                gap = 6,
+                children = {
+                    UI.Label {
+                        text = "点单",
+                        fontSize = 10,
+                        fontColor = C_PAPER,
+                        backgroundColor = C_SEAL,
+                        borderRadius = 2,
+                        paddingHorizontal = 6,
+                        paddingVertical = 2,
+                        alignSelf = "flex-start",
+                        letterSpacing = 1,
+                    },
+                    customerLabel_,
+                },
+            },
+            -- 红色“点”字印章，像店员手盖在单子上
+            UI.Panel {
+                position = "absolute",
+                right = 10,
+                bottom = 10,
+                width = 26,
+                height = 26,
+                borderWidth = 2,
+                borderColor = C_SEAL,
+                borderRadius = 2,
+                rotate = -8,
+                justifyContent = "center",
+                alignItems = "center",
+                pointerEvents = "none",
+                children = {
+                    UI.Label {
+                        text = "点",
+                        fontSize = 12,
+                        fontColor = C_SEAL,
+                    },
+                },
+            },
         },
     }
     customerPanel_ = UI.Panel {
@@ -978,16 +1043,6 @@ function CreateUI()
         },
     }
     sellRiceMoreBtn_ = sellRiceMoreBtn
-    local sellOrderLabel = UI.Label {
-        text = "顾客要：" .. table.concat(CUSTOMER_ORDER, "、") .. " + 一碗饭",
-        fontSize = S(14),
-        fontColor = C_INK,
-        whiteSpace = "normal",
-        letterSpacing = 0.5,
-        flexGrow = 1,
-        flexShrink = 1,
-    }
-    sellOrderLabel_ = sellOrderLabel
 
     local sellPanel = UI.Panel {
         id = "sellPanel",
@@ -1048,18 +1103,40 @@ function CreateUI()
                             },
                         },
                     },
-                    -- 顾客点单：订单直接写在抬头下方，省掉一栏高度
+                    -- 顾客点单：头像 + 一句开口的对白，删掉原来重复的订单文字
                     UI.Panel {
                         width = "100%",
                         flexDirection = "row",
                         alignItems = "center",
+                        gap = S(10),
                         paddingHorizontal = S(14),
-                        paddingVertical = S(10),
+                        paddingVertical = S(8),
                         backgroundColor = { 226, 208, 172, 255 },
                         borderWidth = 1,
                         borderColor = { 150, 118, 78, 160 },
                         borderRadius = S(4),
-                        children = { sellOrderLabel },
+                        children = {
+                            UI.Panel {
+                                width = S(42),
+                                height = S(42),
+                                borderRadius = S(21),
+                                borderWidth = 2,
+                                borderColor = { 246, 236, 214, 255 },
+                                backgroundColor = { 210, 196, 166, 255 },
+                                backgroundImage = "image/customer_avatar.png",
+                                backgroundFit = "cover",
+                            },
+                            UI.Label {
+                                text = "“" .. CUSTOMER_LINE .. "”",
+                                fontSize = S(13),
+                                fontColor = C_INK,
+                                whiteSpace = "normal",
+                                lineHeight = 1.4,
+                                letterSpacing = 0.5,
+                                flexGrow = 1,
+                                flexShrink = 1,
+                            },
+                        },
                     },
                     UI.Panel {
                         height = 1,
@@ -1129,20 +1206,14 @@ function CreateUI()
                         height = 1,
                         backgroundColor = { 122, 87, 52, 90 },
                     },
-                    -- 底部：操作提示 + 收起
+                    -- 底部：收起
                     UI.Panel {
                         width = "100%",
                         flexDirection = "row",
                         alignItems = "center",
                         gap = S(14),
                         children = {
-                            UI.Label {
-                                text = "点台面上的菜装盘，选好米饭后交给顾客",
-                                fontSize = S(12),
-                                fontColor = C_INK_SOFT,
-                                flexGrow = 1,
-                                flexShrink = 1,
-                            },
+                            UI.Panel { flexGrow = 1 },
                             UI.Button {
                                 text = "收起",
                                 fontSize = S(15),
@@ -1721,7 +1792,7 @@ function UpdateCustomerOrder(dt)
     if Restaurant.ConsumeCustomerOrder() then
         customerTimer_ = 8.0
         if customerLabel_ ~= nil then
-            customerLabel_:SetText("老板，来一份招牌卤猪脚！")
+            customerLabel_:SetText(CUSTOMER_LINE_POPUP)
         end
         if customerPanel_ ~= nil then
             customerPanel_:SetVisible(true)
