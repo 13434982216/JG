@@ -551,6 +551,7 @@ function CreateUI()
         local image = UI.Panel {
             width = 80,
             height = 80,
+            maxWidth = "100%",
             borderRadius = 6,
             borderWidth = 1,
             borderColor = C_INK_LINE,
@@ -577,7 +578,9 @@ function CreateUI()
             right = 4,
         }
         local card = UI.Panel {
-            width = 128,
+            flexGrow = 1,
+            flexBasis = 0,
+            maxWidth = 132,
             height = 132,
             flexDirection = "column",
             alignItems = "center",
@@ -667,6 +670,7 @@ function CreateUI()
         local empty = UI.Panel {
             width = 96,
             height = 96,
+            maxWidth = "100%",
             borderRadius = 48,
             borderWidth = 2,
             borderColor = { 176, 146, 106, 170 },
@@ -680,6 +684,7 @@ function CreateUI()
         local image = UI.Panel {
             width = 72,
             height = 72,
+            maxWidth = "100%",
             borderRadius = 36,
             backgroundFit = "cover",
         }
@@ -699,7 +704,9 @@ function CreateUI()
         filled:SetVisible(false)
         sellPlateSlots_[i] = { empty = empty, filled = filled, image = image }
         sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
-            width = 96,
+            flexGrow = 1,
+            flexBasis = 0,
+            maxWidth = 96,
             height = 96,
             justifyContent = "center",
             alignItems = "center",
@@ -710,6 +717,7 @@ function CreateUI()
     local riceSlotEmpty = UI.Panel {
         width = 96,
         height = 96,
+        maxWidth = "100%",
         borderRadius = 48,
         borderWidth = 2,
         borderColor = { 176, 146, 106, 170 },
@@ -742,7 +750,9 @@ function CreateUI()
     sellRiceSlotSmall_ = riceSlotSmall
     sellRiceSlotLarge_ = riceSlotLarge
     sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
-        width = 96,
+        flexGrow = 1,
+        flexBasis = 0,
+        maxWidth = 96,
         height = 96,
         justifyContent = "center",
         alignItems = "center",
@@ -760,7 +770,8 @@ function CreateUI()
         flexDirection = "row",
         justifyContent = "center",
         alignItems = "center",
-        gap = 14,
+        paddingHorizontal = 12,
+        gap = 12,
         children = sellSlotNodes,
     }
 
@@ -920,7 +931,9 @@ function CreateUI()
                                         fontColor = C_INK_SOFT,
                                     },
                                     sellNoDishLabel,
+                                    UI.Panel { flexGrow = 1 },
                                     sellDishGrid,
+                                    UI.Panel { flexGrow = 1 },
                                 },
                             },
                             -- 竖分隔线
@@ -934,7 +947,7 @@ function CreateUI()
                                 flexGrow = 2,
                                 flexBasis = 0,
                                 flexDirection = "column",
-                                gap = 14,
+                                gap = 12,
                                 children = {
                                     UI.Label {
                                         text = "顾客的餐托盘",
@@ -942,7 +955,9 @@ function CreateUI()
                                         fontColor = C_INK_SOFT,
                                     },
                                     sellTray,
+                                    UI.Panel { flexGrow = 1 },
                                     UI.Panel {
+                                        width = "100%",
                                         flexDirection = "row",
                                         alignItems = "center",
                                         gap = 10,
