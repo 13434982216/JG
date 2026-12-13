@@ -71,12 +71,17 @@ local MAX_DISH_CHIPS = 8
 local dayNumber_ = 1
 local dayTimeLeft_ = DAY_SECONDS
 local dayTimerText_ = ""
+local todayRevenue_ = 0
 ---@type Label|nil
 local dayLabel_
 ---@type Label|nil
 local dayTimerLabel_
 ---@type Label|nil
+local dayRevenueLabel_
+---@type Label|nil
 local dayTargetLabel_
+---@type Panel|nil
+local dayProgressFill_
 
 ---@class DishChipRef
 ---@field root Panel
@@ -90,6 +95,20 @@ local dishChipSignature_ = ""
 local CUSTOMER_ORDER = { Tray.PLAYER_DISH_NAME, "青椒炒肉", "番茄滑蛋" }
 -- 顾客开口点单的一句话，出餐单里展示
 local CUSTOMER_LINE = "老板，" .. table.concat(CUSTOMER_ORDER, "、") .. "，再来碗米饭！"
+-- 按现实快餐价格收银（单位：元）
+---@type table<string, integer>
+local DISH_PRICES = {
+    ["招牌卤猪脚"] = 28,
+    ["青椒炒肉"] = 18,
+    ["番茄滑蛋"] = 16,
+    ["香辣鱼"] = 22,
+    ["白切鸡"] = 24,
+    ["酸菜鱼"] = 26,
+    ["白灼虾"] = 32,
+    ["牛肉丸"] = 20,
+}
+local DEFAULT_DISH_PRICE = 18
+local RICE_PRICE = 2
 ---@type table<string, boolean>
 local CUSTOMER_WANTS = {}
 for _, n in ipairs(CUSTOMER_ORDER) do
@@ -102,6 +121,7 @@ local SELL_SLOT_COUNT = 8
 ---@field card Panel
 ---@field image Panel
 ---@field name Label
+---@field price Label
 ---@field badge Label
 ---@field dim Panel
 ---@field platedMark Panel
@@ -130,6 +150,8 @@ local sellRiceSlotSmall_
 local sellRiceSlotLarge_
 ---@type Button|nil
 local sellButton_
+---@type Button|nil
+local sellServeButton_
 ---@type Panel|nil
 local sellPanel_
 ---@type Label|nil
@@ -146,6 +168,7 @@ local sellRice_ = nil -- nil | "less" | "more"
 local OpenSellPanel
 local CloseSellPanel
 local RefreshSellPanel
+local ServeOrder
 
 -- 剁猪脚时的自动镜头：贴近菜板并锁定，剁完返回原位
 local FOCUS_POS = Vector3(10.95, 1.40, 3.86)
@@ -179,6 +202,46 @@ end
 ---@return integer
 local function DailyTarget(day)
     return DAY_TARGET_BASE + (day - 1) * DAY_TARGET_STEP
+end
+
+--- 顾客托盘是否已配齐：三菜 + 米饭
+---@return boolean
+local function OrderComplete()
+    return #sellPlated_ >= SELL_ORDER_COUNT and sellRice_ ~= nil
+end
+
+--- 当前订单应收金额
+---@return integer
+local function OrderTotal()
+    local total = 0
+    for _, plated in ipairs(sellPlated_) do
+        total = total + (DISH_PRICES[plated.name] or DEFAULT_DISH_PRICE)
+    end
+    if sellRice_ ~= nil then
+        total = total + RICE_PRICE
+    end
+    return total
+end
+
+--- 刷新 HUD 的天数、收入、目标与进度条
+local function RefreshDayHUD()
+    local target = DailyTarget(dayNumber_)
+    if dayLabel_ ~= nil then
+        dayLabel_:SetText("第 " .. tostring(dayNumber_) .. " 天")
+    end
+    if dayRevenueLabel_ ~= nil then
+        dayRevenueLabel_:SetText("¥" .. tostring(todayRevenue_))
+    end
+    if dayTargetLabel_ ~= nil then
+        dayTargetLabel_:SetText("/ ¥" .. tostring(target))
+    end
+    if dayProgressFill_ ~= nil then
+        local pct = 0
+        if target > 0 then
+            pct = math.min(100, math.floor(todayRevenue_ * 100 / target + 0.5))
+        end
+        dayProgressFill_:SetStyle({ width = tostring(pct) .. "%" })
+    end
 end
 
 --- 按台面上现有的菜盘刷新每种菜的份数（同一道菜多盘就累加）
@@ -236,12 +299,8 @@ local function UpdateDayHUD(dt)
     while dayTimeLeft_ <= 0.0 do
         dayTimeLeft_ = dayTimeLeft_ + DAY_SECONDS
         dayNumber_ = dayNumber_ + 1
-        if dayLabel_ ~= nil then
-            dayLabel_:SetText("第 " .. tostring(dayNumber_) .. " 天")
-        end
-        if dayTargetLabel_ ~= nil then
-            dayTargetLabel_:SetText("¥" .. tostring(DailyTarget(dayNumber_)))
-        end
+        todayRevenue_ = 0
+        RefreshDayHUD()
         print(string.format("[清馨] 进入第 %d 天，目标收益 ¥%d", dayNumber_, DailyTarget(dayNumber_)))
     end
 
@@ -543,12 +602,24 @@ function CreateUI()
         fontColor = C_INK,
         letterSpacing = 1,
     }
-    dayTargetLabel_ = UI.Label {
-        text = "¥" .. tostring(DailyTarget(dayNumber_)),
+    dayRevenueLabel_ = UI.Label {
+        text = "¥" .. tostring(todayRevenue_),
         fontSize = 17,
         fontWeight = "bold",
         fontColor = C_SEAL,
         letterSpacing = 1,
+    }
+    dayTargetLabel_ = UI.Label {
+        text = "/ ¥" .. tostring(DailyTarget(dayNumber_)),
+        fontSize = 10,
+        fontColor = C_INK_SOFT,
+        letterSpacing = 0.5,
+    }
+    dayProgressFill_ = UI.Panel {
+        width = "0%",
+        height = "100%",
+        borderRadius = 3,
+        backgroundColor = C_SEAL,
     }
     local dishChipChildren = {}
     dishChips_ = {}
@@ -625,14 +696,25 @@ function CreateUI()
                 alignItems = "center",
                 children = {
                     UI.Label {
-                        text = "今日目标",
+                        text = "今日收入",
                         fontSize = 10,
                         fontColor = C_INK_SOFT,
                         letterSpacing = 0.5,
                     },
                     UI.Panel { flexGrow = 1 },
+                    dayRevenueLabel_,
                     dayTargetLabel_,
                 },
+            },
+            UI.Panel {
+                width = "100%",
+                height = 6,
+                borderRadius = 3,
+                backgroundColor = { 206, 186, 148, 255 },
+                borderWidth = 1,
+                borderColor = { 150, 118, 78, 150 },
+                overflow = "hidden",
+                children = { dayProgressFill_ },
             },
             UI.Panel {
                 width = "100%",
@@ -697,6 +779,18 @@ function CreateUI()
             textAlign = "center",
             whiteSpace = "normal",
             width = "100%",
+        }
+        -- 菜价：压在菜品图左上角的小价签
+        local priceLabel = UI.Label {
+            text = "",
+            fontSize = S(10),
+            fontColor = C_INK,
+            backgroundColor = { 246, 236, 214, 235 },
+            borderRadius = 2,
+            paddingHorizontal = S(3),
+            position = "absolute",
+            left = S(6),
+            top = S(6),
         }
         local badge = UI.Label {
             text = "点",
@@ -775,12 +869,13 @@ function CreateUI()
                 sellPlated_[#sellPlated_ + 1] = { name = name, image = sellSlotImages_[i] or "" }
                 RefreshSellPanel()
             end,
-            children = { image, nameLabel, badge, dim, platedMark },
+            children = { image, nameLabel, badge, priceLabel, dim, platedMark },
         }
         sellDishCards_[i] = {
             card = card,
             image = image,
             name = nameLabel,
+            price = priceLabel,
             badge = badge,
             dim = dim,
             platedMark = platedMark,
@@ -1108,6 +1203,29 @@ function CreateUI()
     }
     sellRiceMoreBtn_ = sellRiceMoreBtn
 
+    -- 配齐菜和米饭后按此收银
+    local serveButton = UI.Button {
+        id = "serveBtn",
+        text = "收银",
+        fontSize = S(15),
+        letterSpacing = 1,
+        width = S(168),
+        height = S(46),
+        borderRadius = S(4),
+        borderWidth = 2,
+        borderColor = C_ENAMEL_RIM,
+        backgroundColor = C_SEAL,
+        hoverBackgroundColor = C_SEAL_HOVER,
+        pressedBackgroundColor = C_SEAL_DOWN,
+        disabledBackgroundColor = { 214, 196, 162, 255 },
+        textColor = C_PAPER,
+        disabledTextColor = { 128, 106, 80, 255 },
+        onClick = function()
+            ServeOrder()
+        end,
+    }
+    sellServeButton_ = serveButton
+
     local sellPanel = UI.Panel {
         id = "sellPanel",
         position = "absolute",
@@ -1286,6 +1404,7 @@ function CreateUI()
                                     CloseSellPanel()
                                 end,
                             },
+                            serveButton,
                         },
                     },
                 },
@@ -1500,6 +1619,7 @@ RefreshSellPanel = function()
                     borderWidth = 2,
                 })
                 ref.badge:SetVisible(false)
+                ref.price:SetVisible(false)
                 ref.dim:SetVisible(false)
                 ref.platedMark:SetVisible(false)
             else
@@ -1509,6 +1629,8 @@ RefreshSellPanel = function()
                 local wanted = CUSTOMER_WANTS[dish.name] == true
                 local plated = platedNames[dish.name] == true
                 ref.name:SetText(dish.name)
+                ref.price:SetVisible(true)
+                ref.price:SetText("¥" .. tostring(DISH_PRICES[dish.name] or DEFAULT_DISH_PRICE))
                 ref.platedMark:SetVisible(plated)
                 if wanted then
                     -- 顾客要的：菜图原色，卡片提亮 + 金边，右上角「点」标
@@ -1596,6 +1718,12 @@ RefreshSellPanel = function()
             borderWidth = (sellRice_ == "more") and 2 or 1,
         })
     end
+    -- 菜和米饭配齐后，收银按钮亮起并显示本单金额
+    if sellServeButton_ ~= nil then
+        local complete = OrderComplete()
+        sellServeButton_:SetText(complete and ("收银 ¥" .. tostring(OrderTotal())) or "收银")
+        sellServeButton_:SetDisabled(not complete)
+    end
 end
 
 OpenSellPanel = function()
@@ -1625,6 +1753,22 @@ CloseSellPanel = function()
     if PlatformUtils.NeedsVirtualJoystick() then
         VirtualControls.SetVisible(true)
     end
+end
+
+--- 收银：把配好的一单交给顾客，计入今日收入
+ServeOrder = function()
+    if not OrderComplete() then
+        return
+    end
+    local total = OrderTotal()
+    todayRevenue_ = todayRevenue_ + total
+    RefreshDayHUD()
+    print(string.format("[清馨] 收银 ¥%d，今日收入 ¥%d / ¥%d",
+        total, todayRevenue_, DailyTarget(dayNumber_)))
+    sellPlated_ = {}
+    sellRice_ = nil
+    RefreshSellPanel()
+    CloseSellPanel()
 end
 
 --- 靠近前台时显示售卖按钮；离开时收起出餐单
