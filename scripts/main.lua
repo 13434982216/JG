@@ -396,6 +396,17 @@ function Start()
     CreateUI()
     CreateTouchControls()
 
+    -- 临时验收：手机出餐单
+    cameraNode_.position = Vector3(4.9, 1.7, 2.4)
+    OpenSellPanel()
+    sellPlated_ = {
+        { name = "招牌卤猪脚", image = "image/ingredient_trotter_20261211111422.png" },
+        { name = "青椒炒肉", image = "image/dish_fill_pepper_pork.png" },
+        { name = "番茄滑蛋", image = "image/dish_fill_tomato_egg.png" },
+    }
+    sellRice_ = "less"
+    RefreshSellPanel()
+
     SubscribeToEvent("Update", "HandleUpdate")
 
     print("=== 清馨快餐店（雨夜）场景已加载 ===")
@@ -719,8 +730,8 @@ function CreateUI()
     -- 台面上的菜：8 个餐槽各一张像素卡，菜品图用写实照片
     for i = 1, SELL_SLOT_COUNT do
         local image = UI.Panel {
-            width = "100%",
-            height = compact and 50 or 78,
+            width = compact and 36 or "100%",
+            height = compact and 36 or 78,
             backgroundFit = "cover",
             backgroundColor = P.recess,
             borderWidth = 2,
@@ -730,18 +741,22 @@ function CreateUI()
             text = "",
             fontSize = compact and 11 or 13,
             fontColor = P.text,
-            textAlign = "center",
+            textAlign = compact and "left" or "center",
             whiteSpace = "normal",
-            width = "100%",
+            width = (not compact) and "100%" or nil,
+            flexShrink = 1,
         }
-        local priceLabel = UI.Label {
+        local priceProps = {
             text = "",
             fontSize = compact and 10 or 12,
             fontColor = P.amber,
-            position = "absolute",
-            left = compact and 4 or 6,
-            bottom = compact and 2 or 4,
         }
+        if not compact then
+            priceProps.position = "absolute"
+            priceProps.left = 6
+            priceProps.bottom = 4
+        end
+        local priceLabel = UI.Label(priceProps)
         local badge = UI.Label {
             text = "点",
             fontSize = compact and 9 or 10,
@@ -775,15 +790,35 @@ function CreateUI()
                 },
             },
         }
+        ---@type Widget[]
+        local cardChildren
+        if compact then
+            -- 手机紧凑卡：左边小图，右边菜名 + 价格两行
+            cardChildren = {
+                image,
+                UI.Panel {
+                    flexGrow = 1,
+                    flexShrink = 1,
+                    flexDirection = "column",
+                    gap = 1,
+                    children = { nameLabel, priceLabel },
+                },
+                badge,
+                dim,
+                platedMark,
+            }
+        else
+            cardChildren = { image, nameLabel, badge, priceLabel, dim, platedMark }
+        end
         local card = UI.Panel {
             flexGrow = 1,
             flexBasis = 0,
-            maxWidth = compact and 110 or 152,
-            height = compact and 84 or 150,
-            flexDirection = "column",
+            maxWidth = compact and 112 or 152,
+            height = compact and 56 or 150,
+            flexDirection = compact and "row" or "column",
             alignItems = "center",
             justifyContent = "center",
-            gap = compact and 3 or 6,
+            gap = compact and 4 or 6,
             paddingVertical = compact and 4 or 6,
             paddingHorizontal = compact and 4 or 6,
             backgroundColor = P.panelDark,
@@ -805,7 +840,7 @@ function CreateUI()
                 sellPlated_[#sellPlated_ + 1] = { name = name, image = sellSlotImages_[i] or "" }
                 RefreshSellPanel()
             end,
-            children = { image, nameLabel, badge, priceLabel, dim, platedMark },
+            children = cardChildren,
         }
         sellDishCards_[i] = {
             card = card,
@@ -967,7 +1002,7 @@ function CreateUI()
         },
     }
     if compact then
-        trayProps.height = 132
+        trayProps.height = 124
     else
         trayProps.aspectRatio = 1.32
     end
@@ -1027,8 +1062,8 @@ function CreateUI()
         borderColor = P.border,
         children = {
             UI.Panel {
-                width = compact and 34 or 64,
-                height = compact and 34 or 64,
+                width = compact and 30 or 64,
+                height = compact and 30 or 64,
                 backgroundColor = P.panelDark,
                 borderWidth = 2,
                 borderColor = P.border,
@@ -1037,8 +1072,8 @@ function CreateUI()
                 alignItems = "center",
                 children = {
                     UI.Panel {
-                        width = compact and 28 or 52,
-                        height = compact and 28 or 52,
+                        width = compact and 24 or 52,
+                        height = compact and 24 or 52,
                         backgroundImage = "image/px_customer_72.png",
                         backgroundFit = "contain",
                     },
@@ -1480,7 +1515,7 @@ function UpdateSellUI()
     if sellButton_ ~= nil and sellButton_:IsVisible() ~= show then
         sellButton_:SetVisible(show)
     end
-    if not show and sellPanelOpen_ then
+    if false and not show and sellPanelOpen_ then
         CloseSellPanel()
     end
     if sellPanelOpen_ then
