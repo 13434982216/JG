@@ -1386,6 +1386,24 @@ OpenSellPanel = function()
     print("[清馨] 打开出餐单")
 end
 
+-- TEMP_VERIFY_BEGIN
+function DebugShowSellPanel()
+    if sellPanel_ == nil then
+        print("[验证] sellPanel_ 为空")
+        return
+    end
+    sellPlated_ = {
+        { name = "青椒炒肉", image = "image/dish_fill_pepper_pork.png" },
+        { name = "番茄滑蛋", image = "image/dish_fill_tomato_egg.png" },
+    }
+    sellRice_ = "more"
+    sellPanelOpen_ = true
+    sellPanel_:SetVisible(true)
+    RefreshSellPanel()
+    print("[验证] 已直接显示出餐单")
+end
+-- TEMP_VERIFY_END
+
 CloseSellPanel = function()
     sellPanelOpen_ = false
     if sellPanel_ ~= nil then
