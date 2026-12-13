@@ -128,7 +128,6 @@ local sellRiceMoreBtn_
 ---@type Label|nil
 local sellOrderLabel_
 local sellPanelOpen_ = false
-DEBUG_KEEP_SELL = true
 ---@type string|nil
 local sellRice_ = nil -- nil | "less" | "more"
 local OpenSellPanel
@@ -210,19 +209,6 @@ function Start()
     CreateRain()
     CreateUI()
     CreateTouchControls()
-
-    -- [临时调试] 截图验证餐盘与米饭，验证后删除
-    cameraNode_.position = Vector3(5.1, 1.7, 0.2)
-    yaw_ = 90.0
-    pitch_ = -6.0
-    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
-    OpenSellPanel()
-    sellPlated_ = {
-        { name = "青椒炒肉", image = "image/dish_fill_pepper_pork.png" },
-        { name = "番茄滑蛋", image = "image/dish_fill_tomato_egg.png" },
-    }
-    sellRice_ = "more"
-    RefreshSellPanel()
 
     SubscribeToEvent("Update", "HandleUpdate")
 
@@ -1356,7 +1342,7 @@ function UpdateSellUI()
     if sellButton_ ~= nil and sellButton_:IsVisible() ~= show then
         sellButton_:SetVisible(show)
     end
-    if not show and sellPanelOpen_ and not DEBUG_KEEP_SELL then
+    if not show and sellPanelOpen_ then
         CloseSellPanel()
     end
 end
