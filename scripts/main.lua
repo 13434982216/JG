@@ -524,7 +524,7 @@ function CreateUI()
         local image = UI.Panel {
             width = 38,
             height = 38,
-            borderRadius = 19,
+            borderRadius = 4,
             borderWidth = 1,
             borderColor = C_INK_LINE,
             backgroundFit = "cover",
