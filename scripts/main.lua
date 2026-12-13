@@ -1497,14 +1497,6 @@ function UpdateChopProgress()
             chopPanel_:SetStyle({ opacity = 0, translateX = -16 })
             chopPanel_:SetVisible(false)
         end
-        -- 剁猪脚进入聚焦时收起虚拟摇杆，退出后按需恢复
-        if PlatformUtils.NeedsVirtualJoystick() then
-            if active then
-                touchMoveX_ = 0.0
-                touchMoveY_ = 0.0
-            end
-            VirtualControls.SetVisible((not active) and not sellPanelOpen_)
-        end
     end
     if chopButton_ ~= nil and active ~= chopButtonVisible_ then
         chopButtonVisible_ = active
@@ -1519,6 +1511,19 @@ function UpdateChopProgress()
         focusMode_ = "in"
     end
     chopWasActive_ = active
+
+    -- 摇杆只在没聚焦剁猪脚时显示：点了「回去」退出聚焦后才恢复
+    if PlatformUtils.NeedsVirtualJoystick() then
+        local shouldShow = focusMode_ == nil and not sellPanelOpen_
+        if VirtualControls.IsVisible() ~= shouldShow then
+            if not shouldShow then
+                touchMoveX_ = 0.0
+                touchMoveY_ = 0.0
+            end
+            VirtualControls.SetVisible(shouldShow)
+        end
+    end
+
     if total <= 0 then
         return
     end
