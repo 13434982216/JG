@@ -653,95 +653,91 @@ function CreateUI()
         children = sellDishRows,
     }
 
-    -- 食堂不锈钢餐盘：一个压边的方盘，盘内挖 3 个圆菜格 + 1 个圆饭格，
-    -- 盘子做成拉丝金属感（径向渐变 + 内阴影），比一排扁圆更像真餐盘
-    local TRAY_SLOT = S(86)
-    local TRAY_PAD = S(22)
-    local TRAY_GAP = S(14)
+    -- 食堂不锈钢餐盘：扁平方盘 + 四周压边 + 盘内 3 个方菜格和 1 个方饭格，
+    -- 分格之间露出金属脊线，格底凹下去（内阴影 + 由暗到亮的金属渐变）
+    local TRAY_PAD = S(14)
+    local TRAY_RIDGE = S(8)
+    local TRAY_H = S(150)
 
-    -- 单个盘格：凹进去的圆槽（金属内壁 + 底部渐变）
-    ---@param labelText string
-    ---@param filledChildren Panel[]|nil 填充态里的内容（默认放一张菜品图）
+    -- 单个方格：凹坑。填充时菜品图铺满格底，空态显示提示字
+    ---@param hint string
+    ---@param extraChildren Panel[]|nil 饭格用：真实米饭团
     ---@return Panel emptyWidget, Panel filledWidget, Panel imageWidget
-    local function MakeTraySlot(labelText, filledChildren)
+    local function MakeTraySlot(hint, extraChildren)
         local emptyLabel = UI.Label {
-            text = labelText,
+            text = hint,
             fontSize = S(12),
-            fontColor = { 118, 126, 132, 220 },
+            fontColor = { 124, 132, 138, 210 },
         }
+
+        -- 凹坑底色：上暗下亮，像被压下去的钢板
         local empty = UI.Panel {
-            width = TRAY_SLOT,
-            height = TRAY_SLOT,
-            borderRadius = math.floor(TRAY_SLOT / 2),
-            shape = "circle",
+            width = "100%",
+            height = "100%",
+            borderRadius = S(7),
             backgroundGradient = {
-                type = "radial",
-                from = { 232, 236, 238, 255 },
-                to = { 176, 184, 190, 255 },
+                type = "linear",
+                direction = "to-bottom",
+                from = { 158, 166, 172, 255 },
+                to = { 214, 220, 224, 255 },
             },
             boxShadow = {
-                { x = 0, y = S(3), blur = S(5), spread = 0, color = { 40, 46, 52, 120 }, inset = true },
-                { x = 0, y = S(-2), blur = S(2), spread = 0, color = { 255, 255, 255, 150 }, inset = true },
+                { x = 0, y = S(2), blur = S(4), spread = 0, color = { 62, 70, 78, 150 }, inset = true },
+                { x = 0, y = S(-1), blur = S(1), spread = 0, color = { 255, 255, 255, 190 }, inset = true },
             },
             justifyContent = "center",
             alignItems = "center",
             children = { emptyLabel },
         }
 
+        -- 菜品图放在格底中央的方形区域内，四周留出金属边，避免拉伸变形
         local image = UI.Panel {
-            width = TRAY_SLOT - S(8),
-            height = TRAY_SLOT - S(8),
-            borderRadius = math.floor((TRAY_SLOT - S(8)) / 2),
-            shape = "circle",
+            width = S(78),
+            height = S(78),
+            borderRadius = S(5),
             backgroundFit = "cover",
         }
         local filled = UI.Panel {
             position = "absolute",
-            width = TRAY_SLOT,
-            height = TRAY_SLOT,
-            borderRadius = math.floor(TRAY_SLOT / 2),
-            shape = "circle",
-            backgroundGradient = {
-                type = "radial",
-                from = { 252, 252, 250, 255 },
-                to = { 214, 216, 214, 255 },
-            },
+            width = "100%",
+            height = "100%",
+            borderRadius = S(7),
+            backgroundColor = { 226, 231, 234, 255 },
             boxShadow = {
-                { x = 0, y = S(2), blur = S(4), spread = 0, color = { 40, 46, 52, 90 }, inset = true },
+                { x = 0, y = S(2), blur = S(3), spread = 0, color = { 62, 70, 78, 120 }, inset = true },
             },
             justifyContent = "center",
             alignItems = "center",
-            children = filledChildren or { image },
+            children = extraChildren or { image },
         }
         filled:SetVisible(false)
         return empty, filled, image
     end
 
-    -- 3 个菜格（前三个菜）+ 1 个饭格，横向排在同一个钢盘里
+    -- 3 个菜格
     ---@type Panel[]
     local sellSlotNodes = {}
     for i = 1, SELL_ORDER_COUNT do
         local empty, filled, image = MakeTraySlot("空位")
         sellPlateSlots_[i] = { empty = empty, filled = filled, image = image }
         sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
-            width = TRAY_SLOT,
-            height = TRAY_SLOT,
-            justifyContent = "center",
-            alignItems = "center",
+            flexGrow = 1,
+            flexBasis = 0,
+            alignSelf = "stretch",
             children = { empty, filled },
         }
     end
 
-    -- 饭格：空态显示「饭」，选中后放真实米饭图（少量小团 / 多加一大团）
+    -- 饭格：空态显示「饭」，选中后换成真实米饭团（少量小团 / 多加一大团）
     local riceSlotSmall = UI.Panel {
-        width = TRAY_SLOT - S(28),
-        height = TRAY_SLOT - S(28),
+        width = S(40),
+        height = S(40),
         backgroundImage = UI_RICE_SCOOP,
         backgroundFit = "contain",
     }
     local riceSlotLarge = UI.Panel {
-        width = TRAY_SLOT - S(6),
-        height = TRAY_SLOT - S(6),
+        width = S(54),
+        height = S(54),
         backgroundImage = UI_RICE_SCOOP,
         backgroundFit = "contain",
     }
@@ -753,41 +749,35 @@ function CreateUI()
     sellRiceSlotSmall_ = riceSlotSmall
     sellRiceSlotLarge_ = riceSlotLarge
     sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
-        width = TRAY_SLOT,
-        height = TRAY_SLOT,
-        justifyContent = "center",
-        alignItems = "center",
+        flexGrow = 1,
+        flexBasis = 0,
+        alignSelf = "stretch",
         children = { riceEmpty, riceFilled },
     }
 
-    -- 钢盘本体：食堂那种扁平方盘。外圈压边高光、内侧一圈凹槽阴影，
-    -- 盘面用斜向金属渐变，格位之间留足盘面才像真托盘
+    -- 盘体：拉丝钢面。外压边一圈高光 + 内一圈阴影，格位之间的 gap 露出金属脊
     local sellTray = UI.Panel {
         width = "100%",
-        height = TRAY_SLOT + TRAY_PAD * 2,
-        borderRadius = S(10),
+        height = TRAY_H,
+        borderRadius = S(9),
         backgroundGradient = {
             type = "linear",
             direction = "to-bottom-right",
-            from = { 236, 239, 241, 255 },
-            to = { 160, 168, 175, 255 },
+            from = { 238, 241, 243, 255 },
+            to = { 176, 184, 191, 255 },
         },
         borderWidth = S(2),
-        borderColor = { 132, 140, 148, 255 },
+        borderColor = { 128, 136, 144, 255 },
         boxShadow = {
-            -- 落影
-            { x = 0, y = S(6), blur = S(2), spread = 0, color = { 16, 20, 24, 130 } },
-            -- 压边：上缘受光、下缘背光，形成卷边厚度
-            { x = 0, y = S(2), blur = S(3), spread = 0, color = { 255, 255, 255, 210 }, inset = true },
-            { x = 0, y = S(-3), blur = S(4), spread = 0, color = { 92, 100, 108, 150 }, inset = true },
-            -- 内侧凹槽：让盘面比压边低一层
-            { x = 0, y = 0, blur = S(8), spread = S(2), color = { 108, 116, 124, 110 }, inset = true },
+            { x = 0, y = S(6), blur = S(2), spread = 0, color = { 16, 20, 24, 140 } },
+            -- 上缘受光的压边
+            { x = 0, y = S(2), blur = S(2), spread = 0, color = { 255, 255, 255, 235 }, inset = true },
+            -- 下缘与两侧背光，做出卷边厚度
+            { x = 0, y = S(-3), blur = S(4), spread = 0, color = { 96, 104, 112, 165 }, inset = true },
         },
         flexDirection = "row",
-        justifyContent = "center",
-        alignItems = "center",
-        paddingHorizontal = TRAY_PAD,
-        gap = TRAY_GAP,
+        padding = TRAY_PAD,
+        gap = TRAY_RIDGE,
         children = sellSlotNodes,
     }
 
