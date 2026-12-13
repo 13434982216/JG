@@ -83,10 +83,14 @@ local FLY_TIME = 0.9
 local CHOP_SEGMENTS = 4
 local chopLinger_ = 0.0
 local CHOP_SOUND_PATH = "audio/sfx/chop_trotter.mp3"
--- 切块被剁下后向镜头一侧滑开并落板，读起来才是“一刀两断”
-local PIECE_FALL_TIME = 0.40
-local PIECE_SLIDE_X = -0.055
-local PIECE_SLIDE_Z = 0.026
+-- 切块被剁下后立刻横向甩离剩余身体，读起来才是“一刀两断”
+local PIECE_FALL_TIME = 0.30
+-- 垂直猪脚长度方向甩开的距离（左右交替，避免几块堆在一起）
+local PIECE_SLIDE_SIDE = 0.11
+-- 沿长度方向再错开一点，相邻切块落点不重叠
+local PIECE_SLIDE_ALONG = 0.02
+-- 落刀瞬间切块与断面之间的刀缝
+local PIECE_GAP = 0.008
 
 ---@class BraisedPorkSettlePiece
 ---@field node Node
@@ -988,29 +992,40 @@ local function SpawnSegment(entry, boardTop)
 
     local piece = parent:CreateChild("ChoppedPiece" .. tostring(#trotters_) .. "_" .. tostring(index))
     piece:AddTag("NoStaticMerge")
-    -- 沿长度略微收短：相邻两段之间留出刀缝，切块不会又拼回一整根；
-    -- 最后一段没有下一段，保持原长，落刀瞬间与剩余身体无缝替换
-    local lengthScale = (index >= CHOP_SEGMENTS) and 1.0 or 0.88
-    piece.scale = Vector3(baseScale, baseScale * lengthScale, baseScale)
-    local worldPos = Vector3(base.x + axis.x * centerLocal * baseScale, base.y,
-        base.z + axis.z * centerLocal * baseScale)
+    piece.scale = Vector3(baseScale, baseScale, baseScale)
+    -- 切块保持完整一节长度，只沿长度向蹄尖方向让出刀缝：
+    -- 落刀瞬间就能看到断面与切块之间断开，而不是拼回一根
+    local pieceDist = centerLocal * baseScale + PIECE_GAP
+    local worldPos = Vector3(base.x + axis.x * pieceDist, base.y,
+        base.z + axis.z * pieceDist)
     local worldRot = Quaternion(((entry.chops % 3) - 1) * 8.0, Vector3.UP) * rot
     PropBuilder.Attach(piece, prop, mats)
 
-    -- 切块从断面处向镜头一侧滑开、微微翻滚后落回菜板；
-    -- 最后一刀没有剩余身体，滚得更远一点，让“一分为二”看得清楚
+    -- 切块从断面处横向甩开、微微翻滚后落回菜板；
+    -- 甩开距离大于猪脚直径，落板后与剩余身体明确分开，一眼看出少了一节
     local isFinal = index >= CHOP_SEGMENTS
     local rollDeg = (entry.chops % 2 == 0) and -14.0 or 14.0
     if isFinal then
         rollDeg = (entry.chops % 2 == 0) and -30.0 or 30.0
     end
-    local slideX = PIECE_SLIDE_X - (isFinal and 0.014 or 0.0)
+    local side = Vector3(axis.z, 0.0, -axis.x)
+    if side:Length() < 0.001 then
+        side = Vector3(1.0, 0.0, 0.0)
+    else
+        side = side:Normalized()
+    end
+    local sideSign = (entry.chops % 2 == 0) and -1.0 or 1.0
+    local slideSide = PIECE_SLIDE_SIDE * sideSign
+    local toPos = Vector3(
+        worldPos.x + side.x * slideSide + axis.x * PIECE_SLIDE_ALONG,
+        restY,
+        worldPos.z + side.z * slideSide + axis.z * PIECE_SLIDE_ALONG)
     piece.position = worldPos
     piece.rotation = worldRot
     settlePieces_[#settlePieces_ + 1] = {
         node = piece,
         fromPos = worldPos,
-        toPos = Vector3(worldPos.x + slideX, restY, worldPos.z + PIECE_SLIDE_Z),
+        toPos = toPos,
         fromRot = worldRot,
         toRot = Quaternion(rollDeg, Vector3.FORWARD) * worldRot,
         t = 0.0,
@@ -1148,7 +1163,7 @@ function BraisedPork.Update(dt)
                     else
                         SetTrotterStage(entry, entry.chops)
                         -- 落刀瞬间新的一段被压一下再弹回，剁感更实
-                        entry.yScaleFrom = baseScale * 0.96
+                        entry.yScaleFrom = baseScale * 0.90
                         entry.yScaleTo = baseScale
                         entry.yScaleT = 0.0
                         node.scale = Vector3(baseScale, entry.yScaleFrom, baseScale)
@@ -1180,7 +1195,7 @@ function BraisedPork.Update(dt)
         local k = math.min(p.t / p.dur, 1.0)
         local e = EaseOut(k)
         local pos = p.fromPos:Lerp(p.toPos, e)
-        pos.y = pos.y + math.sin(math.pi * k) * 0.010
+        pos.y = pos.y + math.sin(math.pi * k) * 0.018
         p.node.position = pos
         p.node.rotation = p.fromRot:Slerp(p.toRot, e)
         if k >= 1.0 then

@@ -245,7 +245,7 @@ function CreateUI()
 
     -- 左侧食材详情卡：紧凑卡片（食材图 + 说明 + 逐节进度）
     chopProgressLabel_ = UI.Label {
-        text = "0/5 节",
+        text = string.format("0/%d 节", chopTotal),
         fontSize = 11,
         fontColor = C_INK,
     }
