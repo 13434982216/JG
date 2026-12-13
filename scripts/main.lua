@@ -80,11 +80,9 @@ local FOCUS_PITCH = 30.0
 local LEAVE_YAW = 270.0
 local LEAVE_PITCH = -3.0
 ---@type string|nil
-local focusMode_ = nil -- "in" | "out"
+local focusMode_ = nil -- "in"
 local chopWasActive_ = false
 local focusSavedPos_ = Vector3(0, 0, 0)
-local focusSavedYaw_ = 0.0
-local focusSavedPitch_ = 0.0
 
 ---@param from number
 ---@param to number
@@ -116,10 +114,14 @@ function ExitFocusCamera()
             print("[清馨] 端起了装满卤猪脚的快餐盘")
         end
     end
-    -- 退出聚焦时自动转身面向店内，玩家端着盘子不用再手动转视角
-    focusSavedYaw_ = LEAVE_YAW
-    focusSavedPitch_ = LEAVE_PITCH
-    focusMode_ = "out"
+    -- 直接回到剁切前的位置并转向店内，不做过渡插值：
+    -- 过渡期间视角被接管，玩家会感觉移动发滞
+    cameraNode_.position = focusSavedPos_
+    yaw_ = LEAVE_YAW
+    pitch_ = LEAVE_PITCH
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
+    lastPos_ = focusSavedPos_
+    focusMode_ = nil
 end
 
 ---@type CascadeParticleSystemInstance|nil
@@ -654,8 +656,6 @@ function UpdateChopProgress()
     if active and not chopWasActive_ then
         if focusMode_ == nil then
             focusSavedPos_ = cameraNode_.position
-            focusSavedYaw_ = yaw_
-            focusSavedPitch_ = pitch_
         end
         focusMode_ = "in"
     end
@@ -844,49 +844,21 @@ function HandleUpdate(eventType, eventData)
     UpdateCustomerOrder(dt)
 end
 
---- 镜头自动靠近菜板 / 返回原位
+--- 镜头自动靠近菜板并锁定（离开时直接瞬移，不做过渡）
 ---@param dt number
 function UpdateFocusCamera(dt)
-    if focusMode_ == "in" then
-        if input:GetKeyDown(KEY_W) or input:GetKeyDown(KEY_A) or input:GetKeyDown(KEY_S)
-            or input:GetKeyDown(KEY_D) or input:GetMouseButtonDown(MOUSEB_RIGHT) then
-            ExitFocusCamera()
-        end
-    end
-
-    local targetPos, targetYaw, targetPitch
-    if focusMode_ == "in" then
-        targetPos = FOCUS_POS
-        targetYaw = FOCUS_YAW
-        targetPitch = FOCUS_PITCH
-    else
-        targetPos = focusSavedPos_
-        targetYaw = focusSavedYaw_
-        targetPitch = focusSavedPitch_
+    if input:GetKeyDown(KEY_W) or input:GetKeyDown(KEY_A) or input:GetKeyDown(KEY_S)
+        or input:GetKeyDown(KEY_D) or input:GetMouseButtonDown(MOUSEB_RIGHT) then
+        ExitFocusCamera()
+        return
     end
 
     local k = 1.0 - math.exp(-dt * 7.0)
-    local pos = cameraNode_.position:Lerp(targetPos, k)
-    cameraNode_.position = pos
-    yaw_ = yaw_ + ShortestAngleDelta(yaw_, targetYaw) * k
-    pitch_ = pitch_ + (targetPitch - pitch_) * k
+    cameraNode_.position = cameraNode_.position:Lerp(FOCUS_POS, k)
+    yaw_ = yaw_ + ShortestAngleDelta(yaw_, FOCUS_YAW) * k
+    pitch_ = pitch_ + (FOCUS_PITCH - pitch_) * k
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
-    lastPos_ = pos
-
-    if focusMode_ == "out" then
-        local dx = pos.x - targetPos.x
-        local dy = pos.y - targetPos.y
-        local dz = pos.z - targetPos.z
-        if math.sqrt(dx * dx + dy * dy + dz * dz) < 0.03
-            and math.abs(ShortestAngleDelta(yaw_, targetYaw)) < 0.02 then
-            yaw_ = targetYaw
-            pitch_ = targetPitch
-            cameraNode_.position = targetPos
-            cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
-            lastPos_ = targetPos
-            focusMode_ = nil
-        end
-    end
+    lastPos_ = cameraNode_.position
 end
 
 ---@param dt number
