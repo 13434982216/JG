@@ -3,27 +3,43 @@ local UI = require("urhox-libs/UI")
 local Restaurant = require("Game.Restaurant")
 local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 
-local MODE = "hud"
+local MODE = "serve"
+
+local IMG = {
+    hud = "image/pxui_frame_hud.png",
+    chop = "image/pxui_frame_chop.png",
+    modal = "image/pxui_frame_modal.png",
+    tray = "image/pxui_frame_tray.png",
+    dish = "image/pxui_frame_dish.png",
+    dishOn = "image/pxui_frame_dish_on.png",
+    chip = "image/pxui_frame_chip.png",
+    box72 = "image/pxui_frame_box72.png",
+    box80 = "image/pxui_frame_box80.png",
+    slot = "image/pxui_frame_slot.png",
+    bar = "image/pxui_frame_bar.png",
+    seal = "image/pxui_frame_seal.png",
+    btnPrimary = "image/pxui_btn_primary.png",
+    btnPrimaryWide = "image/pxui_btn_primary_wide.png",
+    btnSecondary = "image/pxui_btn_secondary.png",
+    btnSmall = "image/pxui_btn_small.png",
+    scanlines = "image/pxui_scanlines.png",
+}
 
 local COL = {
-    bg = { 15, 15, 35, 255 },
-    surface = { 27, 27, 58, 255 },
-    surfaceHi = { 37, 37, 80, 255 },
-    border = { 58, 58, 106, 255 },
     text = { 240, 240, 240, 255 },
-    textDim = { 160, 160, 192, 255 },
+    dim = { 160, 160, 192, 255 },
     teal = { 33, 189, 174, 255 },
-    purple = { 108, 92, 231, 255 },
     yellow = { 255, 217, 61, 255 },
-    red = { 255, 71, 87, 255 },
-    shadow = { 10, 10, 26, 204 },
+    red = { 196, 44, 58, 255 },
+    ink = { 6, 6, 15, 255 },
+    tealInk = { 6, 34, 28, 255 },
 }
+local SHADOW = { x = 2, y = 2, color = { 6, 6, 15, 255 } }
+local TEAL = { 33, 189, 174, 255 }
+local EMPTY = { 18, 18, 40, 255 }
 
-local PIXEL_SHADOW = {
-    { x = 3, y = 3, blur = 0, color = { 10, 10, 26, 204 } },
-    { x = -1, y = -1, blur = 0, color = { 255, 255, 255, 48 } },
-}
-
+---@param children Widget[]
+---@param gap? number
 local function Row(children, gap)
     return UI.Panel {
         width = "100%",
@@ -39,39 +55,81 @@ local function Spacer()
 end
 
 local function Divider()
-    return UI.Panel { width = "100%", height = 2, backgroundColor = COL.border }
-end
-
-local function ImgTile(w, h, image)
     return UI.Panel {
-        width = w,
-        height = h,
-        backgroundColor = COL.surfaceHi,
-        backgroundImage = image,
-        backgroundFit = "contain",
-        borderWidth = 2,
-        borderColor = COL.border,
+        width = "100%",
+        flexDirection = "column",
+        children = {
+            UI.Panel { width = "100%", height = 2, backgroundColor = COL.ink },
+            UI.Panel { width = "100%", height = 1, backgroundColor = { 70, 70, 120, 255 } },
+        },
     }
 end
 
+---@param text string
+---@param size number
+---@param color table
+---@param extra? table
+---@return Label
+local function Txt(text, size, color, extra)
+    local props = {
+        text = text,
+        fontSize = size,
+        fontColor = color,
+        textShadow = SHADOW,
+    }
+    if extra ~= nil then
+        for k, v in pairs(extra) do
+            props[k] = v
+        end
+    end
+    return UI.Label(props) --[[@as Label]]
+end
+
+---@param text string
 ---@param image string
----@param count integer
-local function DishChip(image, count)
+---@param w number
+---@param h number
+---@param size number
+---@param color table
+---@return Panel
+local function PxButton(text, image, w, h, size, color)
+    local label = Txt(text, size, color)
+    label.props.textShadow = nil
     return UI.Panel {
-        width = 48,
-        height = 48,
-        backgroundColor = COL.surfaceHi,
+        width = w,
+        height = h,
         backgroundImage = image,
-        backgroundFit = "contain",
-        borderWidth = 2,
-        borderColor = COL.border,
+        backgroundFit = "fill",
+        justifyContent = "center",
+        alignItems = "center",
+        onClick = function() end,
+        children = { label },
+    }
+end
+
+---@param icon string
+---@param count integer
+local function DishChip(icon, count)
+    return UI.Panel {
+        width = 56,
+        height = 56,
+        backgroundImage = IMG.chip,
+        backgroundFit = "fill",
+        justifyContent = "center",
+        alignItems = "center",
         children = {
+            UI.Panel {
+                width = 44,
+                height = 44,
+                backgroundImage = icon,
+                backgroundFit = "contain",
+            },
             UI.Label {
                 text = tostring(count),
-                fontSize = 11,
+                fontSize = 10,
                 fontColor = COL.text,
-                backgroundColor = { 10, 10, 26, 235 },
-                paddingHorizontal = 4,
+                backgroundColor = { 6, 6, 15, 235 },
+                paddingHorizontal = 3,
                 position = "absolute",
                 right = 0,
                 bottom = 0,
@@ -92,36 +150,27 @@ local function PixelTheme()
             primary = COL.teal,
             primaryHover = { 61, 208, 193, 255 },
             primaryPressed = { 25, 168, 153, 255 },
-            secondary = COL.purple,
+            secondary = { 108, 92, 231, 255 },
             secondaryHover = { 133, 119, 237, 255 },
             secondaryPressed = { 90, 75, 214, 255 },
-            background = COL.bg,
-            surface = COL.surface,
-            surfaceHover = COL.surfaceHi,
+            background = { 15, 15, 35, 255 },
+            surface = { 27, 27, 58, 255 },
+            surfaceHover = { 37, 37, 80, 255 },
             text = COL.text,
-            textSecondary = COL.textDim,
+            textSecondary = COL.dim,
             textDisabled = { 80, 80, 112, 255 },
-            border = COL.border,
+            border = { 58, 58, 106, 255 },
             borderFocus = COL.teal,
             disabled = { 42, 42, 74, 255 },
             disabledText = { 80, 80, 112, 255 },
             success = { 80, 200, 120, 255 },
             warning = COL.yellow,
-            error = COL.red,
+            error = { 255, 71, 87, 255 },
             info = { 69, 170, 242, 255 },
             overlay = { 0, 0, 0, 180 },
         },
-        radius = { sm = 2, md = 2, lg = 4, xl = 4, full = 0 },
+        radius = { sm = 0, md = 0, lg = 0, xl = 0, full = 0 },
         componentDefaults = { borderRadius = 0 },
-        components = {
-            Button = { borderWidth = 2, boxShadow = PIXEL_SHADOW },
-            Card = {
-                borderWidth = 2,
-                boxShadow = { { x = 4, y = 4, blur = 0, color = { 10, 10, 26, 204 } } },
-            },
-            ProgressBar = { height = 16, borderWidth = 2 },
-            Badge = { borderWidth = 1 },
-        },
     })
 end
 
@@ -166,96 +215,132 @@ local function BuildScene()
     renderer:SetViewport(0, Viewport:new(scene_, camera))
 end
 
--- ===== 游戏主界面：经营 HUD + 剁猪脚卡 + 操作按钮 =====
+-- ===== 游戏主界面 =====
 local function BuildHud()
-    local dayHud = UI.Card {
+    local chips1 = Row({
+        DishChip("image/px_dish_trotter_44.png", 3),
+        DishChip("image/px_dish_pepper_pork_44.png", 2),
+        DishChip("image/px_dish_tomato_egg_44.png", 4),
+        DishChip("image/px_dish_spicy_fish_44.png", 1),
+    }, 6)
+    local chips2 = Row({
+        DishChip("image/px_dish_white_chicken_44.png", 1),
+        DishChip("image/px_dish_pickled_fish_44.png", 2),
+        DishChip("image/px_dish_shrimp_44.png", 1),
+        DishChip("image/px_dish_beef_balls_44.png", 2),
+    }, 6)
+
+    local barCells = {}
+    for i = 1, 12 do
+        barCells[#barCells + 1] = UI.Panel {
+            flexGrow = 1,
+            height = "100%",
+            backgroundColor = i <= 6 and COL.teal or { 14, 14, 30, 255 },
+        }
+    end
+    local hud = UI.Panel {
         position = "absolute",
         left = 24,
         top = 24,
-        width = 304,
-        padding = 14,
-        gap = 10,
-        borderWidth = 2,
-        borderColor = COL.border,
+        width = 336,
+        height = 392,
+        backgroundImage = IMG.hud,
+        backgroundFit = "fill",
+        padding = 18,
+        flexDirection = "column",
+        gap = 9,
         children = {
             Row({
-                UI.Label { text = "第 1 天", fontSize = 17, fontColor = COL.text },
+                Txt("第 1 天", 18, COL.text),
                 Spacer(),
-                UI.Label { text = "00:52", fontSize = 17, fontColor = COL.yellow },
-            }),
+                UI.Panel {
+                    width = 22,
+                    height = 22,
+                    backgroundImage = "image/px_clock_22.png",
+                    backgroundFit = "contain",
+                },
+                Txt("00:52", 18, COL.yellow),
+            }, 8),
             Divider(),
             Row({
-                UI.Label { text = "金币", fontSize = 12, fontColor = COL.textDim },
+                Txt("金币", 12, COL.dim),
                 Spacer(),
-                UI.Label { text = "¥64", fontSize = 20, fontColor = COL.yellow },
+                Txt("¥64", 22, COL.yellow),
             }),
             Row({
-                UI.Label { text = "今日收入", fontSize = 12, fontColor = COL.textDim },
+                Txt("今日收入", 12, COL.dim),
                 Spacer(),
-                UI.Label { text = "¥64", fontSize = 22, fontColor = COL.teal },
-                UI.Label { text = " / ¥120", fontSize = 13, fontColor = COL.textDim },
-            }),
-            UI.ProgressBar { width = "100%", value = 64, max = 120, variant = "primary" },
-            Row({
-                UI.Label { text = "现有菜量", fontSize = 12, fontColor = COL.textDim },
-                UI.Panel { flexGrow = 1, height = 2, backgroundColor = COL.border },
+                Txt("¥64", 24, COL.teal),
+                Txt(" /¥120", 13, COL.dim),
             }),
             UI.Panel {
                 width = "100%",
+                height = 22,
+                backgroundImage = IMG.bar,
+                backgroundFit = "fill",
+                padding = 4,
                 flexDirection = "row",
-                gap = 6,
-                children = {
-                    DishChip("image/ingredient_trotter_20261211111422.png", 3),
-                    DishChip("image/dish_fill_pepper_pork.png", 2),
-                    DishChip("image/dish_fill_tomato_egg.png", 4),
-                    DishChip("image/dish_fill_spicy_fish.png", 1),
-                },
+                gap = 2,
+                children = barCells,
             },
-            UI.Panel {
-                width = "100%",
-                flexDirection = "row",
-                gap = 6,
-                children = {
-                    DishChip("image/dish_fill_white_chicken.png", 1),
-                    DishChip("image/dish_fill_pickled_fish.png", 2),
-                    DishChip("image/dish_fill_steamed_shrimp.png", 1),
-                    DishChip("image/dish_fill_beef_balls.png", 2),
-                },
-            },
+            Row({
+                Txt("现有菜量", 12, COL.dim),
+                UI.Panel { flexGrow = 1, height = 2, backgroundColor = COL.ink },
+            }, 8),
+            chips1,
+            chips2,
         },
     }
 
-    -- 剁猪脚：食材卡 + 逐节进度
     local pips = {}
     for i = 1, 8 do
+        local on = i <= 5
         pips[#pips + 1] = UI.Panel {
             flexGrow = 1,
             height = 14,
-            backgroundColor = i <= 5 and COL.teal or COL.surfaceHi,
+            backgroundColor = on and COL.teal or EMPTY,
             borderWidth = 2,
-            borderColor = i <= 5 and { 25, 168, 153, 255 } or COL.border,
+            borderColor = COL.ink,
         }
     end
-    local chopCard = UI.Card {
+    local chop = UI.Panel {
         position = "absolute",
         left = 24,
         bottom = 24,
-        width = 316,
-        padding = 12,
+        width = 336,
+        height = 156,
+        backgroundImage = IMG.chop,
+        backgroundFit = "fill",
+        padding = 18,
+        flexDirection = "column",
         gap = 10,
-        borderWidth = 2,
-        borderColor = COL.border,
         children = {
             Row({
-                ImgTile(72, 72, "image/ingredient_trotter_20261211111422.png"),
+                UI.Panel {
+                    width = 72,
+                    height = 72,
+                    backgroundImage = IMG.box72,
+                    backgroundFit = "fill",
+                    justifyContent = "center",
+                    alignItems = "center",
+                    children = {
+                        UI.Panel {
+                            width = 64,
+                            height = 64,
+                            backgroundImage = "image/px_dish_trotter_64.png",
+                            backgroundFit = "contain",
+                        },
+                    },
+                },
                 UI.Panel {
                     flexGrow = 1,
+                    flexShrink = 1,
                     flexDirection = "column",
                     gap = 2,
                     children = {
-                        UI.Label { text = "卤猪脚", fontSize = 20, fontColor = COL.text },
-                        UI.Label { text = "猪前蹄，老卤浸透", fontSize = 12, fontColor = COL.textDim },
-                        UI.Label { text = "上案板，一节节剁开", fontSize = 12, fontColor = COL.textDim },
+                        Txt("卤猪脚", 20, COL.text),
+                        Txt("猪前蹄，老卤浸透", 12, COL.dim),
+                        Txt("上案板，一节节剁开", 12, COL.dim),
                     },
                 },
             }, 12),
@@ -266,7 +351,7 @@ local function BuildHud()
                     gap = 4,
                     children = pips,
                 },
-                UI.Label { text = "5/8 节", fontSize = 12, fontColor = COL.text },
+                Txt("5/8 节", 12, COL.text),
             }, 8),
         },
     }
@@ -277,26 +362,22 @@ local function BuildHud()
         bottom = 24,
         flexDirection = "column",
         alignItems = "flex-end",
-        gap = 12,
+        gap = 14,
         children = {
-            UI.Button {
-                text = "← 回去",
-                width = 180,
-                height = 54,
-                fontSize = 18,
-                backgroundColor = COL.surface,
-                hoverBackgroundColor = COL.surfaceHi,
-                pressedBackgroundColor = { 22, 22, 48, 255 },
-                textColor = COL.text,
-            },
-            UI.Button {
-                text = "剁一节",
-                width = 138,
-                height = 138,
-                fontSize = 26,
-                variant = "primary",
-            },
+            PxButton("← 回去", IMG.btnSecondary, 190, 60, 18, COL.text),
+            PxButton("剁一节", IMG.btnPrimary, 144, 144, 26, COL.ink),
         },
+    }
+
+    local scan = UI.Panel {
+        position = "absolute",
+        left = 0,
+        top = 0,
+        width = "100%",
+        height = "100%",
+        backgroundImage = IMG.scanlines,
+        backgroundFit = "fill",
+        pointerEvents = "none",
     }
 
     return UI.Panel {
@@ -304,7 +385,7 @@ local function BuildHud()
         width = "100%",
         height = "100%",
         pointerEvents = "box-none",
-        children = { dayHud, chopCard, actions },
+        children = { hud, chop, actions, scan },
     }
 end
 
@@ -312,83 +393,94 @@ end
 ---@class ProtoDish
 ---@field name string
 ---@field price integer
----@field image string
+---@field icon string
 ---@field wanted boolean
 ---@field plated boolean
 ---@type ProtoDish[]
 local SELL_DISHES = {
-    { name = "招牌卤猪脚", price = 28, image = "image/ingredient_trotter_20261211111422.png", wanted = true, plated = true },
-    { name = "青椒炒肉", price = 18, image = "image/dish_fill_pepper_pork.png", wanted = true, plated = true },
-    { name = "番茄滑蛋", price = 16, image = "image/dish_fill_tomato_egg.png", wanted = true, plated = true },
-    { name = "香辣鱼", price = 22, image = "image/dish_fill_spicy_fish.png", wanted = false, plated = false },
-    { name = "白切鸡", price = 24, image = "image/dish_fill_white_chicken.png", wanted = false, plated = false },
-    { name = "酸菜鱼", price = 26, image = "image/dish_fill_pickled_fish.png", wanted = false, plated = false },
-    { name = "白灼虾", price = 32, image = "image/dish_fill_steamed_shrimp.png", wanted = false, plated = false },
-    { name = "牛肉丸", price = 20, image = "image/dish_fill_beef_balls.png", wanted = false, plated = false },
+    { name = "招牌卤猪脚", price = 28, icon = "image/px_dish_trotter_72.png", wanted = true, plated = true },
+    { name = "青椒炒肉", price = 18, icon = "image/px_dish_pepper_pork_72.png", wanted = true, plated = true },
+    { name = "番茄滑蛋", price = 16, icon = "image/px_dish_tomato_egg_72.png", wanted = true, plated = true },
+    { name = "香辣鱼", price = 22, icon = "image/px_dish_spicy_fish_72.png", wanted = false, plated = false },
+    { name = "白切鸡", price = 24, icon = "image/px_dish_white_chicken_72.png", wanted = false, plated = false },
+    { name = "酸菜鱼", price = 26, icon = "image/px_dish_pickled_fish_72.png", wanted = false, plated = false },
+    { name = "白灼虾", price = 32, icon = "image/px_dish_shrimp_72.png", wanted = false, plated = false },
+    { name = "牛肉丸", price = 20, icon = "image/px_dish_beef_balls_72.png", wanted = false, plated = false },
 }
 
 ---@param dish ProtoDish
-local function SellDishCard(dish)
-    local badge = nil
+local function DishCard(dish)
+    local children = {
+        UI.Panel {
+            width = 122,
+            height = 78,
+            justifyContent = "center",
+            alignItems = "center",
+            children = {
+                UI.Panel {
+                    width = 72,
+                    height = 72,
+                    backgroundImage = dish.icon,
+                    backgroundFit = "contain",
+                },
+            },
+        },
+        Txt(dish.name, 13, COL.text, { width = "100%", textAlign = "center" }),
+        Row({
+            Txt("¥" .. tostring(dish.price), 13, COL.yellow),
+            Spacer(),
+            Txt("×1", 11, COL.dim),
+        }),
+    }
     if dish.wanted then
-        badge = UI.Label {
+        children[#children + 1] = UI.Label {
             text = dish.plated and "已装盘" or "点单",
             fontSize = 10,
-            fontColor = COL.bg,
+            fontColor = COL.ink,
             backgroundColor = dish.plated and COL.teal or COL.yellow,
             paddingHorizontal = 4,
-            paddingVertical = 1,
             position = "absolute",
-            right = 2,
-            top = 2,
+            right = 4,
+            top = 4,
         }
     end
     return UI.Panel {
-        width = 138,
-        height = 152,
-        padding = 4,
+        width = 136,
+        height = 150,
+        backgroundImage = dish.wanted and IMG.dishOn or IMG.dish,
+        backgroundFit = "fill",
+        padding = 7,
         flexDirection = "column",
-        gap = 4,
-        backgroundColor = COL.surface,
-        borderWidth = 2,
-        borderColor = dish.wanted and COL.teal or COL.border,
-        opacity = dish.wanted and 1.0 or 0.42,
-        children = {
-            UI.Panel {
-                width = "100%",
-                height = 86,
-                backgroundColor = COL.surfaceHi,
-                backgroundImage = dish.image,
-                backgroundFit = "contain",
-                children = { badge },
-            },
-            UI.Label { text = dish.name, fontSize = 13, fontColor = COL.text, textAlign = "center" },
-            Row({
-                UI.Label { text = "¥" .. tostring(dish.price), fontSize = 13, fontColor = COL.yellow },
-                Spacer(),
-                UI.Label { text = "×1", fontSize = 11, fontColor = COL.textDim },
-            }),
-        },
+        gap = 3,
+        opacity = dish.wanted and 1.0 or 0.5,
+        children = children,
     }
 end
 
----@param image string
-local function TraySlot(image)
+---@param icon string
+local function TraySlot(icon)
     return UI.Panel {
         width = 96,
         height = 96,
-        backgroundColor = { 20, 20, 42, 255 },
-        backgroundImage = image,
-        backgroundFit = "contain",
-        borderWidth = 2,
-        borderColor = { 25, 168, 153, 255 },
+        backgroundImage = IMG.slot,
+        backgroundFit = "fill",
+        justifyContent = "center",
+        alignItems = "center",
+        children = {
+            UI.Panel {
+                width = 72,
+                height = 72,
+                backgroundImage = icon,
+                backgroundFit = "contain",
+            },
+        },
     }
 end
 
 local function BuildServe()
     local cards = {}
     for _, dish in ipairs(SELL_DISHES) do
-        cards[#cards + 1] = SellDishCard(dish)
+        cards[#cards + 1] = DishCard(dish)
     end
     local gridRows = {}
     for row = 1, 2 do
@@ -407,13 +499,13 @@ local function BuildServe()
     end
 
     local tray = UI.Panel {
-        width = "100%",
-        padding = 14,
+        width = 400,
+        height = 240,
+        backgroundImage = IMG.tray,
+        backgroundFit = "fill",
+        padding = 12,
         flexDirection = "column",
-        gap = 10,
-        backgroundColor = { 20, 20, 42, 255 },
-        borderWidth = 2,
-        borderColor = COL.border,
+        gap = 8,
         children = {
             UI.Panel {
                 width = "100%",
@@ -421,9 +513,9 @@ local function BuildServe()
                 justifyContent = "center",
                 gap = 8,
                 children = {
-                    TraySlot("image/ingredient_trotter_20261211111422.png"),
-                    TraySlot("image/dish_fill_pepper_pork.png"),
-                    TraySlot("image/dish_fill_tomato_egg.png"),
+                    TraySlot("image/px_dish_trotter_72.png"),
+                    TraySlot("image/px_dish_pepper_pork_72.png"),
+                    TraySlot("image/px_dish_tomato_egg_72.png"),
                 },
             },
             UI.Panel {
@@ -431,15 +523,7 @@ local function BuildServe()
                 flexDirection = "row",
                 justifyContent = "center",
                 children = {
-                    UI.Panel {
-                        width = 96,
-                        height = 96,
-                        backgroundColor = { 20, 20, 42, 255 },
-                        backgroundImage = "image/ui_rice_scoop.png",
-                        backgroundFit = "contain",
-                        borderWidth = 2,
-                        borderColor = COL.yellow,
-                    },
+                    TraySlot("image/px_rice_72.png"),
                 },
             },
         },
@@ -451,14 +535,13 @@ local function BuildServe()
         flexDirection = "row",
         gap = 16,
         children = {
-            -- 左：台面上的菜
             UI.Panel {
                 flexGrow = 3,
                 flexBasis = 0,
                 flexDirection = "column",
                 gap = 10,
                 children = {
-                    UI.Label { text = "台面上的菜", fontSize = 14, fontColor = COL.textDim },
+                    Txt("台面上的菜", 14, COL.dim),
                     UI.Panel {
                         width = "100%",
                         flexDirection = "column",
@@ -467,42 +550,21 @@ local function BuildServe()
                     },
                 },
             },
-            -- 右：顾客的餐托盘
             UI.Panel {
                 flexGrow = 2,
                 flexBasis = 0,
                 flexDirection = "column",
                 gap = 10,
                 children = {
-                    UI.Label { text = "顾客的餐托盘", fontSize = 14, fontColor = COL.textDim },
+                    Txt("顾客的餐托盘", 14, COL.dim),
                     tray,
-                    UI.Label {
-                        text = "点击左侧菜卡装盘，配齐三菜一饭即可收银",
-                        fontSize = 11,
-                        fontColor = COL.textDim,
-                    },
+                    Txt("点击左侧菜卡装盘，配齐三菜一饭即可收银", 11, COL.dim),
                     Row({
-                        UI.Label { text = "米饭", fontSize = 14, fontColor = COL.text },
+                        Txt("米饭", 14, COL.text),
                         Spacer(),
-                        UI.Button {
-                            text = "−",
-                            width = 40,
-                            height = 40,
-                            fontSize = 20,
-                            backgroundColor = COL.surface,
-                            hoverBackgroundColor = COL.surfaceHi,
-                            textColor = COL.text,
-                        },
-                        UI.Label { text = "1 碗", fontSize = 16, fontColor = COL.text },
-                        UI.Button {
-                            text = "+",
-                            width = 40,
-                            height = 40,
-                            fontSize = 20,
-                            backgroundColor = COL.surface,
-                            hoverBackgroundColor = COL.surfaceHi,
-                            textColor = COL.text,
-                        },
+                        PxButton("−", IMG.btnSmall, 48, 48, 22, COL.text),
+                        Txt("1 碗", 16, COL.text),
+                        PxButton("+", IMG.btnSmall, 48, 48, 22, COL.text),
                     }, 10),
                 },
             },
@@ -510,78 +572,77 @@ local function BuildServe()
     }
 
     local modal = UI.Panel {
-        width = 1110,
-        padding = 20,
+        width = 1160,
+        height = 700,
+        backgroundImage = IMG.modal,
+        backgroundFit = "fill",
+        padding = 18,
         flexDirection = "column",
-        gap = 14,
-        backgroundColor = COL.surface,
-        borderWidth = 2,
-        borderColor = COL.border,
-        boxShadow = { { x = 4, y = 4, blur = 0, color = { 0, 0, 0, 204 } } },
+        gap = 10,
         children = {
-            -- 抬头
             Row({
-                UI.Label { text = "出餐单", fontSize = 30, fontColor = COL.text },
+                Txt("出餐单", 30, COL.text),
                 UI.Panel {
-                    width = 34,
-                    height = 34,
-                    borderWidth = 2,
-                    borderColor = COL.red,
+                    width = 40,
+                    height = 40,
+                    backgroundImage = IMG.seal,
+                    backgroundFit = "fill",
                     justifyContent = "center",
                     alignItems = "center",
-                    children = { UI.Label { text = "卤", fontSize = 18, fontColor = COL.red } },
+                    children = {
+                        Txt("卤", 18, { 40, 8, 12, 255 }),
+                    },
                 },
                 Spacer(),
-                UI.Button {
-                    text = "✕",
-                    width = 44,
-                    height = 44,
-                    fontSize = 18,
-                    backgroundColor = COL.surfaceHi,
-                    hoverBackgroundColor = { 50, 50, 100, 255 },
-                    textColor = COL.text,
-                },
-            }),
+                PxButton("X", IMG.btnSmall, 48, 48, 18, COL.text),
+            }, 10),
             Divider(),
-            -- 顾客点单
             Row({
-                ImgTile(64, 64, "image/customer_avatar.png"),
-                UI.Label {
-                    text = "老板，招牌卤猪脚、青椒炒肉、番茄滑蛋，再来碗米饭！",
-                    fontSize = 17,
-                    fontColor = COL.text,
+                UI.Panel {
+                    width = 80,
+                    height = 80,
+                    backgroundImage = IMG.box80,
+                    backgroundFit = "fill",
+                    justifyContent = "center",
+                    alignItems = "center",
+                    children = {
+                        UI.Panel {
+                            width = 72,
+                            height = 72,
+                            backgroundImage = "image/px_customer_72.png",
+                            backgroundFit = "contain",
+                        },
+                    },
+                },
+                Txt("老板，招牌卤猪脚、青椒炒肉、番茄滑蛋，再来碗米饭！", 17, COL.text, {
                     flexGrow = 1,
                     flexShrink = 1,
                     whiteSpace = "normal",
                     paddingHorizontal = 12,
-                },
+                }),
             }, 14),
             Divider(),
             body,
             Divider(),
-            -- 底部
             Row({
-                UI.Label { text = "合计", fontSize = 14, fontColor = COL.textDim },
-                UI.Label { text = " ¥64", fontSize = 26, fontColor = COL.yellow },
+                Txt("合计", 14, COL.dim),
+                Txt(" ¥64", 26, COL.yellow),
                 Spacer(),
-                UI.Button {
-                    text = "收起",
-                    width = 132,
-                    height = 50,
-                    fontSize = 18,
-                    backgroundColor = COL.surface,
-                    hoverBackgroundColor = COL.surfaceHi,
-                    textColor = COL.text,
-                },
-                UI.Button {
-                    text = "收银 ¥64",
-                    width = 180,
-                    height = 50,
-                    fontSize = 18,
-                    variant = "primary",
-                },
+                PxButton("收起", IMG.btnSecondary, 190, 60, 18, COL.text),
+                PxButton("收银 ¥64", IMG.btnPrimaryWide, 190, 60, 18, COL.ink),
             }, 12),
         },
+    }
+
+    local scan = UI.Panel {
+        position = "absolute",
+        left = 0,
+        top = 0,
+        width = "100%",
+        height = "100%",
+        backgroundImage = IMG.scanlines,
+        backgroundFit = "fill",
+        pointerEvents = "none",
     }
 
     return UI.Panel {
@@ -591,7 +652,7 @@ local function BuildServe()
         backgroundColor = { 0, 0, 0, 150 },
         justifyContent = "center",
         alignItems = "center",
-        children = { modal },
+        children = { modal, scan },
     }
 end
 
