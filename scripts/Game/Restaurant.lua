@@ -23,7 +23,8 @@ function Restaurant.Build(scene)
     Furniture.Build(root, mats, atlas)
     Kitchen.Build(root, mats, atlas)
     Decor.Build(root, mats, atlas)
-    Cat.Build(root)
+    -- 猫暂时不加入场景（Cat.lua 保留，需要时去掉注释即可）
+    -- Cat.Build(root)
 
     -- 在静态合批前采集几何，此时每个实体仍是独立世界包围盒
     Collision.BuildFromScene(root)
