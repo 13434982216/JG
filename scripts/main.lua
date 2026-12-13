@@ -67,6 +67,29 @@ local chopPanelVisible_ = true
 local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
 
+-- ===== 左上角经营 HUD =====
+-- 一局 1 分钟 = 一天；每天的收益目标逐日抬一点
+local DAY_SECONDS = 60.0
+local DAY_TARGET_BASE = 120
+local DAY_TARGET_STEP = 30
+local MAX_DISH_CHIPS = 8
+local dayNumber_ = 1
+local dayTimeLeft_ = DAY_SECONDS
+local dayTimerText_ = ""
+---@type Label|nil
+local dayLabel_
+---@type Label|nil
+local dayTimerLabel_
+---@type Label|nil
+local dayTargetLabel_
+
+---@class DishChipRef
+---@field root Panel
+---@field count Label
+---@type DishChipRef[]
+local dishChips_ = {}
+local dishChipSignature_ = ""
+
 -- 售卖/出餐：靠近前台时显示售卖按钮，点开居中出餐单
 -- 顾客点单：3 道菜 + 一碗饭
 local CUSTOMER_ORDER = { Tray.PLAYER_DISH_NAME, "青椒炒肉", "番茄滑蛋" }
@@ -161,6 +184,92 @@ local lastPos_
 ---@return boolean
 local function TrayReady()
     return Tray.IsOnBoard() and Tray.PieceCount() > 0
+end
+
+--- 第 day 天的收益目标
+---@param day integer
+---@return integer
+local function DailyTarget(day)
+    return DAY_TARGET_BASE + (day - 1) * DAY_TARGET_STEP
+end
+
+--- 按台面上现有的菜盘刷新每种菜的份数（同一道菜多盘就累加）
+local function RefreshDishChips()
+    local dishes = Tray.GetSlotDishes()
+    ---@class DishGroup
+    ---@field name string
+    ---@field image string
+    ---@field count integer
+    ---@type DishGroup[]
+    local groups = {}
+    ---@type table<string, DishGroup>
+    local byName = {}
+    for _, dish in ipairs(dishes) do
+        if dish.name ~= "" then
+            local group = byName[dish.name]
+            if group == nil then
+                group = { name = dish.name, image = dish.image, count = 0 }
+                byName[dish.name] = group
+                groups[#groups + 1] = group
+            end
+            group.count = group.count + 1
+        end
+    end
+
+    local signatureParts = {}
+    for i, group in ipairs(groups) do
+        signatureParts[i] = string.format("%s:%d:%s", group.name, group.count, group.image)
+    end
+    local signature = table.concat(signatureParts, "|")
+    if signature == dishChipSignature_ then
+        return
+    end
+    dishChipSignature_ = signature
+
+    for i = 1, MAX_DISH_CHIPS do
+        local ref = dishChips_[i]
+        if ref ~= nil then
+            local group = groups[i]
+            if group == nil then
+                ref.root:SetVisible(false)
+            else
+                ref.root:SetVisible(true)
+                ref.root:SetStyle({ backgroundImage = group.image })
+                ref.count:SetText("×" .. tostring(group.count))
+            end
+        end
+    end
+end
+
+--- 每帧推进天数倒计时、刷新目标与菜量
+---@param dt number
+local function UpdateDayHUD(dt)
+    dayTimeLeft_ = dayTimeLeft_ - dt
+    while dayTimeLeft_ <= 0.0 do
+        dayTimeLeft_ = dayTimeLeft_ + DAY_SECONDS
+        dayNumber_ = dayNumber_ + 1
+        if dayLabel_ ~= nil then
+            dayLabel_:SetText("第 " .. tostring(dayNumber_) .. " 天")
+        end
+        if dayTargetLabel_ ~= nil then
+            dayTargetLabel_:SetText("¥" .. tostring(DailyTarget(dayNumber_)))
+        end
+        print(string.format("[清馨] 进入第 %d 天，目标收益 ¥%d", dayNumber_, DailyTarget(dayNumber_)))
+    end
+
+    if dayTimerLabel_ ~= nil then
+        local remain = math.max(1, math.ceil(dayTimeLeft_))
+        local text = string.format("%02d:%02d", remain // 60, remain % 60)
+        if text ~= dayTimerText_ then
+            dayTimerText_ = text
+            dayTimerLabel_:SetText(text)
+            dayTimerLabel_:SetStyle({
+                fontColor = (remain <= 10) and { 190, 46, 30, 255 } or C_INK,
+            })
+        end
+    end
+
+    RefreshDishChips()
 end
 
 --- 离开聚焦镜头；把手头剁好的切块一起装盘端起来
@@ -321,7 +430,7 @@ function CreateUI()
         id = "chopPanel",
         position = "absolute",
         left = 24,
-        top = 88,
+        top = 184,
         width = 224,
         padding = 10,
         flexDirection = "column",
@@ -432,8 +541,132 @@ function CreateUI()
     chopPanelVisible_ = false
     chopLabelFilled_ = -1
 
+    -- ===== 左上角经营 HUD：天数 / 倒计时 / 当日目标 / 现有菜量 =====
+    dayLabel_ = UI.Label {
+        text = "第 " .. tostring(dayNumber_) .. " 天",
+        fontSize = 13,
+        fontWeight = "bold",
+        fontColor = C_INK,
+        letterSpacing = 1,
+    }
+    dayTimerLabel_ = UI.Label {
+        text = "01:00",
+        fontSize = 13,
+        fontColor = C_INK,
+        letterSpacing = 1,
+    }
+    dayTargetLabel_ = UI.Label {
+        text = "¥" .. tostring(DailyTarget(dayNumber_)),
+        fontSize = 17,
+        fontWeight = "bold",
+        fontColor = C_SEAL,
+        letterSpacing = 1,
+    }
+    local dishChipChildren = {}
+    dishChips_ = {}
+    for i = 1, MAX_DISH_CHIPS do
+        local count = UI.Label {
+            text = "",
+            fontSize = 9,
+            fontColor = C_PAPER,
+            backgroundColor = { 30, 20, 12, 225 },
+            borderRadius = 2,
+            paddingHorizontal = 3,
+            position = "absolute",
+            right = 1,
+            bottom = 1,
+        }
+        local chip = UI.Panel {
+            width = 30,
+            height = 30,
+            borderRadius = 3,
+            borderWidth = 1,
+            borderColor = C_INK_LINE,
+            backgroundColor = { 214, 200, 172, 255 },
+            backgroundFit = "cover",
+            children = { count },
+        }
+        chip:SetVisible(false)
+        dishChipChildren[i] = chip
+        dishChips_[i] = { root = chip, count = count }
+    end
+    local dayHud = UI.Panel {
+        id = "dayHud",
+        position = "absolute",
+        left = 16,
+        top = 16,
+        width = 232,
+        padding = 10,
+        flexDirection = "column",
+        gap = 6,
+        backgroundColor = C_PAPER,
+        backgroundImage = UI_PAPER,
+        backgroundFit = "cover",
+        borderWidth = 2,
+        borderColor = C_INK_LINE,
+        borderRadius = 4,
+        boxShadow = SHADOW_PAPER,
+        children = {
+            UI.Panel {
+                flexDirection = "row",
+                alignItems = "center",
+                children = {
+                    dayLabel_,
+                    UI.Panel { flexGrow = 1 },
+                    dayTimerLabel_,
+                },
+            },
+            UI.Panel {
+                flexDirection = "row",
+                alignItems = "center",
+                children = {
+                    UI.Label {
+                        text = "今日目标",
+                        fontSize = 10,
+                        fontColor = C_INK_SOFT,
+                        letterSpacing = 0.5,
+                    },
+                    UI.Panel { flexGrow = 1 },
+                    dayTargetLabel_,
+                },
+            },
+            UI.Panel {
+                width = "100%",
+                flexDirection = "row",
+                alignItems = "center",
+                gap = 6,
+                children = {
+                    UI.Label {
+                        text = "现有菜量",
+                        fontSize = 10,
+                        fontColor = C_INK_SOFT,
+                        letterSpacing = 0.5,
+                    },
+                    UI.Panel {
+                        flexGrow = 1,
+                        height = 1,
+                        backgroundColor = { 122, 87, 52, 90 },
+                    },
+                },
+            },
+            UI.Panel {
+                width = "100%",
+                flexDirection = "row",
+                flexWrap = "wrap",
+                gap = 4,
+                children = dishChipChildren,
+            },
+        },
+    }
+
     -- 顾客走到前台点菜时，屏幕上方弹出一张手写点菜单纸：
     -- 左边是顾客头像，右边是他开口点的单
+    -- 窄屏时给左上角 HUD 让位，弹窗下移到 HUD 下面
+    local hudViewW, hudViewH = UI.GetViewportSize()
+    local customerPopupTop = 20.0
+    if hudViewW < 1100 then
+        customerPopupTop = math.min(190, math.max(20, hudViewH - 150))
+    end
     customerLabel_ = UI.Label {
         text = "",
         fontSize = 15,
@@ -537,7 +770,7 @@ function CreateUI()
         position = "absolute",
         left = 0,
         right = 0,
-        top = 20,
+        top = customerPopupTop,
         flexDirection = "row",
         justifyContent = "center",
         pointerEvents = "none",
@@ -1187,6 +1420,8 @@ function CreateUI()
         height = "100%",
         pointerEvents = "box-none",
         children = {
+            -- 左上角经营 HUD
+            dayHud,
             -- 顾客点菜单纸
             customerPanel_,
             -- 右下角大拇指操作位：钩一只 / 剁一节
@@ -1319,6 +1554,7 @@ function CreateUI()
     }
 
     UI.SetRoot(uiRoot)
+    RefreshDishChips()
 
     -- 剁猪脚按钮只在菜板上有整只猪脚时显示
     chopButton_ = uiRoot:FindById("chopTrotterBtn") --[[@as Button]]
@@ -1691,6 +1927,7 @@ function HandleUpdate(eventType, eventData)
     UpdateChopProgress()
     UpdateTrayPhase(dt)
     UpdateSellUI()
+    UpdateDayHUD(dt)
     Restaurant.UpdateCat(cameraNode_, dt)
     Restaurant.UpdateCustomer(cameraNode_, dt)
     UpdateCustomerOrder(dt)
