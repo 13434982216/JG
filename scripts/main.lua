@@ -682,7 +682,7 @@ function CreateUI()
         padding = hudPad,
         flexDirection = "column",
         gap = hudGap,
-        backgroundColor = P.panel,
+        backgroundColor = { 29, 34, 44, 205 },
         borderWidth = 2,
         borderColor = P.border,
         boxShadow = PixelUI.BEVEL,
@@ -860,64 +860,39 @@ function CreateUI()
         children = sellDishRows,
     }
 
-    -- 顾客餐托盘：像素凹槽格位
-    ---@param hint string
-    ---@param extraChildren Panel[]|nil
-    ---@return Panel empty, Panel filled, Panel image
-    local function MakeTraySlot(hint, extraChildren)
-        local empty = UI.Panel {
-            width = "100%",
-            height = "100%",
-            backgroundColor = P.recess,
-            borderWidth = 2,
-            borderColor = P.border,
-            boxShadow = PixelUI.BEVEL_RECESS,
-            justifyContent = "center",
-            alignItems = "center",
-            children = { UI.Label { text = hint, fontSize = compact and 11 or 12, fontColor = P.dim } },
-        }
-        local image = UI.Panel {
-            width = "100%",
-            height = "100%",
-            backgroundFit = "cover",
-            backgroundColor = P.recess,
-        }
-        ---@type Widget[]
-        local filledChildren = {}
-        if extraChildren ~= nil then
-            for _, child in ipairs(extraChildren) do
-                filledChildren[#filledChildren + 1] = child
-            end
-        else
-            filledChildren[1] = image
-        end
-        local filled = UI.Panel {
-            position = "absolute",
-            width = "100%",
-            height = "100%",
-            padding = compact and 3 or 4,
-            backgroundColor = P.panelDark,
-            borderWidth = 2,
-            borderColor = P.amber,
-            justifyContent = "center",
-            alignItems = "center",
-            children = filledChildren,
-        }
-        filled:SetVisible(false)
-        return empty, filled, image
-    end
+    -- 顾客餐托盘：直接用游戏里的 3D 托盘顶视图，菜图叠进托盘格位
+    local TRAY_ASPECT = 1.5
+    local trayW = compact and 240 or 340
+    local trayH = math.floor(trayW / TRAY_ASPECT + 0.5)
+    local slotSize = math.floor(trayW * 0.25 + 0.5)
+    ---@type number[]
+    local slotXs = { 0.2218, 0.5, 0.7782 }
+    local dishY = 0.2789 * trayH
+    local riceY = 0.7211 * trayH
 
     ---@type Panel[]
-    local sellSlotNodes = {}
+    local trayChildren = {}
     for i = 1, SELL_ORDER_COUNT do
-        local empty, filled, image = MakeTraySlot("空位")
-        sellPlateSlots_[i] = { empty = empty, filled = filled, image = image }
-        sellSlotNodes[#sellSlotNodes + 1] = UI.Panel {
-            flexGrow = 1,
-            flexBasis = 0,
-            alignSelf = "stretch",
+        local empty = UI.Panel { width = "100%", height = "100%" }
+        local filled = UI.Panel {
+            width = slotSize,
+            height = slotSize,
+            borderRadius = math.floor(slotSize * 0.5),
+            backgroundFit = "cover",
+            borderWidth = 2,
+            borderColor = P.amber,
+        }
+        filled:SetVisible(false)
+        local node = UI.Panel {
+            position = "absolute",
+            width = slotSize,
+            height = slotSize,
+            left = math.floor(trayW * slotXs[i] - slotSize * 0.5 + 0.5),
+            top = math.floor(dishY - slotSize * 0.5 + 0.5),
             children = { empty, filled },
         }
+        sellPlateSlots_[i] = { empty = empty, filled = filled, image = filled }
+        trayChildren[#trayChildren + 1] = node
     end
 
     ---@param size number
@@ -947,51 +922,47 @@ function CreateUI()
             children = scoops,
         }
     end
-    local riceSlotSmall = MakeRiceRow(compact and 30 or 54, 2, compact and 12 or 24)
-    local riceSlotLarge = MakeRiceRow(compact and 34 or 62, 3, compact and 14 or 26)
+    local riceSlotSmall = MakeRiceRow(compact and 36 or 50, 2, compact and 14 or 22)
+    local riceSlotLarge = MakeRiceRow(compact and 40 or 58, 3, compact and 16 or 24)
     riceSlotSmall:SetVisible(false)
     riceSlotLarge:SetVisible(false)
-    local riceEmpty, riceFilled = MakeTraySlot("饭", { riceSlotSmall, riceSlotLarge })
+
+    local riceSize = math.floor(trayW * 0.27 + 0.5)
+    local riceLeft = math.floor(trayW * 0.5 - riceSize * 0.5 + 0.5)
+    local riceTop = math.floor(riceY - riceSize * 0.5 + 0.5)
+    local riceEmpty = UI.Panel {
+        position = "absolute",
+        width = riceSize,
+        height = riceSize,
+        left = riceLeft,
+        top = riceTop,
+    }
+    local riceFilled = UI.Panel {
+        position = "absolute",
+        width = riceSize,
+        height = riceSize,
+        left = riceLeft,
+        top = riceTop,
+        justifyContent = "center",
+        alignItems = "center",
+        children = { riceSlotSmall, riceSlotLarge },
+    }
+    riceFilled:SetVisible(false)
     sellRiceSlotEmpty_ = riceEmpty
     sellRiceSlotFilled_ = riceFilled
     sellRiceSlotSmall_ = riceSlotSmall
     sellRiceSlotLarge_ = riceSlotLarge
+    trayChildren[#trayChildren + 1] = riceEmpty
+    trayChildren[#trayChildren + 1] = riceFilled
 
-    ---@type table
-    local trayProps = {
-        width = "100%",
-        maxWidth = compact and 300 or 340,
+    local sellTray = UI.Panel {
+        width = trayW,
+        height = trayH,
         alignSelf = "center",
-        padding = compact and 8 or 10,
-        flexDirection = "column",
-        gap = compact and 4 or 6,
-        backgroundColor = P.panelDark,
-        borderWidth = 2,
-        borderColor = P.border,
-        boxShadow = PixelUI.BEVEL,
-        children = {
-            UI.Panel {
-                width = "100%",
-                flexGrow = 3,
-                flexBasis = 0,
-                flexDirection = "row",
-                gap = compact and 4 or 6,
-                children = sellSlotNodes,
-            },
-            UI.Panel {
-                width = "100%",
-                flexGrow = 2,
-                flexBasis = 0,
-                children = { riceEmpty, riceFilled },
-            },
-        },
+        backgroundImage = "image/ui_serve_tray.png",
+        backgroundFit = "fill",
+        children = trayChildren,
     }
-    if compact then
-        trayProps.height = 124
-    else
-        trayProps.aspectRatio = 1.32
-    end
-    local sellTray = UI.Panel(trayProps)
 
     local sellRiceTag = Txt("米饭：未选", compact and 12 or 13, P.text)
     sellRiceTag_ = sellRiceTag
