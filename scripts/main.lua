@@ -1495,12 +1495,14 @@ end
 --- 靠近前台时显示售卖按钮；离开时收起出餐单
 function UpdateSellUI()
     local near = Restaurant.IsNearCounter(cameraNode_.position)
-    local show = near and focusMode_ == nil
+    -- 能不能卖：在台前、没聚焦、没端盘；出餐单打开时按钮要收起
+    local canSell = near and focusMode_ == nil
         and not Tray.IsCarried() and not Tray.IsPlacing()
-    if sellButton_ ~= nil and sellButton_:IsVisible() ~= show then
-        sellButton_:SetVisible(show)
+    local showButton = canSell and not sellPanelOpen_
+    if sellButton_ ~= nil and sellButton_:IsVisible() ~= showButton then
+        sellButton_:SetVisible(showButton)
     end
-    if not show and sellPanelOpen_ then
+    if not canSell and sellPanelOpen_ then
         CloseSellPanel()
     end
     if sellPanelOpen_ then
@@ -1519,6 +1521,14 @@ function UpdateChopProgress()
         else
             chopPanel_:SetStyle({ opacity = 0, translateX = -16 })
             chopPanel_:SetVisible(false)
+        end
+        -- 剁猪脚进入聚焦时收起虚拟摇杆，退出后按需恢复
+        if PlatformUtils.NeedsVirtualJoystick() then
+            if active then
+                touchMoveX_ = 0.0
+                touchMoveY_ = 0.0
+            end
+            VirtualControls.SetVisible((not active) and not sellPanelOpen_)
         end
     end
     if chopButton_ ~= nil and active ~= chopButtonVisible_ then
