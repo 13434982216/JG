@@ -791,9 +791,75 @@ local function BuildEquipment(root, mats, atlas)
     U.Box(root, "RangeHoodDuct", Vector3(0.5, 0.24, 0.5), mats.steelDark, Vector3(11.35, 4.02, 0))
     U.Box(root, "RangeHoodLight", Vector3(0.9, 0.02, 1.5), mats.warmGlow, Vector3(11.33, 3.21, 0), nil, false)
 
+    -- 燃气灶头：台面嵌板 + 炉头 + 铜盖 + 锅架 + 蓝色火环 + 前脸控制条与旋钮
+    local STOVE_TOP = 0.963
+    ---@param z number
+    ---@param big boolean 炖锅用大灶头
+    local function BuildGasBurner(z, big)
+        local tag = string.format("%.2f", z)
+        local plateSize = big and 0.92 or 0.56
+        U.Box(root, "GasPlate" .. tag, Vector3(plateSize, 0.016, plateSize), mats.darkSteel,
+            Vector3(BACK_X, STOVE_TOP - 0.008, z))
+
+        local burnerR = big and 0.15 or 0.10
+        local burner = root:CreateChild("GasBurnerHead" .. tag)
+        burner.position = Vector3(BACK_X, STOVE_TOP + 0.014, z)
+        local burnerModel = burner:CreateComponent("StaticModel")
+        burnerModel.model = CylinderGeometry(burnerR, burnerR * 0.85, 0.028, 28):ToModel()
+        burnerModel.material = mats.blackMetal
+        burnerModel.castShadows = true
+
+        local cap = root:CreateChild("GasBurnerCap" .. tag)
+        cap.position = Vector3(BACK_X, STOVE_TOP + 0.032, z)
+        local capModel = cap:CreateComponent("StaticModel")
+        capModel.model = CylinderGeometry(burnerR * 0.55, burnerR * 0.55, 0.012, 24):ToModel()
+        capModel.material = mats.steelDark
+        capModel.castShadows = true
+
+        -- 蓝色火环：比锅底略大，沿锅底露一圈
+        local flameR = big and 0.415 or 0.215
+        local flame = root:CreateChild("GasFlame" .. tag)
+        flame.position = Vector3(BACK_X, STOVE_TOP + 0.026, z)
+        local flameModel = flame:CreateComponent("StaticModel")
+        flameModel.model = CylinderGeometry(flameR, flameR, big and 0.02 or 0.014, 40, 1, true):ToModel()
+        flameModel.material = mats.gasFlame
+        flameModel.castShadows = false
+
+        -- 锅架：四根辐射臂
+        local armLen = big and 0.9 or 0.5
+        for i = 0, 3 do
+            local arm = root:CreateChild("GasGrate" .. tag .. "_" .. tostring(i))
+            arm.position = Vector3(BACK_X, STOVE_TOP + 0.034, z)
+            arm.rotation = Quaternion(90.0 * i, Vector3.UP)
+            local armModel = arm:CreateComponent("StaticModel")
+            armModel.model = ChamferBoxGeometry(armLen, 0.018, 0.05, 0.005):ToModel()
+            armModel.material = mats.darkSteel
+            armModel.castShadows = true
+        end
+
+        -- 前脸控制条 + 两个旋钮
+        U.Box(root, "GasControl" .. tag,
+            Vector3(0.02, big and 0.16 or 0.12, big and 0.62 or 0.42), mats.darkSteel,
+            Vector3(BACK_X - 0.415, 0.86, z))
+        local knobOffsets = big and { -0.15, 0.15 } or { -0.10, 0.10 }
+        for k, dz in ipairs(knobOffsets) do
+            local knob = root:CreateChild("GasKnob" .. tag .. "_" .. tostring(k))
+            knob.position = Vector3(BACK_X - 0.445, 0.86, z + dz)
+            knob.rotation = Quaternion(90.0, Vector3.FORWARD)
+            local knobModel = knob:CreateComponent("StaticModel")
+            knobModel.model = CylinderGeometry(0.038, 0.042, 0.03, 18):ToModel()
+            knobModel.material = mats.blackMetal
+            knobModel.castShadows = true
+            -- 旋钮正面的指向标，便于看出开关
+            U.Box(root, "GasKnobMark" .. tag .. "_" .. tostring(k),
+                Vector3(0.008, 0.03, 0.012), mats.stainless,
+                Vector3(BACK_X - 0.462, 0.86, z + dz))
+        end
+    end
+
     -- 后墙台面上的两口炒锅（间距拉开一点）
     for _, z in ipairs({ -0.7, 0.7 }) do
-        U.Box(root, "Burner" .. tostring(z), Vector3(0.4, 0.1, 0.4), mats.darkSteel, Vector3(BACK_X, 1.01, z))
+        BuildGasBurner(z, false)
         local wokNode = root:CreateChild("Wok" .. tostring(z))
         wokNode.position = Vector3(BACK_X, 1.13, z)
         local wokModel = wokNode:CreateComponent("StaticModel")
@@ -802,8 +868,6 @@ local function BuildEquipment(root, mats, atlas)
         wokModel.castShadows = true
         U.Box(root, "WokHandle" .. tostring(z), Vector3(0.5, 0.04, 0.04), mats.clothDark,
             Vector3(BACK_X - 0.43, 1.19, z))
-        U.Box(root, "FireGlow" .. tostring(z), Vector3(0.5, 0.03, 0.5), mats.fireGlow,
-            Vector3(BACK_X, 0.97, z), nil, false)
     end
 
     -- 菜板放到后墙台面上（原来的独立备餐岛台已移除）
@@ -1011,6 +1075,9 @@ local function BuildEquipment(root, mats, atlas)
 
     U.Box(root, "StewHandleL", Vector3(0.07, 0.1, 0.05), mats.steelDark, Vector3(stewCx, 1.22, stewCz - 0.47))
     U.Box(root, "StewHandleR", Vector3(0.07, 0.1, 0.05), mats.steelDark, Vector3(stewCx, 1.22, stewCz + 0.47))
+
+    -- 炖锅下面的大燃气灶头
+    BuildGasBurner(stewCz, true)
 
     -- 猪脚汤贴图
     local bw, bh = 256, 256
