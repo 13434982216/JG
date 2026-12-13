@@ -135,10 +135,11 @@ function Restaurant.HasOrderingCustomer()
     return Customer.HasOrderingCustomer()
 end
 
---- 收银完成：顾客离店、队列前移
+--- 收银完成：顾客端盘去座位、队列前移
+---@param order string[]|nil 顾客点的菜名
 ---@return boolean
-function Restaurant.ServeCustomer()
-    return Customer.ServeFront()
+function Restaurant.ServeCustomer(order)
+    return Customer.ServeFront(order)
 end
 
 return Restaurant

@@ -5,11 +5,13 @@ local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 
 local Furniture = {}
 
---- 一把可以坐的餐椅：世界坐标 + 面朝餐桌的朝向
+--- 一把可以坐的餐椅：世界坐标、面朝餐桌的朝向、所属桌子中心
 ---@class FurnitureSeat
 ---@field x number
 ---@field z number
 ---@field yaw number
+---@field tableX number
+---@field tableZ number
 ---@field occupied boolean
 
 ---@type FurnitureSeat[]
@@ -105,6 +107,8 @@ function Furniture.Build(root, mats, atlas)
                 x = seatX,
                 z = seatZ,
                 yaw = math.atan2(x - seatX, z - seatZ),
+                tableX = x,
+                tableZ = z,
                 occupied = false,
             }
         end

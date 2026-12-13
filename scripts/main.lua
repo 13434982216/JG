@@ -1808,7 +1808,7 @@ ServeOrder = function()
     RefreshDayHUD()
     print(string.format("[清馨] 收银 ¥%d，今日收入 ¥%d / ¥%d，金币 ¥%d",
         total, todayRevenue_, DailyTarget(dayNumber_), coins_))
-    Restaurant.ServeCustomer()
+    Restaurant.ServeCustomer(CUSTOMER_ORDER)
     sellPlated_ = {}
     sellRice_ = nil
     RefreshSellPanel()

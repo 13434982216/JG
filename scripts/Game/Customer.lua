@@ -4,6 +4,7 @@ local Collision = require("Game.Collision")
 local Room = require("Game.Room")
 local Furniture = require("Game.Furniture")
 local Tray = require("Game.Tray")
+local Dishes = require("Game.Dishes")
 
 local Customer = {}
 
@@ -65,6 +66,11 @@ local SIT_FORWARD = 0.10
 -- 端着的餐盘在身体前方的高度与距离
 local TRAY_CARRY_FORWARD = 0.34
 local TRAY_CARRY_HEIGHT = 1.02
+-- 桌面高度 / 菜摆在顾客面前的距离 / 小盘缩放与间距
+local TABLE_TOP_Y = 0.745
+local TABLE_FOOD_OFFSET = 0.36
+local TABLE_DISH_SCALE = 0.45
+local TABLE_DISH_SPACING = 0.30
 -- 图底部约 1% 留白，抬一点让鞋底踩在地上
 local FLOOR_LIFT = 0.02
 -- 脚下柔和阴影，避免 2D 立绘像浮在半空
@@ -132,6 +138,8 @@ local BACK_HALF_ANGLE = 45.0
 ---@field seatYaw number|nil
 ---@field eatTimer number
 ---@field tray Node|nil
+---@field order string[]|nil
+---@field tableDishes Node[]|nil
 
 ---@type CustomerShared|nil
 local shared_
@@ -286,6 +294,8 @@ local function SpawnUnit(slot)
         seatYaw = nil,
         eatTimer = 0.0,
         tray = nil,
+        order = nil,
+        tableDishes = nil,
     }
 
     Collision.UpsertBlock(blockKey,
@@ -393,6 +403,64 @@ function Customer.Build(root, gameMats)
     print("[清馨] 顾客队列已就位（收银台前）")
 end
 
+--- 清掉桌面上的菜
+---@param u CustomerUnit
+local function ClearTableDishes(u)
+    if u.tableDishes ~= nil then
+        for _, node in ipairs(u.tableDishes) do
+            node:Remove()
+        end
+        u.tableDishes = nil
+    end
+end
+
+--- 把顾客点的菜和米饭摆到面前的桌面上
+---@param u CustomerUnit
+local function PlaceOrderDishes(u)
+    if shared_ == nil or shared_.gameMats == nil or u.seat == nil or u.order == nil then
+        return
+    end
+    ClearTableDishes(u)
+    local seat = u.seat
+    local yaw = seat.yaw
+    local fx = math.sin(yaw)
+    local fz = math.cos(yaw)
+    -- 桌沿方向的单位向量
+    local px = math.cos(yaw)
+    local pz = -math.sin(yaw)
+    -- 菜摆在桌子靠近顾客的一侧
+    local cx = seat.tableX - fx * TABLE_FOOD_OFFSET
+    local cz = seat.tableZ - fz * TABLE_FOOD_OFFSET
+    local count = #u.order + 1
+    ---@type Node[]
+    local nodes = {}
+    for i, name in ipairs(u.order) do
+        local texture = Dishes.TextureFor(name)
+        if texture ~= nil then
+            local off = (i - (count + 1) * 0.5) * TABLE_DISH_SPACING
+            nodes[#nodes + 1] = Dishes.BuildServingAt(
+                shared_.root,
+                shared_.gameMats,
+                texture,
+                cx + px * off,
+                TABLE_TOP_Y + 0.003,
+                cz + pz * off,
+                math.deg(yaw),
+                TABLE_DISH_SCALE)
+        end
+    end
+    -- 米饭摆在最边上
+    local riceOff = (count - (count + 1) * 0.5) * TABLE_DISH_SPACING
+    nodes[#nodes + 1] = Dishes.BuildRiceBowl(
+        shared_.root,
+        shared_.gameMats,
+        cx + px * riceOff,
+        TABLE_TOP_Y,
+        cz + pz * riceOff)
+    u.tableDishes = nodes
+    print("[清馨] 顾客点的菜已摆上桌")
+end
+
 --- 走到路点终点后的状态切换；离店的顾客标记为完成
 ---@param u CustomerUnit
 local function FinishWalk(u)
@@ -411,6 +479,7 @@ local function FinishWalk(u)
             u.tray:Remove()
             u.tray = nil
         end
+        PlaceOrderDishes(u)
         print("[清馨] 顾客坐下开始用餐")
         return
     end
@@ -576,13 +645,15 @@ local function LeavePath(x, z)
 end
 
 --- 收银完成：队首顾客端盘去座位，后面的顾客向前补位
+---@param order string[]|nil 顾客点的菜名
 ---@return boolean
-function Customer.ServeFront()
+function Customer.ServeFront(order)
     local front = units_[1]
     if front == nil or front.state ~= "ordering" then
         return false
     end
     units_[1] = nil
+    front.order = order
 
     -- 就近找一张空椅子；没有空位就直接离店
     local seat = Furniture.ClaimSeat(front.x, front.z)
@@ -644,6 +715,7 @@ end
 --- 离店顾客走到门外后清理节点与碰撞
 ---@param u CustomerUnit
 local function RemoveLeavingUnit(u)
+    ClearTableDishes(u)
     if u.tray ~= nil then
         u.tray:Remove()
         u.tray = nil
@@ -697,6 +769,7 @@ function Customer.Update(cameraNode, dt)
                     Furniture.ReleaseSeat(u.seat)
                     u.seat = nil
                 end
+                ClearTableDishes(u)
                 u.state = "leaving"
                 u.moving = true
                 u.path = LeavePath(u.x, u.z)
