@@ -58,17 +58,10 @@ local placeButton_
 ---@type Button|nil
 local leaveButton_
 ---@type Panel|nil
-local subtitlePanel_
----@type Label|nil
-local subtitleLabel_
----@type string|nil
-local subtitleText_
----@type Panel|nil
 local customerPanel_
 ---@type Label|nil
 local customerLabel_
 local customerTimer_ = 0.0
-local doneTimer_ = 0.0
 local wasPlaced_ = false
 local chopPanelVisible_ = true
 local chopButtonVisible_ = true
@@ -298,11 +291,6 @@ function SetupCamera()
 end
 
 function CreateUI()
-    local hintText = "WASD 走动，右键拖着转视角，Shift 小跑"
-    if PlatformUtils.NeedsVirtualJoystick() then
-        hintText = "左下摇杆走，右侧拖屏幕转视角"
-    end
-
     -- 剁猪脚进度：一节一个刻度
     local _, chopTotal = Restaurant.GetChopProgress()
     local chopPipChildren = {}
@@ -443,44 +431,6 @@ function CreateUI()
     chopPanel:SetVisible(false)
     chopPanelVisible_ = false
     chopLabelFilled_ = -1
-
-    -- 屏幕下方字幕：一条手写点菜单纸，居中显示当前操作提示
-    subtitleLabel_ = UI.Label {
-        text = "",
-        fontSize = 15,
-        fontColor = C_INK,
-        textAlign = "center",
-        whiteSpace = "normal",
-        width = "100%",
-        letterSpacing = 0.5,
-    }
-    local subtitleCard = UI.Panel {
-        width = "60%",
-        paddingHorizontal = 20,
-        paddingVertical = 8,
-        backgroundColor = C_PAPER,
-        backgroundImage = UI_PAPER,
-        backgroundFit = "cover",
-        borderWidth = 2,
-        borderColor = C_INK_LINE,
-        borderRadius = 3,
-        boxShadow = SHADOW_PAPER,
-        children = { subtitleLabel_ },
-    }
-    subtitlePanel_ = UI.Panel {
-        position = "absolute",
-        left = 0,
-        right = 0,
-        bottom = 54,
-        flexDirection = "row",
-        justifyContent = "center",
-        pointerEvents = "none",
-        opacity = 0,
-        transition = "opacity 0.2s easeOut",
-        children = { subtitleCard },
-    }
-    subtitlePanel_:SetVisible(false)
-    subtitleText_ = nil
 
     -- 顾客走到前台点菜时，屏幕上方弹出一张手写点菜单纸：
     -- 左边是顾客头像，右边是他开口点的单
@@ -1083,12 +1033,6 @@ function CreateUI()
                                 fontColor = C_INK,
                                 letterSpacing = 3,
                             },
-                            UI.Label {
-                                text = "按台面上的菜装盘，再选米饭",
-                                fontSize = S(12),
-                                fontColor = C_INK_SOFT,
-                                paddingHorizontal = S(8),
-                            },
                             UI.Panel { flexGrow = 1 },
                             UI.Label {
                                 text = "清馨",
@@ -1156,7 +1100,7 @@ function CreateUI()
                                 gap = S(10),
                                 children = {
                                     UI.Label {
-                                        text = "台面上的菜（顾客点的高亮）",
+                                        text = "台面上的菜",
                                         fontSize = S(13),
                                         fontColor = C_INK_SOFT,
                                     },
@@ -1243,37 +1187,6 @@ function CreateUI()
         height = "100%",
         pointerEvents = "box-none",
         children = {
-            -- 操作提示：底部一张小纸签，不抢字幕和按钮
-            UI.Panel {
-                position = "absolute",
-                left = 0,
-                right = 0,
-                bottom = 10,
-                flexDirection = "row",
-                justifyContent = "center",
-                pointerEvents = "none",
-                children = {
-                    UI.Panel {
-                        paddingHorizontal = 12,
-                        paddingVertical = 5,
-                        backgroundImage = UI_PAPER,
-                        backgroundFit = "cover",
-                        borderWidth = 1,
-                        borderColor = C_INK_LINE,
-                        borderRadius = 3,
-                        children = {
-                            UI.Label {
-                                text = hintText,
-                                fontSize = 11,
-                                fontColor = C_INK_SOFT,
-                                letterSpacing = 0.5,
-                            },
-                        },
-                    },
-                },
-            },
-            -- 屏幕下方字幕（画在按钮下层，窄屏也不遮按钮）
-            subtitlePanel_,
             -- 顾客点菜单纸
             customerPanel_,
             -- 右下角大拇指操作位：钩一只 / 剁一节
@@ -1665,38 +1578,15 @@ function UpdateChopProgress()
     end
 end
 
---- 更新屏幕下方字幕；传 nil 隐藏
----@param text string|nil
-local function SetSubtitle(text)
-    if subtitlePanel_ == nil or text == subtitleText_ then
-        return
-    end
-    subtitleText_ = text
-    if text == nil then
-        subtitlePanel_:SetStyle({ opacity = 0 })
-        subtitlePanel_:SetVisible(false)
-        return
-    end
-    if subtitleLabel_ ~= nil then
-        subtitleLabel_:SetText(text)
-    end
-    subtitlePanel_:SetVisible(true)
-    subtitlePanel_:SetStyle({ opacity = 1 })
-end
-
---- 餐盘阶段：端起、落槽、按钮显隐与字幕
+--- 餐盘阶段：端起、落槽与按钮显隐
 ---@param dt number
 function UpdateTrayPhase(dt)
     -- 盘子落进槽位后提示上菜完成
     local placedNow = Tray.IsPlaced()
     if placedNow and not wasPlaced_ then
-        doneTimer_ = 3.0
         print("[清馨] 剁好的猪脚已放入前台餐槽")
     end
     wasPlaced_ = placedNow
-    if doneTimer_ > 0.0 then
-        doneTimer_ = math.max(0.0, doneTimer_ - dt)
-    end
 
     -- 已经离开聚焦（没有「离开」可点）时，菜板上的切块自动装盘并端起
     if focusMode_ == nil and Restaurant.ChoppedPieceCount() > 0 then
@@ -1724,25 +1614,6 @@ function UpdateTrayPhase(dt)
         if hookButton_:IsVisible() ~= hookVisible then
             hookButton_:SetVisible(hookVisible)
         end
-    end
-
-    local _, chopTotal, chopping = Restaurant.GetChopProgress()
-    local pieces = Restaurant.ChoppedPieceCount()
-    local chopDone = chopTotal > 0 and pieces >= chopTotal
-    if Tray.IsCarried() or Tray.IsPlacing() then
-        SetSubtitle("端到前台，放进餐槽（有菜会自动合并）")
-    elseif doneTimer_ > 0.0 then
-        SetSubtitle("摆好了，出餐！")
-    elseif TrayReady() then
-        SetSubtitle("剁好了，回去装盘端走")
-    elseif focusMode_ == "in" and chopDone then
-        SetSubtitle("剁好了，回去装盘端走")
-    elseif focusMode_ == "in" and pieces > 0 then
-        SetSubtitle("没剁够就接着剁，剁够了回去装盘")
-    elseif focusMode_ == "in" and chopping then
-        SetSubtitle("一刀一节，慢慢来")
-    else
-        SetSubtitle(nil)
     end
 end
 
