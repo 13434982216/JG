@@ -158,29 +158,49 @@ function Furniture.Build(root, mats, atlas)
     U.Box(root, "Cup3", Vector3(0.07, 0.09, 0.07), mats.porcelain, Vector3(0.84, 1.0, -7.58))
 end
 
---- 找离 (px,pz) 最近的空座位并占用
+--- 找离 (px,pz) 最近的空座位并占用；优先没人坐的桌子，避免多人挤一桌
 ---@param px number
 ---@param pz number
 ---@return FurnitureSeat|nil
 function Furniture.ClaimSeat(px, pz)
-    ---@type FurnitureSeat|nil
-    local best = nil
-    local bestDist = math.huge
-    for _, seat in ipairs(seats_) do
-        if not seat.occupied then
-            local dx = seat.x - px
-            local dz = seat.z - pz
-            local d = dx * dx + dz * dz
-            if d < bestDist then
-                bestDist = d
-                best = seat
+    ---@param requireFreeTable boolean
+    ---@return FurnitureSeat|nil
+    local function Pick(requireFreeTable)
+        ---@type FurnitureSeat|nil
+        local best = nil
+        local bestDist = math.huge
+        for _, seat in ipairs(seats_) do
+            if not seat.occupied then
+                local tableBusy = false
+                if requireFreeTable then
+                    for _, other in ipairs(seats_) do
+                        if other.occupied
+                            and other.tableX == seat.tableX
+                            and other.tableZ == seat.tableZ then
+                            tableBusy = true
+                            break
+                        end
+                    end
+                end
+                if not tableBusy then
+                    local dx = seat.x - px
+                    local dz = seat.z - pz
+                    local d = dx * dx + dz * dz
+                    if d < bestDist then
+                        bestDist = d
+                        best = seat
+                    end
+                end
             end
         end
+        return best
     end
-    if best ~= nil then
-        best.occupied = true
+
+    local seat = Pick(true) or Pick(false)
+    if seat ~= nil then
+        seat.occupied = true
     end
-    return best
+    return seat
 end
 
 --- 释放座位
