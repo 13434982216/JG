@@ -181,9 +181,8 @@ local sellSauce_ = false
 local sellCustomerLine_
 ---@type Button|nil
 local sellSauceBtn_
----@type Panel|nil
-local sellRiceSauce_
-local sellRiceSize_ = 0
+---@type Panel[]
+local sellRiceSauces_ = {}
 local OpenSellPanel
 local CloseSellPanel
 local RefreshSellPanel
@@ -912,39 +911,53 @@ function CreateUI()
         trayChildren[#trayChildren + 1] = node
     end
 
+    -- 米饭：少量一碗居中；多加两碗并排，各占一个位置，不缩小不叠放
+    local bowlOne = math.floor(trayW * 0.30 + 0.5)
+    local bowlTwo = math.floor(trayW * 0.23 + 0.5)
+    local bowlGap = compact and 6 or 9
+    local riceSize = math.floor(trayW * 0.27 + 0.5)
+    local riceBoxW = math.floor(trayW * 0.52 + 0.5)
+    local riceBoxH = math.floor(trayW * 0.32 + 0.5)
+
+    ---@type Panel[]
+    local riceSauces = {}
     ---@param size number
-    ---@param count integer
-    ---@param overlap number
     ---@return Panel
-    local function MakeRiceRow(size, count, overlap)
-        ---@type Panel[]
-        local scoops = {}
-        for i = 1, count do
-            local jitter = ((i * 7) % 5) * 0.02
-            local scale = 1.0 - jitter
-            local lift = (count == 1) and 0 or (((i * 3) % 4) * (compact and 1 or 2))
-            scoops[#scoops + 1] = UI.Panel {
-                width = math.floor(size * scale + 0.5),
-                height = math.floor(size * scale + 0.5),
-                marginLeft = (i == 1) and 0 or -overlap,
-                marginTop = lift,
-                backgroundImage = UI_RICE_SCOOP,
-                backgroundFit = "contain",
-            }
-        end
+    local function MakeRiceBowl(size)
+        local sauce = UI.Panel {
+            position = "absolute",
+            width = math.floor(size * 0.66 + 0.5),
+            height = math.floor(size * 0.66 + 0.5),
+            backgroundImage = "image/braise_sauce.png",
+            backgroundFit = "contain",
+        }
+        sauce:SetVisible(false)
+        riceSauces[#riceSauces + 1] = sauce
         return UI.Panel {
-            flexDirection = "row",
-            alignItems = "center",
+            width = size,
+            height = size,
+            backgroundImage = UI_RICE_SCOOP,
+            backgroundFit = "contain",
             justifyContent = "center",
-            children = scoops,
+            alignItems = "center",
+            children = { sauce },
         }
     end
-    local riceSlotSmall = MakeRiceRow(compact and 54 or 72, 1, 0)
-    local riceSlotLarge = MakeRiceRow(compact and 30 or 46, 2, compact and 4 or 6)
+    local bowlSmall = MakeRiceBowl(bowlOne)
+    local bowlLargeA = MakeRiceBowl(bowlTwo)
+    local bowlLargeB = MakeRiceBowl(bowlTwo)
+    local riceSlotSmall = bowlSmall
+    local riceSlotLarge = UI.Panel {
+        flexDirection = "row",
+        justifyContent = "center",
+        alignItems = "center",
+        gap = bowlGap,
+        children = { bowlLargeA, bowlLargeB },
+    }
     riceSlotSmall:SetVisible(false)
     riceSlotLarge:SetVisible(false)
+    sellRiceSauces_ = riceSauces
 
-    local riceSize = math.floor(trayW * 0.27 + 0.5)
     local riceLeft = math.floor(trayW * 0.5 - riceSize * 0.5 + 0.5)
     local riceTop = math.floor(riceY - riceSize * 0.5 + 0.5)
     local riceEmpty = UI.Panel {
@@ -954,25 +967,17 @@ function CreateUI()
         left = riceLeft,
         top = riceTop,
     }
-    local riceSauce = UI.Panel {
-        position = "absolute",
-        width = math.floor(riceSize * 0.76 + 0.5),
-        height = math.floor(riceSize * 0.76 + 0.5),
-        backgroundImage = "image/braise_sauce.png",
-        backgroundFit = "contain",
-    }
-    riceSauce:SetVisible(false)
-    sellRiceSauce_ = riceSauce
-    sellRiceSize_ = riceSize
+    local riceBoxLeft = math.floor(trayW * 0.5 - riceBoxW * 0.5 + 0.5)
+    local riceBoxTop = math.floor(riceY - riceBoxH * 0.5 + 0.5)
     local riceFilled = UI.Panel {
         position = "absolute",
-        width = riceSize,
-        height = riceSize,
-        left = riceLeft,
-        top = riceTop,
+        width = riceBoxW,
+        height = riceBoxH,
+        left = riceBoxLeft,
+        top = riceBoxTop,
         justifyContent = "center",
         alignItems = "center",
-        children = { riceSlotSmall, riceSlotLarge, riceSauce },
+        children = { riceSlotSmall, riceSlotLarge },
     }
     riceFilled:SetVisible(false)
     sellRiceSlotEmpty_ = riceEmpty
@@ -1473,11 +1478,8 @@ RefreshSellPanel = function()
             borderColor = sellSauce_ and P.amber or P.border,
         })
     end
-    if sellRiceSauce_ ~= nil then
-        local ratio = (sellRice_ == "more") and 0.72 or 0.56
-        local dim = math.floor(sellRiceSize_ * ratio + 0.5)
-        sellRiceSauce_:SetStyle({ width = dim, height = dim })
-        sellRiceSauce_:SetVisible(sellSauce_ and sellRice_ ~= nil)
+    for _, sauce in ipairs(sellRiceSauces_) do
+        sauce:SetVisible(sellSauce_ and sellRice_ ~= nil)
     end
     -- 菜和米饭配齐、且收银台前有顾客时才允许收银
     RefreshServeButton()
