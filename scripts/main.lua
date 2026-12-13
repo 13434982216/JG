@@ -905,7 +905,7 @@ function CreateUI()
         for i = 1, count do
             local jitter = ((i * 7) % 5) * 0.02
             local scale = 1.0 - jitter
-            local lift = ((i * 3) % 4) * (compact and 1 or 2)
+            local lift = (count == 1) and 0 or (((i * 3) % 4) * (compact and 1 or 2))
             scoops[#scoops + 1] = UI.Panel {
                 width = math.floor(size * scale + 0.5),
                 height = math.floor(size * scale + 0.5),
@@ -922,8 +922,8 @@ function CreateUI()
             children = scoops,
         }
     end
-    local riceSlotSmall = MakeRiceRow(compact and 36 or 50, 2, compact and 14 or 22)
-    local riceSlotLarge = MakeRiceRow(compact and 40 or 58, 3, compact and 16 or 24)
+    local riceSlotSmall = MakeRiceRow(compact and 42 or 60, 1, 0)
+    local riceSlotLarge = MakeRiceRow(compact and 32 or 46, 2, compact and 8 or 10)
     riceSlotSmall:SetVisible(false)
     riceSlotLarge:SetVisible(false)
 
