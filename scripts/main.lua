@@ -72,7 +72,7 @@ local chopPanelVisible_ = true
 local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
 
--- 售卖/出餐：靠近前台时显示售卖按钮，点开左上角出餐单
+-- 售卖/出餐：靠近前台时显示售卖按钮，点开居中出餐单
 -- 顾客点单：3 道菜 + 一碗饭
 local CUSTOMER_ORDER = { Tray.PLAYER_DISH_NAME, "青椒炒肉", "番茄滑蛋" }
 ---@type table<string, boolean>
@@ -126,8 +126,6 @@ local sellRiceMoreBtn_
 ---@type Label|nil
 local sellOrderLabel_
 local sellPanelOpen_ = false
--- [临时调试] 截图时保持面板不自动收起，验证后删除
-DEBUG_KEEP_SELL = true
 ---@type string|nil
 local sellRice_ = nil -- nil | "less" | "more"
 local OpenSellPanel
@@ -209,13 +207,6 @@ function Start()
     CreateRain()
     CreateUI()
     CreateTouchControls()
-
-    -- [临时调试] 截图验证售卖面板，验证后删除
-    cameraNode_.position = Vector3(5.1, 1.7, 0.2)
-    yaw_ = 90.0
-    pitch_ = -6.0
-    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
-    OpenSellPanel()
 
     SubscribeToEvent("Update", "HandleUpdate")
 
@@ -1182,7 +1173,7 @@ function CreateUI()
                     ExitFocusCamera()
                 end,
             },
-            -- 左上角出餐单（默认隐藏，靠近前台点「售卖」时弹出）
+            -- 居中出餐单（默认隐藏，靠近前台点「售卖」时弹出）
             sellPanel,
             -- 左侧食材弹窗（默认隐藏，菜板上有整只猪脚时弹出）
             chopPanel,
@@ -1343,13 +1334,12 @@ end
 --- 靠近前台时显示售卖按钮；离开时收起出餐单
 function UpdateSellUI()
     local near = Restaurant.IsNearCounter(cameraNode_.position)
-    print(string.format("[调试] cam=(%.2f, %.2f) near=%s open=%s", cameraNode_.position.x, cameraNode_.position.z, tostring(near), tostring(sellPanelOpen_)))
     local show = near and focusMode_ == nil
         and not Tray.IsCarried() and not Tray.IsPlacing()
     if sellButton_ ~= nil and sellButton_:IsVisible() ~= show then
         sellButton_:SetVisible(show)
     end
-    if not show and sellPanelOpen_ and not DEBUG_KEEP_SELL then
+    if not show and sellPanelOpen_ then
         CloseSellPanel()
     end
 end
@@ -1637,13 +1627,4 @@ function HandleCamera(dt)
     pos.y = EYE_HEIGHT
     cameraNode_.position = pos
     lastPos_ = pos
-end
-
--- [临时调试] 供 -- 截图验证售卖面板布局，验证后删除
-function DebugOpenSellPanel()
-    OpenSellPanel()
-    cameraNode_.position = Vector3(9.6, 1.7, 0.2)
-    yaw_ = 90.0
-    pitch_ = -3.0
-    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 end
