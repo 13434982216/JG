@@ -89,7 +89,8 @@ function PixelUI.Init()
                 normal = "Fonts/MiSans-Regular.ttf",
             } },
         },
-        scale = UI.Scale.DEFAULT,
+        -- 按 1280x720 设计分辨率缩放：手机/平板/桌面都按同一比例排版，不会把固定尺寸放大到占满屏
+        scale = UI.Scale.DESIGN_RESOLUTION(1280, 720),
     })
 end
 

@@ -502,6 +502,11 @@ function CreateUI()
         return PixelUI.Label(text, size, color, extra)
     end
 
+    -- 手机刘海/圆角安全区：四角 UI 往里让出
+    local sa = UI.GetSafeAreaInsets() or { left = 0, top = 0, right = 0, bottom = 0 }
+    local saLeft, saTop = sa.left or 0, sa.top or 0
+    local saRight, saBottom = sa.right or 0, sa.bottom or 0
+
     -- ===== 剁猪脚进度：一节一个像素格 =====
     local _, chopTotal = Restaurant.GetChopProgress()
     local chopPipChildren = {}
@@ -524,8 +529,8 @@ function CreateUI()
     local chopPanel = UI.Panel {
         id = "chopPanel",
         position = "absolute",
-        left = 24,
-        bottom = 24,
+        left = 24 + saLeft,
+        bottom = 24 + saBottom,
         width = 372,
         padding = 12,
         flexDirection = "column",
@@ -663,8 +668,8 @@ function CreateUI()
     local dayHud = UI.Panel {
         id = "dayHud",
         position = "absolute",
-        left = 24,
-        top = 24,
+        left = 24 + saLeft,
+        top = 24 + saTop,
         width = 336,
         padding = 14,
         flexDirection = "column",
@@ -1160,8 +1165,8 @@ function CreateUI()
                 height = 112,
                 primary = true,
                 position = "absolute",
-                right = 24,
-                bottom = 24,
+                right = 24 + saRight,
+                bottom = 24 + saBottom,
                 onClick = function()
                     if not Tray.IsBusy() then
                         Restaurant.HookTrotter()
@@ -1176,8 +1181,8 @@ function CreateUI()
                 height = 112,
                 primary = true,
                 position = "absolute",
-                right = 24,
-                bottom = 24,
+                right = 24 + saRight,
+                bottom = 24 + saBottom,
                 onClick = function()
                     local index = Tray.FindSlotNear(cameraNode_.position)
                     if index ~= nil and Tray.Place(index) then
@@ -1193,8 +1198,8 @@ function CreateUI()
                 height = 112,
                 primary = true,
                 position = "absolute",
-                right = 24,
-                bottom = 24,
+                right = 24 + saRight,
+                bottom = 24 + saBottom,
                 onClick = function()
                     OpenSellPanel()
                 end,
@@ -1207,8 +1212,8 @@ function CreateUI()
                 height = 96,
                 primary = true,
                 position = "absolute",
-                right = 32,
-                bottom = 152,
+                right = 32 + saRight,
+                bottom = 152 + saBottom,
                 onClick = function()
                     Restaurant.ChopTrotter()
                 end,
@@ -1221,8 +1226,8 @@ function CreateUI()
                 height = 46,
                 primary = false,
                 position = "absolute",
-                right = 24,
-                bottom = 264,
+                right = 24 + saRight,
+                bottom = 264 + saBottom,
                 onClick = function()
                     ExitFocusCamera()
                 end,
