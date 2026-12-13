@@ -274,7 +274,7 @@ local function RefreshDayHUD()
         end
         local filled = math.floor(pct * #dayProgressSegs_ / 100 + 0.5)
         for i, seg in ipairs(dayProgressSegs_) do
-            seg:SetStyle({ backgroundColor = (i <= filled) and P.amber or P.recess })
+            seg:SetStyle({ backgroundColor = (i <= filled) and P.amber or { 44, 51, 66, 255 } })
         end
     end
 end
