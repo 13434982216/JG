@@ -128,6 +128,7 @@ local sellRiceMoreBtn_
 ---@type Label|nil
 local sellOrderLabel_
 local sellPanelOpen_ = false
+DEBUG_KEEP_SELL = true
 ---@type string|nil
 local sellRice_ = nil -- nil | "less" | "more"
 local OpenSellPanel
@@ -209,6 +210,19 @@ function Start()
     CreateRain()
     CreateUI()
     CreateTouchControls()
+
+    -- [临时调试] 截图验证餐盘与米饭，验证后删除
+    cameraNode_.position = Vector3(5.1, 1.7, 0.2)
+    yaw_ = 90.0
+    pitch_ = -6.0
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
+    OpenSellPanel()
+    sellPlated_ = {
+        { name = "青椒炒肉", image = "image/dish_fill_pepper_pork.png" },
+        { name = "番茄滑蛋", image = "image/dish_fill_tomato_egg.png" },
+    }
+    sellRice_ = "more"
+    RefreshSellPanel()
 
     SubscribeToEvent("Update", "HandleUpdate")
 
@@ -641,9 +655,9 @@ function CreateUI()
 
     -- 食堂不锈钢餐盘：一个压边的方盘，盘内挖 3 个圆菜格 + 1 个圆饭格，
     -- 盘子做成拉丝金属感（径向渐变 + 内阴影），比一排扁圆更像真餐盘
-    local TRAY_SLOT = S(92)
-    local TRAY_PAD = S(14)
-    local TRAY_GAP = S(10)
+    local TRAY_SLOT = S(86)
+    local TRAY_PAD = S(22)
+    local TRAY_GAP = S(14)
 
     -- 单个盘格：凹进去的圆槽（金属内壁 + 底部渐变）
     ---@param labelText string
@@ -746,22 +760,28 @@ function CreateUI()
         children = { riceEmpty, riceFilled },
     }
 
-    -- 钢盘本体：压边方盘 + 拉丝金属渐变，格位之间留出盘面
+    -- 钢盘本体：食堂那种扁平方盘。外圈压边高光、内侧一圈凹槽阴影，
+    -- 盘面用斜向金属渐变，格位之间留足盘面才像真托盘
     local sellTray = UI.Panel {
         width = "100%",
         height = TRAY_SLOT + TRAY_PAD * 2,
-        borderRadius = S(16),
+        borderRadius = S(10),
         backgroundGradient = {
             type = "linear",
             direction = "to-bottom-right",
-            from = { 226, 230, 233, 255 },
-            to = { 170, 177, 184, 255 },
+            from = { 236, 239, 241, 255 },
+            to = { 160, 168, 175, 255 },
         },
-        borderWidth = S(3),
-        borderColor = { 148, 156, 163, 255 },
+        borderWidth = S(2),
+        borderColor = { 132, 140, 148, 255 },
         boxShadow = {
-            { x = 0, y = S(5), blur = 0, spread = 0, color = { 18, 22, 26, 120 } },
-            { x = 0, y = S(2), blur = S(4), spread = 0, color = { 255, 255, 255, 170 }, inset = true },
+            -- 落影
+            { x = 0, y = S(6), blur = S(2), spread = 0, color = { 16, 20, 24, 130 } },
+            -- 压边：上缘受光、下缘背光，形成卷边厚度
+            { x = 0, y = S(2), blur = S(3), spread = 0, color = { 255, 255, 255, 210 }, inset = true },
+            { x = 0, y = S(-3), blur = S(4), spread = 0, color = { 92, 100, 108, 150 }, inset = true },
+            -- 内侧凹槽：让盘面比压边低一层
+            { x = 0, y = 0, blur = S(8), spread = S(2), color = { 108, 116, 124, 110 }, inset = true },
         },
         flexDirection = "row",
         justifyContent = "center",
@@ -1345,7 +1365,7 @@ function UpdateSellUI()
     if sellButton_ ~= nil and sellButton_:IsVisible() ~= show then
         sellButton_:SetVisible(show)
     end
-    if not show and sellPanelOpen_ then
+    if not show and sellPanelOpen_ and not DEBUG_KEEP_SELL then
         CloseSellPanel()
     end
 end
