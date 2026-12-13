@@ -21,6 +21,7 @@ local GRID = 14
 ---@class DishEntry
 ---@field index integer
 ---@field name string
+---@field label string
 ---@field texture string
 
 --- 无光照 + 不透明，把满盘照片原样铺满方形托盘
@@ -92,13 +93,13 @@ end
 function Dishes.Build(root, mats, slots)
     ---@type DishEntry[]
     local entries = {
-        { index = 2, name = "PepperPork", texture = "image/dish_fill_pepper_pork.png" },
-        { index = 3, name = "TomatoEgg", texture = "image/dish_fill_tomato_egg.png" },
-        { index = 4, name = "SpicyFish", texture = "image/dish_fill_spicy_fish.png" },
-        { index = 5, name = "WhiteChicken", texture = "image/dish_fill_white_chicken.png" },
-        { index = 6, name = "PickledFish", texture = "image/dish_fill_pickled_fish.png" },
-        { index = 7, name = "SteamedShrimp", texture = "image/dish_fill_steamed_shrimp.png" },
-        { index = 8, name = "BeefBalls", texture = "image/dish_fill_beef_balls.png" },
+        { index = 2, name = "PepperPork", label = "青椒炒肉", texture = "image/dish_fill_pepper_pork.png" },
+        { index = 3, name = "TomatoEgg", label = "番茄滑蛋", texture = "image/dish_fill_tomato_egg.png" },
+        { index = 4, name = "SpicyFish", label = "香辣鱼", texture = "image/dish_fill_spicy_fish.png" },
+        { index = 5, name = "WhiteChicken", label = "白切鸡", texture = "image/dish_fill_white_chicken.png" },
+        { index = 6, name = "PickledFish", label = "酸菜鱼", texture = "image/dish_fill_pickled_fish.png" },
+        { index = 7, name = "SteamedShrimp", label = "白灼虾", texture = "image/dish_fill_steamed_shrimp.png" },
+        { index = 8, name = "BeefBalls", label = "牛肉丸", texture = "image/dish_fill_beef_balls.png" },
     }
 
     for _, entry in ipairs(entries) do
@@ -110,7 +111,7 @@ function Dishes.Build(root, mats, slots)
             node.rotation = Quaternion()
             Tray.BuildEmpty(node, mats)
             BuildMound(node, entry.texture)
-            Tray.MarkOccupied(entry.index, node)
+            Tray.MarkOccupied(entry.index, node, entry.label, entry.texture)
         end
     end
 end

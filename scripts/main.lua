@@ -73,14 +73,23 @@ local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
 
 -- 售卖/出餐：靠近前台时显示售卖按钮，点开左上角出餐单
-local CUSTOMER_WANT_NAME = "招牌卤猪脚"
-local CUSTOMER_WANT_IMG = "image/ingredient_trotter_20261211111422.png"
+local CUSTOMER_WANT_NAME = Tray.PLAYER_DISH_NAME
+local CUSTOMER_WANT_IMG = Tray.PLAYER_DISH_IMAGE
+-- 前台餐槽数量（与 Kitchen.SLOT_COUNT 一致）
+local SELL_SLOT_COUNT = 8
+---@class SellDishCardRef
+---@field card Panel
+---@field image Panel
+---@field name Label
+---@field badge Label
+---@type SellDishCardRef[]
+local sellDishCards_ = {}
+---@type table<integer, string>
+local sellSlotNames_ = {}
 ---@type Button|nil
 local sellButton_
 ---@type Panel|nil
 local sellPanel_
----@type Panel|nil
-local sellDishCard_
 ---@type Label|nil
 local sellNoDishLabel_
 ---@type Panel|nil
@@ -502,70 +511,71 @@ function CreateUI()
 
     -- ===== 左上角出餐单（售卖弹窗） =====
     local sellNoDishLabel = UI.Label {
-        text = "前台还没有摆好的菜",
+        text = "台面上还没有菜",
         fontSize = 12,
         fontColor = C_INK_SOFT,
     }
     sellNoDishLabel_ = sellNoDishLabel
-    local sellDishCard = UI.Panel {
+
+    -- 台面上所有的菜：8 个餐槽各一张小卡，顾客点的那道高亮
+    ---@type Panel[]
+    local sellDishCardList = {}
+    for i = 1, SELL_SLOT_COUNT do
+        local image = UI.Panel {
+            width = 38,
+            height = 38,
+            borderRadius = 19,
+            borderWidth = 1,
+            borderColor = C_INK_LINE,
+            backgroundFit = "cover",
+        }
+        local nameLabel = UI.Label {
+            text = "",
+            fontSize = 12,
+            fontColor = C_INK,
+            flexGrow = 1,
+            flexShrink = 1,
+            whiteSpace = "normal",
+        }
+        local badge = UI.Label {
+            text = "顾客点",
+            fontSize = 8,
+            fontColor = C_SEAL,
+            borderWidth = 1,
+            borderColor = C_SEAL,
+            borderRadius = 2,
+            paddingHorizontal = 2,
+        }
+        local card = UI.Panel {
+            width = 138,
+            height = 54,
+            flexDirection = "row",
+            alignItems = "center",
+            gap = 7,
+            paddingHorizontal = 7,
+            borderRadius = 4,
+            borderWidth = 2,
+            borderColor = { 150, 130, 100, 120 },
+            backgroundColor = { 232, 216, 185, 255 },
+            onClick = function()
+                if sellSlotNames_[i] ~= CUSTOMER_WANT_NAME then
+                    return
+                end
+                sellDishPlated_ = true
+                RefreshSellPanel()
+            end,
+            children = { image, nameLabel, badge },
+        }
+        sellDishCards_[i] = { card = card, image = image, name = nameLabel, badge = badge }
+        sellDishCardList[#sellDishCardList + 1] = card
+    end
+    local sellDishGrid = UI.Panel {
         width = "100%",
-        height = 76,
         flexDirection = "row",
-        alignItems = "center",
-        gap = 10,
-        paddingHorizontal = 10,
-        borderRadius = 4,
-        borderWidth = 3,
-        borderColor = { 196, 146, 46, 255 },
-        backgroundColor = { 246, 231, 196, 255 },
-        onClick = function()
-            if not Tray.HasPlayerDish() then
-                return
-            end
-            sellDishPlated_ = true
-            RefreshSellPanel()
-        end,
-        children = {
-            UI.Panel {
-                width = 54,
-                height = 54,
-                borderRadius = 27,
-                borderWidth = 2,
-                borderColor = C_INK_LINE,
-                backgroundImage = CUSTOMER_WANT_IMG,
-                backgroundFit = "cover",
-            },
-            UI.Panel {
-                flexGrow = 1,
-                flexShrink = 1,
-                flexDirection = "column",
-                gap = 2,
-                children = {
-                    UI.Label {
-                        text = CUSTOMER_WANT_NAME,
-                        fontSize = 15,
-                        fontWeight = "bold",
-                        fontColor = C_INK,
-                    },
-                    UI.Label {
-                        text = "点击装进顾客餐盘",
-                        fontSize = 10,
-                        fontColor = C_INK_SOFT,
-                    },
-                },
-            },
-            UI.Label {
-                text = "顾客点单",
-                fontSize = 10,
-                fontColor = C_SEAL,
-                borderWidth = 1,
-                borderColor = C_SEAL,
-                paddingHorizontal = 4,
-                borderRadius = 2,
-            },
-        },
+        flexWrap = "wrap",
+        gap = 8,
+        children = sellDishCardList,
     }
-    sellDishCard_ = sellDishCard
 
     local sellPlateEmpty = UI.Panel {
         width = 84,
@@ -727,6 +737,7 @@ function CreateUI()
         left = 24,
         top = 88,
         width = 320,
+        height = "78%",
         padding = 12,
         flexDirection = "column",
         gap = 9,
@@ -762,9 +773,15 @@ function CreateUI()
                 },
             },
             sellOrderLabel,
-            UI.Label { text = "我摆的菜", fontSize = 11, fontColor = C_INK_SOFT },
-            sellDishCard,
+            UI.Label { text = "台面上的菜（顾客点的高亮）", fontSize = 11, fontColor = C_INK_SOFT },
             sellNoDishLabel,
+            UI.ScrollView {
+                width = "100%",
+                flexGrow = 1,
+                flexBasis = 0,
+                showScrollbar = true,
+                children = { sellDishGrid },
+            },
             UI.Panel { height = 1, backgroundColor = { 122, 87, 52, 90 } },
             UI.Label { text = "顾客的餐托盘", fontSize = 11, fontColor = C_INK_SOFT },
             UI.Panel {
@@ -1004,22 +1021,41 @@ end
 
 -- ===== 售卖/出餐 =====
 
---- 刷新出餐单：我摆的菜、顾客餐盘、米饭选择
+--- 刷新出餐单：台面上的菜、顾客餐盘、米饭选择
 RefreshSellPanel = function()
     if sellPanel_ == nil then
         return
     end
-    local hasDish = Tray.HasPlayerDish()
-    if sellDishCard_ ~= nil then
-        -- 没有摆好的菜时也显示菜品图，只是灰掉，方便玩家知道要做什么
-        sellDishCard_:SetStyle({
-            backgroundColor = hasDish and { 246, 231, 196, 255 } or { 224, 214, 198, 255 },
-            borderColor = hasDish and { 196, 146, 46, 255 } or { 150, 130, 100, 140 },
-            opacity = hasDish and 1.0 or 0.55,
-        })
+    ---@type table<integer, { index: integer, name: string, image: string }>
+    local dishBySlot = {}
+    local dishes = Tray.GetSlotDishes()
+    for _, dish in ipairs(dishes) do
+        dishBySlot[dish.index] = dish
+    end
+    for i = 1, SELL_SLOT_COUNT do
+        local ref = sellDishCards_[i]
+        if ref ~= nil then
+            local dish = dishBySlot[i]
+            if dish == nil then
+                ref.card:SetVisible(false)
+                sellSlotNames_[i] = nil
+            else
+                ref.card:SetVisible(true)
+                sellSlotNames_[i] = dish.name
+                ref.name:SetText(dish.name)
+                ref.image:SetStyle({ backgroundImage = dish.image })
+                -- 顾客点的那道菜高亮，其它菜只展示
+                local wanted = dish.name == CUSTOMER_WANT_NAME
+                ref.card:SetStyle({
+                    backgroundColor = wanted and { 246, 231, 196, 255 } or { 232, 216, 185, 255 },
+                    borderColor = wanted and { 196, 146, 46, 255 } or { 150, 130, 100, 120 },
+                })
+                ref.badge:SetVisible(wanted)
+            end
+        end
     end
     if sellNoDishLabel_ ~= nil then
-        sellNoDishLabel_:SetVisible(not hasDish)
+        sellNoDishLabel_:SetVisible(#dishes == 0)
     end
     if sellPlateEmpty_ ~= nil then
         sellPlateEmpty_:SetVisible(not sellDishPlated_)
@@ -1080,10 +1116,10 @@ CloseSellPanel = function()
     end
 end
 
---- 靠近前台且有摆好的菜时显示售卖按钮；离开时收起出餐单
+--- 靠近前台时显示售卖按钮；离开时收起出餐单
 function UpdateSellUI()
     local near = Restaurant.IsNearCounter(cameraNode_.position)
-    local show = near and Tray.HasPlayerDish() and focusMode_ == nil
+    local show = near and focusMode_ == nil
         and not Tray.IsCarried() and not Tray.IsPlacing()
     if sellButton_ ~= nil and sellButton_:IsVisible() ~= show then
         sellButton_:SetVisible(show)

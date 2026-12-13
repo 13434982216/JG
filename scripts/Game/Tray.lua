@@ -3,6 +3,10 @@ local U = require("Game.Util")
 
 local Tray = {}
 
+-- 玩家自己摆下的招牌卤猪脚：售卖弹窗里按名字匹配顾客点单
+Tray.PLAYER_DISH_NAME = "招牌卤猪脚"
+Tray.PLAYER_DISH_IMAGE = "image/ingredient_trotter_20261211111422.png"
+
 -- 方形快餐盘：比方形槽内腔（0.51 x 0.51）窄 1cm 左右，落槽时四壁与槽壁留缝
 local TRAY_W = 0.49
 local TRAY_L = 0.49
@@ -41,9 +45,9 @@ local root_
 local mats_
 ---@type { x: number, z: number }[]
 local slots_ = {}
--- 槽位占用：true 为不可合并的占位；{ node = ..., display = ... } 为可合并的盘，
+-- 槽位占用：true 为不可合并的占位；{ node, display, name, image } 为可合并的盘，
 -- display 为 true 表示摆着的展示菜，false 表示玩家自己放下的猪脚盘
----@type table<integer, boolean|{ node: Node, display: boolean }>
+---@type table<integer, boolean|{ node: Node, display: boolean, name: string, image: string }>
 local occupied_ = {}
 local generation_ = 0
 local animT_ = 0.0
@@ -202,10 +206,17 @@ end
 --- 标记槽位已被占用；传入展示盘节点时，玩家可以把新盘合并进来
 ---@param index integer
 ---@param node? Node
-function Tray.MarkOccupied(index, node)
+---@param name? string 菜品名（售卖弹窗展示用）
+---@param image? string 菜品图（售卖弹窗展示用）
+function Tray.MarkOccupied(index, node, name, image)
     if slots_[index] ~= nil then
         if node ~= nil then
-            occupied_[index] = { node = node, display = true }
+            occupied_[index] = {
+                node = node,
+                display = true,
+                name = name or "",
+                image = image or "",
+            }
         else
             occupied_[index] = true
         end
@@ -265,6 +276,30 @@ function Tray.HasPlayerDish()
         end
     end
     return false
+end
+
+---@class TrayDishInfo
+---@field index integer
+---@field name string
+---@field image string
+
+--- 列出前台各餐槽里摆着的菜（空槽跳过），供售卖弹窗陈列
+---@return TrayDishInfo[]
+function Tray.GetSlotDishes()
+    ---@type TrayDishInfo[]
+    local dishes = {}
+    for i = 1, #slots_ do
+        local target = occupied_[i]
+        if type(target) == "table" then
+            local entry = target --[[@as { node: Node, display: boolean, name: string, image: string }]]
+            dishes[#dishes + 1] = {
+                index = i,
+                name = entry.name or "",
+                image = entry.image or "",
+            }
+        end
+    end
+    return dishes
 end
 
 --- 端起菜板上的盘子
@@ -398,7 +433,12 @@ function Tray.Update(dt, cameraNode)
                 tray_ = nil
                 mergeTarget_ = nil
             else
-                occupied_[placingIndex_] = { node = tray_, display = false }
+                occupied_[placingIndex_] = {
+                    node = tray_,
+                    display = false,
+                    name = Tray.PLAYER_DISH_NAME,
+                    image = Tray.PLAYER_DISH_IMAGE,
+                }
             end
             state_ = STATE_PLACED
         end
