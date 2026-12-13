@@ -194,14 +194,17 @@ end
 -- 顾客套餐托盘：不锈钢食堂盘。外沿一圈立边，内盘面略低、两端有握把，
 -- 套餐图贴在内盘面上，盘沿只露一圈窄边，不再像一块平板
 local SERVE_W = 0.52
-local SERVE_BASE_T = 0.016
-local SERVE_FLOOR_T = 0.004
+local SERVE_BASE_T = 0.010
+local SERVE_FLOOR_T = 0.003
 local SERVE_RIM_T = 0.028
-local SERVE_RIM_H = 0.030
+local SERVE_RIM_H = 0.020
 -- 内盘面上表面（套餐图贴着这层）
 local SERVE_FLOOR_TOP = SERVE_BASE_T + SERVE_FLOOR_T
-local SERVE_HANDLE_Y = 0.038
+local SERVE_HANDLE_Y = 0.024
 local SERVE_HANDLE_LEN = 0.18
+-- 套餐图 0.45 见方，四个盘位中心落在 ±0.1125；每个盘位垫一圈略大的暗色凹位
+local SERVE_WELL_OFFSET = 0.1125
+local SERVE_WELL_R = 0.108
 
 --- 独立倒角的静态盒体（U.Box 固定 1cm 倒角，薄件会鼓成枕头）
 ---@param parent Node
@@ -219,32 +222,50 @@ end
 ---@param node Node
 ---@param mats GameMaterials
 local function BuildServeTray(node, mats)
-    local steel = mats.silverPlate
-    local inner = mats.stainless
+    local steel = mats.traySteel
+    local inner = mats.trayFloor
 
     ChamferBox(node, "ServeTrayBase",
         Vector3(SERVE_W, SERVE_BASE_T, SERVE_W), steel,
-        Vector3(0, SERVE_BASE_T * 0.5, 0), 0.008)
+        Vector3(0, SERVE_BASE_T * 0.5, 0), 0.004)
     ChamferBox(node, "ServeTrayFloor",
         Vector3(SERVE_W - SERVE_RIM_T * 2 + 0.004, SERVE_FLOOR_T,
             SERVE_W - SERVE_RIM_T * 2 + 0.004), inner,
         Vector3(0, SERVE_BASE_T + SERVE_FLOOR_T * 0.5, 0), 0.002)
+
+    -- 四个圆盘位：垫一层比菜盘略大的暗色圆台，菜放上去不显得悬在盘面上
+    local wellModel = CylinderGeometry(SERVE_WELL_R, SERVE_WELL_R, 0.0012, 28):ToModel()
+    for _, wx in ipairs({ -SERVE_WELL_OFFSET, SERVE_WELL_OFFSET }) do
+        for _, wz in ipairs({ -SERVE_WELL_OFFSET, SERVE_WELL_OFFSET }) do
+            U.Model(node, "ServeTrayWell", wellModel, mats.trayWell,
+                Vector3(wx, SERVE_FLOOR_TOP + 0.0006, wz))
+        end
+    end
 
     local wallY = SERVE_BASE_T + SERVE_RIM_H * 0.5
     local sideX = SERVE_W * 0.5 - SERVE_RIM_T * 0.5
     local span = SERVE_W - SERVE_RIM_T * 2
     ChamferBox(node, "ServeTrayRimL",
         Vector3(SERVE_RIM_T, SERVE_RIM_H, SERVE_W), steel,
-        Vector3(-sideX, wallY, 0), 0.006)
+        Vector3(-sideX, wallY, 0), 0.005)
     ChamferBox(node, "ServeTrayRimR",
         Vector3(SERVE_RIM_T, SERVE_RIM_H, SERVE_W), steel,
-        Vector3(sideX, wallY, 0), 0.006)
+        Vector3(sideX, wallY, 0), 0.005)
     ChamferBox(node, "ServeTrayRimF",
         Vector3(span, SERVE_RIM_H, SERVE_RIM_T), steel,
-        Vector3(0, wallY, sideX), 0.006)
+        Vector3(0, wallY, sideX), 0.005)
     ChamferBox(node, "ServeTrayRimB",
         Vector3(span, SERVE_RIM_H, SERVE_RIM_T), steel,
-        Vector3(0, wallY, -sideX), 0.006)
+        Vector3(0, wallY, -sideX), 0.005)
+
+    -- 四角补一块略凸的圆角柱：两段直沿在转角处各自倒角，会留下一条 V 形缺口
+    for _, sx in ipairs({ -1.0, 1.0 }) do
+        for _, sz in ipairs({ -1.0, 1.0 }) do
+            ChamferBox(node, "ServeTrayCorner",
+                Vector3(SERVE_RIM_T + 0.002, SERVE_RIM_H, SERVE_RIM_T + 0.002), steel,
+                Vector3(sx * sideX, wallY, sz * sideX), 0.008)
+        end
+    end
 
     -- 两端握把：贴在外沿上的窄条 + 两段短臂，看起来像能上手端起的盘沿
     for _, sx in ipairs({ -1.0, 1.0 }) do
@@ -254,7 +275,7 @@ local function BuildServeTray(node, mats)
             Vector3(barX, SERVE_HANDLE_Y, 0), 0.004)
         for _, sz in ipairs({ -1.0, 1.0 }) do
             ChamferBox(node, "ServeTrayGripArm",
-                Vector3(0.020, 0.014, 0.014), inner,
+                Vector3(0.020, 0.014, 0.014), mats.trayWell,
                 Vector3(sx * (SERVE_W * 0.5 + 0.004), SERVE_HANDLE_Y,
                     sz * SERVE_HANDLE_LEN * 0.5), 0.003)
         end

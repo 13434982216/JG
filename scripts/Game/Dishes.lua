@@ -160,7 +160,7 @@ function Dishes.BuildMealOnTray(trayNode, order)
     local node = trayNode:CreateChild("MealTop")
     node:AddTag("NoStaticMerge")
     node:AddTag("NoCollision")
-    node.position = Vector3(0, Tray.ServeFloorTop() + 0.001, 0)
+    node.position = Vector3(0, Tray.ServeFloorTop() + 0.002, 0)
     local comp = node:CreateComponent("StaticModel")
     comp.model = mealModel_
     comp.material = mealMaterial_
