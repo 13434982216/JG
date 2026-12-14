@@ -57,7 +57,7 @@ end
 --- 把菜品贴图俯视投影到微拱网格上，看起来像堆满一整盘菜
 ---@param parent Node
 ---@param texturePath string
-local function BuildMound(parent, texturePath)
+function Dishes.BuildMound(parent, texturePath)
     local node = parent:CreateChild("DishMound")
     local geometry = node:CreateComponent("CustomGeometry")
     geometry.castShadows = false
@@ -110,7 +110,7 @@ function Dishes.Build(root, mats, slots)
             node.position = Vector3(slot.x, Tray.RestY(), slot.z)
             node.rotation = Quaternion()
             Tray.BuildEmpty(node, mats)
-            BuildMound(node, entry.texture)
+            Dishes.BuildMound(node, entry.texture)
             Tray.MarkOccupied(entry.index, node, entry.label, entry.texture)
         end
     end

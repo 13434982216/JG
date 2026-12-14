@@ -1,6 +1,7 @@
 -- 手打牛肉丸操作台：一根木棍上下捶打，碎肉块在落点被砸散、压扁，逐渐打成肉泥 → 挤丸 → 下温水 → 旁边炒锅颠锅出锅
 local U = require("Game.Util")
 local Tray = require("Game.Tray")
+local Dishes = require("Game.Dishes")
 
 local BeefBalls = {}
 
@@ -887,59 +888,20 @@ end
 --- 完成后把温水里的丸子装进快餐盘
 local function PlateBalls()
     local mats = mats_
-    local ballModel = ballModel_
-    if mats == nil or stationNode_ == nil or ballModel == nil then
+    if mats == nil or stationNode_ == nil then
         return
     end
-    -- 温水盆里的丸子还在冒热气，盘中另起一份干净的熟丸
     local trayNode = Tray.BeginOnBoard(Vector3(STATION_X, BOARD_TOP_Y, BOARD_Z), DISH_NAME, DISH_IMAGE, false)
     if trayNode == nil then
         print("[清馨] 手打牛肉丸装盘失败：餐盘被占用")
         return
     end
-    -- 炒好的丸子表面焦香油亮，和菜品贴图同一套熟丸材质
-    local ballMat = beefCookedMat_ or mats.beefBall
-    local floorTop = Tray.FloorTop()
-    local ballScale = 1.5
-    local ballR = 0.036 * ballScale
-    local bottomY = floorTop + ballR
-    -- 底层 6 颗铺满盘底，上层再压 3 颗，堆成一小山
-    for i = 1, BALL_TOTAL do
-        local col = (i - 1) % 3
-        local row = (i - 1) // 3
-        local node = trayNode:CreateChild("BeefBall" .. i)
-        node:AddTag("NoStaticMerge")
-        node:AddTag("NoCollision")
-        node.position = Vector3((col - 1) * 0.118, bottomY, (row - 0.5) * 0.115)
-        node.scale = Vector3(ballScale, ballScale, ballScale)
-        node.rotation = Quaternion((i * 61) % 360, Vector3.UP)
-        AddModel(node, ballModel, ballMat, false)
-    end
-    for i = 1, 3 do
-        local node = trayNode:CreateChild("BeefBallTop" .. i)
-        node:AddTag("NoStaticMerge")
-        node:AddTag("NoCollision")
-        node.position = Vector3((i - 2) * 0.112, bottomY + 0.078, (i % 2 == 0) and 0.030 or -0.028)
-        node.scale = Vector3(1.38, 1.38, 1.38)
-        node.rotation = Quaternion((i * 83) % 360, Vector3.UP)
-        AddModel(node, ballModel, ballMat, false)
-    end
-    -- 面上撒一把葱花，和成品菜图一致
-    ---@type { x: number, y: number, z: number }[]
-    local garnishSpots = {
-        { x = -0.08, y = 0.155, z = -0.03 }, { x = 0.03, y = 0.185, z = 0.02 },
-        { x = 0.13, y = 0.115, z = -0.04 }, { x = -0.03, y = 0.125, z = 0.08 },
-        { x = 0.07, y = 0.195, z = -0.02 }, { x = -0.13, y = 0.110, z = 0.03 },
-    }
-    local garnishModel = ChamferBoxGeometry(0.024, 0.005, 0.013, 0.002):ToModel()
-    for i, spot in ipairs(garnishSpots) do
-        local node = trayNode:CreateChild("BeefGarnish" .. i)
-        node:AddTag("NoStaticMerge")
-        node:AddTag("NoCollision")
-        node.position = Vector3(spot.x, floorTop + spot.y, spot.z)
-        node.rotation = Quaternion((i * 47) % 360, Vector3.UP)
-        AddModel(node, garnishModel, mats.foodGreen, false)
-    end
+    -- 出锅后盘中直接铺成品菜图（和前台摆着的牛肉丸展示菜同一套做法）
+    -- 节点名保留 BeefBall 前缀，餐盘仍算「已装菜」
+    local dishNode = trayNode:CreateChild("BeefBallDish")
+    dishNode:AddTag("NoStaticMerge")
+    dishNode:AddTag("NoCollision")
+    Dishes.BuildMound(dishNode, DISH_IMAGE)
     -- 丸子已经出锅，清掉锅里的展示
     ClearWok()
     phase_ = PHASE_DONE
