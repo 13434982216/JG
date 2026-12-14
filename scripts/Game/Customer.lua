@@ -64,6 +64,7 @@ local ASPECT_SIT = 512.0 / 1024.0
 -- 没有逐帧走路图时，用静止立绘加轻微起伏模拟走路
 ---@class CustomerLookDef
 ---@field name string
+---@field avatar string
 ---@field idle string[]
 ---@field walk string[][]|nil
 ---@field sit string[]
@@ -75,6 +76,7 @@ local ASPECT_SIT = 512.0 / 1024.0
 local LOOK_DEFS = {
     {
         name = "普通顾客",
+        avatar = "image/customer_avatar.png",
         idle = TEX_IDLE,
         walk = TEX_WALK,
         sit = TEX_SIT,
@@ -85,6 +87,7 @@ local LOOK_DEFS = {
     },
     {
         name = "外卖骑手",
+        avatar = "image/customer_avatar_rider.png",
         idle = {
             "image/customer_rider_front.png",
             "image/customer_rider_side.png",
@@ -122,6 +125,7 @@ local LOOK_DEFS = {
     },
     {
         name = "建筑工人",
+        avatar = "image/customer_avatar_worker.png",
         idle = {
             "image/customer_worker_front.png",
             "image/customer_worker_side.png",
@@ -159,6 +163,7 @@ local LOOK_DEFS = {
     },
     {
         name = "上班族",
+        avatar = "image/customer_avatar_office.png",
         idle = {
             "image/customer_office_front.png",
             "image/customer_office_side.png",
@@ -196,6 +201,7 @@ local LOOK_DEFS = {
     },
     {
         name = "学生",
+        avatar = "image/customer_avatar_student.png",
         idle = {
             "image/customer_student_front.png",
             "image/customer_student_side.png",
@@ -234,6 +240,8 @@ local LOOK_DEFS = {
 }
 -- 坐下吃一会儿再离店（秒）
 local SIT_EAT_TIME = 16.0
+-- 顾客耐心：从进店排队开始计时，耗尽后生气离店（秒）
+local PATIENCE_SECONDS = 50.0
 -- 坐下时身体略向桌边前移，避免和椅背/椅面穿插
 local SIT_FORWARD = 0.10
 -- 端着的餐盘在身体前方的高度与距离
@@ -277,6 +285,7 @@ local BACK_HALF_ANGLE = 45.0
 
 ---@class CustomerLook
 ---@field name string
+---@field avatar string
 ---@field mats table<integer, CustomerViewMats>
 ---@field sitMats table<integer, Material>
 ---@field height number
@@ -313,6 +322,7 @@ local BACK_HALF_ANGLE = 45.0
 ---@field pathIndex integer
 ---@field slot integer
 ---@field state string -- "walking" | "ordering" | "waiting" | "to_seat" | "sitting" | "leaving"
+---@field patience number -- 剩余耐心 0..1
 ---@field blockKey string
 ---@field done boolean
 ---@field seat FurnitureSeat|nil
@@ -474,6 +484,7 @@ local function SpawnUnit(slot)
         pathIndex = 1,
         slot = slot,
         state = "walking",
+        patience = 1.0,
         blockKey = blockKey,
         done = false,
         seat = nil,
@@ -552,6 +563,7 @@ function Customer.Build(root, gameMats)
             if ok then
                 looks[#looks + 1] = {
                     name = def.name,
+                    avatar = def.avatar,
                     mats = mats,
                     sitMats = sitMats,
                     height = def.height,
@@ -803,6 +815,69 @@ local function LeavePath(x, z)
     }
 end
 
+--- 队列往前补位：fromSlot 之后的顾客依次前移一格
+---@param fromSlot integer
+local function ShiftQueue(fromSlot)
+    for slot = fromSlot + 1, #QUEUE do
+        local u = units_[slot]
+        ---@type { x: number, z: number }|nil
+        local place = QUEUE[slot - 1]
+        if u ~= nil and place ~= nil then
+            units_[slot - 1] = u
+            units_[slot] = nil
+            u.slot = slot - 1
+            u.path = {
+                { x = u.x, z = u.z },
+                { x = place.x, z = place.z },
+            }
+            u.pathIndex = 1
+            u.state = "walking"
+            u.moving = true
+        end
+    end
+end
+
+--- 顾客耐心耗尽，生气离店；后面的人往前补位
+---@param u CustomerUnit
+local function AbandonQueue(u)
+    local slot = u.slot
+    if units_[slot] == u then
+        units_[slot] = nil
+    end
+    u.state = "leaving"
+    u.moving = true
+    u.path = LeavePath(u.x, u.z)
+    u.pathIndex = 1
+    leavingUnits_[#leavingUnits_ + 1] = u
+    print(string.format("[清馨] %s 等太久，生气离店了", u.look.name))
+    ShiftQueue(slot)
+end
+
+---@class CustomerWaitInfo
+---@field name string
+---@field avatar string
+---@field patience number
+---@field ordering boolean
+---@field slot integer
+
+--- 队首排队顾客的等待信息（顶部头像与耐心环的数据源）
+---@return CustomerWaitInfo|nil
+function Customer.GetWaitInfo()
+    for slot = 1, #QUEUE do
+        local u = units_[slot]
+        if u ~= nil then
+            return {
+                name = u.look.name,
+                avatar = u.look.avatar,
+                patience = u.patience,
+                ordering = u.state == "ordering",
+                slot = slot,
+            }
+        end
+    end
+    return nil
+end
+
 --- 收银完成：队首顾客端盘去座位，后面的顾客向前补位
 ---@param order string[]|nil 顾客点的菜名
 ---@param sauce? boolean 是否在饭上淋了卤汁
@@ -856,23 +931,7 @@ function Customer.ServeFront(order, sauce)
     end
 
     -- 后面的顾客依次前移一个队位
-    for slot = 2, #QUEUE do
-        local u = units_[slot]
-        ---@type { x: number, z: number }|nil
-        local place = QUEUE[slot - 1]
-        if u ~= nil and place ~= nil then
-            units_[slot - 1] = u
-            units_[slot] = nil
-            u.slot = slot - 1
-            u.path = {
-                { x = u.x, z = u.z },
-                { x = place.x, z = place.z },
-            }
-            u.pathIndex = 1
-            u.state = "walking"
-            u.moving = true
-        end
-    end
+    ShiftQueue(1)
     return true
 end
 
@@ -919,6 +978,18 @@ function Customer.Update(cameraNode, dt)
 
     for _, u in ipairs(units_) do
         UpdateUnit(u, cameraNode, dt)
+    end
+
+    -- 耐心随时间消耗：排队越久越没耐心，耗尽后生气离店
+    for slot = #QUEUE, 1, -1 do
+        local u = units_[slot]
+        if u ~= nil then
+            u.patience = u.patience - dt / PATIENCE_SECONDS
+            if u.patience <= 0.0 then
+                u.patience = 0.0
+                AbandonQueue(u)
+            end
+        end
     end
 
     -- 端盘去座位 / 正在用餐的顾客

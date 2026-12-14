@@ -3,6 +3,8 @@ local UI = require("urhox-libs/UI")
 local VirtualControls = require("urhox-libs/UI/VirtualControls")
 local PlatformUtils = require("urhox-libs/Platform/PlatformUtils")
 local Restaurant = require("Game.Restaurant")
+local Customer = require("Game.Customer")
+local WaitHUD = require("Game.WaitHUD")
 local Collision = require("Game.Collision")
 local Tray = require("Game.Tray")
 local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
@@ -223,6 +225,11 @@ local sellHintBar_
 ---@type Label|nil
 local sellHintLabel_
 local sellHintTimer_ = 0.0
+-- 顶部中央的顾客等待头像（圆环 = 剩余耐心）
+---@type WaitHUDRefs|nil
+local waitHud_
+---@type integer|nil
+local waitHudSlot_
 local OpenSellPanel
 local CloseSellPanel
 local RefreshSellPanel
@@ -1409,13 +1416,17 @@ function CreateUI()
         position = "absolute",
         left = 0,
         right = 0,
-        top = compact and 14 or 22,
+        -- 压在顶部顾客头像下方，避免盖住耐心环
+        top = compact and 96 or 126,
         alignItems = "center",
         pointerEvents = "none",
         children = { sellHintLabel_ },
     }
     sellHintBar:SetVisible(false)
     sellHintBar_ = sellHintBar
+
+    -- 顶部中央：队首顾客头像 + 外圈耐心进度
+    waitHud_ = WaitHUD.Build(compact, (compact and 10 or 16) + saTop)
 
     local uiRoot = UI.Panel {
         id = "sceneUI",
@@ -1424,6 +1435,7 @@ function CreateUI()
         pointerEvents = "box-none",
         children = {
             dayHud,
+            waitHud_.root,
             chopPanel,
             beefPanel,
             sellPanel,
@@ -1872,6 +1884,14 @@ function UpdateSellUI(dt)
     end
 end
 
+--- 刷新顶部顾客等待头像与耐心环
+function UpdateWaitHUD()
+    if waitHud_ == nil then
+        return
+    end
+    waitHudSlot_ = WaitHUD.Refresh(waitHud_, Customer.GetWaitInfo(), waitHudSlot_)
+end
+
 --- 刷新左侧食材弹窗：说明与逐节剁切进度
 function UpdateChopProgress()
     local filled, total, active = Restaurant.GetChopProgress()
@@ -2170,6 +2190,7 @@ function HandleUpdate(eventType, eventData)
     UpdateDayHUD(dt)
     Restaurant.UpdateCat(cameraNode_, dt)
     Restaurant.UpdateCustomer(cameraNode_, dt)
+    UpdateWaitHUD()
 end
 
 --- 镜头自动靠近菜板并锁定（离开时直接瞬移，不做过渡）
