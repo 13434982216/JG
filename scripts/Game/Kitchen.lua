@@ -1757,12 +1757,6 @@ function Kitchen.CancelBeefBalls()
     BeefBalls.Cancel()
 end
 
---- 操作台食材图标
----@return string
-function Kitchen.BeefBallsIcon()
-    return BeefBalls.IconPath()
-end
-
 --- 每帧推进厨房可动道具的动画
 ---@param dt number
 function Kitchen.UpdateProps(dt)

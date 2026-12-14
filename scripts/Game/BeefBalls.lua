@@ -32,7 +32,6 @@ local SCOOP_STEP = 0.38
 
 local DISH_NAME = "牛肉丸"
 local DISH_IMAGE = "image/dish_fill_beef_balls.png"
-local BEEF_ICON = "image/ingredient_beef_paste_20261214080925.png"
 
 ---@type GameMaterials|nil
 local mats_
@@ -95,8 +94,6 @@ local ballsMade_ = 0
 local squash_ = 0.0
 local bulge_ = 0.0
 local time_ = 0.0
----@type Node|nil
-local plateNode_ = nil
 
 -- 音效
 local BEAT_SOUND = "audio/sfx/beat_beef.mp3"
@@ -282,7 +279,6 @@ function BeefBalls.Cancel()
     ballsMade_ = 0
     squash_ = 0.0
     bulge_ = 0.0
-    plateNode_ = nil
     if spoonNode_ ~= nil then
         spoonNode_.enabled = false
     end
@@ -297,7 +293,6 @@ function BeefBalls.Start()
     end
     ClearBoardBalls()
     ClearWaterBalls()
-    plateNode_ = nil
     scoop_ = nil
     phase_ = PHASE_BEAT
     beats_ = 0
@@ -427,11 +422,6 @@ function BeefBalls.GetProgress()
     return PHASE_IDLE, 0, BEAT_TOTAL
 end
 
----@return string
-function BeefBalls.GetPhase()
-    return phase_
-end
-
 --- 勺子下温水动画是否正在进行
 ---@return boolean
 function BeefBalls.IsScooping()
@@ -445,22 +435,6 @@ function BeefBalls.IsNear(pos)
     local dx = pos.x - STATION_X
     local dz = pos.z - (BOARD_Z + BASIN_Z) * 0.5
     return dx * dx + dz * dz <= NEAR_DIST * NEAR_DIST
-end
-
---- 操作台食材图标（UI 面板用）
----@return string
-function BeefBalls.IconPath()
-    return BEEF_ICON
-end
-
----@return string
-function BeefBalls.DishName()
-    return DISH_NAME
-end
-
----@return string
-function BeefBalls.DishImage()
-    return DISH_IMAGE
 end
 
 --- 完成后把温水里的丸子装进快餐盘
@@ -486,7 +460,6 @@ local function PlateBalls()
         node.position = Vector3((col - 1) * 0.076, floorY, (row - 0.5) * 0.086)
         AddModel(node, ballModel, mats.beefBall, false)
     end
-    plateNode_ = trayNode
     phase_ = PHASE_DONE
     print("[清馨] 手打牛肉丸已装盘，点「离开」端走")
 end
@@ -609,11 +582,6 @@ function BeefBalls.Update(dt)
         node.position = Vector3(node.position.x, steam.baseY + p * 0.16, node.position.z)
         local s = 0.6 + p * 0.8
         node.scale = Vector3(s, s * 0.7, s)
-        local comp = node:GetComponent("StaticModel") --[[@as StaticModel]]
-        if comp ~= nil then
-            -- 越往上越淡：直接改材质透明度会污染共享材质，这里用缩放近似
-            comp.castShadows = false
-        end
     end
 end
 

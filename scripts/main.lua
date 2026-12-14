@@ -84,8 +84,6 @@ local beefButton_
 ---@type Button|nil
 local beefStartButton_
 local beefPanelVisible_ = false
-local beefButtonVisible_ = false
-local beefStartVisible_ = false
 local beefButtonLabel_ = ""
 local beefButtonDisabled_ = false
 local beefLabelFilled_ = -1
@@ -1890,7 +1888,7 @@ function UpdateChopProgress()
 end
 
 --- 刷新手打牛肉丸面板、动作按钮与开始按钮
-function UpdateBeefUI(dt)
+function UpdateBeefUI()
     local phase, filled, total = Restaurant.GetBeefProgress()
     local active = phase ~= "idle"
 
@@ -2101,7 +2099,7 @@ function HandleUpdate(eventType, eventData)
     Restaurant.UpdateKitchenProps(dt)
     Tray.Update(dt, cameraNode_)
     UpdateChopProgress()
-    UpdateBeefUI(dt)
+    UpdateBeefUI()
     UpdateTrayPhase(dt)
     UpdateSellUI(dt)
     UpdateDayHUD(dt)
