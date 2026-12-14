@@ -48,9 +48,15 @@ local root_
 local mats_
 ---@type { x: number, z: number }[]
 local slots_ = {}
--- 槽位占用：true 为不可合并的占位；{ node, display, name, image } 为可合并的盘，
--- display 为 true 表示摆着的展示菜，false 表示玩家自己放下的猪脚盘
----@type table<integer, boolean|{ node: Node, display: boolean, name: string, image: string }>
+-- 槽位占用：true 为不可合并的占位；SlotEntry 为一道菜，
+-- display 为 true 表示摆着的展示菜，false 表示玩家自己放下的盘；portions 是该菜现有份数
+---@class SlotEntry
+---@field node Node
+---@field display boolean
+---@field name string
+---@field image string
+---@field portions integer
+---@type table<integer, boolean|SlotEntry>
 local occupied_ = {}
 local generation_ = 0
 local animT_ = 0.0
@@ -61,9 +67,9 @@ local startRot_ = Quaternion()
 local placingIndex_ = 0
 ---@type Node|nil
 local mergeTarget_ = nil
--- 落到展示菜槽时，被替换下来的旧展示盘
----@type Node|nil
-local replaceNode_ = nil
+-- 落到同名展示菜槽时，份数要累加到这条记录上（展示盘继续摆着）
+---@type SlotEntry|nil
+local addPortionEntry_ = nil
 -- 盘内切块网格（与 BraisedPork.PlatePieces 的排布一致）：合并时所有切块重新铺开，不往上叠
 local MERGE_COL_STEP = 0.094
 local MERGE_ROW_STEP = 0.100
@@ -345,6 +351,7 @@ function Tray.MarkOccupied(index, node, name, image)
                 display = true,
                 name = name or "",
                 image = image or "",
+                portions = 1,
             }
         else
             occupied_[index] = true
@@ -434,6 +441,7 @@ end
 ---@field index integer
 ---@field name string
 ---@field image string
+---@field portions integer
 
 --- 列出前台各餐槽里摆着的菜（空槽跳过），供售卖弹窗陈列
 ---@return TrayDishInfo[]
@@ -443,11 +451,12 @@ function Tray.GetSlotDishes()
     for i = 1, #slots_ do
         local target = occupied_[i]
         if type(target) == "table" then
-            local entry = target --[[@as { node: Node, display: boolean, name: string, image: string }]]
+            local entry = target --[[@as SlotEntry]]
             dishes[#dishes + 1] = {
                 index = i,
                 name = entry.name or "",
                 image = entry.image or "",
+                portions = entry.portions or 1,
             }
         end
     end
@@ -543,14 +552,15 @@ function Tray.Place(index)
         return false
     end
     mergeTarget_ = nil
-    replaceNode_ = nil
+    addPortionEntry_ = nil
     if type(target) == "table" then
-        local entry = target --[[@as { node: Node, display: boolean, name: string }]]
+        local entry = target --[[@as SlotEntry]]
         if (entry.name or "") ~= dishName_ then
             return false
         end
         if entry.display then
-            replaceNode_ = entry.node
+            -- 同名展示菜：展示盘继续摆着，只累加份数
+            addPortionEntry_ = entry
         else
             mergeTarget_ = entry.node
         end
@@ -595,7 +605,7 @@ function Tray.Update(dt, cameraNode)
         end
         -- 合并到已有盘子时停在它上方，避免新盘和旧盘在同一位置重叠
         local targetY = SlotRestY()
-        if mergeTarget_ ~= nil then
+        if mergeTarget_ ~= nil or addPortionEntry_ ~= nil then
             targetY = targetY + 0.16
         end
         local target = Vector3(slot.x, targetY, slot.z)
@@ -612,16 +622,12 @@ function Tray.Update(dt, cameraNode)
         if k >= 1.0 then
             tray_.position = target
             tray_.rotation = Quaternion()
-            if replaceNode_ ~= nil then
-                -- 同菜品的展示槽：新盘顶替旧展示盘
-                replaceNode_:Remove()
-                replaceNode_ = nil
-                occupied_[placingIndex_] = {
-                    node = tray_,
-                    display = true,
-                    name = dishName_,
-                    image = dishImage_,
-                }
+            if addPortionEntry_ ~= nil then
+                -- 同菜品的展示槽：展示盘不动，盘里的菜并进份数后收走空盘
+                addPortionEntry_.portions = (addPortionEntry_.portions or 1) + 1
+                tray_:Remove()
+                tray_ = nil
+                addPortionEntry_ = nil
             elseif mergeTarget_ ~= nil then
                 -- 目标槽已经有同菜品的玩家盘：把盘里的件并上去，空托盘收走
                 MergePieces(tray_, mergeTarget_)
@@ -634,6 +640,7 @@ function Tray.Update(dt, cameraNode)
                     display = false,
                     name = dishName_,
                     image = dishImage_,
+                    portions = 1,
                 }
             end
             state_ = STATE_PLACED

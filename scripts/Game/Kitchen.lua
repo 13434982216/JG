@@ -8,6 +8,10 @@ local Dishes = require("Game.Dishes")
 
 local Kitchen = {}
 
+-- 各灶眼的火环节点（默认熄灭，牛肉丸炒锅使用时才点着）
+---@type table<string, Node>
+local gasFlames_ = {}
+
 local GLASS_X = 6.0
 local BASE_X = GLASS_X + 0.45
 local SERVICE_X = GLASS_X - 0.35
@@ -832,6 +836,9 @@ local function BuildEquipment(root, mats, atlas)
         flameModel.model = CylinderGeometry(flameR, flameR, big and 0.02 or 0.014, 40, 1, true):ToModel()
         flameModel.material = mats.gasFlame
         flameModel.castShadows = false
+        -- 默认熄火，只有正在使用的灶眼才点着
+        flame:SetDeepEnabled(false)
+        gasFlames_[tag] = flame
 
         -- 锅架：四根辐射臂
         local armLen = big and 0.9 or 0.5
@@ -1772,6 +1779,14 @@ end
 function Kitchen.UpdateProps(dt)
     BraisedPork.Update(dt)
     BeefBalls.Update(dt)
+    -- 只有牛肉丸炒锅在使用时才点着它下面的灶眼，其余灶眼保持熄火
+    local beefFlame = gasFlames_["-0.70"]
+    if beefFlame ~= nil then
+        local on = BeefBalls.IsWokCooking()
+        if beefFlame.enabled ~= on then
+            beefFlame:SetDeepEnabled(on)
+        end
+    end
     -- 油泡：从小到大再破掉，循环翻滚
     for _, b in ipairs(stewBubbles_) do
         b.t = b.t + dt * b.speed

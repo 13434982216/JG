@@ -970,6 +970,12 @@ function BeefBalls.IsWokLoading()
     return wokLoad_ ~= nil
 end
 
+--- 炒锅是否正在使用（入锅或颠锅阶段，灶眼要点火）
+---@return boolean
+function BeefBalls.IsWokCooking()
+    return phase_ == PHASE_TOSS
+end
+
 --- 颠锅过程是否正忙（进锅飞行或丸子还在空中）
 ---@return boolean
 function BeefBalls.IsTossBusy()

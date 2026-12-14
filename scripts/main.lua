@@ -363,7 +363,7 @@ local function RefreshDishChips()
                 byName[dish.name] = group
                 groups[#groups + 1] = group
             end
-            group.count = group.count + 1
+            group.count = group.count + (dish.portions or 1)
         end
     end
 
