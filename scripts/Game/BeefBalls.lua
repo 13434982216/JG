@@ -359,6 +359,8 @@ end
 local function ApplyImpact(worldX, worldZ)
     local lx = worldX - MEAT_X
     local lz = worldZ - MEAT_Z
+    -- 越打到后面越像在揉，冲击力逐渐收小
+    local strength = IMPACT_STRENGTH * (1.0 - 0.5 * (beats_ / BEAT_TOTAL))
     for _, c in ipairs(chunks_) do
         local dx = c.pos.x - lx
         local dz = c.pos.z - lz
@@ -375,7 +377,7 @@ local function ApplyImpact(worldX, worldZ)
             end
             local nx = dx / d
             local nz = dz / d
-            local imp = IMPACT_STRENGTH * falloff
+            local imp = strength * falloff
             c.vel = Vector3(c.vel.x + nx * imp, c.vel.y - (0.5 + 0.6 * falloff), c.vel.z + nz * imp)
             c.squash = 1.0
             c.pos = Vector3(c.pos.x, math.max(0.0, c.pos.y - 0.010 * falloff), c.pos.z)
@@ -428,8 +430,10 @@ local function UpdateMeat(dt)
     local p = beats_ / BEAT_TOTAL
     local baseSy = 1.0 - 0.50 * p
     local baseSxz = 1.0 + 0.10 * p
-    -- 越接近肉泥，碎肉越往中间收，摊成一滩而不是散落一地
-    local pull = 10.0 * p
+    -- 后半程碎肉一边缩小一边被吸进肉泥底，最终融成一整团
+    local merge = Clamp((beats_ - 6.0) / (BEAT_TOTAL - 6.0), 0.0, 1.0)
+    local chunkScale = 1.0 - 0.65 * merge
+    local pull = 10.0 * p + 30.0 * merge
     local damp = math.exp(-MEAT_DAMP * dt)
 
     for _, c in ipairs(chunks_) do
@@ -450,7 +454,7 @@ local function UpdateMeat(dt)
         sy = baseSy * (1.0 - 0.22 * c.squash)
         sxz = baseSxz * (1.0 + 0.10 * c.squash)
 
-        local halfH = c.halfH * c.scale * sy
+        local halfH = c.halfH * c.scale * chunkScale * sy
         local px = c.pos.x
         local py = c.pos.y
         local pz = c.pos.z
@@ -461,8 +465,8 @@ local function UpdateMeat(dt)
             end
             c.vel = Vector3(c.vel.x * 0.80, c.vel.y, c.vel.z * 0.80)
         end
-        local bx = BOARD_HALF_X - c.radius * c.scale * sxz
-        local bz = BOARD_HALF_Z - c.radius * c.scale * sxz
+        local bx = BOARD_HALF_X - c.radius * c.scale * chunkScale * sxz
+        local bz = BOARD_HALF_Z - c.radius * c.scale * chunkScale * sxz
         if bx < 0.0 then bx = 0.0 end
         if bz < 0.0 then bz = 0.0 end
         if px < -bx then px = -bx end
@@ -471,7 +475,7 @@ local function UpdateMeat(dt)
         if pz > bz then pz = bz end
         c.pos = Vector3(px, py, pz)
         c.node.position = c.pos
-        c.node.scale = Vector3(sxz * c.scale, sy * c.scale, sxz * c.scale)
+        c.node.scale = Vector3(sxz * c.scale * chunkScale, sy * c.scale * chunkScale, sxz * c.scale * chunkScale)
     end
 
     -- 活动碎肉之间轻轻挤开，避免全叠在一点
@@ -483,7 +487,7 @@ local function UpdateMeat(dt)
                 if b.active then
                     local dx = a.pos.x - b.pos.x
                     local dz = a.pos.z - b.pos.z
-                    local minD = (a.radius * a.scale + b.radius * b.scale) * 0.80 * baseSxz
+                    local minD = (a.radius * a.scale + b.radius * b.scale) * chunkScale * 0.80 * baseSxz
                     local d2 = dx * dx + dz * dz
                     if d2 < minD * minD and d2 > 1e-8 then
                         local d = math.sqrt(d2)
