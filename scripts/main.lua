@@ -710,7 +710,7 @@ function CreateUI()
             Row({ dayLabel_, Spacer(), dayTimerLabel_ }),
             PixelUI.Divider(),
             Row({ Txt("金币", hudSmall, P.dim), Spacer(), coinLabel_ }),
-            Row({ Txt("今日收入", hudSmall, P.dim), Spacer(), dayRevenueLabel_, dayTargetLabel_ }, 2),
+            Row({ Txt("今日收入", hudSmall, P.dim), Spacer(), dayRevenueLabel_, dayTargetLabel_ }, 5),
             dayBar,
             Row({
                 Txt("现有菜量", hudSmall, P.dim),
