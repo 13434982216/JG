@@ -485,6 +485,8 @@ function Tray.FindSlotNear(pos)
     ---@type integer|nil
     local bestDisplay
     local bestDisplayDist = 2.2
+    -- 这道菜有专属展示槽时，只能补到展示槽，不能占用玩家自己的空槽
+    local displayExists = false
     ---@type integer|nil
     local bestEmpty
     local bestEmptyDist = 1.75
@@ -505,6 +507,7 @@ function Tray.FindSlotNear(pos)
             local entry = target --[[@as { node: Node, display: boolean, name: string }]]
             if (entry.name or "") == dishName_ then
                 if entry.display then
+                    displayExists = true
                     if dist < bestDisplayDist then
                         bestDisplayDist = dist
                         bestDisplay = i
@@ -516,7 +519,7 @@ function Tray.FindSlotNear(pos)
             end
         end
     end
-    if bestDisplay ~= nil then
+    if displayExists then
         return bestDisplay
     end
     if bestEmpty ~= nil then

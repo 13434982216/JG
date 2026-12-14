@@ -87,6 +87,7 @@ local beefPanelVisible_ = false
 local beefButtonVisible_ = false
 local beefStartVisible_ = false
 local beefButtonLabel_ = ""
+local beefButtonDisabled_ = false
 local beefLabelFilled_ = -1
 local beefLabelPhase_ = ""
 
@@ -1961,12 +1962,15 @@ function UpdateBeefUI(dt)
     local showAction = focusMode_ == "beef"
         and (phase == "beat" or phase == "squeeze" or phase == "scoop")
     local label = "捶打"
+    local disabled = false
     if phase == "squeeze" then
         label = "挤丸子"
     elseif phase == "scoop" then
-        label = "下温水"
         if Restaurant.IsBeefScooping() then
-            showAction = false
+            label = "下锅中…"
+            disabled = true
+        else
+            label = "下温水"
         end
     end
     if beefButton_ ~= nil then
@@ -1976,6 +1980,10 @@ function UpdateBeefUI(dt)
         if showAction and beefButtonLabel_ ~= label then
             beefButtonLabel_ = label
             beefButton_:SetText(label)
+        end
+        if beefButtonDisabled_ ~= disabled then
+            beefButtonDisabled_ = disabled
+            beefButton_:SetDisabled(disabled)
         end
     end
 
@@ -2088,13 +2096,6 @@ end
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
-    -- TEMP-SHOT: 截图验证用，提交前删除
-    if _G.MKR_BEEF_SHOT == true and focusMode_ == nil then
-        _G.MKR_BEEF_SHOT = false
-        focusSavedPos_ = cameraNode_.position
-        Restaurant.StartBeefBalls()
-        focusMode_ = "beef"
-    end
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)
