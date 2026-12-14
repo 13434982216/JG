@@ -755,6 +755,7 @@ function CreateUI()
             borderColor = P.border,
         }
         local nameLabel = UI.Label {
+            id = "sellDishName" .. i,
             text = "",
             fontSize = compact and 10 or 13,
             fontColor = P.text,
@@ -834,6 +835,7 @@ function CreateUI()
             cardChildren = { image, nameLabel, badge, priceLabel, dim, platedMark }
         end
         local card = UI.Panel {
+            id = "sellDish" .. i,
             flexGrow = 1,
             flexBasis = 0,
             flexShrink = 1,
@@ -1240,6 +1242,7 @@ function CreateUI()
 
     -- 校验提示条：屏幕顶部居中浮层，不参与布局也不拦截点击
     sellHintLabel_ = UI.Label {
+        id = "sellHint",
         text = "",
         fontSize = compact and 13 or 15,
         fontColor = P.text,
