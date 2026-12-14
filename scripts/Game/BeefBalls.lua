@@ -34,8 +34,8 @@ local SCOOP_FLY = 0.34
 local SCOOP_STEP = 0.38
 
 -- 挤丸的手：从玩家方向伸过来，按到肉浆上再收回
-local HAND_REST_X, HAND_REST_Y, HAND_REST_Z = 11.22, 1.40, -2.28
-local HAND_PRESS_X, HAND_PRESS_Y, HAND_PRESS_Z = 11.46, 1.20, -2.36
+local HAND_REST_X, HAND_REST_Y, HAND_REST_Z = 11.28, 1.40, -2.28
+local HAND_PRESS_X, HAND_PRESS_Y, HAND_PRESS_Z = 11.52, 1.17, -2.36
 local HAND_PRESS_TIME = 0.34
 
 local TEX_BEEF_MINCE = "image/tex_beef_mince_20261214090452.png"
@@ -634,9 +634,10 @@ local function UpdateHand(dt)
         Lerp(HAND_REST_X, HAND_PRESS_X, w),
         Lerp(HAND_REST_Y, HAND_PRESS_Y, w) + hover,
         Lerp(HAND_REST_Z, HAND_PRESS_Z, w))
-    hand.rotation = Quaternion(math.deg(-12.0 - 22.0 * w), Vector3.FORWARD)
+    hand.rotation = Quaternion(-18.0, Vector3.UP)
+        * Quaternion(math.deg(-16.0 - 26.0 * w), Vector3.FORWARD)
     for _, finger in ipairs(fingerNodes_) do
-        finger.rotation = Quaternion(math.deg(-26.0 - 26.0 * w), Vector3.FORWARD)
+        finger.rotation = Quaternion(math.deg(-32.0 - 30.0 * w), Vector3.FORWARD)
     end
 end
 
