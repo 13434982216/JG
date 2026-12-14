@@ -67,7 +67,7 @@ local chopLabelFilled_ = -1
 
 -- ===== 手打牛肉丸操作台 =====
 local BEEF_ICON = "image/ingredient_beef_paste_20261214080925.png"
-local BEEF_PIP_COUNT = 10
+local BEEF_PIP_COUNT = 16
 ---@type Widget[]
 local beefPips_ = {}
 local beefFilled_ = -1
