@@ -1,4 +1,4 @@
--- 手打牛肉丸操作台：鲜牛肉用木槌反复捶打成浆 → 手挤出圆丸 → 勺子挖进温水定型
+-- 手打牛肉丸操作台：鲜牛肉用木棍反复捶打成浆 → 手挤出圆丸 → 勺子挖进温水定型
 local U = require("Game.Util")
 local Tray = require("Game.Tray")
 
@@ -23,12 +23,17 @@ local PHASE_SQUEEZE = "squeeze"
 local PHASE_SCOOP = "scoop"
 local PHASE_DONE = "done"
 
--- 木槌摆臂参数
+-- 木棍摆臂参数
 local MALLET_REST = math.rad(44.0)
 local MALLET_SWING = 0.26
 -- 一颗丸子从砧板飞进温水盆的时长，以及连续出丸子的间隔
 local SCOOP_FLY = 0.34
 local SCOOP_STEP = 0.38
+
+-- 挤丸的手：从玩家方向伸过来，按到肉浆上再收回
+local HAND_REST_X, HAND_REST_Y, HAND_REST_Z = 11.16, 1.32, -2.16
+local HAND_PRESS_X, HAND_PRESS_Y, HAND_PRESS_Z = 11.44, 1.12, -2.33
+local HAND_PRESS_TIME = 0.34
 
 local DISH_NAME = "牛肉丸"
 local DISH_IMAGE = "image/dish_fill_beef_balls.png"
@@ -41,6 +46,21 @@ local stationNode_
 local beefNode_
 ---@type StaticModel|nil
 local beefModel_
+-- 肉块 → 半碎肉团 → 肉泥，三段模型随捶打次数切换
+---@type Model[]
+local beefModels_ = {}
+local BEEF_STAGE_HEIGHT = { 0.16, 0.104, 0.086 }
+local beefStage_ = 0
+-- 肉块自己的材质：颜色随捶打从鲜红渐变成粉白肉泥
+---@type Material|nil
+local beefMat_
+---@type Node[]
+local juiceDrops_ = {}
+---@type Node|nil
+local handNode_
+---@type Node[]
+local fingerNodes_ = {}
+local handPressT_ = 1.0
 ---@type Node|nil
 local spoonNode_
 ---@type Model|nil
@@ -256,17 +276,54 @@ local function ClearWaterBalls()
     waterBalls_ = {}
 end
 
+--- 鲜红 → 粉白：捶打过程中肉色渐变
+---@param t number 0..1
+---@return Color
+local function BeefColorAt(t)
+    return Color(Lerp(0.50, 0.80, t), Lerp(0.07, 0.45, t), Lerp(0.05, 0.42, t))
+end
+
+--- 当前捶打进度对应的肉块形态（1 块 / 2 碎肉团 / 3 肉泥）
+---@param beats integer
+---@return integer
+local function BeefStageFor(beats)
+    if beats >= 6 then
+        return 3
+    end
+    if beats >= 3 then
+        return 2
+    end
+    return 1
+end
+
+--- 切换肉块模型
+---@param stage integer
+local function ApplyBeefStage(stage)
+    local model = beefModel_
+    if model == nil or beefModels_[stage] == nil or beefStage_ == stage then
+        return
+    end
+    beefStage_ = stage
+    model.model = beefModels_[stage]
+end
+
 --- 复位肉块：一块完整的鲜牛肉摆在砧板中央
 local function ResetBeefBlock()
     local beef = beefNode_
     local model = beefModel_
-    local mats = mats_
-    if beef == nil or model == nil or mats == nil then
+    local mat = beefMat_
+    if beef == nil or model == nil or mat == nil then
         return
     end
     beef.enabled = true
     beef.scale = Vector3(1, 1, 1)
-    model.material = mats.beefRaw
+    beef.position = Vector3(STATION_X + 0.08, BOARD_TOP_Y + BEEF_STAGE_HEIGHT[1] * 0.5, BOARD_Z)
+    ApplyBeefStage(1)
+    model.material = mat
+    mat:SetShaderParameter("MatDiffColor", Variant(BeefColorAt(0)))
+    for _, drop in ipairs(juiceDrops_) do
+        drop.enabled = false
+    end
 end
 
 --- 取消/收尾：清掉场内所有半成品，回到待机状态
@@ -336,9 +393,6 @@ function BeefBalls.Beat()
     PlayBeatSound()
     if beats_ >= BEAT_TOTAL then
         phase_ = PHASE_SQUEEZE
-        if beefModel_ ~= nil and mats_ ~= nil then
-            beefModel_.material = mats_.beefPaste
-        end
         print("[清馨] 手打牛肉丸：肉浆打好了，开始挤丸子")
     end
     return true
@@ -359,6 +413,7 @@ function BeefBalls.Squeeze()
     end
     ballsMade_ = ballsMade_ + 1
     bulge_ = 1.0
+    handPressT_ = 0.0
     local node = SpawnBoardBall(ballsMade_, material)
     if node == nil then
         return false
@@ -464,7 +519,7 @@ local function PlateBalls()
     print("[清馨] 手打牛肉丸已装盘，点「离开」端走")
 end
 
---- 推进木槌摆臂
+--- 推进木棍摆臂
 ---@param mallet BeefMallet
 ---@param dt number
 local function UpdateMallet(mallet, dt)
@@ -486,25 +541,85 @@ local function UpdateMallet(mallet, dt)
     mallet.node.rotation = Quaternion(math.deg(mallet.angle), Vector3.FORWARD)
 end
 
+--- 推进肉块形态：捶打中逐段变扁、变色，挤丸时整体缩小
+local function UpdateBeefVisual()
+    local beef = beefNode_
+    local model = beefModel_
+    local mat = beefMat_
+    if beef == nil or model == nil or mat == nil then
+        return
+    end
+    local stage = 3
+    if phase_ == PHASE_BEAT then
+        stage = BeefStageFor(beats_)
+    elseif phase_ == PHASE_IDLE then
+        stage = 1
+    end
+    ApplyBeefStage(stage)
+    beef.enabled = phase_ ~= PHASE_SCOOP and phase_ ~= PHASE_DONE
+    if not beef.enabled then
+        return
+    end
+    local sx = 1.0
+    local sy = 1.0
+    local sz = 1.0
+    if phase_ == PHASE_BEAT then
+        sx = 1.0 + 0.10 * squash_
+        sy = 1.0 - 0.28 * squash_
+        sz = 1.0 + 0.08 * squash_
+    elseif phase_ == PHASE_SQUEEZE then
+        local s = math.max(0.22, 1.0 - 0.14 * ballsMade_)
+        sx = s * (1.0 + 0.10 * bulge_)
+        sy = s * (1.0 - 0.18 * bulge_)
+        sz = s * (1.0 + 0.08 * bulge_)
+    end
+    beef.scale = Vector3(sx, sy, sz)
+    local h = BEEF_STAGE_HEIGHT[stage]
+    beef.position = Vector3(STATION_X + 0.08, BOARD_TOP_Y + h * 0.5 * sy, BOARD_Z)
+    local colorT = 1.0
+    if phase_ == PHASE_BEAT then
+        colorT = beats_ / BEAT_TOTAL
+    elseif phase_ == PHASE_IDLE then
+        colorT = 0.0
+    end
+    mat:SetShaderParameter("MatDiffColor", Variant(BeefColorAt(colorT)))
+    -- 汁水点随捶打逐渐溅到砧板上
+    for i, drop in ipairs(juiceDrops_) do
+        drop.enabled = phase_ == PHASE_BEAT and beats_ >= i * 2
+    end
+end
+
+--- 挤丸的手：下压时手指收拢，松手后回到砧板前待命
+---@param dt number
+local function UpdateHand(dt)
+    local hand = handNode_
+    if hand == nil then
+        return
+    end
+    local show = phase_ == PHASE_SQUEEZE
+    hand.enabled = show
+    if not show then
+        handPressT_ = 1.0
+        return
+    end
+    handPressT_ = math.min(1.0, handPressT_ + dt / HAND_PRESS_TIME)
+    local w = math.sin(math.pi * handPressT_)
+    local hover = math.sin(time_ * 3.2) * 0.004
+    hand.position = Vector3(
+        Lerp(HAND_REST_X, HAND_PRESS_X, w),
+        Lerp(HAND_REST_Y, HAND_PRESS_Y, w) + hover,
+        Lerp(HAND_REST_Z, HAND_PRESS_Z, w))
+    hand.rotation = Quaternion(math.deg(-6.0 - 10.0 * w), Vector3.FORWARD)
+    for _, finger in ipairs(fingerNodes_) do
+        finger.rotation = Quaternion(math.deg(-20.0 - 26.0 * w), Vector3.FORWARD)
+    end
+end
+
 --- 推进肉块的形变与丸子下锅动画
 ---@param dt number
 local function UpdateCooking(dt)
-    if beefNode_ ~= nil then
-        if phase_ == PHASE_BEAT then
-            local p = beats_ / BEAT_TOTAL
-            local sx = (1.0 + 0.16 * p) * (1.0 + 0.10 * squash_)
-            local sy = (1.0 - 0.42 * p) * (1.0 - 0.32 * squash_)
-            local sz = (1.0 + 0.12 * p) * (1.0 + 0.08 * squash_)
-            beefNode_.scale = Vector3(sx, sy, sz)
-        elseif phase_ == PHASE_SQUEEZE then
-            local s = math.max(0.22, 1.0 - 0.14 * ballsMade_)
-            beefNode_.scale = Vector3(1.16 * s * (1.0 + 0.12 * bulge_),
-                0.58 * s * (1.0 - 0.22 * bulge_),
-                1.12 * s * (1.0 + 0.10 * bulge_))
-        elseif phase_ == PHASE_SCOOP or phase_ == PHASE_DONE then
-            beefNode_.enabled = ballsMade_ < BALL_TOTAL
-        end
-    end
+    UpdateBeefVisual()
+    UpdateHand(dt)
 
     if scoop_ ~= nil then
         scoop_.t = scoop_.t + dt
@@ -600,31 +715,60 @@ function BeefBalls.Build(root, mats)
     U.Box(station, "BeefBoardFoot", Vector3(0.46, 0.02, 0.52), mats.woodDark,
         Vector3(STATION_X, BOARD_TOP_Y - 0.075, BOARD_Z))
 
-    -- 鲜牛肉块
+    -- 鲜牛肉：三段模型随捶打次数逐步从方块变成肉泥
+    beefMat_ = Material:new()
+    beefMat_:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"))
+    beefMat_:SetShaderParameter("MatSpecColor", Variant(Color(0.35, 0.35, 0.35, 1.0)))
+    beefMat_:SetShaderParameter("Metallic", Variant(0.0))
+    beefMat_:SetShaderParameter("Roughness", Variant(0.40))
+    beefMat_:SetShaderParameter("MatDiffColor", Variant(BeefColorAt(0)))
+    beefModels_ = {
+        ChamferBoxGeometry(0.32, 0.16, 0.26, 0.025):ToModel(),
+        SphereGeometry(0.17, 20, 14):Scale(1.0, 0.305, 0.78):ToModel(),
+        SphereGeometry(0.20, 22, 16):Scale(1.0, 0.215, 0.85):ToModel(),
+    }
     local beef = station:CreateChild("BeefBlock")
     beef:AddTag("NoStaticMerge")
-    beef.position = Vector3(STATION_X + 0.08, BOARD_TOP_Y + 0.085, BOARD_Z)
     beefNode_ = beef
-    beefModel_ = AddModel(beef, ChamferBoxGeometry(0.32, 0.17, 0.26, 0.03):ToModel(),
-        mats.beefRaw, true)
+    beefModel_ = AddModel(beef, beefModels_[1], beefMat_, true)
+    beefStage_ = 1
 
-    -- 两根木槌：木柄 + 横置槌头，绕 Z 轴向下摆
+    -- 两根长木棍：握柄 + 杆身 + 圆头，绕 Z 轴向前下方反复敲打
     mallets_ = {}
-    for i, dz in ipairs({ -0.075, 0.075 }) do
-        local pivot = station:CreateChild("BeefMallet" .. i)
+    for i, dz in ipairs({ -0.10, 0.10 }) do
+        local pivot = station:CreateChild("BeefStick" .. i)
         pivot:AddTag("NoStaticMerge")
-        pivot.position = Vector3(STATION_X + 0.08, 1.60, BOARD_Z + dz)
+        pivot.position = Vector3(STATION_X + 0.08, 1.62, BOARD_Z + dz)
         pivot.rotation = Quaternion(math.deg(MALLET_REST), Vector3.FORWARD)
-        local handle = pivot:CreateChild("MalletHandle")
-        handle.position = Vector3(0, -0.17, 0)
-        AddModel(handle, CylinderGeometry(0.013, 0.013, 0.34, 10):ToModel(), mats.woodLight, true)
-        local head = pivot:CreateChild("MalletHead")
-        head.position = Vector3(0, -0.35, 0)
-        head.rotation = Quaternion(90.0, Vector3.RIGHT)
-        AddModel(head, CylinderGeometry(0.045, 0.045, 0.11, 14):ToModel(), mats.woodDark, true)
+        local grip = pivot:CreateChild("StickGrip")
+        grip.position = Vector3(0, -0.06, 0)
+        AddModel(grip, CylinderGeometry(0.022, 0.023, 0.09, 10):ToModel(), mats.clothDark, true)
+        local shaft = pivot:CreateChild("StickShaft")
+        shaft.position = Vector3(0, -0.235, 0)
+        AddModel(shaft, CylinderGeometry(0.016, 0.021, 0.31, 10):ToModel(), mats.woodLight, true)
+        local tip = pivot:CreateChild("StickTip")
+        tip.position = Vector3(0, -0.395, 0)
+        tip.scale = Vector3(1.0, 0.85, 1.0)
+        AddModel(tip, SphereGeometry(0.024, 10, 8):ToModel(), mats.woodDark, true)
         mallets_[i] = { node = pivot, angle = MALLET_REST, swinging = false, t = 0.0 }
     end
     nextMallet_ = 1
+
+    -- 捶打时溅到砧板上的肉汁点
+    juiceDrops_ = {}
+    ---@type number[][]
+    local dropSpots = {
+        { 11.36, -2.50 }, { 11.70, -2.52 }, { 11.31, -2.29 },
+        { 11.74, -2.19 }, { 11.44, -2.55 }, { 11.62, -2.12 },
+    }
+    for i, spot in ipairs(dropSpots) do
+        local node = station:CreateChild("BeefJuice" .. i)
+        node.position = Vector3(spot[1], BOARD_TOP_Y + 0.004, spot[2])
+        node.scale = Vector3(1, 0.18, 1)
+        AddModel(node, SphereGeometry(0.022, 10, 8):ToModel(), mats.beefRaw, false)
+        node.enabled = false
+        juiceDrops_[i] = node
+    end
 
     -- 温水盆：外壁 + 盆底 + 盆沿 + 水面
     local wallNode = station:CreateChild("WarmBasinWall")
@@ -673,6 +817,54 @@ function BeefBalls.Build(root, mats)
     spoonBowl.position = Vector3(0.0, -0.006, -0.09)
     spoonBowl.scale = Vector3(1.0, 0.35, 1.0)
     AddModel(spoonBowl, SphereGeometry(0.045, 12, 8):ToModel(), mats.stainless, false)
+
+    -- 挤丸的手：手掌 + 四指 + 拇指 + 白色厨师袖口，从玩家方向伸过来
+    local hand = station:CreateChild("BeefHand")
+    hand:AddTag("NoStaticMerge")
+    hand.enabled = false
+    hand.position = Vector3(HAND_REST_X, HAND_REST_Y, HAND_REST_Z)
+    handNode_ = hand
+    fingerNodes_ = {}
+
+    local palm = hand:CreateChild("HandPalm")
+    AddModel(palm, ChamferBoxGeometry(0.095, 0.030, 0.086, 0.012):ToModel(), mats.handSkin, true)
+
+    local wrist = hand:CreateChild("HandWrist")
+    wrist.position = Vector3(-0.075, 0.0, 0.0)
+    wrist.rotation = Quaternion(-90.0, Vector3.FORWARD)
+    AddModel(wrist, CylinderGeometry(0.026, 0.030, 0.10, 12):ToModel(), mats.handSkin, true)
+
+    local sleeve = hand:CreateChild("HandSleeve")
+    sleeve.position = Vector3(-0.21, 0.0, 0.0)
+    sleeve.rotation = Quaternion(-90.0, Vector3.FORWARD)
+    AddModel(sleeve, CylinderGeometry(0.033, 0.038, 0.20, 12):ToModel(), mats.chefSleeve, true)
+
+    -- 四根手指指向前方（+X），按压时向下收拢
+    for i, dz in ipairs({ -0.032, -0.011, 0.011, 0.032 }) do
+        local finger = hand:CreateChild("Finger" .. i)
+        finger.position = Vector3(0.052, -0.006, dz)
+        finger.rotation = Quaternion(-20.0, Vector3.FORWARD)
+        local seg = finger:CreateChild("FingerSeg")
+        seg.position = Vector3(0.026, 0.0, 0.0)
+        seg.rotation = Quaternion(-90.0, Vector3.FORWARD)
+        AddModel(seg, CylinderGeometry(0.0095, 0.0085, 0.052, 8):ToModel(), mats.handSkin, true)
+        local tip = finger:CreateChild("FingerTip")
+        tip.position = Vector3(0.052, 0.0, 0.0)
+        AddModel(tip, SphereGeometry(0.0095, 8, 6):ToModel(), mats.handSkin, true)
+        fingerNodes_[i] = finger
+    end
+
+    -- 拇指在侧边，微微朝向肉浆
+    local thumb = hand:CreateChild("Thumb")
+    thumb.position = Vector3(0.012, -0.004, 0.044)
+    thumb.rotation = Quaternion(-38.0, Vector3.UP)
+    local thumbSeg = thumb:CreateChild("ThumbSeg")
+    thumbSeg.position = Vector3(0.026, 0.0, 0.0)
+    thumbSeg.rotation = Quaternion(-90.0, Vector3.FORWARD)
+    AddModel(thumbSeg, CylinderGeometry(0.0105, 0.0095, 0.048, 8):ToModel(), mats.handSkin, true)
+    local thumbTip = thumb:CreateChild("ThumbTip")
+    thumbTip.position = Vector3(0.050, 0.0, 0.0)
+    AddModel(thumbTip, SphereGeometry(0.0105, 8, 6):ToModel(), mats.handSkin, true)
 
     EnsureAudio()
     BeefBalls.Cancel()

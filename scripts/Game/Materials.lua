@@ -43,6 +43,8 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field beefRaw Material
 ---@field beefPaste Material
 ---@field beefBall Material
+---@field handSkin Material
+---@field chefSleeve Material
 ---@field waterWarm Material
 ---@field steam Material
 ---@field cardboard Material
@@ -151,6 +153,8 @@ function Materials.Create()
     m.beefRaw = Solid(Color(0.50, 0.07, 0.05), 0.0, 0.42)
     m.beefPaste = Solid(Color(0.74, 0.34, 0.31), 0.0, 0.32)
     m.beefBall = Solid(Color(0.72, 0.52, 0.45), 0.0, 0.46)
+    m.handSkin = Solid(Color(0.82, 0.63, 0.49), 0.0, 0.55)
+    m.chefSleeve = Solid(Color(0.93, 0.92, 0.89), 0.0, 0.85)
     m.waterWarm = Material:new()
     m.waterWarm:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
     m.waterWarm:SetShaderParameter("MatDiffColor", Variant(Color(0.46, 0.72, 0.74, 0.58)))

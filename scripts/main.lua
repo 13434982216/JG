@@ -227,6 +227,10 @@ local FOCUS_PITCH = 30.0
 local BEEF_FOCUS_POS = Vector3(10.62, 1.50, -1.92)
 local BEEF_FOCUS_YAW = 90.0
 local BEEF_FOCUS_PITCH = 28.0
+-- 捶打阶段：正俯视对准菜板
+local BEEF_TOP_POS = Vector3(11.5, 2.35, -2.35)
+local BEEF_TOP_YAW = 90.0
+local BEEF_TOP_PITCH = 90.0
 -- 离开菜板后自动转向店内（-X，朝前台/玻璃隔断），端着盘子不用再手动转身
 local LEAVE_YAW = 270.0
 local LEAVE_PITCH = -3.0
@@ -695,7 +699,7 @@ function CreateUI()
     beefFilled_ = -1
 
     beefStageLabel_ = Txt("手打牛肉丸", compact and 15 or 20, P.text)
-    beefHintLabel_ = Txt("鲜牛肉，木槌反复捶打", compact and 10 or 12, P.dim)
+    beefHintLabel_ = Txt("鲜牛肉，木棍反复捶打", compact and 10 or 12, P.dim)
     beefProgressLabel_ = Txt("0/10", compact and 11 or 12, P.text)
 
     local beefPanel = UI.Panel {
@@ -1944,15 +1948,15 @@ function UpdateBeefUI()
         end
         if beefHintLabel_ ~= nil then
             if phase == "beat" then
-                beefHintLabel_:SetText("鲜牛肉，木槌反复捶打")
+                beefHintLabel_:SetText("正俯视菜板，木棍反复捶打")
             elseif phase == "squeeze" then
-                beefHintLabel_:SetText("肉浆打好了，手挤出圆丸")
+                beefHintLabel_:SetText("手伸向肉浆，挤出圆丸")
             elseif phase == "scoop" then
                 beefHintLabel_:SetText("勺子挖丸，滑进温水定型")
             elseif phase == "done" then
                 beefHintLabel_:SetText("手打牛肉丸做好，可以端走")
             else
-                beefHintLabel_:SetText("鲜牛肉，木槌反复捶打")
+                beefHintLabel_:SetText("鲜牛肉，木棍反复捶打")
             end
         end
     end
@@ -2121,9 +2125,17 @@ function UpdateFocusCamera(dt)
     local targetYaw = FOCUS_YAW
     local targetPitch = FOCUS_PITCH
     if focusMode_ == "beef" then
-        targetPos = BEEF_FOCUS_POS
-        targetYaw = BEEF_FOCUS_YAW
-        targetPitch = BEEF_FOCUS_PITCH
+        local phase = Restaurant.GetBeefProgress()
+        if phase == "beat" then
+            -- 捶打时正俯视菜板，双棍落点看得清楚
+            targetPos = BEEF_TOP_POS
+            targetYaw = BEEF_TOP_YAW
+            targetPitch = BEEF_TOP_PITCH
+        else
+            targetPos = BEEF_FOCUS_POS
+            targetYaw = BEEF_FOCUS_YAW
+            targetPitch = BEEF_FOCUS_PITCH
+        end
     end
     cameraNode_.position = cameraNode_.position:Lerp(targetPos, k)
     yaw_ = yaw_ + ShortestAngleDelta(yaw_, targetYaw) * k
