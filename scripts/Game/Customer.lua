@@ -154,7 +154,7 @@ local LOOK_DEFS = {
         },
         height = 1.88,
         aspectIdle = 0.4976,
-        aspectWalk = 0.4973,
+        aspectWalk = 0.5109,
         aspectSit = 0.5013,
     },
     {
