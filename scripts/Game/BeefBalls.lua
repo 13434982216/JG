@@ -34,8 +34,8 @@ local SCOOP_FLY = 0.34
 local SCOOP_STEP = 0.38
 
 -- 挤丸的手：从玩家方向伸过来，按到肉浆上再收回
-local HAND_REST_X, HAND_REST_Y, HAND_REST_Z = 11.22, 1.34, -2.28
-local HAND_PRESS_X, HAND_PRESS_Y, HAND_PRESS_Z = 11.46, 1.13, -2.36
+local HAND_REST_X, HAND_REST_Y, HAND_REST_Z = 11.22, 1.40, -2.28
+local HAND_PRESS_X, HAND_PRESS_Y, HAND_PRESS_Z = 11.46, 1.20, -2.36
 local HAND_PRESS_TIME = 0.34
 
 local TEX_BEEF_MINCE = "image/tex_beef_mince_20261214090452.png"
@@ -419,7 +419,7 @@ function BeefBalls.Squeeze()
     if ballsMade_ >= BALL_TOTAL then
         return false
     end
-    local material = beefPasteMat_
+    local material = beefRawMat_
     if material == nil and mats_ ~= nil then
         material = mats_.beefPaste
     end
@@ -634,9 +634,9 @@ local function UpdateHand(dt)
         Lerp(HAND_REST_X, HAND_PRESS_X, w),
         Lerp(HAND_REST_Y, HAND_PRESS_Y, w) + hover,
         Lerp(HAND_REST_Z, HAND_PRESS_Z, w))
-    hand.rotation = Quaternion(math.deg(-6.0 - 10.0 * w), Vector3.FORWARD)
+    hand.rotation = Quaternion(math.deg(-12.0 - 22.0 * w), Vector3.FORWARD)
     for _, finger in ipairs(fingerNodes_) do
-        finger.rotation = Quaternion(math.deg(-20.0 - 26.0 * w), Vector3.FORWARD)
+        finger.rotation = Quaternion(math.deg(-26.0 - 26.0 * w), Vector3.FORWARD)
     end
 end
 
@@ -769,6 +769,10 @@ function BeefBalls.Build(root, mats)
     end
     beefRawMat_ = BeefTexturedMaterial(TEX_BEEF_MINCE, 0.46)
     beefPasteMat_ = BeefTexturedMaterial(TEX_BEEF_PASTE, 0.34)
+    if beefPasteMat_ ~= nil then
+        -- 肉浆偏粉红一点，别像白面团
+        beefPasteMat_:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.80, 0.78)))
+    end
 
     ---@param parts ProceduralGeometry[]
     ---@return Model
@@ -792,19 +796,27 @@ function BeefBalls.Build(root, mats)
         SphereGeometry(0.048, 12, 9):Scale(1.10, 0.65, 1.00):Translate(0.08, 0.120, -0.09),
     })
     local stage2 = MergeMeat({
-        SphereGeometry(0.160, 20, 14):Scale(1.15, 0.45, 0.95):Translate(0, 0.072, 0),
-        SphereGeometry(0.055, 12, 10):Scale(1.25, 0.65, 1.05):Translate(0.14, 0.045, -0.05),
-        SphereGeometry(0.050, 12, 10):Scale(1.20, 0.70, 1.15):Translate(-0.13, 0.040, 0.06),
-        SphereGeometry(0.048, 12, 10):Scale(1.30, 0.60, 1.00):Translate(0.02, 0.050, 0.14),
-        SphereGeometry(0.045, 12, 10):Scale(1.10, 0.70, 1.25):Translate(-0.03, 0.050, -0.14),
-        SphereGeometry(0.050, 12, 10):Scale(1.20, 0.62, 1.10):Translate(0.10, 0.045, 0.11),
+        SphereGeometry(0.155, 20, 14):Scale(1.15, 0.52, 0.95):Translate(0, 0.0806, 0),
+        SphereGeometry(0.055, 12, 10):Scale(1.25, 0.65, 1.05):Translate(0.14, 0.050, -0.05),
+        SphereGeometry(0.050, 12, 10):Scale(1.20, 0.70, 1.15):Translate(-0.13, 0.045, 0.06),
+        SphereGeometry(0.048, 12, 10):Scale(1.30, 0.60, 1.00):Translate(0.02, 0.055, 0.14),
+        SphereGeometry(0.045, 12, 10):Scale(1.10, 0.70, 1.25):Translate(-0.03, 0.055, -0.14),
+        SphereGeometry(0.050, 12, 10):Scale(1.20, 0.62, 1.10):Translate(0.10, 0.050, 0.11),
+        -- 顶面再叠几块碎肉，别让轮廓是个光溜溜的半球
+        SphereGeometry(0.040, 10, 8):Scale(1.20, 0.80, 1.00):Translate(0.06, 0.140, 0.03),
+        SphereGeometry(0.038, 10, 8):Scale(1.10, 0.85, 1.15):Translate(-0.05, 0.145, -0.04),
+        SphereGeometry(0.036, 10, 8):Scale(1.25, 0.75, 1.05):Translate(0.00, 0.135, 0.09),
     })
     local stage3 = MergeMeat({
-        SphereGeometry(0.190, 22, 16):Scale(1.12, 0.34, 0.95):Translate(0, 0.0646, 0),
-        SphereGeometry(0.060, 12, 10):Scale(1.30, 0.50, 1.10):Translate(0.16, 0.035, 0.04),
-        SphereGeometry(0.055, 12, 10):Scale(1.20, 0.55, 1.20):Translate(-0.15, 0.030, -0.05),
-        SphereGeometry(0.050, 12, 10):Scale(1.35, 0.50, 1.05):Translate(0.0, 0.035, 0.15),
-        SphereGeometry(0.050, 12, 10):Scale(1.15, 0.55, 1.30):Translate(-0.02, 0.030, -0.15),
+        SphereGeometry(0.170, 22, 16):Scale(1.10, 0.46, 0.95):Translate(0, 0.0782, 0),
+        SphereGeometry(0.060, 12, 10):Scale(1.30, 0.60, 1.10):Translate(0.15, 0.040, 0.04),
+        SphereGeometry(0.055, 12, 10):Scale(1.20, 0.65, 1.20):Translate(-0.14, 0.038, -0.05),
+        SphereGeometry(0.050, 12, 10):Scale(1.35, 0.60, 1.05):Translate(0.0, 0.040, 0.14),
+        SphereGeometry(0.050, 12, 10):Scale(1.15, 0.65, 1.30):Translate(-0.02, 0.038, -0.14),
+        -- 肉泥表面几团鼓起，保留手打的黏稠起伏
+        SphereGeometry(0.045, 10, 8):Scale(1.30, 0.75, 1.10):Translate(0.07, 0.135, 0.04),
+        SphereGeometry(0.042, 10, 8):Scale(1.15, 0.80, 1.25):Translate(-0.06, 0.140, -0.03),
+        SphereGeometry(0.040, 10, 8):Scale(1.25, 0.70, 1.05):Translate(0.00, 0.130, 0.10),
     })
     beefModels_ = { stage1, stage2, stage3 }
 
@@ -964,17 +976,20 @@ function BeefBalls.Build(root, mats)
     sleeve.rotation = Quaternion(-90.0, Vector3.FORWARD)
     AddModel(sleeve, CylinderGeometry(0.028, 0.032, 0.17, 12):ToModel(), mats.chefSleeve, true)
 
-    -- 四根手指指向前方（+X），按压时向下收拢
+    -- 四根手指指向前方（+X），按压时向下收拢；指根加指节，看清是手背
     for i, dz in ipairs({ -0.032, -0.011, 0.011, 0.032 }) do
+        local knuckle = hand:CreateChild("Knuckle" .. i)
+        knuckle.position = Vector3(0.046, 0.014, dz)
+        AddModel(knuckle, SphereGeometry(0.013, 8, 6):ToModel(), mats.handSkin, true)
         local finger = hand:CreateChild("Finger" .. i)
         finger.position = Vector3(0.052, -0.006, dz)
-        finger.rotation = Quaternion(-20.0, Vector3.FORWARD)
+        finger.rotation = Quaternion(-26.0, Vector3.FORWARD)
         local seg = finger:CreateChild("FingerSeg")
-        seg.position = Vector3(0.026, 0.0, 0.0)
+        seg.position = Vector3(0.030, 0.0, 0.0)
         seg.rotation = Quaternion(-90.0, Vector3.FORWARD)
-        AddModel(seg, CylinderGeometry(0.0095, 0.0085, 0.052, 8):ToModel(), mats.handSkin, true)
+        AddModel(seg, CylinderGeometry(0.0095, 0.0085, 0.060, 8):ToModel(), mats.handSkin, true)
         local tip = finger:CreateChild("FingerTip")
-        tip.position = Vector3(0.052, 0.0, 0.0)
+        tip.position = Vector3(0.060, 0.0, 0.0)
         AddModel(tip, SphereGeometry(0.0095, 8, 6):ToModel(), mats.handSkin, true)
         fingerNodes_[i] = finger
     end
