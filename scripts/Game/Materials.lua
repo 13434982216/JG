@@ -148,9 +148,9 @@ function Materials.Create()
     m.pork = Solid(Color(0.46, 0.27, 0.16), 0.0, 0.7)
 
     -- 手打牛肉丸：鲜牛肉 → 捶打成浆 → 挤出的生丸 → 温水里定型
-    m.beefRaw = Solid(Color(0.62, 0.13, 0.11), 0.0, 0.42)
-    m.beefPaste = Solid(Color(0.80, 0.44, 0.40), 0.0, 0.32)
-    m.beefBall = Solid(Color(0.82, 0.66, 0.60), 0.0, 0.46)
+    m.beefRaw = Solid(Color(0.50, 0.07, 0.05), 0.0, 0.42)
+    m.beefPaste = Solid(Color(0.74, 0.34, 0.31), 0.0, 0.32)
+    m.beefBall = Solid(Color(0.78, 0.60, 0.54), 0.0, 0.46)
     m.waterWarm = Material:new()
     m.waterWarm:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
     m.waterWarm:SetShaderParameter("MatDiffColor", Variant(Color(0.72, 0.85, 0.86, 0.42)))

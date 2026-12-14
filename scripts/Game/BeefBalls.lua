@@ -642,7 +642,7 @@ function BeefBalls.Build(root, mats)
 
     -- 两根木槌：木柄 + 横置槌头，绕 Z 轴向下摆
     mallets_ = {}
-    for i, dz in ipairs({ -0.19, 0.19 }) do
+    for i, dz in ipairs({ -0.075, 0.075 }) do
         local pivot = station:CreateChild("BeefMallet" .. i)
         pivot:AddTag("NoStaticMerge")
         pivot.position = Vector3(STATION_X + 0.08, 1.60, BOARD_Z + dz)
@@ -653,7 +653,7 @@ function BeefBalls.Build(root, mats)
         local head = pivot:CreateChild("MalletHead")
         head.position = Vector3(0, -0.35, 0)
         head.rotation = Quaternion(90.0, Vector3.RIGHT)
-        AddModel(head, CylinderGeometry(0.05, 0.05, 0.16, 14):ToModel(), mats.woodDark, true)
+        AddModel(head, CylinderGeometry(0.045, 0.045, 0.11, 14):ToModel(), mats.woodDark, true)
         mallets_[i] = { node = pivot, angle = MALLET_REST, swinging = false, t = 0.0 }
     end
     nextMallet_ = 1
@@ -705,10 +705,6 @@ function BeefBalls.Build(root, mats)
     spoonBowl.position = Vector3(0.0, -0.006, -0.09)
     spoonBowl.scale = Vector3(1.0, 0.35, 1.0)
     AddModel(spoonBowl, SphereGeometry(0.045, 12, 8):ToModel(), mats.stainless, false)
-
-    -- 操作台的食材说明牌
-    U.Box(station, "BeefSign", Vector3(0.02, 0.18, 0.30), mats.accentRed,
-        Vector3(STATION_X - 0.36, 1.13, BOARD_Z + 0.02))
 
     EnsureAudio()
     BeefBalls.Cancel()
