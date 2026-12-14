@@ -1738,6 +1738,11 @@ function Kitchen.ScoopBeefBalls()
     BeefBalls.Scoop()
 end
 
+--- 在旁边的炒锅里翻炒一次
+function Kitchen.StirBeefBalls()
+    BeefBalls.Stir()
+end
+
 --- 手打牛肉丸当前阶段与进度
 ---@return string phase
 ---@return integer filled
@@ -1750,6 +1755,12 @@ end
 ---@return boolean
 function Kitchen.IsBeefScooping()
     return BeefBalls.IsScooping()
+end
+
+--- 进锅/翻炒动画是否正在进行
+---@return boolean
+function Kitchen.IsBeefStirBusy()
+    return BeefBalls.IsStirBusy()
 end
 
 --- 离开操作台：清掉没做完的半成品

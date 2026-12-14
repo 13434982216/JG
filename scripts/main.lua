@@ -231,6 +231,10 @@ local BEEF_FOCUS_PITCH = 24.0
 local BEEF_TOP_POS = Vector3(11.35, 2.75, -2.35)
 local BEEF_TOP_YAW = 90.0
 local BEEF_TOP_PITCH = 90.0
+-- 翻炒阶段：镜头挪到旁边那口炒锅
+local BEEF_STIR_POS = Vector3(10.42, 1.72, -0.66)
+local BEEF_STIR_YAW = 90.0
+local BEEF_STIR_PITCH = 22.0
 -- 离开菜板后自动转向店内（-X，朝前台/玻璃隔断），端着盘子不用再手动转身
 local LEAVE_YAW = 270.0
 local LEAVE_PITCH = -3.0
@@ -737,7 +741,7 @@ function CreateUI()
                     children = {
                         beefStageLabel_,
                         beefHintLabel_,
-                        Txt("挤丸下温水，颗颗弹牙", compact and 10 or 12, P.dim),
+                        Txt("温水定型，热锅翻炒出锅", compact and 10 or 12, P.dim),
                     },
                 },
             }, 12),
@@ -1496,6 +1500,8 @@ function CreateUI()
                         Restaurant.SqueezeBeefBall()
                     elseif phase == "scoop" then
                         Restaurant.ScoopBeefBalls()
+                    elseif phase == "stir" then
+                        Restaurant.StirBeefBalls()
                     end
                 end,
             },
@@ -1940,6 +1946,8 @@ function UpdateBeefUI()
                 beefProgressLabel_:SetText(string.format("%d/%d 挤丸", filled, total))
             elseif phase == "scoop" then
                 beefProgressLabel_:SetText("下温水")
+            elseif phase == "stir" then
+                beefProgressLabel_:SetText(string.format("%d/%d 翻炒", filled, total))
             elseif phase == "done" then
                 beefProgressLabel_:SetText("完成")
             else
@@ -1953,6 +1961,8 @@ function UpdateBeefUI()
                 beefHintLabel_:SetText("手伸向肉浆，挤出圆丸")
             elseif phase == "scoop" then
                 beefHintLabel_:SetText("勺子挖丸，滑进温水定型")
+            elseif phase == "stir" then
+                beefHintLabel_:SetText("倒进旁边炒锅，反复翻炒出锅")
             elseif phase == "done" then
                 beefHintLabel_:SetText("手打牛肉丸做好，可以端走")
             else
@@ -1962,7 +1972,7 @@ function UpdateBeefUI()
     end
 
     local showAction = focusMode_ == "beef"
-        and (phase == "beat" or phase == "squeeze" or phase == "scoop")
+        and (phase == "beat" or phase == "squeeze" or phase == "scoop" or phase == "stir")
     local label = "捶打"
     local disabled = false
     if phase == "squeeze" then
@@ -1973,6 +1983,13 @@ function UpdateBeefUI()
             disabled = true
         else
             label = "下温水"
+        end
+    elseif phase == "stir" then
+        if Restaurant.IsBeefStirBusy() then
+            label = "翻炒中…"
+            disabled = true
+        else
+            label = "翻炒"
         end
     end
     if beefButton_ ~= nil then
@@ -2131,6 +2148,11 @@ function UpdateFocusCamera(dt)
             targetPos = BEEF_TOP_POS
             targetYaw = BEEF_TOP_YAW
             targetPitch = BEEF_TOP_PITCH
+        elseif phase == "stir" then
+            -- 翻炒时看旁边那口炒锅
+            targetPos = BEEF_STIR_POS
+            targetYaw = BEEF_STIR_YAW
+            targetPitch = BEEF_STIR_PITCH
         else
             targetPos = BEEF_FOCUS_POS
             targetYaw = BEEF_FOCUS_YAW

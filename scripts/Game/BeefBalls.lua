@@ -23,6 +23,7 @@ local PHASE_IDLE = "idle"
 local PHASE_BEAT = "beat"
 local PHASE_SQUEEZE = "squeeze"
 local PHASE_SCOOP = "scoop"
+local PHASE_STIR = "stir"
 local PHASE_DONE = "done"
 
 -- 肉堆中心（相对操作台世界坐标）与碎肉活动范围
@@ -53,8 +54,22 @@ local IMPACT_SPOTS = {
 local SCOOP_FLY = 0.34
 local SCOOP_STEP = 0.38
 
+-- 旁边那口炒锅（温水盆靠前台一侧，z=-0.7）：温水定型后倒进来翻炒出锅
+local WOK_X = 11.5
+local WOK_Z = -0.7
+-- 炒锅是上宽下窄的锅形，锅口上沿高度
+local WOK_TOP_Y = 1.222
+-- 翻炒几下算熟
+local STIR_TOTAL = 8
+-- 一次翻炒锅铲扫过锅底的时长
+local STIR_SWEEP = 0.40
+-- 温水里的丸子飞进炒锅的时长与间隔
+local WOK_FLY = 0.44
+local WOK_STEP = 0.07
+
 local TEX_BEEF_MINCE = "image/tex_beef_mince_20261214090452.png"
 local TEX_BEEF_PASTE = "image/tex_beef_paste_20261214090446.png"
+local TEX_BEEF_COOKED = "image/tex_beef_ball_cooked_20261214110420.png"
 
 local DISH_NAME = "牛肉丸"
 local DISH_IMAGE = "image/dish_fill_beef_balls.png"
@@ -72,6 +87,8 @@ local pasteBaseNode_
 local beefRawMat_
 ---@type Material|nil
 local beefPasteMat_
+---@type Material|nil
+local beefCookedMat_
 local pasteApplied_ = false
 ---@type Node[]
 local juiceDrops_ = {}
@@ -138,6 +155,50 @@ local steams_ = {}
 ---@type { t: number, items: BeefScoopItem[], duration: number }|nil
 local scoop_ = nil
 
+--- 炒锅里的一颗丸子和它的锅面基准位置
+---@class BeefWokBall
+---@field node Node
+---@field base Vector3
+---@field angle number
+---@field radius number
+---@field phase number
+---@type BeefWokBall[]
+local wokBalls_ = {}
+
+--- 锅面上的葱花
+---@class BeefWokGarnish
+---@field node Node
+---@field base Vector3
+---@field angle number
+---@field radius number
+---@type BeefWokGarnish[]
+local wokGarnish_ = {}
+
+--- 温水丸子飞进炒锅的过渡
+---@class BeefWokLoadItem
+---@field node Node
+---@field from Vector3
+---@field to Vector3
+---@field start number
+---@field done boolean
+---@type { t: number, items: BeefWokLoadItem[], duration: number }|nil
+local wokLoad_ = nil
+
+---@type Node|nil
+local wokOilNode_
+---@type Node|nil
+local wokSpatulaPivot_
+---@type Node|nil
+local wokGarnishRoot_
+---@type Node|nil
+local wokSteamRoot_
+---@type BeefSteam[]
+local wokSteams_ = {}
+
+local stirCount_ = 0
+local stirAnimT_ = 1.0
+local wokSizzleDone_ = false
+
 local phase_ = PHASE_IDLE
 local beats_ = 0
 local ballsMade_ = 0
@@ -147,12 +208,15 @@ local time_ = 0.0
 local BEAT_SOUND = "audio/sfx/beat_beef.mp3"
 local SQUEEZE_SOUND = "audio/sfx/squeeze_beef_ball.mp3"
 local SPLASH_SOUND = "audio/sfx/beef_ball_water.mp3"
+local STIR_SOUND = "audio/sfx/stir_fry_beef.mp3"
 ---@type Sound|nil
 local beatSound_
 ---@type Sound|nil
 local squeezeSound_
 ---@type Sound|nil
 local splashSound_
+---@type Sound|nil
+local stirSound_
 ---@type SoundSource[]
 local beatSources_ = {}
 local beatSourceIndex_ = 0
@@ -160,6 +224,8 @@ local beatSourceIndex_ = 0
 local squeezeSource_
 ---@type SoundSource|nil
 local splashSource_
+---@type SoundSource|nil
+local stirSource_
 
 ---@param a number
 ---@param b number
@@ -220,6 +286,17 @@ local function BasinBallPos(index)
         BASIN_Z + math.sin(a) * 0.09)
 end
 
+--- 炒锅油面上一颗丸子的基准位置（内外两圈，堆成一小堆）
+---@param index integer
+---@return Vector3
+local function WokBallBase(index)
+    local a = (index - 1) * math.pi * 2.0 / BALL_TOTAL + 0.35
+    local r = (index % 2 == 0) and 0.115 or 0.170
+    return Vector3(WOK_X + math.cos(a) * r,
+        WOK_TOP_Y + 0.038,
+        WOK_Z + math.sin(a) * r)
+end
+
 --- 播放一条一次性音效
 ---@param sound Sound|nil
 ---@param source SoundSource|nil
@@ -240,7 +317,8 @@ local function EnsureAudio()
         beatSound_ = cache:GetResource("Sound", BEAT_SOUND)
         squeezeSound_ = cache:GetResource("Sound", SQUEEZE_SOUND)
         splashSound_ = cache:GetResource("Sound", SPLASH_SOUND)
-        if beatSound_ == nil or squeezeSound_ == nil or splashSound_ == nil then
+        stirSound_ = cache:GetResource("Sound", STIR_SOUND)
+        if beatSound_ == nil or squeezeSound_ == nil or splashSound_ == nil or stirSound_ == nil then
             print("[清馨] 手打牛肉丸音效加载失败")
         end
         for i = 1, 3 do
@@ -260,6 +338,10 @@ local function EnsureAudio()
         splashNode:AddTag("NoStaticMerge")
         splashSource_ = splashNode:CreateComponent("SoundSource")
         if splashSource_ ~= nil then splashSource_.soundType = SOUND_EFFECT end
+        local stirNode = parent:CreateChild("BeefStirAudio")
+        stirNode:AddTag("NoStaticMerge")
+        stirSource_ = stirNode:CreateComponent("SoundSource")
+        if stirSource_ ~= nil then stirSource_.soundType = SOUND_EFFECT end
     end
 end
 
@@ -303,6 +385,38 @@ local function ClearWaterBalls()
         entry.node:Remove()
     end
     waterBalls_ = {}
+end
+
+--- 清空炒锅：进锅动画、锅里的丸子、油面、锅铲、葱花和热气
+local function ClearWok()
+    if wokLoad_ ~= nil then
+        -- 已落锅的丸子已经同时记进 wokBalls_，这里只删还在飞的
+        for _, item in ipairs(wokLoad_.items) do
+            if not item.done then
+                item.node:Remove()
+            end
+        end
+        wokLoad_ = nil
+    end
+    for _, entry in ipairs(wokBalls_) do
+        entry.node:Remove()
+    end
+    wokBalls_ = {}
+    if wokOilNode_ ~= nil then
+        wokOilNode_:SetDeepEnabled(false)
+    end
+    if wokSpatulaPivot_ ~= nil then
+        wokSpatulaPivot_:SetDeepEnabled(false)
+    end
+    if wokGarnishRoot_ ~= nil then
+        wokGarnishRoot_:SetDeepEnabled(false)
+    end
+    if wokSteamRoot_ ~= nil then
+        wokSteamRoot_:SetDeepEnabled(false)
+    end
+    stirCount_ = 0
+    stirAnimT_ = 1.0
+    wokSizzleDone_ = false
 end
 
 --- 复位肉堆：碎肉块回到整块鲜牛肉的位置，全部静止、鲜红
@@ -399,7 +513,7 @@ local function UpdateMeat(dt)
     if meat == nil then
         return
     end
-    if phase_ == PHASE_SCOOP or phase_ == PHASE_DONE then
+    if phase_ == PHASE_SCOOP or phase_ == PHASE_STIR or phase_ == PHASE_DONE then
         meat:SetDeepEnabled(false)
         return
     end
@@ -556,6 +670,7 @@ end
 function BeefBalls.Cancel()
     ClearBoardBalls()
     ClearWaterBalls()
+    ClearWok()
     scoop_ = nil
     phase_ = PHASE_IDLE
     beats_ = 0
@@ -579,6 +694,7 @@ function BeefBalls.Start()
     end
     ClearBoardBalls()
     ClearWaterBalls()
+    ClearWok()
     scoop_ = nil
     phase_ = PHASE_BEAT
     beats_ = 0
@@ -721,6 +837,8 @@ function BeefBalls.GetProgress()
         return phase_, ballsMade_, BALL_TOTAL
     elseif phase_ == PHASE_SCOOP then
         return phase_, ballsMade_, BALL_TOTAL
+    elseif phase_ == PHASE_STIR then
+        return phase_, stirCount_, STIR_TOTAL
     elseif phase_ == PHASE_DONE then
         return phase_, BALL_TOTAL, BALL_TOTAL
     end
@@ -756,6 +874,8 @@ local function PlateBalls()
         return
     end
     local floorY = Tray.FloorTop() + 0.034
+    -- 炒好的丸子表面焦香油亮，和菜品贴图同一套熟丸材质
+    local ballMat = beefCookedMat_ or mats.beefBall
     for i = 1, BALL_TOTAL do
         local col = (i - 1) % 3
         local row = (i - 1) // 3
@@ -763,10 +883,194 @@ local function PlateBalls()
         node:AddTag("NoStaticMerge")
         node:AddTag("NoCollision")
         node.position = Vector3((col - 1) * 0.076, floorY, (row - 0.5) * 0.086)
-        AddModel(node, ballModel, mats.beefBall, false)
+        AddModel(node, ballModel, ballMat, false)
     end
+    -- 面上撒一把葱花，和成品菜图一致
+    ---@type { x: number, z: number }[]
+    local garnishSpots = {
+        { x = -0.10, z = -0.05 }, { x = 0.02, z = 0.03 }, { x = 0.11, z = -0.02 },
+        { x = -0.04, z = 0.09 }, { x = 0.07, z = 0.09 }, { x = -0.09, z = 0.04 },
+    }
+    local garnishModel = ChamferBoxGeometry(0.020, 0.004, 0.011, 0.002):ToModel()
+    for i, spot in ipairs(garnishSpots) do
+        local node = trayNode:CreateChild("BeefGarnish" .. i)
+        node:AddTag("NoStaticMerge")
+        node:AddTag("NoCollision")
+        node.position = Vector3(spot.x, floorY + 0.010, spot.z)
+        node.rotation = Quaternion((i * 47) % 360, Vector3.UP)
+        AddModel(node, garnishModel, mats.foodGreen, false)
+    end
+    -- 丸子已经出锅，清掉锅里的展示
+    ClearWok()
     phase_ = PHASE_DONE
     print("[清馨] 手打牛肉丸已装盘，点「离开」端走")
+end
+
+--- 温水里的丸子定型后倒进旁边炒锅，进入翻炒阶段
+local function StartWokLoad()
+    ---@type BeefWokLoadItem[]
+    local items = {}
+    for i, entry in ipairs(waterBalls_) do
+        items[i] = {
+            node = entry.node,
+            from = entry.node.position,
+            to = WokBallBase(i),
+            start = (i - 1) * WOK_STEP,
+            done = false,
+        }
+    end
+    waterBalls_ = {}
+    wokBalls_ = {}
+    wokLoad_ = {
+        t = 0.0,
+        items = items,
+        duration = (#items > 0) and ((#items - 1) * WOK_STEP + WOK_FLY) or 0.0,
+    }
+    stirCount_ = 0
+    stirAnimT_ = 1.0
+    wokSizzleDone_ = false
+    phase_ = PHASE_STIR
+    if wokOilNode_ ~= nil then
+        wokOilNode_:SetDeepEnabled(true)
+    end
+    if wokGarnishRoot_ ~= nil then
+        wokGarnishRoot_:SetDeepEnabled(true)
+    end
+    if wokSpatulaPivot_ ~= nil then
+        wokSpatulaPivot_:SetDeepEnabled(false)
+    end
+    print("[清馨] 手打牛肉丸：温水定型完成，倒进旁边炒锅")
+end
+
+--- 一次翻炒：锅铲扫过锅底，丸子跟着打转
+---@return boolean
+function BeefBalls.Stir()
+    if phase_ ~= PHASE_STIR or wokLoad_ ~= nil then
+        return false
+    end
+    if stirCount_ >= STIR_TOTAL then
+        return false
+    end
+    stirCount_ = stirCount_ + 1
+    stirAnimT_ = 0.0
+    PlayOneShot(stirSound_, stirSource_, 0.95 + math.random() * 0.1)
+    if stirCount_ >= STIR_TOTAL then
+        print("[清馨] 手打牛肉丸：翻炒出锅")
+    end
+    return true
+end
+
+--- 翻炒过程是否正忙（进锅飞行或锅铲还在扫）
+---@return boolean
+function BeefBalls.IsStirBusy()
+    return wokLoad_ ~= nil or stirAnimT_ < 1.0
+end
+
+--- 推进进锅、翻炒与锅里热气的动画
+---@param dt number
+local function UpdateWok(dt)
+    if wokLoad_ ~= nil then
+        wokLoad_.t = wokLoad_.t + dt
+        local allDone = true
+        for _, item in ipairs(wokLoad_.items) do
+            local u = (wokLoad_.t - item.start) / WOK_FLY
+            if u >= 0.0 and u <= 1.0 then
+                local pos = item.from:Lerp(item.to, Smooth(u))
+                pos = Vector3(pos.x, pos.y + math.sin(u * math.pi) * 0.20, pos.z)
+                item.node.position = pos
+                allDone = false
+            elseif u > 1.0 and not item.done then
+                item.done = true
+                item.node.position = item.to
+                item.node.scale = Vector3(1, 1, 1)
+                local comp = item.node:GetComponent("StaticModel") --[[@as StaticModel]]
+                if comp ~= nil and beefCookedMat_ ~= nil then
+                    comp.material = beefCookedMat_
+                end
+                local dx = item.to.x - WOK_X
+                local dz = item.to.z - WOK_Z
+                wokBalls_[#wokBalls_ + 1] = {
+                    node = item.node,
+                    base = item.to,
+                    angle = math.atan(dz, dx),
+                    radius = math.sqrt(dx * dx + dz * dz),
+                    phase = math.random() * math.pi * 2.0,
+                }
+                if not wokSizzleDone_ then
+                    wokSizzleDone_ = true
+                    PlayOneShot(stirSound_, stirSource_, 0.88)
+                end
+            elseif not item.done then
+                allDone = false
+            end
+        end
+        if allDone and wokLoad_.t >= wokLoad_.duration then
+            wokLoad_ = nil
+            if wokSpatulaPivot_ ~= nil then
+                wokSpatulaPivot_:SetDeepEnabled(true)
+            end
+            print("[清馨] 手打牛肉丸：丸子已入锅，可以翻炒")
+        end
+    end
+
+    -- 锅铲来回扫，丸子被带着在锅底打转
+    if stirAnimT_ < 1.0 then
+        stirAnimT_ = math.min(1.0, stirAnimT_ + dt / STIR_SWEEP)
+        local u = Smooth(stirAnimT_)
+        local sweep = Lerp(-68.0, 68.0, u)
+        if wokSpatulaPivot_ ~= nil then
+            wokSpatulaPivot_.position = Vector3(WOK_X, WOK_TOP_Y + 0.075 - math.sin(u * math.pi) * 0.030, WOK_Z)
+            wokSpatulaPivot_.rotation = Quaternion(sweep, Vector3.UP)
+        end
+        local s = math.sin(u * math.pi)
+        for _, b in ipairs(wokBalls_) do
+            local ang = b.angle + u * 1.9
+            local r = b.radius + 0.022 * s
+            b.node.position = Vector3(WOK_X + math.cos(ang) * r,
+                b.base.y + 0.018 * s * (0.6 + 0.4 * math.sin(b.phase * 3.0)),
+                WOK_Z + math.sin(ang) * r)
+            b.node.rotation = Quaternion(math.deg(ang) * 18.0, Vector3.UP)
+        end
+        for _, g in ipairs(wokGarnish_) do
+            local ang = g.angle + u * 1.9
+            g.node.position = Vector3(WOK_X + math.cos(ang) * g.radius,
+                g.base.y + 0.020 * s,
+                WOK_Z + math.sin(ang) * g.radius)
+        end
+        if stirAnimT_ >= 1.0 then
+            for _, b in ipairs(wokBalls_) do
+                b.node.position = b.base
+                b.node.rotation = Quaternion()
+            end
+            for _, g in ipairs(wokGarnish_) do
+                g.node.position = g.base
+            end
+        end
+    else
+        for _, b in ipairs(wokBalls_) do
+            b.node.position = Vector3(b.base.x, b.base.y + math.sin(time_ * 2.4 + b.phase) * 0.002, b.base.z)
+        end
+    end
+
+    -- 翻炒够了、锅铲收势后出锅装盘
+    if phase_ == PHASE_STIR and wokLoad_ == nil
+        and stirCount_ >= STIR_TOTAL and stirAnimT_ >= 1.0 then
+        PlateBalls()
+    end
+
+    -- 锅里热气
+    if wokSteamRoot_ ~= nil then
+        local show = phase_ == PHASE_STIR
+        if wokSteamRoot_.enabled ~= show then
+            wokSteamRoot_:SetDeepEnabled(show)
+        end
+        for _, steam in ipairs(wokSteams_) do
+            local p = (time_ * steam.speed + steam.phase) % 1.0
+            steam.node.position = Vector3(steam.node.position.x, steam.baseY + p * 0.14, steam.node.position.z)
+            local sc = 0.6 + p * 0.8
+            steam.node.scale = Vector3(sc, sc * 0.7, sc)
+        end
+    end
 end
 
 --- 推进挤丸、下温水动画
@@ -822,13 +1126,13 @@ local function UpdateCooking(dt)
             end
         end
         if scoop_.t >= scoop_.duration + 0.12 then
-            -- 丸子已经全部飞进温水盆，节点仍归水盆动画管理，不能 Remove
+            -- 丸子已经全部飞进温水盆，接下来倒进旁边炒锅翻炒
             boardBalls_ = {}
             scoop_ = nil
             if spoonNode_ ~= nil then
                 spoonNode_:SetDeepEnabled(false)
             end
-            PlateBalls()
+            StartWokLoad()
         end
     end
 end
@@ -840,6 +1144,7 @@ function BeefBalls.Update(dt)
     UpdateMeat(dt)
     UpdateStick(dt)
     UpdateCooking(dt)
+    UpdateWok(dt)
 
     -- 温水里的丸子轻轻起伏
     for _, ball in ipairs(waterBalls_) do
@@ -894,6 +1199,11 @@ function BeefBalls.Build(root, mats)
     if beefPasteMat_ ~= nil then
         -- 肉浆偏粉红一点，别像白面团
         beefPasteMat_:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.80, 0.78)))
+    end
+    -- 熟丸：翻炒后焦香油亮的表面
+    beefCookedMat_ = BeefTexturedMaterial(TEX_BEEF_COOKED, 0.38)
+    if beefCookedMat_ ~= nil then
+        beefCookedMat_:SetShaderParameter("MatSpecColor", Variant(Color(0.55, 0.48, 0.42, 1.0)))
     end
 
     -- 碎肉块：三种不规则肉粒模型，拼成一整块鲜牛肉
@@ -1013,14 +1323,14 @@ function BeefBalls.Build(root, mats)
 
     -- 捶打时溅到砧板上的肉汁点
     juiceDrops_ = {}
-    ---@type number[][]
+    ---@type { x: number, z: number }[]
     local dropSpots = {
-        { 11.36, -2.50 }, { 11.70, -2.52 }, { 11.31, -2.29 },
-        { 11.74, -2.19 }, { 11.44, -2.55 }, { 11.62, -2.12 },
+        { x = 11.36, z = -2.50 }, { x = 11.70, z = -2.52 }, { x = 11.31, z = -2.29 },
+        { x = 11.74, z = -2.19 }, { x = 11.44, z = -2.55 }, { x = 11.62, z = -2.12 },
     }
     for i, spot in ipairs(dropSpots) do
         local node = station:CreateChild("BeefJuice" .. i)
-        node.position = Vector3(spot[1], BOARD_TOP_Y + 0.004, spot[2])
+        node.position = Vector3(spot.x, BOARD_TOP_Y + 0.004, spot.z)
         node.scale = Vector3(1, 0.18, 1)
         AddModel(node, SphereGeometry(0.022, 10, 8):ToModel(), beefRawMat_ or mats.beefRaw, false)
         node.enabled = false
@@ -1059,6 +1369,69 @@ function BeefBalls.Build(root, mats)
             baseY = 1.10,
             phase = (i - 1) * 0.33,
             speed = 0.22 + i * 0.03,
+        }
+    end
+
+    -- 旁边的炒锅：油面、锅铲、葱花、热气，温水定型后把丸子倒进来翻炒
+    local oilNode = station:CreateChild("WokOil")
+    oilNode:AddTag("NoStaticMerge")
+    oilNode.position = Vector3(WOK_X, WOK_TOP_Y + 0.004, WOK_Z)
+    AddModel(oilNode, CylinderGeometry(0.315, 0.315, 0.010, 28):ToModel(), mats.braiseSauce, false)
+    oilNode:SetDeepEnabled(false)
+    wokOilNode_ = oilNode
+
+    -- 锅铲：以锅心为轴，来回扫过锅底
+    local spatulaPivot = station:CreateChild("WokSpatulaPivot")
+    spatulaPivot:AddTag("NoStaticMerge")
+    spatulaPivot.position = Vector3(WOK_X, WOK_TOP_Y + 0.075, WOK_Z)
+    spatulaPivot:SetDeepEnabled(false)
+    wokSpatulaPivot_ = spatulaPivot
+    local spatulaHandle = spatulaPivot:CreateChild("WokSpatulaHandle")
+    spatulaHandle.position = Vector3(0.22, 0.030, 0.0)
+    AddModel(spatulaHandle, ChamferBoxGeometry(0.17, 0.022, 0.016, 0.003):ToModel(), mats.woodLight, false)
+    local spatulaBlade = spatulaPivot:CreateChild("WokSpatulaBlade")
+    spatulaBlade.position = Vector3(0.13, -0.004, 0.0)
+    AddModel(spatulaBlade, ChamferBoxGeometry(0.11, 0.012, 0.075, 0.003):ToModel(), mats.stainless, false)
+
+    -- 锅面上的葱花，翻炒时跟着打转
+    local garnishRoot = station:CreateChild("WokGarnish")
+    garnishRoot:AddTag("NoStaticMerge")
+    garnishRoot:SetDeepEnabled(false)
+    wokGarnishRoot_ = garnishRoot
+    wokGarnish_ = {}
+    local scallionModel = ChamferBoxGeometry(0.020, 0.005, 0.011, 0.002):ToModel()
+    for i = 1, 12 do
+        local a = math.random() * math.pi * 2.0
+        local r = 0.05 + math.sqrt(math.random()) * 0.24
+        local base = Vector3(WOK_X + math.cos(a) * r, WOK_TOP_Y + 0.011, WOK_Z + math.sin(a) * r)
+        local node = garnishRoot:CreateChild("WokScallion" .. i)
+        node:AddTag("NoStaticMerge")
+        node.position = base
+        node.rotation = Quaternion(math.random() * 360.0, Vector3.UP)
+        AddModel(node, scallionModel, mats.foodGreen, false)
+        wokGarnish_[i] = { node = node, base = base, angle = a, radius = r }
+    end
+
+    -- 锅里热气
+    local steamRoot = station:CreateChild("WokSteamRoot")
+    steamRoot:AddTag("NoStaticMerge")
+    steamRoot:SetDeepEnabled(false)
+    wokSteamRoot_ = steamRoot
+    wokSteams_ = {}
+    for i = 1, 3 do
+        local a = (i - 1) * math.pi * 2.0 / 3.0
+        local node = steamRoot:CreateChild("WokSteam" .. i)
+        node:AddTag("NoStaticMerge")
+        node.position = Vector3(WOK_X + math.cos(a) * 0.08, WOK_TOP_Y + 0.06, WOK_Z + math.sin(a) * 0.08)
+        local comp = node:CreateComponent("StaticModel")
+        comp.model = SphereGeometry(0.05, 10, 8):ToModel()
+        comp.material = mats.steam
+        comp.castShadows = false
+        wokSteams_[#wokSteams_ + 1] = {
+            node = node,
+            baseY = WOK_TOP_Y + 0.05,
+            phase = (i - 1) * 0.30,
+            speed = 0.30 + i * 0.04,
         }
     end
 
