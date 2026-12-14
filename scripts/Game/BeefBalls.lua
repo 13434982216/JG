@@ -337,7 +337,7 @@ function BeefBalls.Cancel()
     squash_ = 0.0
     bulge_ = 0.0
     if spoonNode_ ~= nil then
-        spoonNode_.enabled = false
+        spoonNode_:SetDeepEnabled(false)
     end
     ResetBeefBlock()
 end
@@ -454,7 +454,7 @@ function BeefBalls.Scoop()
         duration = (#items - 1) * SCOOP_STEP + SCOOP_FLY,
     }
     if spoonNode_ ~= nil then
-        spoonNode_.enabled = true
+        spoonNode_:SetDeepEnabled(true)
     end
     print("[清馨] 手打牛肉丸：下温水")
     return true
@@ -597,7 +597,7 @@ local function UpdateHand(dt)
         return
     end
     local show = phase_ == PHASE_SQUEEZE
-    hand.enabled = show
+    hand:SetDeepEnabled(show)
     if not show then
         handPressT_ = 1.0
         return
@@ -655,10 +655,10 @@ local function UpdateCooking(dt)
         end
         if spoonNode_ ~= nil then
             if activeSpoon ~= nil then
-                spoonNode_.enabled = true
+                spoonNode_:SetDeepEnabled(true)
                 spoonNode_.position = activeSpoon
             else
-                spoonNode_.enabled = false
+                spoonNode_:SetDeepEnabled(false)
             end
         end
         if scoop_.t >= scoop_.duration + 0.12 then
@@ -666,7 +666,7 @@ local function UpdateCooking(dt)
             boardBalls_ = {}
             scoop_ = nil
             if spoonNode_ ~= nil then
-                spoonNode_.enabled = false
+                spoonNode_:SetDeepEnabled(false)
             end
             PlateBalls()
         end
@@ -808,7 +808,7 @@ function BeefBalls.Build(root, mats)
     -- 勺子：平时收在盆边，挖丸子时出现
     local spoon = station:CreateChild("BeefSpoon")
     spoon:AddTag("NoStaticMerge")
-    spoon.enabled = false
+    spoon:SetDeepEnabled(false)
     spoonNode_ = spoon
     local spoonHandle = spoon:CreateChild("SpoonHandle")
     spoonHandle.position = Vector3(0.0, 0.02, 0.0)
@@ -821,7 +821,7 @@ function BeefBalls.Build(root, mats)
     -- 挤丸的手：手掌 + 四指 + 拇指 + 白色厨师袖口，从玩家方向伸过来
     local hand = station:CreateChild("BeefHand")
     hand:AddTag("NoStaticMerge")
-    hand.enabled = false
+    hand:SetDeepEnabled(false)
     hand.position = Vector3(HAND_REST_X, HAND_REST_Y, HAND_REST_Z)
     handNode_ = hand
     fingerNodes_ = {}
