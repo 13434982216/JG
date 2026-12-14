@@ -686,7 +686,7 @@ function CreateUI()
     chopPanelVisible_ = false
     chopLabelFilled_ = -1
 
-    -- ===== 手打牛肉丸：捶打 → 挤丸 → 下温水 =====
+    -- ===== 手打牛肉丸：捶打 → 挤丸 → 下温水 → 炒锅翻炒 =====
     local beefPipChildren = {}
     beefPips_ = {}
     for i = 1, BEEF_PIP_COUNT do
@@ -1985,7 +1985,10 @@ function UpdateBeefUI()
             label = "下温水"
         end
     elseif phase == "stir" then
-        if Restaurant.IsBeefStirBusy() then
+        if Restaurant.IsBeefWokLoading() then
+            label = "入锅…"
+            disabled = true
+        elseif Restaurant.IsBeefStirBusy() then
             label = "翻炒中…"
             disabled = true
         else

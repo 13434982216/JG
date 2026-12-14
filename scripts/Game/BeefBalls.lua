@@ -1,4 +1,4 @@
--- 手打牛肉丸操作台：一根木棍上下捶打，碎肉块在落点被砸散、压扁，逐渐打成肉泥 → 挤丸 → 下温水
+-- 手打牛肉丸操作台：一根木棍上下捶打，碎肉块在落点被砸散、压扁，逐渐打成肉泥 → 挤丸 → 下温水 → 旁边炒锅翻炒出锅
 local U = require("Game.Util")
 local Tray = require("Game.Tray")
 
@@ -291,9 +291,9 @@ end
 ---@return Vector3
 local function WokBallBase(index)
     local a = (index - 1) * math.pi * 2.0 / BALL_TOTAL + 0.35
-    local r = (index % 2 == 0) and 0.115 or 0.170
+    local r = (index % 2 == 0) and 0.100 or 0.155
     return Vector3(WOK_X + math.cos(a) * r,
-        WOK_TOP_Y + 0.038,
+        WOK_TOP_Y + 0.040,
         WOK_Z + math.sin(a) * r)
 end
 
@@ -873,30 +873,46 @@ local function PlateBalls()
         print("[清馨] 手打牛肉丸装盘失败：餐盘被占用")
         return
     end
-    local floorY = Tray.FloorTop() + 0.034
     -- 炒好的丸子表面焦香油亮，和菜品贴图同一套熟丸材质
     local ballMat = beefCookedMat_ or mats.beefBall
+    local floorTop = Tray.FloorTop()
+    local ballScale = 1.5
+    local ballR = 0.036 * ballScale
+    local bottomY = floorTop + ballR
+    -- 底层 6 颗铺满盘底，上层再压 3 颗，堆成一小山
     for i = 1, BALL_TOTAL do
         local col = (i - 1) % 3
         local row = (i - 1) // 3
         local node = trayNode:CreateChild("BeefBall" .. i)
         node:AddTag("NoStaticMerge")
         node:AddTag("NoCollision")
-        node.position = Vector3((col - 1) * 0.076, floorY, (row - 0.5) * 0.086)
+        node.position = Vector3((col - 1) * 0.118, bottomY, (row - 0.5) * 0.115)
+        node.scale = Vector3(ballScale, ballScale, ballScale)
+        node.rotation = Quaternion((i * 61) % 360, Vector3.UP)
+        AddModel(node, ballModel, ballMat, false)
+    end
+    for i = 1, 3 do
+        local node = trayNode:CreateChild("BeefBallTop" .. i)
+        node:AddTag("NoStaticMerge")
+        node:AddTag("NoCollision")
+        node.position = Vector3((i - 2) * 0.112, bottomY + 0.078, (i % 2 == 0) and 0.030 or -0.028)
+        node.scale = Vector3(1.38, 1.38, 1.38)
+        node.rotation = Quaternion((i * 83) % 360, Vector3.UP)
         AddModel(node, ballModel, ballMat, false)
     end
     -- 面上撒一把葱花，和成品菜图一致
-    ---@type { x: number, z: number }[]
+    ---@type { x: number, y: number, z: number }[]
     local garnishSpots = {
-        { x = -0.10, z = -0.05 }, { x = 0.02, z = 0.03 }, { x = 0.11, z = -0.02 },
-        { x = -0.04, z = 0.09 }, { x = 0.07, z = 0.09 }, { x = -0.09, z = 0.04 },
+        { x = -0.08, y = 0.155, z = -0.03 }, { x = 0.03, y = 0.185, z = 0.02 },
+        { x = 0.13, y = 0.115, z = -0.04 }, { x = -0.03, y = 0.125, z = 0.08 },
+        { x = 0.07, y = 0.195, z = -0.02 }, { x = -0.13, y = 0.110, z = 0.03 },
     }
-    local garnishModel = ChamferBoxGeometry(0.020, 0.004, 0.011, 0.002):ToModel()
+    local garnishModel = ChamferBoxGeometry(0.024, 0.005, 0.013, 0.002):ToModel()
     for i, spot in ipairs(garnishSpots) do
         local node = trayNode:CreateChild("BeefGarnish" .. i)
         node:AddTag("NoStaticMerge")
         node:AddTag("NoCollision")
-        node.position = Vector3(spot.x, floorY + 0.010, spot.z)
+        node.position = Vector3(spot.x, floorTop + spot.y, spot.z)
         node.rotation = Quaternion((i * 47) % 360, Vector3.UP)
         AddModel(node, garnishModel, mats.foodGreen, false)
     end
@@ -960,6 +976,12 @@ function BeefBalls.Stir()
     return true
 end
 
+--- 丸子是否正在飞进炒锅
+---@return boolean
+function BeefBalls.IsWokLoading()
+    return wokLoad_ ~= nil
+end
+
 --- 翻炒过程是否正忙（进锅飞行或锅铲还在扫）
 ---@return boolean
 function BeefBalls.IsStirBusy()
@@ -982,7 +1004,8 @@ local function UpdateWok(dt)
             elseif u > 1.0 and not item.done then
                 item.done = true
                 item.node.position = item.to
-                item.node.scale = Vector3(1, 1, 1)
+                -- 锅里展示的丸子放大一点，和菜品图的丸子比例接近
+                item.node.scale = Vector3(1.35, 1.35, 1.35)
                 local comp = item.node:GetComponent("StaticModel") --[[@as StaticModel]]
                 if comp ~= nil and beefCookedMat_ ~= nil then
                     comp.material = beefCookedMat_
@@ -1373,10 +1396,16 @@ function BeefBalls.Build(root, mats)
     end
 
     -- 旁边的炒锅：油面、锅铲、葱花、热气，温水定型后把丸子倒进来翻炒
+    local stirOilMat = Material:new()
+    stirOilMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"))
+    stirOilMat:SetShaderParameter("MatDiffColor", Variant(Color(0.24, 0.10, 0.04)))
+    stirOilMat:SetShaderParameter("MatSpecColor", Variant(Color(0.90, 0.75, 0.50, 1.0)))
+    stirOilMat:SetShaderParameter("Metallic", Variant(0.0))
+    stirOilMat:SetShaderParameter("Roughness", Variant(0.16))
     local oilNode = station:CreateChild("WokOil")
     oilNode:AddTag("NoStaticMerge")
     oilNode.position = Vector3(WOK_X, WOK_TOP_Y + 0.004, WOK_Z)
-    AddModel(oilNode, CylinderGeometry(0.315, 0.315, 0.010, 28):ToModel(), mats.braiseSauce, false)
+    AddModel(oilNode, CylinderGeometry(0.300, 0.300, 0.010, 28):ToModel(), stirOilMat, false)
     oilNode:SetDeepEnabled(false)
     wokOilNode_ = oilNode
 

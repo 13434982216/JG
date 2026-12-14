@@ -166,6 +166,12 @@ function Restaurant.IsBeefScooping()
     return Kitchen.IsBeefScooping()
 end
 
+--- 丸子是否正在飞进炒锅
+---@return boolean
+function Restaurant.IsBeefWokLoading()
+    return Kitchen.IsBeefWokLoading()
+end
+
 --- 进锅/翻炒动画是否正在进行
 ---@return boolean
 function Restaurant.IsBeefStirBusy()
