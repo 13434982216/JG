@@ -31,8 +31,8 @@ local SCOOP_FLY = 0.34
 local SCOOP_STEP = 0.38
 
 -- 挤丸的手：从玩家方向伸过来，按到肉浆上再收回
-local HAND_REST_X, HAND_REST_Y, HAND_REST_Z = 11.16, 1.32, -2.16
-local HAND_PRESS_X, HAND_PRESS_Y, HAND_PRESS_Z = 11.44, 1.12, -2.33
+local HAND_REST_X, HAND_REST_Y, HAND_REST_Z = 11.22, 1.34, -2.28
+local HAND_PRESS_X, HAND_PRESS_Y, HAND_PRESS_Z = 11.46, 1.13, -2.36
 local HAND_PRESS_TIME = 0.34
 
 local DISH_NAME = "牛肉丸"
@@ -583,6 +583,8 @@ local function UpdateBeefVisual()
         colorT = 0.0
     end
     mat:SetShaderParameter("MatDiffColor", Variant(BeefColorAt(colorT)))
+    -- 越打越湿：粗糙度随手打程度略微降低
+    mat:SetShaderParameter("Roughness", Variant(0.42 - 0.12 * colorT))
     -- 汁水点随捶打逐渐溅到砧板上
     for i, drop in ipairs(juiceDrops_) do
         drop.enabled = phase_ == PHASE_BEAT and beats_ >= i * 2
@@ -832,12 +834,12 @@ function BeefBalls.Build(root, mats)
     local wrist = hand:CreateChild("HandWrist")
     wrist.position = Vector3(-0.075, 0.0, 0.0)
     wrist.rotation = Quaternion(-90.0, Vector3.FORWARD)
-    AddModel(wrist, CylinderGeometry(0.026, 0.030, 0.10, 12):ToModel(), mats.handSkin, true)
+    AddModel(wrist, CylinderGeometry(0.024, 0.028, 0.10, 12):ToModel(), mats.handSkin, true)
 
     local sleeve = hand:CreateChild("HandSleeve")
-    sleeve.position = Vector3(-0.21, 0.0, 0.0)
+    sleeve.position = Vector3(-0.20, 0.0, 0.0)
     sleeve.rotation = Quaternion(-90.0, Vector3.FORWARD)
-    AddModel(sleeve, CylinderGeometry(0.033, 0.038, 0.20, 12):ToModel(), mats.chefSleeve, true)
+    AddModel(sleeve, CylinderGeometry(0.028, 0.032, 0.17, 12):ToModel(), mats.chefSleeve, true)
 
     -- 四根手指指向前方（+X），按压时向下收拢
     for i, dz in ipairs({ -0.032, -0.011, 0.011, 0.032 }) do

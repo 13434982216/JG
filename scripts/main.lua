@@ -224,9 +224,9 @@ local FOCUS_POS = Vector3(10.95, 1.40, 3.86)
 local FOCUS_YAW = 90.0
 local FOCUS_PITCH = 30.0
 -- 手打牛肉丸操作台的自动镜头：同时看到砧板与温水盆
-local BEEF_FOCUS_POS = Vector3(10.62, 1.50, -1.92)
+local BEEF_FOCUS_POS = Vector3(10.28, 1.64, -1.98)
 local BEEF_FOCUS_YAW = 90.0
-local BEEF_FOCUS_PITCH = 28.0
+local BEEF_FOCUS_PITCH = 24.0
 -- 捶打阶段：正俯视对准菜板
 local BEEF_TOP_POS = Vector3(11.5, 2.35, -2.35)
 local BEEF_TOP_YAW = 90.0
