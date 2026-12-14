@@ -904,9 +904,9 @@ function BeefBalls.Build(root, mats)
     ---@field rmin number
     ---@type BeefLayer[]
     local layers = {
-        { count = 16, y = 0.045, spread = 0.135, rmin = 0.020 },
-        { count = 12, y = 0.105, spread = 0.105, rmin = 0.010 },
-        { count = 9, y = 0.162, spread = 0.075, rmin = 0.000 },
+        { count = 22, y = 0.045, spread = 0.150, rmin = 0.020 },
+        { count = 16, y = 0.108, spread = 0.118, rmin = 0.010 },
+        { count = 12, y = 0.168, spread = 0.082, rmin = 0.000 },
     }
     local chunkIndex = 0
     for _, layer in ipairs(layers) do
