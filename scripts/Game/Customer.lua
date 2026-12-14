@@ -322,6 +322,7 @@ local BACK_HALF_ANGLE = 45.0
 ---@field pathIndex integer
 ---@field slot integer
 ---@field state string -- "walking" | "ordering" | "waiting" | "to_seat" | "sitting" | "leaving"
+---@field queued boolean -- 是否已站到队列位置（到队后才开始消耗耐心）
 ---@field patience number -- 剩余耐心 0..1
 ---@field blockKey string
 ---@field done boolean
@@ -484,6 +485,7 @@ local function SpawnUnit(slot)
         pathIndex = 1,
         slot = slot,
         state = "walking",
+        queued = false,
         patience = 1.0,
         blockKey = blockKey,
         done = false,
@@ -643,6 +645,8 @@ local function FinishWalk(u)
         print("[清馨] 顾客把餐盘放到桌上，开始用餐")
         return
     end
+    -- 站进队列后才开始消耗耐心；入场走路和补位前不算等待
+    u.queued = true
     u.state = (u.slot == 1) and "ordering" or "waiting"
     if u.slot == 1 then
         print("[清馨] 队首顾客走到收银台，开始点菜")
@@ -980,10 +984,10 @@ function Customer.Update(cameraNode, dt)
         UpdateUnit(u, cameraNode, dt)
     end
 
-    -- 耐心随时间消耗：排队越久越没耐心，耗尽后生气离店
+    -- 耐心随时间消耗：站到队列位置后越等越没耐心，耗尽后生气离店
     for slot = #QUEUE, 1, -1 do
         local u = units_[slot]
-        if u ~= nil then
+        if u ~= nil and u.queued then
             u.patience = u.patience - dt / PATIENCE_SECONDS
             if u.patience <= 0.0 then
                 u.patience = 0.0
