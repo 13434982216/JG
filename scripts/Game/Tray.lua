@@ -446,6 +446,16 @@ function Tray.Grab()
     return true
 end
 
+--- 把菜板上装好切块的盘子挪到暂存位（继续勾下一只时用，不端起）。
+--- 盘子仍归菜板这一批，点「离开」时才端走。
+---@param pos Vector3
+function Tray.MoveOnBoard(pos)
+    if state_ ~= STATE_BOARD or tray_ == nil then
+        return
+    end
+    tray_.position = pos
+end
+
 --- 找一个够得着的槽位：优先空槽，其次已有猪脚盘（合并）；
 --- 展示菜盘只做陈列，不能被玩家的盘子覆盖
 ---@param pos Vector3

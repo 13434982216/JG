@@ -711,13 +711,9 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
     return node
 end
 
---- 是否还能再勾一只猪脚（锅里还有、且没有正在勾取的）
+--- 是否还能再勾一只猪脚（锅里还有、且没有正在勾取或停在案板上的）
 ---@return boolean
 function BraisedPork.CanHook()
-    -- 菜板上还有剁好的切块时不再勾新猪脚：等玩家点「离开」装盘后再勾
-    if BraisedPork.ChoppedPieceCount() > 0 then
-        return false
-    end
     local hasPot = false
     for _, e in ipairs(trotters_) do
         if e.state == "moving" or e.state == "board" then
@@ -756,7 +752,7 @@ function BraisedPork.ChoppedPieceCount()
     return count
 end
 
---- 把菜板上剁好的切块收进餐盘
+--- 把菜板上剁好的切块收进餐盘。盘里已有上一只的切块时，两批一起重新铺网格。
 ---@param trayNode Node
 function BraisedPork.PlatePieces(trayNode)
     if trayNode == nil or hookParent_ == nil then
@@ -767,6 +763,13 @@ function BraisedPork.PlatePieces(trayNode)
     settlePieces_ = {}
     ---@type Node[]
     local pieces = {}
+    -- 盘里已有的切块（上一只剁好的）也要一起重新铺
+    for i = 0, trayNode.numChildren - 1 do
+        local child = trayNode:GetChild(i)
+        if child.name:sub(1, 12) == "ChoppedPiece" then
+            pieces[#pieces + 1] = child
+        end
+    end
     for i = 0, root.numChildren - 1 do
         local child = root:GetChild(i)
         if child.name:sub(1, 12) == "ChoppedPiece" then

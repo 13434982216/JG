@@ -22,6 +22,9 @@ local COUNTER_NEAR_DIST = 2.4
 -- 菜板上表面与猪脚整体缩放（贴板高度由 BraisedPork 按实际网格算）
 local BOARD_TOP_Y = 1.010
 local BOARD_TRAY_Y = 1.010
+-- 继续剁下一只时，上一只的餐盘暂存在后墙台面（炒锅与炖锅之间）；盘心贴台面上表面
+local TRAY_STAGE_Y = 0.962
+local TRAY_STAGE_Z = 1.60
 local TROTTER_SCALE = 1.1
 local BOARD_OFFSETS = { 0.0, -0.09, 0.09, -0.18, 0.18 }
 ---@type integer
@@ -888,8 +891,8 @@ local function BuildEquipment(root, mats, atlas)
     U.Box(root, "PrepFaucetSpout", Vector3(0.32, 0.05, 0.05), mats.stainless, Vector3(11.7, 1.4, prepSinkZ))
     U.Box(root, "PrepFaucetNozzle", Vector3(0.05, 0.12, 0.05), mats.stainless, Vector3(11.55, 1.33, prepSinkZ))
 
-    -- 灶台边的放料夹子（插在不锈钢筒里）
-    local tongsX, tongsZ = 11.3, 1.45
+    -- 灶台边的放料夹子（插在不锈钢筒里）；靠前摆，给暂存的餐盘留出台面
+    local tongsX, tongsZ = 11.3, 1.15
     local tongsHolder = root:CreateChild("TongsHolder")
     tongsHolder.position = Vector3(tongsX, 1.06, tongsZ)
     local tongsHolderModel = tongsHolder:CreateComponent("StaticModel")
@@ -1610,13 +1613,18 @@ function Kitchen.HookTrotter()
     if not Kitchen.CanHookTrotter() then
         return
     end
+    -- 上一只已经剁好的切块先装盘、把盘子挪到台面暂存位，空出菜板放新猪脚。
+    -- 盘子不端起，玩家点「离开」时才端走。
+    if BraisedPork.ChoppedPieceCount() > 0 then
+        Kitchen.PlateTrotter()
+        Tray.MoveOnBoard(Vector3(BACK_X, TRAY_STAGE_Y, TRAY_STAGE_Z))
+    end
     local index = boardPlaced_ + 1
     local offset = BOARD_OFFSETS[math.min(index, #BOARD_OFFSETS)] or 0.0
     -- 猪脚以切口端为轴心，pivot 放在菜板中心偏 -Z 半个身位，整只正好居中
     local target = Vector3(BACK_X + offset, BraisedPork.RestY(BOARD_TOP_Y, TROTTER_SCALE), BOARD_Z - 0.160)
     if BraisedPork.HookNext(target, Quaternion(90, Vector3.RIGHT)) then
         boardPlaced_ = boardPlaced_ + 1
-        -- 剁切阶段切块留在菜板上，点「离开」时才装盘
     end
 end
 
