@@ -33,15 +33,14 @@ local MEAT_DAMP = 4.0
 local IMPACT_RADIUS = 0.18
 local IMPACT_STRENGTH = 1.6
 
--- 一根木棍：棍头落在肉上，握把朝玩家一侧，上下垂直捶打
-local STICK_SPOT_X = 11.55
-local STICK_SPOT_Z = BOARD_Z
-local STICK_REST_Y = 1.26
-local STICK_LIFT_Y = 1.46
-local STICK_STRIKE_Y = 1.13
-local STICK_SWING = 0.30
-local STICK_LIFT_END = 0.10
-local STICK_STRIKE_END = 0.17
+-- 一根木棍：握把在玩家一侧，棍身斜向上举起，靠手腕抡下来砸肉（像挥警棍）
+local STICK_PIVOT_X = 11.18
+local STICK_PIVOT_Y = 1.45
+local STICK_LENGTH = 0.48
+local STICK_REST_ANGLE = -55.0
+local STICK_STRIKE_ANGLE = -120.0
+local STICK_SWING = 0.36
+local STICK_STRIKE_END = 0.13
 -- 落点在小范围内轮换，打得更像在“剁肉”
 ---@type number[][]
 local IMPACT_SPOTS = {
@@ -98,8 +97,8 @@ local stickNode_
 local stickSwingT_ = 1.0
 local stickImpactApplied_ = false
 local stickShown_ = false
-local stickTargetX_ = STICK_SPOT_X
-local stickTargetZ_ = STICK_SPOT_Z
+local stickTargetX_ = STICK_PIVOT_X
+local stickTargetZ_ = BOARD_Z
 local impactIndex_ = 0
 local pasteBaseShown_ = false
 
@@ -509,7 +508,13 @@ local function UpdateMeat(dt)
     end
 end
 
---- 木棍上下捶打：抬起 → 落下 → 回位
+--- 棍头在世界里的落点 x（按挥下的角度算）
+---@return number
+local function StickImpactX()
+    return stickTargetX_ + STICK_LENGTH * math.sin(math.rad(-STICK_STRIKE_ANGLE))
+end
+
+--- 木棍像挥警棍：棍身从玩家一侧斜向上举起，抡下来砸在肉上再抬回去
 ---@param dt number
 local function UpdateStick(dt)
     local stick = stickNode_
@@ -525,26 +530,24 @@ local function UpdateStick(dt)
         return
     end
 
-    local y = STICK_REST_Y
+    local angle = STICK_REST_ANGLE
     if stickSwingT_ < 1.0 then
         stickSwingT_ = math.min(1.0, stickSwingT_ + dt / STICK_SWING)
         local t = stickSwingT_ * STICK_SWING
-        if t < STICK_LIFT_END then
-            y = Lerp(STICK_REST_Y, STICK_LIFT_Y, Smooth(t / STICK_LIFT_END))
-        elseif t < STICK_STRIKE_END then
-            local u = (t - STICK_LIFT_END) / (STICK_STRIKE_END - STICK_LIFT_END)
-            y = Lerp(STICK_LIFT_Y, STICK_STRIKE_Y, Smooth(u))
-            if t >= STICK_STRIKE_END - 0.001 and not stickImpactApplied_ then
+        if t < STICK_STRIKE_END then
+            angle = Lerp(STICK_REST_ANGLE, STICK_STRIKE_ANGLE, Smooth(t / STICK_STRIKE_END))
+        else
+            angle = Lerp(STICK_STRIKE_ANGLE, STICK_REST_ANGLE,
+                Smooth((t - STICK_STRIKE_END) / (STICK_SWING - STICK_STRIKE_END)))
+            if not stickImpactApplied_ then
                 stickImpactApplied_ = true
-                ApplyImpact(stickTargetX_, stickTargetZ_)
+                ApplyImpact(StickImpactX(), stickTargetZ_)
                 PlayBeatSound()
             end
-        else
-            local u = (t - STICK_STRIKE_END) / (STICK_SWING - STICK_STRIKE_END)
-            y = Lerp(STICK_STRIKE_Y, STICK_REST_Y, Smooth(u))
         end
     end
-    stick.position = Vector3(stickTargetX_, y, stickTargetZ_)
+    stick.position = Vector3(stickTargetX_, STICK_PIVOT_Y, stickTargetZ_)
+    stick.rotation = Quaternion(math.rad(angle), Vector3.FORWARD)
 end
 
 --- 取消/收尾：清掉场内所有半成品，回到待机状态
@@ -558,8 +561,8 @@ function BeefBalls.Cancel()
     stickSwingT_ = 1.0
     stickImpactApplied_ = false
     impactIndex_ = 0
-    stickTargetX_ = STICK_SPOT_X
-    stickTargetZ_ = STICK_SPOT_Z
+    stickTargetX_ = STICK_PIVOT_X
+    stickTargetZ_ = BOARD_Z
     if spoonNode_ ~= nil then
         spoonNode_:SetDeepEnabled(false)
     end
@@ -581,8 +584,8 @@ function BeefBalls.Start()
     stickSwingT_ = 1.0
     stickImpactApplied_ = false
     impactIndex_ = 0
-    stickTargetX_ = STICK_SPOT_X
-    stickTargetZ_ = STICK_SPOT_Z
+    stickTargetX_ = STICK_PIVOT_X
+    stickTargetZ_ = BOARD_Z
     ResetMeat()
     print("[清馨] 手打牛肉丸：开始捶打")
     return true
@@ -613,15 +616,15 @@ function BeefBalls.Beat()
     -- 上一棍还没落下就再次敲：先把上一击结算，保证每次都砸到肉
     if stickSwingT_ < (STICK_STRIKE_END / STICK_SWING) and not stickImpactApplied_ then
         stickImpactApplied_ = true
-        ApplyImpact(stickTargetX_, stickTargetZ_)
+        ApplyImpact(StickImpactX(), stickTargetZ_)
         PlayBeatSound()
     end
 
     beats_ = beats_ + 1
     impactIndex_ = impactIndex_ + 1
     local spot = IMPACT_SPOTS[(impactIndex_ - 1) % #IMPACT_SPOTS + 1]
-    stickTargetX_ = STICK_SPOT_X + spot[1]
-    stickTargetZ_ = STICK_SPOT_Z + spot[2]
+    stickTargetX_ = STICK_PIVOT_X + spot[1]
+    stickTargetZ_ = BOARD_Z + spot[2]
     stickSwingT_ = 0.0
     stickImpactApplied_ = false
 
@@ -633,7 +636,7 @@ function BeefBalls.Beat()
         -- 最后一棍立刻结算，随后进入挤丸
         if not stickImpactApplied_ then
             stickImpactApplied_ = true
-            ApplyImpact(stickTargetX_, stickTargetZ_)
+            ApplyImpact(StickImpactX(), stickTargetZ_)
             PlayBeatSound()
         end
         phase_ = PHASE_SQUEEZE
@@ -988,23 +991,23 @@ function BeefBalls.Build(root, mats)
     AddModel(baseNode, baseModel, beefPasteMat_ or rawMat, true)
     pasteBaseNode_ = baseNode
 
-    -- 一根木棍：棍头朝下落在肉上，握把斜向玩家一侧
+    -- 一根木棍：握把在玩家一侧，棍身斜向上举起，靠手腕抡下砸肉
     local stick = station:CreateChild("BeefStick")
     stick:AddTag("NoStaticMerge")
-    stick.position = Vector3(STICK_SPOT_X, STICK_REST_Y, STICK_SPOT_Z)
-    stick.rotation = Quaternion(30.0, Vector3.FORWARD)
+    stick.position = Vector3(STICK_PIVOT_X, STICK_PIVOT_Y, BOARD_Z)
+    stick.rotation = Quaternion(math.rad(STICK_REST_ANGLE), Vector3.FORWARD)
     stick:SetDeepEnabled(false)
     stickNode_ = stick
-    local shaft = stick:CreateChild("StickShaft")
-    shaft.position = Vector3(0, 0.26, 0)
-    AddModel(shaft, CylinderGeometry(0.024, 0.028, 0.52, 12):ToModel(), mats.woodLight, true)
     local grip = stick:CreateChild("StickGrip")
-    grip.position = Vector3(0, 0.44, 0)
-    AddModel(grip, CylinderGeometry(0.030, 0.031, 0.10, 12):ToModel(), mats.clothDark, true)
+    grip.position = Vector3(0, 0.06, 0)
+    AddModel(grip, CylinderGeometry(0.028, 0.030, 0.12, 12):ToModel(), mats.clothDark, true)
+    local shaft = stick:CreateChild("StickShaft")
+    shaft.position = Vector3(0, 0.30, 0)
+    AddModel(shaft, CylinderGeometry(0.022, 0.026, 0.36, 12):ToModel(), mats.woodLight, true)
     local tip = stick:CreateChild("StickTip")
-    tip.position = Vector3(0, 0, 0)
+    tip.position = Vector3(0, 0.48, 0)
     tip.scale = Vector3(1.0, 0.8, 1.0)
-    AddModel(tip, SphereGeometry(0.037, 12, 10):ToModel(), mats.woodDark, true)
+    AddModel(tip, SphereGeometry(0.036, 12, 10):ToModel(), mats.woodDark, true)
 
     -- 捶打时溅到砧板上的肉汁点
     juiceDrops_ = {}
