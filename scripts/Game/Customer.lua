@@ -90,6 +90,26 @@ local LOOK_DEFS = {
             "image/customer_rider_side.png",
             "image/customer_rider_back.png",
         },
+        walk = {
+            {
+                "image/customer_rider_walk_front_0.png",
+                "image/customer_rider_walk_front_1.png",
+                "image/customer_rider_walk_front_2.png",
+                "image/customer_rider_walk_front_3.png",
+            },
+            {
+                "image/customer_rider_walk_side_0.png",
+                "image/customer_rider_walk_side_1.png",
+                "image/customer_rider_walk_side_2.png",
+                "image/customer_rider_walk_side_3.png",
+            },
+            {
+                "image/customer_rider_walk_back_0.png",
+                "image/customer_rider_walk_back_1.png",
+                "image/customer_rider_walk_back_2.png",
+                "image/customer_rider_walk_back_3.png",
+            },
+        },
         sit = {
             "image/customer_rider_sit_front.png",
             "image/customer_rider_sit_side.png",
@@ -97,7 +117,7 @@ local LOOK_DEFS = {
         },
         height = 1.72,
         aspectIdle = 0.3194,
-        aspectWalk = 0.3194,
+        aspectWalk = 0.4823,
         aspectSit = 0.5219,
     },
     {
@@ -107,6 +127,26 @@ local LOOK_DEFS = {
             "image/customer_worker_side.png",
             "image/customer_worker_back.png",
         },
+        walk = {
+            {
+                "image/customer_worker_walk_front_0.png",
+                "image/customer_worker_walk_front_1.png",
+                "image/customer_worker_walk_front_2.png",
+                "image/customer_worker_walk_front_3.png",
+            },
+            {
+                "image/customer_worker_walk_side_0.png",
+                "image/customer_worker_walk_side_1.png",
+                "image/customer_worker_walk_side_2.png",
+                "image/customer_worker_walk_side_3.png",
+            },
+            {
+                "image/customer_worker_walk_back_0.png",
+                "image/customer_worker_walk_back_1.png",
+                "image/customer_worker_walk_back_2.png",
+                "image/customer_worker_walk_back_3.png",
+            },
+        },
         sit = {
             "image/customer_worker_sit_front.png",
             "image/customer_worker_sit_side.png",
@@ -114,7 +154,7 @@ local LOOK_DEFS = {
         },
         height = 1.80,
         aspectIdle = 0.3720,
-        aspectWalk = 0.3720,
+        aspectWalk = 0.4973,
         aspectSit = 0.5438,
     },
     {
@@ -124,6 +164,26 @@ local LOOK_DEFS = {
             "image/customer_office_side.png",
             "image/customer_office_back.png",
         },
+        walk = {
+            {
+                "image/customer_office_walk_front_0.png",
+                "image/customer_office_walk_front_1.png",
+                "image/customer_office_walk_front_2.png",
+                "image/customer_office_walk_front_3.png",
+            },
+            {
+                "image/customer_office_walk_side_0.png",
+                "image/customer_office_walk_side_1.png",
+                "image/customer_office_walk_side_2.png",
+                "image/customer_office_walk_side_3.png",
+            },
+            {
+                "image/customer_office_walk_back_0.png",
+                "image/customer_office_walk_back_1.png",
+                "image/customer_office_walk_back_2.png",
+                "image/customer_office_walk_back_3.png",
+            },
+        },
         sit = {
             "image/customer_office_sit_front.png",
             "image/customer_office_sit_side.png",
@@ -131,7 +191,7 @@ local LOOK_DEFS = {
         },
         height = 1.68,
         aspectIdle = 0.2871,
-        aspectWalk = 0.2871,
+        aspectWalk = 0.4986,
         aspectSit = 0.5039,
     },
     {
@@ -141,6 +201,26 @@ local LOOK_DEFS = {
             "image/customer_student_side.png",
             "image/customer_student_back.png",
         },
+        walk = {
+            {
+                "image/customer_student_walk_front_0.png",
+                "image/customer_student_walk_front_1.png",
+                "image/customer_student_walk_front_2.png",
+                "image/customer_student_walk_front_3.png",
+            },
+            {
+                "image/customer_student_walk_side_0.png",
+                "image/customer_student_walk_side_1.png",
+                "image/customer_student_walk_side_2.png",
+                "image/customer_student_walk_side_3.png",
+            },
+            {
+                "image/customer_student_walk_back_0.png",
+                "image/customer_student_walk_back_1.png",
+                "image/customer_student_walk_back_2.png",
+                "image/customer_student_walk_back_3.png",
+            },
+        },
         sit = {
             "image/customer_student_sit_front.png",
             "image/customer_student_sit_side.png",
@@ -148,7 +228,7 @@ local LOOK_DEFS = {
         },
         height = 1.74,
         aspectIdle = 0.3242,
-        aspectWalk = 0.3242,
+        aspectWalk = 0.4484,
         aspectSit = 0.6121,
     },
 }
