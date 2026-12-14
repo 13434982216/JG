@@ -78,6 +78,7 @@ local nextMallet_ = 1
 ---@class BeefBoardBall
 ---@field node Node
 ---@field index integer
+---@field pop number
 ---@type BeefBoardBall[]
 local boardBalls_ = {}
 
@@ -256,6 +257,7 @@ local function SpawnBoardBall(index, material)
     local node = parent:CreateChild("RawBeefBall" .. index)
     node:AddTag("NoStaticMerge")
     node.position = BoardBallPos(index)
+    node.scale = Vector3(0.2, 0.2, 0.2)
     AddModel(node, model, material, true)
     return node
 end
@@ -418,7 +420,7 @@ function BeefBalls.Squeeze()
     if node == nil then
         return false
     end
-    boardBalls_[#boardBalls_ + 1] = { node = node, index = ballsMade_ }
+    boardBalls_[#boardBalls_ + 1] = { node = node, index = ballsMade_, pop = 0.0 }
     PlayOneShot(squeezeSound_, squeezeSource_, 0.95 + math.random() * 0.1)
     if ballsMade_ >= BALL_TOTAL then
         phase_ = PHASE_SCOOP
@@ -564,9 +566,10 @@ local function UpdateBeefVisual()
     local sy = 1.0
     local sz = 1.0
     if phase_ == PHASE_BEAT then
-        sx = 1.0 + 0.10 * squash_
-        sy = 1.0 - 0.28 * squash_
-        sz = 1.0 + 0.08 * squash_
+        local p = beats_ / BEAT_TOTAL
+        sx = (1.0 + 0.10 * p) * (1.0 + 0.10 * squash_)
+        sy = (1.0 - 0.24 * p) * (1.0 - 0.28 * squash_)
+        sz = (1.0 + 0.08 * p) * (1.0 + 0.08 * squash_)
     elseif phase_ == PHASE_SQUEEZE then
         local s = math.max(0.22, 1.0 - 0.14 * ballsMade_)
         sx = s * (1.0 + 0.10 * bulge_)
@@ -622,6 +625,15 @@ end
 local function UpdateCooking(dt)
     UpdateBeefVisual()
     UpdateHand(dt)
+
+    -- 挤出的丸子先小后大，跟着手下压弹到砧板上
+    for _, entry in ipairs(boardBalls_) do
+        if entry.pop < 1.0 then
+            entry.pop = math.min(1.0, entry.pop + dt / 0.15)
+            local s = 0.2 + 0.8 * Smooth(entry.pop)
+            entry.node.scale = Vector3(s, s, s)
+        end
+    end
 
     if scoop_ ~= nil then
         scoop_.t = scoop_.t + dt
