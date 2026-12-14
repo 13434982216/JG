@@ -59,6 +59,99 @@ local ASPECT_WALK = 480.0 / 768.0
 -- 坐姿立绘：人物在椅子上，脚踩地
 local HEIGHT_SIT = 1.32
 local ASPECT_SIT = 512.0 / 1024.0
+
+-- 职业顾客：每种职业一套独立的脸和装扮（站立三视图 + 坐姿三视图）
+-- 没有逐帧走路图时，用静止立绘加轻微起伏模拟走路
+---@class CustomerLookDef
+---@field name string
+---@field idle string[]
+---@field walk string[][]|nil
+---@field sit string[]
+---@field height number
+---@field aspectIdle number
+---@field aspectWalk number
+---@field aspectSit number
+---@type CustomerLookDef[]
+local LOOK_DEFS = {
+    {
+        name = "普通顾客",
+        idle = TEX_IDLE,
+        walk = TEX_WALK,
+        sit = TEX_SIT,
+        height = HEIGHT,
+        aspectIdle = ASPECT_IDLE,
+        aspectWalk = ASPECT_WALK,
+        aspectSit = ASPECT_SIT,
+    },
+    {
+        name = "外卖骑手",
+        idle = {
+            "image/customer_rider_front.png",
+            "image/customer_rider_side.png",
+            "image/customer_rider_back.png",
+        },
+        sit = {
+            "image/customer_rider_sit_front.png",
+            "image/customer_rider_sit_side.png",
+            "image/customer_rider_sit_back.png",
+        },
+        height = 1.72,
+        aspectIdle = 0.3194,
+        aspectWalk = 0.3194,
+        aspectSit = 0.5219,
+    },
+    {
+        name = "建筑工人",
+        idle = {
+            "image/customer_worker_front.png",
+            "image/customer_worker_side.png",
+            "image/customer_worker_back.png",
+        },
+        sit = {
+            "image/customer_worker_sit_front.png",
+            "image/customer_worker_sit_side.png",
+            "image/customer_worker_sit_back.png",
+        },
+        height = 1.80,
+        aspectIdle = 0.3720,
+        aspectWalk = 0.3720,
+        aspectSit = 0.5438,
+    },
+    {
+        name = "上班族",
+        idle = {
+            "image/customer_office_front.png",
+            "image/customer_office_side.png",
+            "image/customer_office_back.png",
+        },
+        sit = {
+            "image/customer_office_sit_front.png",
+            "image/customer_office_sit_side.png",
+            "image/customer_office_sit_back.png",
+        },
+        height = 1.68,
+        aspectIdle = 0.2871,
+        aspectWalk = 0.2871,
+        aspectSit = 0.5039,
+    },
+    {
+        name = "学生",
+        idle = {
+            "image/customer_student_front.png",
+            "image/customer_student_side.png",
+            "image/customer_student_back.png",
+        },
+        sit = {
+            "image/customer_student_sit_front.png",
+            "image/customer_student_sit_side.png",
+            "image/customer_student_sit_back.png",
+        },
+        height = 1.74,
+        aspectIdle = 0.3242,
+        aspectWalk = 0.3242,
+        aspectSit = 0.6121,
+    },
+}
 -- 坐下吃一会儿再离店（秒）
 local SIT_EAT_TIME = 16.0
 -- 坐下时身体略向桌边前移，避免和椅背/椅面穿插
@@ -102,11 +195,21 @@ local BACK_HALF_ANGLE = 45.0
 ---@field idle Material
 ---@field frames Material[]
 
+---@class CustomerLook
+---@field name string
+---@field mats table<integer, CustomerViewMats>
+---@field sitMats table<integer, Material>
+---@field height number
+---@field heightSit number
+---@field aspectIdle number
+---@field aspectWalk number
+---@field aspectSit number
+---@field hasWalkFrames boolean
+
 ---@class CustomerShared
 ---@field root Node
 ---@field model Model
----@field mats table<integer, CustomerViewMats>
----@field sitMats table<integer, Material>
+---@field looks CustomerLook[]
 ---@field gameMats GameMaterials
 ---@field shadowModel Model
 ---@field shadowMat Material
@@ -115,12 +218,13 @@ local BACK_HALF_ANGLE = 45.0
 ---@field node Node
 ---@field model StaticModel
 ---@field shadow Node|nil
----@field mats table<integer, CustomerViewMats>
+---@field look CustomerLook
 ---@field view integer
 ---@field mirror boolean
 ---@field moving boolean
 ---@field frame integer
 ---@field frameTimer number
+---@field walkClock number
 ---@field matKey string
 ---@field facing number
 ---@field x number
@@ -131,7 +235,6 @@ local BACK_HALF_ANGLE = 45.0
 ---@field state string -- "walking" | "ordering" | "waiting" | "to_seat" | "sitting" | "leaving"
 ---@field blockKey string
 ---@field done boolean
----@field sitMats table<integer, Material>
 ---@field seat FurnitureSeat|nil
 ---@field seatYaw number|nil
 ---@field eatTimer number
@@ -251,31 +354,38 @@ local function SpawnUnit(slot)
         return
     end
 
+    -- 按入门顺序轮换职业，保证不会一直是同一个人
+    spawnSerial_ = spawnSerial_ + 1
+    local look = s.looks[((spawnSerial_ - 1) % #s.looks) + 1]
+    if look == nil then
+        return
+    end
+
     local node = s.root:CreateChild("Customer" .. tostring(slot))
     node:AddTag("NoStaticMerge")
     node:AddTag("NoCollision")
     node.position = Vector3(start.x, -FLOOR_LIFT, start.z)
-    node.scale = Vector3(HEIGHT * ASPECT_IDLE, HEIGHT, 1.0)
+    node.scale = Vector3(look.height * look.aspectIdle, look.height, 1.0)
     node.rotation = Quaternion(math.deg(START_YAW), Vector3.UP)
 
     local modelComp = node:CreateComponent("StaticModel")
     modelComp.model = s.model
-    modelComp.material = s.mats[VIEW_FRONT].idle
+    modelComp.material = look.mats[VIEW_FRONT].idle
     modelComp.castShadows = false
 
-    spawnSerial_ = spawnSerial_ + 1
     local blockKey = "customer_" .. tostring(spawnSerial_)
 
     units_[slot] = {
         node = node,
         model = modelComp,
         shadow = BuildShadow(start.x, start.z),
-        mats = s.mats,
+        look = look,
         view = VIEW_FRONT,
         mirror = false,
         moving = true,
         frame = 1,
         frameTimer = 0.0,
+        walkClock = 0.0,
         matKey = "1_i",
         facing = START_YAW,
         x = start.x,
@@ -286,7 +396,6 @@ local function SpawnUnit(slot)
         state = "walking",
         blockKey = blockKey,
         done = false,
-        sitMats = s.sitMats,
         seat = nil,
         seatYaw = nil,
         eatTimer = 0.0,
@@ -298,7 +407,7 @@ local function SpawnUnit(slot)
         start.x - BODY_BLOCK_RADIUS, start.x + BODY_BLOCK_RADIUS,
         start.z - BODY_BLOCK_RADIUS, start.z + BODY_BLOCK_RADIUS)
 
-    print(string.format("[清馨] 第 %d 位顾客从门外走向收银台", spawnSerial_))
+    print(string.format("[清馨] 第 %d 位顾客（%s）从门外走向收银台", spawnSerial_, look.name))
 end
 
 ---@param root Node
@@ -311,53 +420,69 @@ function Customer.Build(root, gameMats)
     geo:ApplyQuaternion(Quaternion(180.0, Vector3.UP))
     local model = geo:ToModel()
 
-    ---@type table<integer, CustomerViewMats>
-    local mats = {}
-    for view = 1, 3 do
-        local idlePath = TEX_IDLE[view]
-        local walkTex = TEX_WALK[view]
-        if idlePath == nil or walkTex == nil then
-            print("[清馨] 顾客贴图配置缺失")
-            return
-        end
-        local idle = MakeMaterial(idlePath)
-        local frames = {}
-        for i = 1, FRAME_COUNT do
-            local framePath = walkTex[i]
-            if framePath == nil then
-                print("[清馨] 顾客走路帧配置缺失")
-                return
+    --- 每种职业各建一套材质；某套立绘缺失时只跳过该职业，至少保留普通顾客
+    ---@type CustomerLook[]
+    local looks = {}
+    for _, def in ipairs(LOOK_DEFS) do
+        ---@type table<integer, CustomerViewMats>
+        local mats = {}
+        local ok = true
+        for view = 1, 3 do
+            local idlePath = def.idle[view]
+            local idle = idlePath and MakeMaterial(idlePath) or nil
+            if idle == nil then
+                print(string.format("[清馨] 顾客立绘加载失败(%s)：%s", def.name, tostring(idlePath)))
+                ok = false
+                break
             end
-            frames[i] = MakeMaterial(framePath)
+            ---@type Material[]
+            local frames = {}
+            local walk = def.walk
+            if walk ~= nil then
+                local walkTex = walk[view]
+                for i = 1, FRAME_COUNT do
+                    local framePath = walkTex and walkTex[i] or nil
+                    frames[i] = framePath and MakeMaterial(framePath) or nil
+                    if frames[i] == nil then
+                        print(string.format("[清馨] 顾客走路帧加载失败(%s)：%s", def.name, tostring(framePath)))
+                        ok = false
+                    end
+                end
+            else
+                for i = 1, FRAME_COUNT do
+                    frames[i] = idle
+                end
+            end
+            if not ok then
+                break
+            end
+            mats[view] = { idle = idle, frames = frames }
         end
-        if idle == nil then
-            print(string.format("[清馨] 顾客静止贴图加载失败：%s", idlePath))
-            return
-        end
-        for i = 1, FRAME_COUNT do
-            if frames[i] == nil then
-                print(string.format("[清馨] 顾客走路贴图加载失败：%s", walkTex[i]))
-                return
+        if ok then
+            ---@type table<integer, Material>
+            local sitMats = {}
+            for view = 1, 3 do
+                local sitPath = def.sit[view]
+                sitMats[view] = sitPath and MakeMaterial(sitPath) or nil
+                if sitMats[view] == nil then
+                    print(string.format("[清馨] 顾客坐姿加载失败(%s)：%s", def.name, tostring(sitPath)))
+                    ok = false
+                end
+            end
+            if ok then
+                looks[#looks + 1] = {
+                    name = def.name,
+                    mats = mats,
+                    sitMats = sitMats,
+                    height = def.height,
+                    heightSit = HEIGHT_SIT * def.height / HEIGHT,
+                    aspectIdle = def.aspectIdle,
+                    aspectWalk = def.aspectWalk,
+                    aspectSit = def.aspectSit,
+                    hasWalkFrames = (def.walk ~= nil),
+                }
             end
         end
-        mats[view] = { idle = idle, frames = frames }
-    end
-
-    -- 坐姿三视图
-    ---@type table<integer, Material>
-    local sitMats = {}
-    for view = 1, 3 do
-        local sitPath = TEX_SIT[view]
-        if sitPath == nil then
-            print("[清馨] 顾客坐姿贴图配置缺失")
-            return
-        end
-        local mat = MakeMaterial(sitPath)
-        if mat == nil then
-            print(string.format("[清馨] 顾客坐姿贴图加载失败：%s", sitPath))
-            return
-        end
-        sitMats[view] = mat
     end
 
     local shadowGeo = PlaneGeometry(1, 1)
@@ -375,8 +500,7 @@ function Customer.Build(root, gameMats)
         shadowMat.cullMode = CULL_NONE
     end
 
-    local frontMats = mats[VIEW_FRONT]
-    if frontMats == nil or shadowMat == nil then
+    if #looks == 0 or shadowMat == nil then
         print("[清馨] 顾客初始化失败")
         return
     end
@@ -384,8 +508,7 @@ function Customer.Build(root, gameMats)
     shared_ = {
         root = root,
         model = model,
-        mats = mats,
-        sitMats = sitMats,
+        looks = looks,
         gameMats = gameMats,
         shadowModel = shadowModel,
         shadowMat = shadowMat,
@@ -477,15 +600,22 @@ local function UpdateUnit(u, cameraNode, dt)
     -- 走路帧推进；停下时回到静止立绘
     if u.moving then
         u.frameTimer = u.frameTimer + dt
+        u.walkClock = u.walkClock + dt
         while u.frameTimer >= FRAME_TIME do
             u.frameTimer = u.frameTimer - FRAME_TIME
             u.frame = (u.frame % FRAME_COUNT) + 1
         end
     else
         u.frameTimer = 0.0
+        u.walkClock = 0.0
     end
 
-    u.node.position = Vector3(u.x, -FLOOR_LIFT, u.z)
+    -- 没有逐帧走路图的职业用轻微上下起伏代替迈步
+    local bobY = 0.0
+    if u.moving and not u.look.hasWalkFrames then
+        bobY = math.abs(math.sin(u.walkClock * 7.0)) * 0.022
+    end
+    u.node.position = Vector3(u.x, -FLOOR_LIFT + bobY, u.z)
     if u.shadow ~= nil then
         u.shadow.position = Vector3(u.x, SHADOW_Y, u.z)
     end
@@ -531,12 +661,12 @@ local function UpdateUnit(u, cameraNode, dt)
         u.mirror = mirror
     end
 
-    local viewMats = u.mats[u.view]
+    local viewMats = u.look.mats[u.view]
     local matKey
     local mat
     if u.state == "sitting" then
         matKey = string.format("%d_sit", u.view)
-        mat = u.sitMats[u.view]
+        mat = u.look.sitMats[u.view]
     elseif u.moving then
         matKey = string.format("%d_w%d", u.view, u.frame)
         mat = viewMats.frames[u.frame]
@@ -553,11 +683,11 @@ local function UpdateUnit(u, cameraNode, dt)
     local aspect
     local height
     if u.state == "sitting" then
-        aspect = ASPECT_SIT
-        height = HEIGHT_SIT
+        aspect = u.look.aspectSit
+        height = u.look.heightSit
     else
-        aspect = u.moving and ASPECT_WALK or ASPECT_IDLE
-        height = HEIGHT
+        aspect = u.moving and u.look.aspectWalk or u.look.aspectIdle
+        height = u.look.height
     end
     local width = height * aspect
     u.node.scale = Vector3(u.mirror and -width or width, height, 1.0)
