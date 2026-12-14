@@ -4,11 +4,11 @@ local Tray = require("Game.Tray")
 
 local BeefBalls = {}
 
--- 操作台贴在后墙台面上，菜板在 z=6.0，温水盆在 z=6.72
+-- 操作台贴在后墙台面空闲段（米饭锅与炒锅之间），菜板在 z=-2.35，温水盆在 z=-1.50
 local STATION_X = 11.5
-local BOARD_Z = 6.0
+local BOARD_Z = -2.35
 local BOARD_TOP_Y = 1.030
-local BASIN_Z = 6.72
+local BASIN_Z = -1.50
 local WATER_Y = 1.072
 -- 玩家站多近可以开始操作
 local NEAR_DIST = 2.2
@@ -406,7 +406,7 @@ function BeefBalls.Scoop()
     if spoonNode_ ~= nil then
         spoonNode_.enabled = true
     end
-    print("[清馨] 手打牛肉丸：下温水")]
+    print("[清馨] 手打牛肉丸：下温水")
     return true
 end
 

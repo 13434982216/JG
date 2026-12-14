@@ -225,9 +225,9 @@ local FOCUS_POS = Vector3(10.95, 1.40, 3.86)
 local FOCUS_YAW = 90.0
 local FOCUS_PITCH = 30.0
 -- 手打牛肉丸操作台的自动镜头：同时看到砧板与温水盆
-local BEEF_FOCUS_POS = Vector3(10.95, 1.45, 6.10)
+local BEEF_FOCUS_POS = Vector3(10.62, 1.50, -1.92)
 local BEEF_FOCUS_YAW = 90.0
-local BEEF_FOCUS_PITCH = 30.0
+local BEEF_FOCUS_PITCH = 28.0
 -- 离开菜板后自动转向店内（-X，朝前台/玻璃隔断），端着盘子不用再手动转身
 local LEAVE_YAW = 270.0
 local LEAVE_PITCH = -3.0
@@ -2088,6 +2088,13 @@ end
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
+    -- TEMP-SHOT: 截图验证用，提交前删除
+    if _G.MKR_BEEF_SHOT == true and focusMode_ == nil then
+        _G.MKR_BEEF_SHOT = false
+        focusSavedPos_ = cameraNode_.position
+        Restaurant.StartBeefBalls()
+        focusMode_ = "beef"
+    end
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)
