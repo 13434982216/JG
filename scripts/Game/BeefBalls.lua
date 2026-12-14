@@ -34,8 +34,8 @@ local SCOOP_FLY = 0.34
 local SCOOP_STEP = 0.38
 
 -- 挤丸的手：从玩家方向伸过来，按到肉浆上再收回
-local HAND_REST_X, HAND_REST_Y, HAND_REST_Z = 11.32, 1.30, -2.32
-local HAND_PRESS_X, HAND_PRESS_Y, HAND_PRESS_Z = 11.52, 1.17, -2.36
+local HAND_REST_X, HAND_REST_Y, HAND_REST_Z = 11.40, 1.30, -2.32
+local HAND_PRESS_X, HAND_PRESS_Y, HAND_PRESS_Z = 11.56, 1.16, -2.36
 local HAND_PRESS_TIME = 0.34
 
 local TEX_BEEF_MINCE = "image/tex_beef_mince_20261214090452.png"
