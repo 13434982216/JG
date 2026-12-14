@@ -3,6 +3,9 @@ local U = require("Game.Util")
 
 local Tray = {}
 
+-- 一盘菜能分出几份餐（顾客一次吃 1 份）
+local PORTIONS_PER_PLATE = 5
+
 -- 玩家自己摆下的招牌卤猪脚：售卖弹窗里按名字匹配顾客点单
 Tray.PLAYER_DISH_NAME = "招牌卤猪脚"
 Tray.PLAYER_DISH_IMAGE = "image/ingredient_trotter_20261211111422.png"
@@ -67,6 +70,9 @@ local startRot_ = Quaternion()
 local placingIndex_ = 0
 ---@type Node|nil
 local mergeTarget_ = nil
+-- 合并到同菜品的玩家盘时，份数也要累加到这条记录上
+---@type SlotEntry|nil
+local mergeTargetEntry_ = nil
 -- 落到同名展示菜槽时，份数要累加到这条记录上（展示盘继续摆着）
 ---@type SlotEntry|nil
 local addPortionEntry_ = nil
@@ -343,7 +349,8 @@ end
 ---@param node? Node
 ---@param name? string 菜品名（售卖弹窗展示用）
 ---@param image? string 菜品图（售卖弹窗展示用）
-function Tray.MarkOccupied(index, node, name, image)
+---@param portions? integer 初始可出餐份数
+function Tray.MarkOccupied(index, node, name, image, portions)
     if slots_[index] ~= nil then
         if node ~= nil then
             occupied_[index] = {
@@ -351,7 +358,7 @@ function Tray.MarkOccupied(index, node, name, image)
                 display = true,
                 name = name or "",
                 image = image or "",
-                portions = 1,
+                portions = portions or PORTIONS_PER_PLATE,
             }
         else
             occupied_[index] = true
@@ -463,6 +470,53 @@ function Tray.GetSlotDishes()
     return dishes
 end
 
+--- 某种菜当前是否还有可出餐的份数
+---@param name string
+---@return boolean
+function Tray.HasDishPortion(name)
+    for i = 1, #slots_ do
+        local target = occupied_[i]
+        if type(target) == "table" then
+            local entry = target --[[@as SlotEntry]]
+            if entry.name == name and (entry.portions or 0) > 0 then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+--- 卖出一份：从该菜里扣 1 份
+---@param name string
+---@return boolean
+function Tray.TakeDishPortion(name)
+    for i = 1, #slots_ do
+        local target = occupied_[i]
+        if type(target) == "table" then
+            local entry = target --[[@as SlotEntry]]
+            if entry.name == name and (entry.portions or 0) > 0 then
+                entry.portions = entry.portions - 1
+                return true
+            end
+        end
+    end
+    return false
+end
+
+--- 新的一天把展示菜的份数补满；skipNames 里是玩家自己做的菜，不重置
+---@param skipNames? table<string, boolean>
+function Tray.RestockDisplayDishes(skipNames)
+    for i = 1, #slots_ do
+        local target = occupied_[i]
+        if type(target) == "table" then
+            local entry = target --[[@as SlotEntry]]
+            if entry.display and not (skipNames ~= nil and skipNames[entry.name] == true) then
+                entry.portions = PORTIONS_PER_PLATE
+            end
+        end
+    end
+end
+
 --- 端起菜板上的盘子
 ---@return boolean
 function Tray.Grab()
@@ -552,6 +606,7 @@ function Tray.Place(index)
         return false
     end
     mergeTarget_ = nil
+    mergeTargetEntry_ = nil
     addPortionEntry_ = nil
     if type(target) == "table" then
         local entry = target --[[@as SlotEntry]]
@@ -563,6 +618,7 @@ function Tray.Place(index)
             addPortionEntry_ = entry
         else
             mergeTarget_ = entry.node
+            mergeTargetEntry_ = entry
         end
     end
     placingIndex_ = index
@@ -623,14 +679,18 @@ function Tray.Update(dt, cameraNode)
             tray_.position = target
             tray_.rotation = Quaternion()
             if addPortionEntry_ ~= nil then
-                -- 同菜品的展示槽：展示盘不动，盘里的菜并进份数后收走空盘
-                addPortionEntry_.portions = (addPortionEntry_.portions or 1) + 1
+                -- 同菜品的展示槽：展示盘不动，这一盘折成 5 份餐后收走空盘
+                addPortionEntry_.portions = (addPortionEntry_.portions or 0) + PORTIONS_PER_PLATE
                 tray_:Remove()
                 tray_ = nil
                 addPortionEntry_ = nil
             elseif mergeTarget_ ~= nil then
-                -- 目标槽已经有同菜品的玩家盘：把盘里的件并上去，空托盘收走
+                -- 目标槽已经有同菜品的玩家盘：把盘里的件并上去，这一盘也折成 5 份
                 MergePieces(tray_, mergeTarget_)
+                if mergeTargetEntry_ ~= nil then
+                    mergeTargetEntry_.portions = (mergeTargetEntry_.portions or 0) + PORTIONS_PER_PLATE
+                    mergeTargetEntry_ = nil
+                end
                 tray_:Remove()
                 tray_ = nil
                 mergeTarget_ = nil
@@ -640,7 +700,7 @@ function Tray.Update(dt, cameraNode)
                     display = false,
                     name = dishName_,
                     image = dishImage_,
-                    portions = 1,
+                    portions = PORTIONS_PER_PLATE,
                 }
             end
             state_ = STATE_PLACED

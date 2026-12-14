@@ -127,20 +127,26 @@ local dishChipSignature_ = ""
 local CUSTOMER_ORDER = { Tray.PLAYER_DISH_NAME, "青椒炒肉", "番茄滑蛋" }
 -- 顾客开口点单的一句话，出餐单里展示
 local CUSTOMER_LINE = "老板，" .. table.concat(CUSTOMER_ORDER, "、") .. "，再来碗米饭！"
--- 按现实快餐价格收银（单位：元）
----@type table<string, integer>
-local DISH_PRICES = {
-    ["招牌卤猪脚"] = 28,
-    ["青椒炒肉"] = 18,
-    ["番茄滑蛋"] = 16,
-    ["香辣鱼"] = 22,
-    ["白切鸡"] = 24,
-    ["酸菜鱼"] = 26,
-    ["白灼虾"] = 32,
-    ["牛肉丸"] = 20,
-}
-local DEFAULT_DISH_PRICE = 18
-local RICE_PRICE = 2
+-- 出餐价格（单位：元）：荤菜 5 元、素菜 2 元、米饭 1 元
+local MEAT_PRICE = 5
+local VEG_PRICE = 2
+local RICE_PRICE = 1
+-- 素菜只有番茄滑蛋；青椒炒肉按荤菜算
+---@type table<string, boolean>
+local VEG_DISHES = { ["番茄滑蛋"] = true }
+-- 玩家自己做的、每天不自动补份数的菜
+---@type table<string, boolean>
+local COOKED_DISHES = { ["牛肉丸"] = true }
+
+--- 按菜名取单价
+---@param name string
+---@return integer
+local function DishPrice(name)
+    if VEG_DISHES[name] == true then
+        return VEG_PRICE
+    end
+    return MEAT_PRICE
+end
 ---@type table<string, boolean>
 local CUSTOMER_WANTS = {}
 for _, n in ipairs(CUSTOMER_ORDER) do
@@ -163,6 +169,9 @@ local sellDishCards_ = {}
 local sellSlotNames_ = {}
 ---@type table<integer, string>
 local sellSlotImages_ = {}
+-- 每个餐槽当前的可出餐份数
+---@type table<integer, integer>
+local sellSlotPortions_ = {}
 -- 已经装进顾客托盘的菜（按点击顺序，最多 3 道）
 ---@type { name: string, image: string }[]
 local sellPlated_ = {}
@@ -277,7 +286,7 @@ end
 local function OrderTotal()
     local total = 0
     for _, plated in ipairs(sellPlated_) do
-        total = total + (DISH_PRICES[plated.name] or DEFAULT_DISH_PRICE)
+        total = total + DishPrice(plated.name)
     end
     if sellRice_ ~= nil then
         total = total + RICE_PRICE
@@ -400,7 +409,12 @@ local function UpdateDayHUD(dt)
         dayTimeLeft_ = dayTimeLeft_ + DAY_SECONDS
         dayNumber_ = dayNumber_ + 1
         todayRevenue_ = 0
+        -- 新的一天：自己不能做的展示菜补满份数，能做的菜（牛肉丸）保留库存
+        Tray.RestockDisplayDishes(COOKED_DISHES)
         RefreshDayHUD()
+        if sellPanelOpen_ then
+            RefreshSellPanel()
+        end
         print(string.format("[清馨] 进入第 %d 天，目标收益 ¥%d", dayNumber_, DailyTarget(dayNumber_)))
     end
 
@@ -988,6 +1002,10 @@ function CreateUI()
                         return
                     end
                 end
+                if (sellSlotPortions_[i] or 0) <= 0 then
+                    ShowSellHint("这道菜已经卖完了，先补菜")
+                    return
+                end
                 if #sellPlated_ >= SELL_ORDER_COUNT then
                     ShowSellHint("托盘已放满，点已装的菜可以取下")
                     return
@@ -1561,7 +1579,7 @@ RefreshSellPanel = function()
     if sellPanel_ == nil then
         return
     end
-    ---@type table<integer, { index: integer, name: string, image: string }>
+    ---@type table<integer, { index: integer, name: string, image: string, portions: integer }>
     local dishBySlot = {}
     local dishes = Tray.GetSlotDishes()
     for _, dish in ipairs(dishes) do
@@ -1580,6 +1598,7 @@ RefreshSellPanel = function()
                 -- 空槽也保留一张卡位，网格不会塌陷，玩家能看出这里还能放菜
                 ref.card:SetVisible(true)
                 sellSlotNames_[i] = nil
+                sellSlotPortions_[i] = 0
                 ref.name:SetText("空位")
                 ref.name:SetStyle({ fontColor = P.dim })
                 ref.image:SetStyle({
@@ -1601,11 +1620,13 @@ RefreshSellPanel = function()
                 ref.card:SetVisible(true)
                 sellSlotNames_[i] = dish.name
                 sellSlotImages_[i] = dish.image
+                local portions = dish.portions or 0
+                sellSlotPortions_[i] = portions
                 local wanted = CUSTOMER_WANTS[dish.name] == true
                 local plated = platedNames[dish.name] == true
                 ref.name:SetText(dish.name)
                 ref.price:SetVisible(true)
-                ref.price:SetText("¥" .. tostring(DISH_PRICES[dish.name] or DEFAULT_DISH_PRICE))
+                ref.price:SetText(string.format("¥%d · %d份", DishPrice(dish.name), portions))
                 ref.platedMark:SetVisible(plated)
                 if wanted then
                     -- 顾客要的：菜图原色，卡片提亮 + 金边，右上角「点」标
@@ -1621,8 +1642,8 @@ RefreshSellPanel = function()
                         borderColor = P.amber,
                         borderWidth = 2,
                     })
-                    ref.badge:SetVisible(not plated)
-                    ref.dim:SetVisible(false)
+                    ref.badge:SetVisible(not plated and portions > 0)
+                    ref.dim:SetVisible(portions <= 0)
                 else
                     -- 顾客不要的：菜图抽掉暖色压成灰调，卡片整体压暗，名字变浅
                     ref.image:SetStyle({
@@ -1791,12 +1812,23 @@ ServeOrder = function()
         ShowSellHint("顾客要饭上淋卤汁，还差这一勺")
         return
     end
+    -- 份数校验：这一单里的每道菜都还要有 1 份可打
+    for _, name in ipairs(CUSTOMER_ORDER) do
+        if not Tray.HasDishPortion(name) then
+            ShowSellHint(name .. " 已经卖完了，先补菜")
+            return
+        end
+    end
     local total = OrderTotal()
     todayRevenue_ = todayRevenue_ + total
     coins_ = coins_ + total
     RefreshDayHUD()
     print(string.format("[清馨] 收银 ¥%d，今日收入 ¥%d / ¥%d，金币 ¥%d",
         total, todayRevenue_, DailyTarget(dayNumber_), coins_))
+    -- 卖出一份餐：订单里的每道菜各扣 1 份
+    for _, name in ipairs(CUSTOMER_ORDER) do
+        Tray.TakeDishPortion(name)
+    end
     Restaurant.ServeCustomer(CUSTOMER_ORDER, sellSauce_)
     sellPlated_ = {}
     sellRice_ = nil
