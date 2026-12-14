@@ -14,7 +14,9 @@ local WATER_Y = 1.072
 local NEAR_DIST = 2.2
 
 -- 捶打次数与挤出的丸子数
-local BEAT_TOTAL = 10
+local BEAT_TOTAL = 16
+-- 打到六成左右开始变成肉泥
+local PASTE_START = math.floor(BEAT_TOTAL * 0.6)
 local BALL_TOTAL = 6
 
 local PHASE_IDLE = "idle"
@@ -383,7 +385,7 @@ local function ApplyImpact(worldX, worldZ)
         end
     end
     -- 打过大半后整堆开始塌成泥
-    if beats_ >= 6 then
+    if beats_ >= PASTE_START then
         for _, c in ipairs(chunks_) do
             c.active = true
         end
@@ -430,7 +432,7 @@ local function UpdateMeat(dt)
     local baseSy = 1.0 - 0.50 * p
     local baseSxz = 1.0 + 0.10 * p
     -- 后半程碎肉一边缩小一边被吸进肉泥底，最终融成一整团
-    local merge = Clamp((beats_ - 6.0) / (BEAT_TOTAL - 6.0), 0.0, 1.0)
+    local merge = Clamp((beats_ - PASTE_START) / (BEAT_TOTAL - PASTE_START), 0.0, 1.0)
     local chunkScale = 1.0 - 0.65 * merge
     local pull = 10.0 * p + 30.0 * merge
     local damp = math.exp(-MEAT_DAMP * dt)
@@ -628,7 +630,7 @@ function BeefBalls.Beat()
     stickSwingT_ = 0.0
     stickImpactApplied_ = false
 
-    if beats_ >= 6 then
+    if beats_ >= PASTE_START then
         SetMeatPaste()
     end
 
