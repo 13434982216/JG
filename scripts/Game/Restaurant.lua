@@ -147,9 +147,9 @@ function Restaurant.ScoopBeefBalls()
     Kitchen.ScoopBeefBalls()
 end
 
---- 在旁边的炒锅里翻炒一次
-function Restaurant.StirBeefBalls()
-    Kitchen.StirBeefBalls()
+--- 在旁边的炒锅里颠一次锅
+function Restaurant.TossBeefBalls()
+    Kitchen.TossBeefBalls()
 end
 
 --- 手打牛肉丸当前阶段与进度
@@ -172,10 +172,10 @@ function Restaurant.IsBeefWokLoading()
     return Kitchen.IsBeefWokLoading()
 end
 
---- 进锅/翻炒动画是否正在进行
+--- 进锅/颠锅动画是否正在进行
 ---@return boolean
-function Restaurant.IsBeefStirBusy()
-    return Kitchen.IsBeefStirBusy()
+function Restaurant.IsBeefTossBusy()
+    return Kitchen.IsBeefTossBusy()
 end
 
 --- 离开操作台：清掉没做完的半成品

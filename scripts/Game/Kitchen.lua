@@ -865,18 +865,11 @@ local function BuildEquipment(root, mats, atlas)
         end
     end
 
-    -- 后墙台面上的两口炒锅（间距拉开一点）
+    -- 后墙台面上的两口炒锅：靠牛肉丸操作台的一口由 BeefBalls 自建（颠锅时整体起伏）
     for _, z in ipairs({ -0.7, 0.7 }) do
         BuildGasBurner(z, false)
-        local wokNode = root:CreateChild("Wok" .. tostring(z))
-        wokNode.position = Vector3(BACK_X, 1.13, z)
-        local wokModel = wokNode:CreateComponent("StaticModel")
-        wokModel.model = CylinderGeometry(0.36, 0.2, 0.18, 20):ToModel()
-        wokModel.material = mats.darkSteel
-        wokModel.castShadows = true
-        U.Box(root, "WokHandle" .. tostring(z), Vector3(0.5, 0.04, 0.04), mats.clothDark,
-            Vector3(BACK_X - 0.43, 1.19, z))
     end
+    BeefBalls.BuildWok(root, BACK_X, 1.13, 0.7, mats)
 
     -- 菜板放到后墙台面上（原来的独立备餐岛台已移除）
     U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(BACK_X, 0.985, BOARD_Z))
@@ -1738,9 +1731,9 @@ function Kitchen.ScoopBeefBalls()
     BeefBalls.Scoop()
 end
 
---- 在旁边的炒锅里翻炒一次
-function Kitchen.StirBeefBalls()
-    BeefBalls.Stir()
+--- 在旁边的炒锅里颠一次锅
+function Kitchen.TossBeefBalls()
+    BeefBalls.Toss()
 end
 
 --- 手打牛肉丸当前阶段与进度
@@ -1763,10 +1756,10 @@ function Kitchen.IsBeefWokLoading()
     return BeefBalls.IsWokLoading()
 end
 
---- 进锅/翻炒动画是否正在进行
+--- 进锅/颠锅动画是否正在进行
 ---@return boolean
-function Kitchen.IsBeefStirBusy()
-    return BeefBalls.IsStirBusy()
+function Kitchen.IsBeefTossBusy()
+    return BeefBalls.IsTossBusy()
 end
 
 --- 离开操作台：清掉没做完的半成品
