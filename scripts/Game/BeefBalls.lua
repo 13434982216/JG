@@ -31,7 +31,7 @@ local BOARD_HALF_Z = 0.265
 local MEAT_GRAVITY = 5.5
 local MEAT_DAMP = 4.0
 local IMPACT_RADIUS = 0.18
-local IMPACT_STRENGTH = 2.6
+local IMPACT_STRENGTH = 2.0
 
 -- 一根木棍：棍头落在肉上，握把朝玩家一侧，上下垂直捶打
 local STICK_SPOT_X = 11.55
@@ -64,7 +64,9 @@ local mats_
 local stationNode_
 ---@type Node|nil
 local meatNode_
--- 鲜牛肉和肉泥各用一张真实肉纹理
+-- 捶打后期从碎肉下面长出来的肉泥底，把散开的肉粒黏成一滩
+---@type Node|nil
+local pasteBaseNode_
 ---@type Material|nil
 local beefRawMat_
 ---@type Material|nil
@@ -99,6 +101,7 @@ local stickShown_ = false
 local stickTargetX_ = STICK_SPOT_X
 local stickTargetZ_ = STICK_SPOT_Z
 local impactIndex_ = 0
+local pasteBaseShown_ = false
 
 ---@class BeefBoardBall
 ---@field node Node
@@ -325,6 +328,11 @@ local function ResetMeat()
         end
     end
     pasteApplied_ = false
+    if pasteBaseNode_ ~= nil then
+        pasteBaseNode_:SetDeepEnabled(false)
+        pasteBaseNode_.scale = Vector3(0.55, 0.45, 0.55)
+    end
+    pasteBaseShown_ = false
     for _, drop in ipairs(juiceDrops_) do
         drop.enabled = false
     end
@@ -404,11 +412,24 @@ local function UpdateMeat(dt)
     end
     meat.scale = Vector3(1, 1, 1)
 
+    local baseShow = beats_ >= 2
+    if baseShow ~= pasteBaseShown_ then
+        pasteBaseShown_ = baseShow
+        if pasteBaseNode_ ~= nil then
+            pasteBaseNode_:SetDeepEnabled(baseShow)
+        end
+    end
+    if baseShow and pasteBaseNode_ ~= nil then
+        local q = Clamp((beats_ - 1.0) / (BEAT_TOTAL - 1.0), 0.0, 1.0)
+        local bs = 0.55 + 0.45 * q
+        pasteBaseNode_.scale = Vector3(bs, 0.45 + 0.20 * q, bs)
+    end
+
     local p = beats_ / BEAT_TOTAL
     local baseSy = 1.0 - 0.50 * p
-    local baseSxz = 1.0 + 0.28 * p
+    local baseSxz = 1.0 + 0.15 * p
     -- 越接近肉泥，碎肉越往中间收，摊成一滩而不是散落一地
-    local pull = 3.0 * p
+    local pull = 8.0 * p
     local damp = math.exp(-MEAT_DAMP * dt)
 
     for _, c in ipairs(chunks_) do
@@ -938,6 +959,30 @@ function BeefBalls.Build(root, mats)
             }
         end
     end
+
+    -- 肉泥底：几团扁肉泥合并成一块，随捶打进度从碎肉下面长出来填补缝隙
+    ---@type ProceduralGeometry[]
+    local baseParts = {
+        SphereGeometry(0.165, 20, 14):Scale(1.15, 0.28, 1.0):Translate(0, 0.0462, 0),
+        SphereGeometry(0.060, 12, 10):Scale(1.20, 0.40, 1.10):Translate(0.14, 0.024, 0.03),
+        SphereGeometry(0.055, 12, 10):Scale(1.20, 0.45, 1.20):Translate(-0.13, 0.023, -0.04),
+        SphereGeometry(0.050, 12, 10):Scale(1.30, 0.40, 1.05):Translate(0.0, 0.023, 0.14),
+        SphereGeometry(0.050, 12, 10):Scale(1.15, 0.45, 1.30):Translate(-0.02, 0.023, -0.14),
+        SphereGeometry(0.045, 10, 8):Scale(1.20, 0.50, 1.00):Translate(0.06, 0.075, 0.03),
+        SphereGeometry(0.042, 10, 8):Scale(1.10, 0.55, 1.20):Translate(-0.05, 0.078, -0.03),
+    }
+    local baseMerged = MergeGeometries(baseParts, false)
+    local baseModel
+    if baseMerged ~= nil then
+        baseModel = baseMerged:ToModel()
+    else
+        baseModel = SphereGeometry(0.16, 16, 10):Scale(1.15, 0.3, 1.0):Translate(0, 0.048, 0):ToModel()
+    end
+    local baseNode = meat:CreateChild("BeefPasteBase")
+    baseNode:SetDeepEnabled(false)
+    baseNode.scale = Vector3(0.55, 0.45, 0.55)
+    AddModel(baseNode, baseModel, beefPasteMat_ or rawMat, true)
+    pasteBaseNode_ = baseNode
 
     -- 一根木棍：棍头朝下落在肉上，握把斜向玩家一侧
     local stick = station:CreateChild("BeefStick")
