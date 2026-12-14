@@ -547,7 +547,7 @@ local function UpdateStick(dt)
         end
     end
     stick.position = Vector3(stickTargetX_, STICK_PIVOT_Y, stickTargetZ_)
-    stick.rotation = Quaternion(math.rad(angle), Vector3.FORWARD)
+    stick.rotation = Quaternion(angle, Vector3.FORWARD)
 end
 
 --- 取消/收尾：清掉场内所有半成品，回到待机状态
@@ -995,7 +995,7 @@ function BeefBalls.Build(root, mats)
     local stick = station:CreateChild("BeefStick")
     stick:AddTag("NoStaticMerge")
     stick.position = Vector3(STICK_PIVOT_X, STICK_PIVOT_Y, BOARD_Z)
-    stick.rotation = Quaternion(math.rad(STICK_REST_ANGLE), Vector3.FORWARD)
+    stick.rotation = Quaternion(STICK_REST_ANGLE, Vector3.FORWARD)
     stick:SetDeepEnabled(false)
     stickNode_ = stick
     local grip = stick:CreateChild("StickGrip")
