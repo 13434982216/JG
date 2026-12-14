@@ -33,11 +33,6 @@ local MALLET_SWING = 0.26
 local SCOOP_FLY = 0.34
 local SCOOP_STEP = 0.38
 
--- 挤丸的手：从玩家方向伸过来，按到肉浆上再收回
-local HAND_REST_X, HAND_REST_Y, HAND_REST_Z = 11.40, 1.30, -2.32
-local HAND_PRESS_X, HAND_PRESS_Y, HAND_PRESS_Z = 11.56, 1.16, -2.36
-local HAND_PRESS_TIME = 0.34
-
 local TEX_BEEF_MINCE = "image/tex_beef_mince_20261214090452.png"
 local TEX_BEEF_PASTE = "image/tex_beef_paste_20261214090446.png"
 
@@ -67,12 +62,6 @@ local juiceDrops_ = {}
 ---@type Node[]
 local beatHands_ = {}
 local sticksShown_ = false
----@type Node|nil
-local handNode_
----@type Node[]
-local fingerNodes_ = {}
-local handPressT_ = 1.0
-local handShown_ = false
 ---@type Node|nil
 local spoonNode_
 ---@type Model|nil
@@ -428,7 +417,6 @@ function BeefBalls.Squeeze()
     end
     ballsMade_ = ballsMade_ + 1
     bulge_ = 1.0
-    handPressT_ = 0.0
     local node = SpawnBoardBall(ballsMade_, material)
     if node == nil then
         return false
@@ -611,43 +599,13 @@ local function UpdateSticks()
     end
 end
 
---- 挤丸的手：下压时手指收拢，松手后回到砧板前待命
----@param dt number
-local function UpdateHand(dt)
-    local hand = handNode_
-    if hand == nil then
-        return
-    end
-    local show = phase_ == PHASE_SQUEEZE
-    if show ~= handShown_ then
-        handShown_ = show
-        hand:SetDeepEnabled(show)
-    end
-    if not show then
-        handPressT_ = 1.0
-        return
-    end
-    handPressT_ = math.min(1.0, handPressT_ + dt / HAND_PRESS_TIME)
-    local w = math.sin(math.pi * handPressT_)
-    local hover = math.sin(time_ * 3.2) * 0.004
-    hand.position = Vector3(
-        Lerp(HAND_REST_X, HAND_PRESS_X, w),
-        Lerp(HAND_REST_Y, HAND_PRESS_Y, w) + hover,
-        Lerp(HAND_REST_Z, HAND_PRESS_Z, w))
-    hand.rotation = Quaternion(math.deg(-16.0 - 26.0 * w), Vector3.FORWARD)
-    for _, finger in ipairs(fingerNodes_) do
-        finger.rotation = Quaternion(math.deg(-32.0 - 30.0 * w), Vector3.FORWARD)
-    end
-end
-
 --- 推进肉块的形变与丸子下锅动画
 ---@param dt number
 local function UpdateCooking(dt)
     UpdateBeefVisual()
     UpdateSticks()
-    UpdateHand(dt)
 
-    -- 挤出的丸子先小后大，跟着手下压弹到砧板上
+    -- 挤出的丸子先小后大，弹到砧板上
     for _, entry in ipairs(boardBalls_) do
         if entry.pop < 1.0 then
             entry.pop = math.min(1.0, entry.pop + dt / 0.15)
@@ -954,57 +912,6 @@ function BeefBalls.Build(root, mats)
     spoonBowl.position = Vector3(0.0, -0.006, -0.09)
     spoonBowl.scale = Vector3(1.0, 0.35, 1.0)
     AddModel(spoonBowl, SphereGeometry(0.045, 12, 8):ToModel(), mats.stainless, false)
-
-    -- 挤丸的手：手掌 + 四指 + 拇指 + 白色厨师袖口，从玩家方向伸过来
-    local hand = station:CreateChild("BeefHand")
-    hand:AddTag("NoStaticMerge")
-    hand:SetDeepEnabled(false)
-    hand.position = Vector3(HAND_REST_X, HAND_REST_Y, HAND_REST_Z)
-    handNode_ = hand
-    fingerNodes_ = {}
-
-    local palm = hand:CreateChild("HandPalm")
-    AddModel(palm, ChamferBoxGeometry(0.095, 0.030, 0.086, 0.012):ToModel(), mats.handSkin, true)
-
-    local wrist = hand:CreateChild("HandWrist")
-    wrist.position = Vector3(-0.075, 0.0, 0.0)
-    wrist.rotation = Quaternion(-90.0, Vector3.FORWARD)
-    AddModel(wrist, CylinderGeometry(0.024, 0.028, 0.10, 12):ToModel(), mats.handSkin, true)
-
-    local sleeve = hand:CreateChild("HandSleeve")
-    sleeve.position = Vector3(-0.20, 0.0, 0.0)
-    sleeve.rotation = Quaternion(-90.0, Vector3.FORWARD)
-    AddModel(sleeve, CylinderGeometry(0.028, 0.032, 0.17, 12):ToModel(), mats.chefSleeve, true)
-
-    -- 四根手指指向前方（+X），按压时向下收拢；指根加指节，看清是手背
-    for i, dz in ipairs({ -0.032, -0.011, 0.011, 0.032 }) do
-        local knuckle = hand:CreateChild("Knuckle" .. i)
-        knuckle.position = Vector3(0.046, 0.014, dz)
-        AddModel(knuckle, SphereGeometry(0.013, 8, 6):ToModel(), mats.handSkin, true)
-        local finger = hand:CreateChild("Finger" .. i)
-        finger.position = Vector3(0.052, -0.006, dz)
-        finger.rotation = Quaternion(-26.0, Vector3.FORWARD)
-        local seg = finger:CreateChild("FingerSeg")
-        seg.position = Vector3(0.030, 0.0, 0.0)
-        seg.rotation = Quaternion(-90.0, Vector3.FORWARD)
-        AddModel(seg, CylinderGeometry(0.0095, 0.0085, 0.060, 8):ToModel(), mats.handSkin, true)
-        local tip = finger:CreateChild("FingerTip")
-        tip.position = Vector3(0.060, 0.0, 0.0)
-        AddModel(tip, SphereGeometry(0.0095, 8, 6):ToModel(), mats.handSkin, true)
-        fingerNodes_[i] = finger
-    end
-
-    -- 拇指在侧边，微微朝向肉浆
-    local thumb = hand:CreateChild("Thumb")
-    thumb.position = Vector3(0.012, -0.004, 0.044)
-    thumb.rotation = Quaternion(-38.0, Vector3.UP)
-    local thumbSeg = thumb:CreateChild("ThumbSeg")
-    thumbSeg.position = Vector3(0.026, 0.0, 0.0)
-    thumbSeg.rotation = Quaternion(-90.0, Vector3.FORWARD)
-    AddModel(thumbSeg, CylinderGeometry(0.0105, 0.0095, 0.048, 8):ToModel(), mats.handSkin, true)
-    local thumbTip = thumb:CreateChild("ThumbTip")
-    thumbTip.position = Vector3(0.050, 0.0, 0.0)
-    AddModel(thumbTip, SphereGeometry(0.0105, 8, 6):ToModel(), mats.handSkin, true)
 
     EnsureAudio()
     BeefBalls.Cancel()
