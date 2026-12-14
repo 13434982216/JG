@@ -118,7 +118,7 @@ local LOOK_DEFS = {
         height = 1.80,
         aspectIdle = 0.4821,
         aspectWalk = 0.4823,
-        aspectSit = 0.5219,
+        aspectSit = 0.4742,
     },
     {
         name = "建筑工人",
@@ -155,7 +155,7 @@ local LOOK_DEFS = {
         height = 1.88,
         aspectIdle = 0.4976,
         aspectWalk = 0.4973,
-        aspectSit = 0.5438,
+        aspectSit = 0.5013,
     },
     {
         name = "上班族",
@@ -192,7 +192,7 @@ local LOOK_DEFS = {
         height = 1.80,
         aspectIdle = 0.4988,
         aspectWalk = 0.4986,
-        aspectSit = 0.5039,
+        aspectSit = 0.4716,
     },
     {
         name = "学生",
@@ -229,7 +229,7 @@ local LOOK_DEFS = {
         height = 1.82,
         aspectIdle = 0.4486,
         aspectWalk = 0.4484,
-        aspectSit = 0.6121,
+        aspectSit = 0.5941,
     },
 }
 -- 坐下吃一会儿再离店（秒）
