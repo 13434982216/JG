@@ -34,7 +34,7 @@ local IMPACT_RADIUS = 0.18
 local IMPACT_STRENGTH = 1.6
 
 -- 一根木棍：握把在玩家一侧，棍身斜向上举起，靠手腕抡下来砸肉（像挥警棍）
-local STICK_PIVOT_X = 11.18
+local STICK_PIVOT_X = 11.22
 local STICK_PIVOT_Y = 1.45
 local STICK_LENGTH = 0.48
 local STICK_REST_ANGLE = -55.0
