@@ -228,8 +228,6 @@ local sellHintTimer_ = 0.0
 -- 顶部中央的顾客等待头像（圆环 = 剩余耐心）
 ---@type WaitHUDRefs|nil
 local waitHud_
----@type integer|nil
-local waitHudSlot_
 local OpenSellPanel
 local CloseSellPanel
 local RefreshSellPanel
@@ -1889,7 +1887,7 @@ function UpdateWaitHUD()
     if waitHud_ == nil then
         return
     end
-    waitHudSlot_ = WaitHUD.Refresh(waitHud_, Customer.GetWaitInfo(), waitHudSlot_)
+    WaitHUD.Refresh(waitHud_, Customer.GetWaitInfo())
 end
 
 --- 刷新左侧食材弹窗：说明与逐节剁切进度

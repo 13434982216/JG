@@ -170,24 +170,24 @@ end
 --- 刷新等待指示；info 为 nil 表示没有排队顾客
 ---@param refs WaitHUDRefs
 ---@param info CustomerWaitInfo|nil
----@param lastSlot integer|nil 上一位显示的顾客所在的队列位（用于切换时立即刷新）
----@return integer|nil currentSlot
-function WaitHUD.Refresh(refs, info, lastSlot)
+function WaitHUD.Refresh(refs, info)
     if info == nil then
         if refs.root:IsVisible() then
             refs.root:SetVisible(false)
         end
-        return nil
+        return
     end
     if not refs.root:IsVisible() then
         refs.root:SetVisible(true)
     end
     refs.ring:SetInfo(info.avatar, info.patience)
-    if lastSlot ~= info.slot or refs.nameLabel:GetText() ~= info.name then
+    if refs.nameLabel:GetText() ~= info.name then
         refs.nameLabel:SetText(info.name)
-        refs.stateLabel:SetText(info.ordering and "点单中" or "排队等待")
     end
-    return info.slot
+    local stateText = info.ordering and "点单中" or "排队等待"
+    if refs.stateLabel:GetText() ~= stateText then
+        refs.stateLabel:SetText(stateText)
+    end
 end
 
 return WaitHUD
