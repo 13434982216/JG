@@ -848,7 +848,16 @@ function CreateUI()
         dishChipChildren[i] = chip
         dishChips_[i] = { root = chip, photo = photo, count = count }
     end
-    local chipRow = Row(dishChipChildren, chipGap)
+    -- 菜多时自动换行，避免 8 道菜挤在同一行超出面板
+    local chipRow = UI.Panel {
+        id = "dishChipRow",
+        width = "100%",
+        flexDirection = "row",
+        flexWrap = "wrap",
+        alignItems = "center",
+        gap = chipGap,
+        children = dishChipChildren,
+    }
 
     local dayHud = UI.Panel {
         id = "dayHud",
