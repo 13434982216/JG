@@ -2,6 +2,7 @@
 local U = require("Game.Util")
 local Decals = require("Game.Decals")
 local BraisedPork = require("Game.BraisedPork")
+local BeefBalls = require("Game.BeefBalls")
 local Tray = require("Game.Tray")
 local Dishes = require("Game.Dishes")
 
@@ -1704,10 +1705,69 @@ function Kitchen.GetChopProgress()
     return BraisedPork.GetChopProgress()
 end
 
+--- 玩家是否站在手打牛肉丸操作台旁
+---@param pos Vector3
+---@return boolean
+function Kitchen.IsNearBeefBalls(pos)
+    return BeefBalls.IsNear(pos)
+end
+
+--- 是否可以开始一板手打牛肉丸
+---@return boolean
+function Kitchen.CanStartBeefBalls()
+    return BeefBalls.CanStart()
+end
+
+--- 开始捶打
+function Kitchen.StartBeefBalls()
+    BeefBalls.Start()
+end
+
+--- 捶打一次
+function Kitchen.BeatBeef()
+    BeefBalls.Beat()
+end
+
+--- 挤出一颗生丸
+function Kitchen.SqueezeBeefBall()
+    BeefBalls.Squeeze()
+end
+
+--- 勺子把丸子挖进温水
+function Kitchen.ScoopBeefBalls()
+    BeefBalls.Scoop()
+end
+
+--- 手打牛肉丸当前阶段与进度
+---@return string phase
+---@return integer filled
+---@return integer total
+function Kitchen.GetBeefProgress()
+    return BeefBalls.GetProgress()
+end
+
+--- 勺子下温水动画是否正在进行
+---@return boolean
+function Kitchen.IsBeefScooping()
+    return BeefBalls.IsScooping()
+end
+
+--- 离开操作台：清掉没做完的半成品
+function Kitchen.CancelBeefBalls()
+    BeefBalls.Cancel()
+end
+
+--- 操作台食材图标
+---@return string
+function Kitchen.BeefBallsIcon()
+    return BeefBalls.IconPath()
+end
+
 --- 每帧推进厨房可动道具的动画
 ---@param dt number
 function Kitchen.UpdateProps(dt)
     BraisedPork.Update(dt)
+    BeefBalls.Update(dt)
     -- 油泡：从小到大再破掉，循环翻滚
     for _, b in ipairs(stewBubbles_) do
         b.t = b.t + dt * b.speed
@@ -1729,6 +1789,7 @@ function Kitchen.Build(root, mats, atlas)
     BuildEquipment(root, mats, atlas)
     BuildPantryCorner(root, mats, atlas)
     BuildDishStation(root, mats)
+    BeefBalls.Build(root, mats)
 
     -- 快餐盘复用前台这排槽位（只有 x/z，落槽高度在 Tray 里按盘沿算）
     local slots = {}

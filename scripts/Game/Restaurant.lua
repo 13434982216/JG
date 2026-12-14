@@ -114,6 +114,58 @@ function Restaurant.GetChopProgress()
     return Kitchen.GetChopProgress()
 end
 
+--- 玩家是否站在手打牛肉丸操作台旁
+---@param pos Vector3
+---@return boolean
+function Restaurant.IsNearBeefBalls(pos)
+    return Kitchen.IsNearBeefBalls(pos)
+end
+
+--- 是否可以开始一板手打牛肉丸
+---@return boolean
+function Restaurant.CanStartBeefBalls()
+    return Kitchen.CanStartBeefBalls()
+end
+
+--- 开始捶打牛肉
+function Restaurant.StartBeefBalls()
+    Kitchen.StartBeefBalls()
+end
+
+--- 捶打一次
+function Restaurant.BeatBeef()
+    Kitchen.BeatBeef()
+end
+
+--- 挤出一颗生丸
+function Restaurant.SqueezeBeefBall()
+    Kitchen.SqueezeBeefBall()
+end
+
+--- 勺子把丸子挖进温水
+function Restaurant.ScoopBeefBalls()
+    Kitchen.ScoopBeefBalls()
+end
+
+--- 手打牛肉丸当前阶段与进度
+---@return string phase
+---@return integer filled
+---@return integer total
+function Restaurant.GetBeefProgress()
+    return Kitchen.GetBeefProgress()
+end
+
+--- 勺子下温水动画是否正在进行
+---@return boolean
+function Restaurant.IsBeefScooping()
+    return Kitchen.IsBeefScooping()
+end
+
+--- 离开操作台：清掉没做完的半成品
+function Restaurant.CancelBeefBalls()
+    Kitchen.CancelBeefBalls()
+end
+
 --- 每帧推进厨房可动道具（猪脚勾取动画）
 ---@param dt number
 function Restaurant.UpdateKitchenProps(dt)

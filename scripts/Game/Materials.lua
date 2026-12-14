@@ -40,6 +40,11 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field foodYellow Material
 ---@field rice Material
 ---@field pork Material
+---@field beefRaw Material
+---@field beefPaste Material
+---@field beefBall Material
+---@field waterWarm Material
+---@field steam Material
 ---@field cardboard Material
 ---@field fabricCream Material
 ---@field plasticCrate Material
@@ -141,6 +146,24 @@ function Materials.Create()
     m.foodYellow = Solid(Color(0.90, 0.72, 0.25), 0.0, 0.6)
     m.rice = Solid(Color(0.97, 0.94, 0.86), 0.0, 0.9)
     m.pork = Solid(Color(0.46, 0.27, 0.16), 0.0, 0.7)
+
+    -- 手打牛肉丸：鲜牛肉 → 捶打成浆 → 挤出的生丸 → 温水里定型
+    m.beefRaw = Solid(Color(0.62, 0.13, 0.11), 0.0, 0.42)
+    m.beefPaste = Solid(Color(0.80, 0.44, 0.40), 0.0, 0.32)
+    m.beefBall = Solid(Color(0.82, 0.66, 0.60), 0.0, 0.46)
+    m.waterWarm = Material:new()
+    m.waterWarm:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
+    m.waterWarm:SetShaderParameter("MatDiffColor", Variant(Color(0.72, 0.85, 0.86, 0.42)))
+    m.waterWarm:SetShaderParameter("MatSpecColor", Variant(Color(1.0, 1.0, 1.0, 1.0)))
+    m.waterWarm:SetShaderParameter("Metallic", Variant(0.0))
+    m.waterWarm:SetShaderParameter("Roughness", Variant(0.06))
+    m.steam = Material:new()
+    m.steam:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
+    m.steam:SetShaderParameter("MatDiffColor", Variant(Color(0.92, 0.94, 0.95, 0.10)))
+    m.steam:SetShaderParameter("MatSpecColor", Variant(Color(0.2, 0.2, 0.2, 1.0)))
+    m.steam:SetShaderParameter("Metallic", Variant(0.0))
+    m.steam:SetShaderParameter("Roughness", Variant(1.0))
+    m.steam:SetShaderParameter("MatEmissiveColor", Variant(Color(0.10, 0.10, 0.10)))
 
     -- 储物区：纸箱、米袋布料、塑料周转箱
     m.cardboard = TextureBaker.CreateMaterial("cardboard", { macro = false })

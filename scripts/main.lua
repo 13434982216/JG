@@ -65,6 +65,31 @@ local chopPanelVisible_ = true
 local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
 
+-- ===== 手打牛肉丸操作台 =====
+local BEEF_ICON = "image/ingredient_beef_paste_20261214080925.png"
+local BEEF_PIP_COUNT = 10
+---@type Widget[]
+local beefPips_ = {}
+local beefFilled_ = -1
+---@type Panel|nil
+local beefPanel_
+---@type Label|nil
+local beefStageLabel_
+---@type Label|nil
+local beefHintLabel_
+---@type Label|nil
+local beefProgressLabel_
+---@type Button|nil
+local beefButton_
+---@type Button|nil
+local beefStartButton_
+local beefPanelVisible_ = false
+local beefButtonVisible_ = false
+local beefStartVisible_ = false
+local beefButtonLabel_ = ""
+local beefLabelFilled_ = -1
+local beefLabelPhase_ = ""
+
 -- ===== 左上角经营 HUD =====
 -- 一局 1 分钟 = 一天；每天的收益目标逐日抬一点
 local DAY_SECONDS = 60.0
@@ -199,11 +224,15 @@ local ServeOrder
 local FOCUS_POS = Vector3(10.95, 1.40, 3.86)
 local FOCUS_YAW = 90.0
 local FOCUS_PITCH = 30.0
+-- 手打牛肉丸操作台的自动镜头：同时看到砧板与温水盆
+local BEEF_FOCUS_POS = Vector3(10.95, 1.45, 6.10)
+local BEEF_FOCUS_YAW = 90.0
+local BEEF_FOCUS_PITCH = 30.0
 -- 离开菜板后自动转向店内（-X，朝前台/玻璃隔断），端着盘子不用再手动转身
 local LEAVE_YAW = 270.0
 local LEAVE_PITCH = -3.0
 ---@type string|nil
-local focusMode_ = nil -- "in"
+local focusMode_ = nil -- "chop" | "beef"
 local chopWasActive_ = false
 local focusSavedPos_ = Vector3(0, 0, 0)
 
@@ -383,24 +412,30 @@ local function UpdateDayHUD(dt)
     RefreshDishChips()
 end
 
---- 离开聚焦镜头；把手头剁好的切块一起装盘端起来
+--- 离开聚焦镜头；把手头做好的菜一起装盘端起来
 function ExitFocusCamera()
-    if focusMode_ ~= "in" then
+    local mode = focusMode_
+    if mode == nil then
         return
     end
-    -- 只带走在点击时已经落刀的切块，正在下落的这一刀作废
-    Restaurant.CancelChop()
-    -- 案板上没剁过的猪脚放回锅里；剁了一半的把剩余补成切块
-    Restaurant.ResetBoardTrotters()
-    if Restaurant.PlateTrotter() then
-        print("[清馨] 剁好的猪脚已装盘")
+    if mode == "chop" then
+        -- 只带走在点击时已经落刀的切块，正在下落的这一刀作废
+        Restaurant.CancelChop()
+        -- 案板上没剁过的猪脚放回锅里；剁了一半的把剩余补成切块
+        Restaurant.ResetBoardTrotters()
+        if Restaurant.PlateTrotter() then
+            print("[清馨] 剁好的猪脚已装盘")
+        end
+    elseif mode == "beef" then
+        -- 没做完的半成品直接清掉；做完的丸子已经装盘
+        Restaurant.CancelBeefBalls()
     end
     if TrayReady() then
         if Tray.Grab() then
-            print("[清馨] 端起了装满卤猪脚的快餐盘")
+            print("[清馨] 端起了做好的快餐盘")
         end
     end
-    -- 直接回到剁切前的位置并转向店内，不做过渡插值：
+    -- 直接回到操作前的位置并转向店内，不做过渡插值：
     -- 过渡期间视角被接管，玩家会感觉移动发滞
     cameraNode_.position = focusSavedPos_
     yaw_ = LEAVE_YAW
@@ -408,7 +443,7 @@ function ExitFocusCamera()
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = focusSavedPos_
     focusMode_ = nil
-    -- 离开剁切镜头后把虚拟摇杆还给玩家
+    -- 离开操作镜头后把虚拟摇杆还给玩家
     if PlatformUtils.NeedsVirtualJoystick() then
         VirtualControls.SetVisible(not sellPanelOpen_)
     end
@@ -643,6 +678,89 @@ function CreateUI()
     chopPanel:SetVisible(false)
     chopPanelVisible_ = false
     chopLabelFilled_ = -1
+
+    -- ===== 手打牛肉丸：捶打 → 挤丸 → 下温水 =====
+    local beefPipChildren = {}
+    beefPips_ = {}
+    for i = 1, BEEF_PIP_COUNT do
+        local pip = UI.Panel {
+            flexGrow = 1,
+            height = compact and 8 or 12,
+            backgroundColor = P.panelDark,
+            borderWidth = 2,
+            borderColor = P.border,
+        }
+        beefPipChildren[i] = pip
+        beefPips_[i] = pip
+    end
+    beefFilled_ = -1
+
+    beefStageLabel_ = Txt("手打牛肉丸", compact and 15 or 20, P.text)
+    beefHintLabel_ = Txt("鲜牛肉，木槌反复捶打", compact and 10 or 12, P.dim)
+    beefProgressLabel_ = Txt("0/10", compact and 11 or 12, P.text)
+
+    local beefPanel = UI.Panel {
+        id = "beefPanel",
+        position = "absolute",
+        left = edge + saLeft,
+        bottom = edge + saBottom,
+        width = chopW,
+        padding = chopPad,
+        flexDirection = "column",
+        gap = chopGap,
+        backgroundColor = P.panel,
+        borderWidth = 2,
+        borderColor = P.border,
+        boxShadow = PixelUI.BEVEL,
+        opacity = 0,
+        translateX = -16,
+        children = {
+            Row({
+                UI.Panel {
+                    width = chopPhoto,
+                    height = chopPhoto,
+                    backgroundImage = BEEF_ICON,
+                    backgroundFit = "cover",
+                    backgroundColor = P.panelDark,
+                    borderWidth = 2,
+                    borderColor = P.border,
+                    boxShadow = PixelUI.BEVEL_RECESS,
+                },
+                UI.Panel {
+                    flexGrow = 1,
+                    flexShrink = 1,
+                    flexDirection = "column",
+                    gap = 3,
+                    children = {
+                        beefStageLabel_,
+                        beefHintLabel_,
+                        Txt("挤丸下温水，颗颗弹牙", compact and 10 or 12, P.dim),
+                    },
+                },
+            }, 12),
+            Row({
+                UI.Panel {
+                    flexGrow = 1,
+                    flexShrink = 1,
+                    height = compact and 14 or 20,
+                    padding = 3,
+                    flexDirection = "row",
+                    gap = 3,
+                    backgroundColor = P.recess,
+                    borderWidth = 2,
+                    borderColor = P.border,
+                    boxShadow = PixelUI.BEVEL_RECESS,
+                    children = beefPipChildren,
+                },
+                beefProgressLabel_,
+            }, 10),
+        },
+    }
+    beefPanel_ = beefPanel
+    beefPanel:SetVisible(false)
+    beefPanelVisible_ = false
+    beefLabelFilled_ = -1
+    beefLabelPhase_ = ""
 
     -- ===== 左上角经营 HUD =====
     dayLabel_ = Txt("第 " .. tostring(dayNumber_) .. " 天", hudTitle, P.text)
@@ -1273,6 +1391,7 @@ function CreateUI()
         children = {
             dayHud,
             chopPanel,
+            beefPanel,
             sellPanel,
             sellHintBar,
             -- 右下角大拇指操作位：钩一只 / 上柜 / 售卖
@@ -1338,6 +1457,46 @@ function CreateUI()
                 end,
             },
             PixelUI.Button {
+                id = "beefStartBtn",
+                text = "打牛肉丸",
+                fontSize = compact and 14 or 17,
+                width = compact and 92 or 112,
+                height = compact and 92 or 112,
+                primary = true,
+                position = "absolute",
+                right = edge + saRight,
+                bottom = edge + saBottom,
+                onClick = function()
+                    if focusMode_ ~= nil or not Restaurant.CanStartBeefBalls() then
+                        return
+                    end
+                    focusSavedPos_ = cameraNode_.position
+                    Restaurant.StartBeefBalls()
+                    focusMode_ = "beef"
+                end,
+            },
+            PixelUI.Button {
+                id = "beefActionBtn",
+                text = "捶打",
+                fontSize = compact and 14 or 17,
+                width = compact and 92 or 112,
+                height = compact and 80 or 96,
+                primary = true,
+                position = "absolute",
+                right = (compact and 22 or 32) + saRight,
+                bottom = (compact and 132 or 152) + saBottom,
+                onClick = function()
+                    local phase = Restaurant.GetBeefProgress()
+                    if phase == "beat" then
+                        Restaurant.BeatBeef()
+                    elseif phase == "squeeze" then
+                        Restaurant.SqueezeBeefBall()
+                    elseif phase == "scoop" then
+                        Restaurant.ScoopBeefBalls()
+                    end
+                end,
+            },
+            PixelUI.Button {
                 id = "leaveFocusBtn",
                 text = "← 回去",
                 fontSize = compact and 13 or 16,
@@ -1359,6 +1518,14 @@ function CreateUI()
     chopButton_ = uiRoot:FindById("chopTrotterBtn") --[[@as Button]]
     if chopButton_ ~= nil then
         chopButton_:SetVisible(false)
+    end
+    beefButton_ = uiRoot:FindById("beefActionBtn") --[[@as Button]]
+    if beefButton_ ~= nil then
+        beefButton_:SetVisible(false)
+    end
+    beefStartButton_ = uiRoot:FindById("beefStartBtn") --[[@as Button]]
+    if beefStartButton_ ~= nil then
+        beefStartButton_:SetVisible(false)
     end
     hookButton_ = uiRoot:FindById("hookTrotterBtn") --[[@as Button]]
     if hookButton_ ~= nil then
@@ -1677,8 +1844,8 @@ function UpdateChopProgress()
     if active and not chopWasActive_ then
         if focusMode_ == nil then
             focusSavedPos_ = cameraNode_.position
+            focusMode_ = "chop"
         end
-        focusMode_ = "in"
     end
     chopWasActive_ = active
 
@@ -1721,6 +1888,105 @@ function UpdateChopProgress()
     end
 end
 
+--- 刷新手打牛肉丸面板、动作按钮与开始按钮
+function UpdateBeefUI(dt)
+    local phase, filled, total = Restaurant.GetBeefProgress()
+    local active = phase ~= "idle"
+
+    if beefPanel_ ~= nil and active ~= beefPanelVisible_ then
+        beefPanelVisible_ = active
+        if active then
+            beefPanel_:SetVisible(true)
+            beefPanel_:SetStyle({ opacity = 1, translateX = 0 })
+        else
+            beefPanel_:SetStyle({ opacity = 0, translateX = -16 })
+            beefPanel_:SetVisible(false)
+        end
+    end
+
+    local visual = 0
+    if total > 0 then
+        visual = math.floor(filled * BEEF_PIP_COUNT / total + 0.5)
+    end
+    if visual ~= beefFilled_ then
+        beefFilled_ = visual
+        for i, pip in ipairs(beefPips_) do
+            if i <= visual then
+                pip:SetStyle({
+                    backgroundColor = P.amber,
+                    borderColor = P.amberLo,
+                    boxShadow = {},
+                })
+            else
+                pip:SetStyle({
+                    backgroundColor = P.panelDark,
+                    borderColor = P.border,
+                    boxShadow = {},
+                })
+            end
+        end
+    end
+
+    if phase ~= beefLabelPhase_ or filled ~= beefLabelFilled_ then
+        beefLabelPhase_ = phase
+        beefLabelFilled_ = filled
+        if beefProgressLabel_ ~= nil then
+            if phase == "beat" then
+                beefProgressLabel_:SetText(string.format("%d/%d 捶打", filled, total))
+            elseif phase == "squeeze" then
+                beefProgressLabel_:SetText(string.format("%d/%d 挤丸", filled, total))
+            elseif phase == "scoop" then
+                beefProgressLabel_:SetText("下温水")
+            elseif phase == "done" then
+                beefProgressLabel_:SetText("完成")
+            else
+                beefProgressLabel_:SetText("")
+            end
+        end
+        if beefHintLabel_ ~= nil then
+            if phase == "beat" then
+                beefHintLabel_:SetText("鲜牛肉，木槌反复捶打")
+            elseif phase == "squeeze" then
+                beefHintLabel_:SetText("肉浆打好了，手挤出圆丸")
+            elseif phase == "scoop" then
+                beefHintLabel_:SetText("勺子挖丸，滑进温水定型")
+            elseif phase == "done" then
+                beefHintLabel_:SetText("手打牛肉丸做好，可以端走")
+            else
+                beefHintLabel_:SetText("鲜牛肉，木槌反复捶打")
+            end
+        end
+    end
+
+    local showAction = focusMode_ == "beef"
+        and (phase == "beat" or phase == "squeeze" or phase == "scoop")
+    local label = "捶打"
+    if phase == "squeeze" then
+        label = "挤丸子"
+    elseif phase == "scoop" then
+        label = "下温水"
+        if Restaurant.IsBeefScooping() then
+            showAction = false
+        end
+    end
+    if beefButton_ ~= nil then
+        if beefButton_:IsVisible() ~= showAction then
+            beefButton_:SetVisible(showAction)
+        end
+        if showAction and beefButtonLabel_ ~= label then
+            beefButtonLabel_ = label
+            beefButton_:SetText(label)
+        end
+    end
+
+    local near = Restaurant.IsNearBeefBalls(cameraNode_.position)
+    local canStart = near and focusMode_ == nil and not sellPanelOpen_
+        and Restaurant.CanStartBeefBalls()
+    if beefStartButton_ ~= nil and beefStartButton_:IsVisible() ~= canStart then
+        beefStartButton_:SetVisible(canStart)
+    end
+end
+
 --- 餐盘阶段：端起、落槽与按钮显隐
 ---@param dt number
 function UpdateTrayPhase(dt)
@@ -1738,14 +2004,24 @@ function UpdateTrayPhase(dt)
         Restaurant.PlateTrotter()
     end
     if TrayReady() and focusMode_ == nil and Tray.Grab() then
-        print("[清馨] 端起了剁好的猪脚")
+        print("[清馨] 端起了做好的快餐盘")
     end
 
-    -- 右下角「离开」只在聚焦时出现；案板上有剁好的切块时说明离开即装盘
+    -- 右下角「离开」只在聚焦时出现；做好菜时说明离开即装盘端走
     if leaveButton_ ~= nil then
-        local focused = focusMode_ == "in"
+        local focused = focusMode_ ~= nil
         leaveButton_:SetVisible(focused)
-        local label = (focused and Restaurant.ChoppedPieceCount() > 0) and "装盘离开" or "← 回去"
+        local label = "← 回去"
+        if focusMode_ == "chop" then
+            if Restaurant.ChoppedPieceCount() > 0 then
+                label = "装盘离开"
+            end
+        elseif focusMode_ == "beef" then
+            local phase = Restaurant.GetBeefProgress()
+            if phase == "done" then
+                label = "装盘离开"
+            end
+        end
         if leaveLabel_ ~= label then
             leaveLabel_ = label
             leaveButton_:SetText(label)
@@ -1759,7 +2035,7 @@ function UpdateTrayPhase(dt)
 
     if hookButton_ ~= nil then
         -- 剁切过程中隐藏「钩一只」；剁完（案板清空）后聚焦中也可以继续勾
-        local hookVisible = (focusMode_ == nil or (focusMode_ == "in" and not chopActive))
+        local hookVisible = (focusMode_ == nil or (focusMode_ == "chop" and not chopActive))
             and Restaurant.CanHookTrotter()
             and Restaurant.IsNearTrotter(cameraNode_.position)
         if hookButton_:IsVisible() ~= hookVisible then
@@ -1817,6 +2093,7 @@ function HandleUpdate(eventType, eventData)
     Restaurant.UpdateKitchenProps(dt)
     Tray.Update(dt, cameraNode_)
     UpdateChopProgress()
+    UpdateBeefUI(dt)
     UpdateTrayPhase(dt)
     UpdateSellUI(dt)
     UpdateDayHUD(dt)
@@ -1834,9 +2111,17 @@ function UpdateFocusCamera(dt)
     end
 
     local k = 1.0 - math.exp(-dt * 7.0)
-    cameraNode_.position = cameraNode_.position:Lerp(FOCUS_POS, k)
-    yaw_ = yaw_ + ShortestAngleDelta(yaw_, FOCUS_YAW) * k
-    pitch_ = pitch_ + (FOCUS_PITCH - pitch_) * k
+    local targetPos = FOCUS_POS
+    local targetYaw = FOCUS_YAW
+    local targetPitch = FOCUS_PITCH
+    if focusMode_ == "beef" then
+        targetPos = BEEF_FOCUS_POS
+        targetYaw = BEEF_FOCUS_YAW
+        targetPitch = BEEF_FOCUS_PITCH
+    end
+    cameraNode_.position = cameraNode_.position:Lerp(targetPos, k)
+    yaw_ = yaw_ + ShortestAngleDelta(yaw_, targetYaw) * k
+    pitch_ = pitch_ + (targetPitch - pitch_) * k
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
 end

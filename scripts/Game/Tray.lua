@@ -39,6 +39,9 @@ local STATE_PLACED = 5
 local state_ = STATE_NONE
 ---@type Node|nil
 local tray_
+-- 当前这盘装的菜：不同菜不能混在同一盘里
+local dishName_ = Tray.PLAYER_DISH_NAME
+local dishImage_ = Tray.PLAYER_DISH_IMAGE
 ---@type Node|nil
 local root_
 ---@type GameMaterials|nil
@@ -58,6 +61,9 @@ local startRot_ = Quaternion()
 local placingIndex_ = 0
 ---@type Node|nil
 local mergeTarget_ = nil
+-- 落到展示菜槽时，被替换下来的旧展示盘
+---@type Node|nil
+local replaceNode_ = nil
 -- 盘内切块网格（与 BraisedPork.PlatePieces 的排布一致）：合并时所有切块重新铺开，不往上叠
 local MERGE_COL_STEP = 0.094
 local MERGE_ROW_STEP = 0.100
@@ -346,11 +352,18 @@ function Tray.MarkOccupied(index, node, name, image)
     end
 end
 
---- 在菜板上准备一只盘子；已有盘子在菜板上时复用
+--- 在菜板上准备一只盘子；已有盘子在菜板上时复用（必须装同一道菜）
 ---@param pos Vector3
+---@param dishName? string 菜品名，默认招牌卤猪脚
+---@param dishImage? string 菜品图
+---@param withSauce? boolean 是否铺一层卤汁，默认 true
 ---@return Node|nil
-function Tray.BeginOnBoard(pos)
+function Tray.BeginOnBoard(pos, dishName, dishImage, withSauce)
+    local name = dishName or Tray.PLAYER_DISH_NAME
     if state_ == STATE_BOARD and tray_ ~= nil then
+        if dishName_ ~= name then
+            return nil
+        end
         return tray_
     end
     if root_ == nil or mats_ == nil then
@@ -359,21 +372,25 @@ function Tray.BeginOnBoard(pos)
     if state_ == STATE_GRABBING or state_ == STATE_CARRIED or state_ == STATE_PLACING then
         return nil
     end
+    dishName_ = name
+    dishImage_ = dishImage or Tray.PLAYER_DISH_IMAGE
     local node = root_:CreateChild("FastFoodTray")
     node:AddTag("NoStaticMerge")
     node:AddTag("NoCollision")
     BuildTray(node, mats_)
-    -- 盘底一层卤汁：剁好的猪脚泡在汁里，端到前台也带着
-    local sauceGeo = CircleGeometry(0.19, 36)
-    sauceGeo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
-    local sauceNode = node:CreateChild("BraiseSauce")
-    sauceNode:AddTag("NoStaticMerge")
-    sauceNode:AddTag("NoCollision")
-    sauceNode.position = Vector3(0, FLOOR_H + 0.002, 0)
-    local sauceModel = sauceNode:CreateComponent("StaticModel")
-    sauceModel.model = sauceGeo:ToModel()
-    sauceModel.material = mats_.braiseSauce
-    sauceModel.castShadows = false
+    if withSauce ~= false then
+        -- 盘底一层卤汁：剁好的猪脚泡在汁里，端到前台也带着
+        local sauceGeo = CircleGeometry(0.19, 36)
+        sauceGeo:ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+        local sauceNode = node:CreateChild("BraiseSauce")
+        sauceNode:AddTag("NoStaticMerge")
+        sauceNode:AddTag("NoCollision")
+        sauceNode.position = Vector3(0, FLOOR_H + 0.002, 0)
+        local sauceModel = sauceNode:CreateComponent("StaticModel")
+        sauceModel.model = sauceGeo:ToModel()
+        sauceModel.material = mats_.braiseSauce
+        sauceModel.castShadows = false
+    end
     node.position = pos
     node.rotation = Quaternion()
     tray_ = node
@@ -382,7 +399,7 @@ function Tray.BeginOnBoard(pos)
     return node
 end
 
---- 盘子里已经装了几节猪脚
+--- 盘子里已经装了几件（猪脚切块或牛肉丸）
 ---@return integer
 function Tray.PieceCount()
     if tray_ == nil then
@@ -391,7 +408,8 @@ function Tray.PieceCount()
     local count = 0
     for i = 0, tray_.numChildren - 1 do
         local child = tray_:GetChild(i)
-        if child.name:sub(1, 12) == "ChoppedPiece" then
+        local childName = child.name
+        if childName:sub(1, 12) == "ChoppedPiece" or childName:sub(1, 8) == "BeefBall" then
             count = count + 1
         end
     end
@@ -456,14 +474,17 @@ function Tray.MoveOnBoard(pos)
     tray_.position = pos
 end
 
---- 找一个够得着的槽位：优先空槽，其次已有猪脚盘（合并）；
---- 展示菜盘只做陈列，不能被玩家的盘子覆盖
+--- 找一个够得着的槽位：优先同菜品的展示槽，其次空槽，最后同菜品的玩家盘（合并）；
+--- 展示菜盘里只有同名的才能被打下来替换，别的菜不能覆盖
 ---@param pos Vector3
 ---@return integer|nil
 function Tray.FindSlotNear(pos)
     if state_ ~= STATE_CARRIED then
         return nil
     end
+    ---@type integer|nil
+    local bestDisplay
+    local bestDisplayDist = 2.2
     ---@type integer|nil
     local bestEmpty
     local bestEmptyDist = 1.75
@@ -481,12 +502,22 @@ function Tray.FindSlotNear(pos)
                 bestEmpty = i
             end
         elseif type(target) == "table" then
-            local entry = target --[[@as { node: Node, display: boolean }]]
-            if not entry.display and dist < bestPlayerDist then
-                bestPlayerDist = dist
-                bestPlayer = i
+            local entry = target --[[@as { node: Node, display: boolean, name: string }]]
+            if (entry.name or "") == dishName_ then
+                if entry.display then
+                    if dist < bestDisplayDist then
+                        bestDisplayDist = dist
+                        bestDisplay = i
+                    end
+                elseif dist < bestPlayerDist then
+                    bestPlayerDist = dist
+                    bestPlayer = i
+                end
             end
         end
+    end
+    if bestDisplay ~= nil then
+        return bestDisplay
     end
     if bestEmpty ~= nil then
         return bestEmpty
@@ -509,9 +540,17 @@ function Tray.Place(index)
         return false
     end
     mergeTarget_ = nil
+    replaceNode_ = nil
     if type(target) == "table" then
-        local entry = target --[[@as { node: Node, display: boolean }]]
-        mergeTarget_ = entry.node
+        local entry = target --[[@as { node: Node, display: boolean, name: string }]]
+        if (entry.name or "") ~= dishName_ then
+            return false
+        end
+        if entry.display then
+            replaceNode_ = entry.node
+        else
+            mergeTarget_ = entry.node
+        end
     end
     placingIndex_ = index
     animT_ = 0.0
@@ -570,8 +609,18 @@ function Tray.Update(dt, cameraNode)
         if k >= 1.0 then
             tray_.position = target
             tray_.rotation = Quaternion()
-            if mergeTarget_ ~= nil then
-                -- 目标槽已经有盘：把盘里的切块并上去，空托盘收走
+            if replaceNode_ ~= nil then
+                -- 同菜品的展示槽：新盘顶替旧展示盘
+                replaceNode_:Remove()
+                replaceNode_ = nil
+                occupied_[placingIndex_] = {
+                    node = tray_,
+                    display = true,
+                    name = dishName_,
+                    image = dishImage_,
+                }
+            elseif mergeTarget_ ~= nil then
+                -- 目标槽已经有同菜品的玩家盘：把盘里的件并上去，空托盘收走
                 MergePieces(tray_, mergeTarget_)
                 tray_:Remove()
                 tray_ = nil
@@ -580,8 +629,8 @@ function Tray.Update(dt, cameraNode)
                 occupied_[placingIndex_] = {
                     node = tray_,
                     display = false,
-                    name = Tray.PLAYER_DISH_NAME,
-                    image = Tray.PLAYER_DISH_IMAGE,
+                    name = dishName_,
+                    image = dishImage_,
                 }
             end
             state_ = STATE_PLACED
