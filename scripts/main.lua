@@ -528,15 +528,18 @@ function CreateUI()
     -- 手机紧凑尺寸：所有面板/字号按同一套参数收紧，保证 844x390 这类横屏手机放得下
     local compact = PixelUI.Compact == true
     local edge = compact and 16 or 24
-    local hudW = compact and 256 or 336
-    local hudPad = compact and 8 or 12
-    local hudGap = compact and 4 or 6
+    -- 左上角 HUD 单独收紧：面板与文字更小，菜品图标保持原尺寸，位置更贴角落
+    local hudEdge = compact and 12 or 16
+    local hudW = compact and 226 or 292
+    local hudPad = compact and 7 or 10
+    local hudGap = compact and 3 or 5
+    local hudSmall = compact and 10 or 11
     local chipSize = compact and 26 or 34
     local chipIcon = compact and 20 or 28
     local chipGap = compact and 3 or 4
-    local hudTitle = compact and 15 or 17
-    local hudCoin = compact and 17 or 19
-    local hudRevenue = compact and 18 or 21
+    local hudTitle = compact and 13 or 14
+    local hudCoin = compact and 15 or 16
+    local hudRevenue = compact and 16 or 18
     local chopW = compact and 250 or 360
     local chopPhoto = compact and 48 or 68
     local chopPad = compact and 10 or 12
@@ -628,7 +631,7 @@ function CreateUI()
     dayTimerLabel_ = Txt("01:00", hudTitle, P.amber)
     coinLabel_ = Txt("¥" .. tostring(coins_), hudCoin, P.amber)
     dayRevenueLabel_ = Txt("¥" .. tostring(todayRevenue_), hudRevenue, P.amber)
-    dayTargetLabel_ = Txt("/ ¥" .. tostring(DailyTarget(dayNumber_)), compact and 11 or 13, P.dim)
+    dayTargetLabel_ = Txt("/ ¥" .. tostring(DailyTarget(dayNumber_)), compact and 9 or 10, P.dim)
 
     -- 分段进度条：12 个像素格
     local daySegChildren = {}
@@ -644,7 +647,7 @@ function CreateUI()
     end
     local dayBar = UI.Panel {
         width = "100%",
-        height = 16,
+        height = compact and 12 or 14,
         flexDirection = "row",
         gap = 2,
         padding = compact and 2 or 3,
@@ -665,7 +668,7 @@ function CreateUI()
         }
         local count = UI.Label {
             text = "",
-            fontSize = compact and 9 or 10,
+            fontSize = compact and 8 or 9,
             fontColor = P.text,
             backgroundColor = P.border,
             paddingHorizontal = 2,
@@ -693,8 +696,8 @@ function CreateUI()
     local dayHud = UI.Panel {
         id = "dayHud",
         position = "absolute",
-        left = edge + saLeft,
-        top = edge + saTop,
+        left = hudEdge + saLeft,
+        top = hudEdge + saTop,
         width = hudW,
         padding = hudPad,
         flexDirection = "column",
@@ -706,11 +709,11 @@ function CreateUI()
         children = {
             Row({ dayLabel_, Spacer(), dayTimerLabel_ }),
             PixelUI.Divider(),
-            Row({ Txt("金币", compact and 11 or 12, P.dim), Spacer(), coinLabel_ }),
-            Row({ Txt("今日收入", compact and 11 or 12, P.dim), Spacer(), dayRevenueLabel_, dayTargetLabel_ }, 2),
+            Row({ Txt("金币", hudSmall, P.dim), Spacer(), coinLabel_ }),
+            Row({ Txt("今日收入", hudSmall, P.dim), Spacer(), dayRevenueLabel_, dayTargetLabel_ }, 2),
             dayBar,
             Row({
-                Txt("现有菜量", compact and 11 or 12, P.dim),
+                Txt("现有菜量", hudSmall, P.dim),
                 UI.Panel { flexGrow = 1, height = 2, backgroundColor = P.border },
             }, 8),
             chipRow,
