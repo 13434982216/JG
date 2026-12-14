@@ -30,8 +30,8 @@ local BOARD_HALF_X = 0.235
 local BOARD_HALF_Z = 0.265
 local MEAT_GRAVITY = 5.5
 local MEAT_DAMP = 4.0
-local IMPACT_RADIUS = 0.16
-local IMPACT_STRENGTH = 1.7
+local IMPACT_RADIUS = 0.18
+local IMPACT_STRENGTH = 2.6
 
 -- 一根木棍：棍头落在肉上，握把朝玩家一侧，上下垂直捶打
 local STICK_SPOT_X = 11.55
@@ -42,10 +42,10 @@ local STICK_STRIKE_Y = 1.13
 local STICK_SWING = 0.30
 local STICK_LIFT_END = 0.10
 local STICK_STRIKE_END = 0.17
--- 落点小范围轮换，打得更像在“剁肉”
+-- 落点在小范围内轮换，打得更像在“剁肉”
 ---@type number[][]
 local IMPACT_SPOTS = {
-    { 0.0, 0.0 }, { -0.05, 0.035 }, { 0.05, -0.03 }, { -0.035, -0.05 },
+    { 0.0, 0.0 }, { -0.09, 0.06 }, { 0.09, -0.05 }, { -0.07, -0.08 }, { 0.06, 0.08 },
 }
 
 -- 一颗丸子从砧板飞进温水盆的时长，以及连续出丸子的间隔
@@ -87,6 +87,7 @@ local ballModel_
 ---@field halfH number
 ---@field squash number
 ---@field active boolean
+---@field scale number
 ---@type BeefChunk[]
 local chunks_ = {}
 
@@ -318,7 +319,7 @@ local function ResetMeat()
         c.squash = 0.0
         c.active = false
         c.node.position = c.pos
-        c.node.scale = Vector3(1, 1, 1)
+        c.node.scale = Vector3(c.scale, c.scale, c.scale)
         if rawMat ~= nil then
             c.comp.material = rawMat
         end
@@ -428,7 +429,7 @@ local function UpdateMeat(dt)
         sy = baseSy * (1.0 - 0.22 * c.squash)
         sxz = baseSxz * (1.0 + 0.10 * c.squash)
 
-        local halfH = c.halfH * sy
+        local halfH = c.halfH * c.scale * sy
         local px = c.pos.x
         local py = c.pos.y
         local pz = c.pos.z
@@ -439,8 +440,8 @@ local function UpdateMeat(dt)
             end
             c.vel = Vector3(c.vel.x * 0.80, c.vel.y, c.vel.z * 0.80)
         end
-        local bx = BOARD_HALF_X - c.radius * sxz
-        local bz = BOARD_HALF_Z - c.radius * sxz
+        local bx = BOARD_HALF_X - c.radius * c.scale * sxz
+        local bz = BOARD_HALF_Z - c.radius * c.scale * sxz
         if bx < 0.0 then bx = 0.0 end
         if bz < 0.0 then bz = 0.0 end
         if px < -bx then px = -bx end
@@ -449,7 +450,7 @@ local function UpdateMeat(dt)
         if pz > bz then pz = bz end
         c.pos = Vector3(px, py, pz)
         c.node.position = c.pos
-        c.node.scale = Vector3(sxz, sy, sxz)
+        c.node.scale = Vector3(sxz * c.scale, sy * c.scale, sxz * c.scale)
     end
 
     -- 活动碎肉之间轻轻挤开，避免全叠在一点
@@ -461,7 +462,7 @@ local function UpdateMeat(dt)
                 if b.active then
                     local dx = a.pos.x - b.pos.x
                     local dz = a.pos.z - b.pos.z
-                    local minD = (a.radius + b.radius) * 0.80 * baseSxz
+                    local minD = (a.radius * a.scale + b.radius * b.scale) * 0.80 * baseSxz
                     local d2 = dx * dx + dz * dz
                     if d2 < minD * minD and d2 > 1e-8 then
                         local d = math.sqrt(d2)
@@ -895,31 +896,46 @@ function BeefBalls.Build(root, mats)
     meatNode_ = meat
     chunks_ = {}
     local rawMat = beefRawMat_ or mats.beefRaw
-    for ix = 1, 4 do
-        for iy = 1, 3 do
-            for iz = 1, 3 do
-                local variant = ((ix + iy + iz) % 3) + 1
-                local cm = chunkModels[variant]
-                local px = -0.108 + (ix - 1) * 0.072 + (math.random() - 0.5) * 0.012
-                local py = 0.045 + (iy - 1) * 0.060 + (math.random() - 0.5) * 0.008
-                local pz = -0.078 + (iz - 1) * 0.078 + (math.random() - 0.5) * 0.012
-                local pos = Vector3(px, py, pz)
-                local node = meat:CreateChild(string.format("BeefChunk%d_%d_%d", ix, iy, iz))
-                node.position = pos
-                node.rotation = Quaternion(math.random() * 360.0, Vector3.UP)
-                local comp = AddModel(node, cm.model, rawMat, true)
-                chunks_[#chunks_ + 1] = {
-                    node = node,
-                    comp = comp,
-                    home = Vector3(px, py, pz),
-                    pos = pos,
-                    vel = Vector3(0, 0, 0),
-                    radius = cm.radius,
-                    halfH = cm.halfH,
-                    squash = 0.0,
-                    active = false,
-                }
-            end
+    -- 三层不规则的肉粒堆成一块：底层铺得宽、上层收拢，位置随机，避免像整齐网格
+    ---@class BeefLayer
+    ---@field count integer
+    ---@field y number
+    ---@field spread number
+    ---@field rmin number
+    ---@type BeefLayer[]
+    local layers = {
+        { count = 16, y = 0.045, spread = 0.135, rmin = 0.020 },
+        { count = 12, y = 0.105, spread = 0.105, rmin = 0.010 },
+        { count = 9, y = 0.162, spread = 0.075, rmin = 0.000 },
+    }
+    local chunkIndex = 0
+    for _, layer in ipairs(layers) do
+        for _ = 1, layer.count do
+            local ang = math.random() * math.pi * 2.0
+            local rr = layer.rmin + math.sqrt(math.random()) * (layer.spread - layer.rmin)
+            local px = math.cos(ang) * rr
+            local pz = math.sin(ang) * rr
+            local py = layer.y + (math.random() - 0.5) * 0.014
+            local cm = chunkModels[math.random(1, 3)]
+            local scale = 0.85 + math.random() * 0.30
+            chunkIndex = chunkIndex + 1
+            local node = meat:CreateChild("BeefChunk" .. chunkIndex)
+            node.position = Vector3(px, py, pz)
+            node.rotation = Quaternion(math.random() * 360.0, Vector3.UP)
+            node.scale = Vector3(scale, scale, scale)
+            local comp = AddModel(node, cm.model, rawMat, true)
+            chunks_[#chunks_ + 1] = {
+                node = node,
+                comp = comp,
+                home = Vector3(px, py, pz),
+                pos = Vector3(px, py, pz),
+                vel = Vector3(0, 0, 0),
+                radius = cm.radius,
+                halfH = cm.halfH,
+                squash = 0.0,
+                active = false,
+                scale = scale,
+            }
         end
     end
 
@@ -932,14 +948,14 @@ function BeefBalls.Build(root, mats)
     stickNode_ = stick
     local shaft = stick:CreateChild("StickShaft")
     shaft.position = Vector3(0, 0.26, 0)
-    AddModel(shaft, CylinderGeometry(0.018, 0.021, 0.52, 12):ToModel(), mats.woodLight, true)
+    AddModel(shaft, CylinderGeometry(0.024, 0.028, 0.52, 12):ToModel(), mats.woodLight, true)
     local grip = stick:CreateChild("StickGrip")
     grip.position = Vector3(0, 0.44, 0)
-    AddModel(grip, CylinderGeometry(0.023, 0.024, 0.10, 12):ToModel(), mats.clothDark, true)
+    AddModel(grip, CylinderGeometry(0.030, 0.031, 0.10, 12):ToModel(), mats.clothDark, true)
     local tip = stick:CreateChild("StickTip")
     tip.position = Vector3(0, 0, 0)
     tip.scale = Vector3(1.0, 0.8, 1.0)
-    AddModel(tip, SphereGeometry(0.030, 12, 10):ToModel(), mats.woodDark, true)
+    AddModel(tip, SphereGeometry(0.037, 12, 10):ToModel(), mats.woodDark, true)
 
     -- 捶打时溅到砧板上的肉汁点
     juiceDrops_ = {}
