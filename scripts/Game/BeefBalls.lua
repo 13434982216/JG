@@ -634,8 +634,7 @@ local function UpdateHand(dt)
         Lerp(HAND_REST_X, HAND_PRESS_X, w),
         Lerp(HAND_REST_Y, HAND_PRESS_Y, w) + hover,
         Lerp(HAND_REST_Z, HAND_PRESS_Z, w))
-    hand.rotation = Quaternion(-18.0, Vector3.UP)
-        * Quaternion(math.deg(-16.0 - 26.0 * w), Vector3.FORWARD)
+    hand.rotation = Quaternion(math.deg(-16.0 - 26.0 * w), Vector3.FORWARD)
     for _, finger in ipairs(fingerNodes_) do
         finger.rotation = Quaternion(math.deg(-32.0 - 30.0 * w), Vector3.FORWARD)
     end
