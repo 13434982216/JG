@@ -37,8 +37,8 @@ local IMPACT_STRENGTH = 1.6
 local STICK_PIVOT_X = 11.22
 local STICK_PIVOT_Y = 1.45
 local STICK_LENGTH = 0.48
-local STICK_REST_ANGLE = 55.0
-local STICK_STRIKE_ANGLE = 120.0
+local STICK_REST_ANGLE = -55.0
+local STICK_STRIKE_ANGLE = -120.0
 local STICK_SWING = 0.36
 local STICK_STRIKE_END = 0.13
 -- 落点在小范围内轮换，打得更像在“剁肉”
@@ -511,7 +511,7 @@ end
 --- 棍头在世界里的落点 x（按挥下的角度算）
 ---@return number
 local function StickImpactX()
-    return stickTargetX_ + STICK_LENGTH * math.sin(math.rad(STICK_STRIKE_ANGLE))
+    return stickTargetX_ + STICK_LENGTH * math.sin(math.rad(-STICK_STRIKE_ANGLE))
 end
 
 --- 木棍像挥警棍：棍身从玩家一侧斜向上举起，抡下来砸在肉上再抬回去
