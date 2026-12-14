@@ -31,7 +31,7 @@ local BOARD_HALF_Z = 0.265
 local MEAT_GRAVITY = 5.5
 local MEAT_DAMP = 4.0
 local IMPACT_RADIUS = 0.18
-local IMPACT_STRENGTH = 2.0
+local IMPACT_STRENGTH = 1.6
 
 -- 一根木棍：棍头落在肉上，握把朝玩家一侧，上下垂直捶打
 local STICK_SPOT_X = 11.55
@@ -45,7 +45,7 @@ local STICK_STRIKE_END = 0.17
 -- 落点在小范围内轮换，打得更像在“剁肉”
 ---@type number[][]
 local IMPACT_SPOTS = {
-    { 0.0, 0.0 }, { -0.09, 0.06 }, { 0.09, -0.05 }, { -0.07, -0.08 }, { 0.06, 0.08 },
+    { 0.0, 0.0 }, { -0.055, 0.045 }, { 0.055, -0.035 }, { -0.045, -0.055 }, { 0.04, 0.05 },
 }
 
 -- 一颗丸子从砧板飞进温水盆的时长，以及连续出丸子的间隔
@@ -427,9 +427,9 @@ local function UpdateMeat(dt)
 
     local p = beats_ / BEAT_TOTAL
     local baseSy = 1.0 - 0.50 * p
-    local baseSxz = 1.0 + 0.15 * p
+    local baseSxz = 1.0 + 0.10 * p
     -- 越接近肉泥，碎肉越往中间收，摊成一滩而不是散落一地
-    local pull = 8.0 * p
+    local pull = 10.0 * p
     local damp = math.exp(-MEAT_DAMP * dt)
 
     for _, c in ipairs(chunks_) do
@@ -925,9 +925,9 @@ function BeefBalls.Build(root, mats)
     ---@field rmin number
     ---@type BeefLayer[]
     local layers = {
-        { count = 22, y = 0.045, spread = 0.150, rmin = 0.020 },
-        { count = 16, y = 0.108, spread = 0.118, rmin = 0.010 },
-        { count = 12, y = 0.168, spread = 0.082, rmin = 0.000 },
+        { count = 18, y = 0.045, spread = 0.105, rmin = 0.015 },
+        { count = 14, y = 0.108, spread = 0.082, rmin = 0.008 },
+        { count = 10, y = 0.168, spread = 0.055, rmin = 0.000 },
     }
     local chunkIndex = 0
     for _, layer in ipairs(layers) do
