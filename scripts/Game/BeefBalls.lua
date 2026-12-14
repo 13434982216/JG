@@ -61,6 +61,7 @@ local handNode_
 ---@type Node[]
 local fingerNodes_ = {}
 local handPressT_ = 1.0
+local handShown_ = false
 ---@type Node|nil
 local spoonNode_
 ---@type Model|nil
@@ -602,7 +603,10 @@ local function UpdateHand(dt)
         return
     end
     local show = phase_ == PHASE_SQUEEZE
-    hand:SetDeepEnabled(show)
+    if show ~= handShown_ then
+        handShown_ = show
+        hand:SetDeepEnabled(show)
+    end
     if not show then
         handPressT_ = 1.0
         return
