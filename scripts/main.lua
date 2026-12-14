@@ -184,6 +184,12 @@ local sellCustomerLine_
 local sellSauceBtn_
 ---@type Panel[]
 local sellRiceSauces_ = {}
+-- 出餐单校验失败的浮动提示条
+---@type Panel|nil
+local sellHintBar_
+---@type Label|nil
+local sellHintLabel_
+local sellHintTimer_ = 0.0
 local OpenSellPanel
 local CloseSellPanel
 local RefreshSellPanel
@@ -243,6 +249,17 @@ local function OrderTotal()
     return total
 end
 
+--- 出餐单校验提示：短暂显示一条原因，2.4 秒后自动收起
+---@param text string
+local function ShowSellHint(text)
+    if sellHintBar_ == nil or sellHintLabel_ == nil then
+        return
+    end
+    sellHintLabel_:SetText(text)
+    sellHintBar_:SetVisible(true)
+    sellHintTimer_ = 2.4
+end
+
 --- 根据订单与顾客状态刷新收银按钮
 local function RefreshServeButton()
     if sellTotalLabel_ ~= nil then
@@ -260,7 +277,8 @@ local function RefreshServeButton()
     else
         sellServeButton_:SetText("收银")
     end
-    sellServeButton_:SetDisabled(not (complete and hasCustomer))
+    -- 始终可点击：缺菜/上错时点击给出具体提示，而不是灰按钮毫无反馈
+    sellServeButton_:SetDisabled(false)
 end
 
 --- 刷新 HUD 的天数、金币、收入、目标与进度条
@@ -771,6 +789,7 @@ function CreateUI()
             width = "100%",
             height = "100%",
             backgroundColor = { 0, 0, 0, 150 },
+            pointerEvents = "none",
         }
         local platedLabelProps = {
             text = "已装盘",
@@ -831,15 +850,19 @@ function CreateUI()
             borderColor = P.border,
             onClick = function()
                 local name = sellSlotNames_[i]
-                if name == nil or not CUSTOMER_WANTS[name] then
+                if name == nil then
                     return
                 end
-                for _, plated in ipairs(sellPlated_) do
+                -- 已装盘：再点一次取下，方便纠正上错的菜
+                for idx, plated in ipairs(sellPlated_) do
                     if plated.name == name then
+                        table.remove(sellPlated_, idx)
+                        RefreshSellPanel()
                         return
                     end
                 end
                 if #sellPlated_ >= SELL_ORDER_COUNT then
+                    ShowSellHint("托盘已放满，点已装的菜可以取下")
                     return
                 end
                 sellPlated_[#sellPlated_ + 1] = { name = name, image = sellSlotImages_[i] or "" }
@@ -1215,6 +1238,30 @@ function CreateUI()
     sellPanel_ = sellPanel
     sellPanel:SetVisible(false)
 
+    -- 校验提示条：屏幕顶部居中浮层，不参与布局也不拦截点击
+    sellHintLabel_ = UI.Label {
+        text = "",
+        fontSize = compact and 13 or 15,
+        fontColor = P.text,
+        backgroundColor = { 196, 44, 58, 240 },
+        paddingHorizontal = compact and 12 or 16,
+        paddingVertical = compact and 7 or 9,
+        borderWidth = 2,
+        borderColor = P.border,
+        boxShadow = PixelUI.BEVEL,
+    }
+    local sellHintBar = UI.Panel {
+        position = "absolute",
+        left = 0,
+        right = 0,
+        top = compact and 14 or 22,
+        alignItems = "center",
+        pointerEvents = "none",
+        children = { sellHintLabel_ },
+    }
+    sellHintBar:SetVisible(false)
+    sellHintBar_ = sellHintBar
+
     local uiRoot = UI.Panel {
         id = "sceneUI",
         width = "100%",
@@ -1224,6 +1271,7 @@ function CreateUI()
             dayHud,
             chopPanel,
             sellPanel,
+            sellHintBar,
             -- 右下角大拇指操作位：钩一只 / 上柜 / 售卖
             PixelUI.Button {
                 id = "hookTrotterBtn",
@@ -1493,6 +1541,10 @@ OpenSellPanel = function()
     if sellPanel_ == nil then
         return
     end
+    sellHintTimer_ = 0.0
+    if sellHintBar_ ~= nil then
+        sellHintBar_:SetVisible(false)
+    end
     sellPlated_ = {}
     sellRice_ = nil
     sellSauceWanted_ = math.random() < 0.45
@@ -1512,6 +1564,10 @@ end
 
 CloseSellPanel = function()
     sellPanelOpen_ = false
+    sellHintTimer_ = 0.0
+    if sellHintBar_ ~= nil then
+        sellHintBar_:SetVisible(false)
+    end
     if sellPanel_ ~= nil then
         sellPanel_:SetVisible(false)
     end
@@ -1522,7 +1578,38 @@ end
 
 --- 收银：把配好的一单交给顾客，计入今日收入，顾客随后离店
 ServeOrder = function()
-    if not OrderComplete() or not Restaurant.HasOrderingCustomer() then
+    if not Restaurant.HasOrderingCustomer() then
+        ShowSellHint("收银台前还没有顾客")
+        return
+    end
+    -- 菜没上齐：先提示还差几道
+    if #sellPlated_ < SELL_ORDER_COUNT then
+        ShowSellHint(string.format("菜还没上齐，还差 %d 道", SELL_ORDER_COUNT - #sellPlated_))
+        return
+    end
+    -- 上错菜/上重：按订单逐道核销，多出来的就是错的
+    local need = {}
+    for _, name in ipairs(CUSTOMER_ORDER) do
+        need[name] = (need[name] or 0) + 1
+    end
+    local wrongNames = {}
+    for _, plated in ipairs(sellPlated_) do
+        if (need[plated.name] or 0) > 0 then
+            need[plated.name] = need[plated.name] - 1
+        else
+            wrongNames[#wrongNames + 1] = plated.name
+        end
+    end
+    if #wrongNames > 0 then
+        ShowSellHint("上错菜了：" .. table.concat(wrongNames, "、") .. " 不是这单点的")
+        return
+    end
+    if sellRice_ == nil then
+        ShowSellHint("还没给顾客盛米饭")
+        return
+    end
+    if sellSauceWanted_ and not sellSauce_ then
+        ShowSellHint("顾客要饭上淋卤汁，还差这一勺")
         return
     end
     local total = OrderTotal()
@@ -1541,7 +1628,14 @@ ServeOrder = function()
 end
 
 --- 靠近前台时显示售卖按钮；离开时收起出餐单
-function UpdateSellUI()
+---@param dt number
+function UpdateSellUI(dt)
+    if sellHintTimer_ > 0.0 then
+        sellHintTimer_ = sellHintTimer_ - dt
+        if sellHintTimer_ <= 0.0 and sellHintBar_ ~= nil then
+            sellHintBar_:SetVisible(false)
+        end
+    end
     local near = Restaurant.IsNearCounter(cameraNode_.position)
     -- 能不能卖：在台前、没聚焦、没端盘；出餐单打开时按钮要收起
     local canSell = near and focusMode_ == nil
@@ -1721,7 +1815,7 @@ function HandleUpdate(eventType, eventData)
     Tray.Update(dt, cameraNode_)
     UpdateChopProgress()
     UpdateTrayPhase(dt)
-    UpdateSellUI()
+    UpdateSellUI(dt)
     UpdateDayHUD(dt)
     Restaurant.UpdateCat(cameraNode_, dt)
     Restaurant.UpdateCustomer(cameraNode_, dt)
