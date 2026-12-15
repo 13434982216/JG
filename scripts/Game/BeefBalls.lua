@@ -30,7 +30,7 @@ local PHASE_TOSS = "toss"
 local PHASE_DONE = "done"
 
 -- 肉堆中心（相对操作台世界坐标）与碎肉活动范围
-local MEAT_X = STATION_X + 0.08
+local MEAT_X = STATION_X + 0.02
 local MEAT_Z = BOARD_Z
 local BOARD_HALF_X = 0.235
 local BOARD_HALF_Z = 0.265

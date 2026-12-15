@@ -286,7 +286,7 @@ local FOCUS_POS = Vector3(10.95, 1.40, 3.86)
 local FOCUS_YAW = 90.0
 local FOCUS_PITCH = 30.0
 -- 手打牛肉丸操作台的自动镜头：统一在最左侧共用菜板（z=3.9）上做，温水盆在菜板旁
-local BEEF_FOCUS_POS = Vector3(10.95, 1.48, 3.86)
+local BEEF_FOCUS_POS = Vector3(10.95, 1.48, 3.53)
 local BEEF_FOCUS_YAW = 90.0
 local BEEF_FOCUS_PITCH = 32.0
 -- 捶打阶段：正俯视对准共用菜板，留出握把和下砸空间
@@ -758,14 +758,14 @@ local function BuildDishListUI(parent)
     local compact = PixelUI.Compact == true
     local sa = UI.GetSafeAreaInsets() or { left = 0, top = 0, right = 0, bottom = 0 }
     local saBottom = sa.bottom or 0
-    local cardW = compact and 118 or 146
-    local cardH = compact and 62 or 78
+    local cardW = compact and 128 or 156
+    local cardH = compact and 60 or 80
     local iconSize = compact and 40 or 54
     local nameSize = compact and 11 or 13
 
     local cards = {}
     dishOptions_ = {}
-    for _, dish in ipairs(DISH_LIST) do
+    for dishIndex, dish in ipairs(DISH_LIST) do
         local nameLabel = UI.Label {
             text = dish.name,
             fontSize = nameSize,
@@ -773,6 +773,8 @@ local function BuildDishListUI(parent)
             fontFamily = "pixel",
             textAlign = "center",
             whiteSpace = "nowrap",
+            maxLines = 1,
+            flexShrink = 0,
             pointerEvents = "none",
         }
         local icon = UI.Panel {
@@ -786,6 +788,7 @@ local function BuildDishListUI(parent)
             pointerEvents = "none",
         }
         local card = UI.Button {
+            id = "dishCard_" .. tostring(dishIndex),
             width = cardW,
             height = cardH,
             borderRadius = compact and 14 or 18,
@@ -2866,20 +2869,6 @@ function UpdateFocusCamera(dt)
     pitch_ = pitch_ + (targetPitch - pitch_) * k
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
-end
-
---- 直接把玩家镜头放到指定位置（调试/验证用）
----@param x number
----@param z number
----@param yaw number
----@param pitch number
-function TeleportPlayer(x, z, yaw, pitch)
-    local pos = Vector3(x, EYE_HEIGHT, z)
-    cameraNode_.position = pos
-    lastPos_ = pos
-    yaw_ = yaw
-    pitch_ = pitch
-    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 end
 
 ---@param dt number
