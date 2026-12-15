@@ -1,4 +1,5 @@
--- 屏幕顶部中央的顾客等待指示：圆形头像 + 外圈耐心进度环
+
+-- 屏幕顶部中央的顾客等待指示：一排「圆形头像 + 外圈耐心进度环」，队列里的每个人各占一格
 -- 进度从 12 点开始顺时针缩短；越低越红，最后阶段脉动提醒
 local Widget = require("urhox-libs/UI/Core/Widget")
 local ImageCache = require("urhox-libs/UI/Core/ImageCache")
@@ -115,38 +116,69 @@ function PatienceRing:Render(nvg)
     end
 end
 
----@class WaitHUDRefs
----@field root Panel
+--- 单个顾客的头像 + 名字 + 状态
+---@class WaitHUDCell
+---@field column Panel
 ---@field ring PatienceRing
 ---@field nameLabel Label
 ---@field stateLabel Label
 
---- 构建顶部中央的等待指示（默认隐藏，有顾客时显示）
+---@class WaitHUDRefs
+---@field root Panel
+---@field cells WaitHUDCell[]
+
+--- 构建顶部中央的等待指示（默认隐藏，队列里有人时显示）
 ---@param compact boolean
 ---@param top number
+---@param count integer|nil 队列格子数量，默认 3
 ---@return WaitHUDRefs
-function WaitHUD.Build(compact, top)
-    local ringSize = compact and 56 or 76
-    local ring = PatienceRing { size = ringSize }
-    local nameLabel = UI.Label {
-        text = "",
-        fontSize = compact and 11 or 13,
-        fontColor = { 240, 178, 62, 255 },
-        backgroundColor = { 16, 19, 25, 190 },
-        paddingHorizontal = compact and 5 or 7,
-        paddingVertical = 1,
-        borderWidth = 1,
-        borderColor = { 5, 7, 10, 255 },
-    }
-    local stateLabel = UI.Label {
-        text = "",
-        fontSize = compact and 9 or 10,
-        fontColor = { 142, 150, 166, 255 },
-    }
-    local column = UI.Panel {
-        alignItems = "center",
-        gap = compact and 2 or 3,
-        children = { ring, nameLabel, stateLabel },
+function WaitHUD.Build(compact, top, count)
+    count = math.max(1, count or 3)
+    local ringSize = compact and 54 or 72
+    local gap = compact and 8 or 12
+    ---@type WaitHUDCell[]
+    local cells = {}
+    ---@type Widget[]
+    local columns = {}
+    for i = 1, count do
+        local ring = PatienceRing { size = ringSize }
+        local nameLabel = UI.Label {
+            text = "",
+            fontSize = compact and 10 or 12,
+            fontColor = { 240, 178, 62, 255 },
+            backgroundColor = { 16, 19, 25, 190 },
+            paddingHorizontal = compact and 4 or 6,
+            paddingVertical = 1,
+            borderWidth = 1,
+            borderColor = { 5, 7, 10, 255 },
+            maxWidth = ringSize + (compact and 10 or 16),
+        }
+        local stateLabel = UI.Label {
+            text = "",
+            fontSize = compact and 8 or 9,
+            fontColor = { 142, 150, 166, 255 },
+        }
+        local column = UI.Panel {
+            width = ringSize + (compact and 6 or 10),
+            flexDirection = "column",
+            alignItems = "center",
+            gap = compact and 2 or 3,
+            children = { ring, nameLabel, stateLabel },
+        }
+        column:SetVisible(false)
+        cells[i] = {
+            column = column,
+            ring = ring,
+            nameLabel = nameLabel,
+            stateLabel = stateLabel,
+        }
+        columns[i] = column
+    end
+    local row = UI.Panel {
+        flexDirection = "row",
+        alignItems = "flex-start",
+        gap = gap,
+        children = columns,
     }
     local root = UI.Panel {
         id = "waitHud",
@@ -156,22 +188,33 @@ function WaitHUD.Build(compact, top)
         top = top,
         alignItems = "center",
         pointerEvents = "none",
-        children = { column },
+        children = { row },
     }
     root:SetVisible(false)
     return {
         root = root,
-        ring = ring,
-        nameLabel = nameLabel,
-        stateLabel = stateLabel,
+        cells = cells,
     }
 end
 
---- 刷新等待指示；info 为 nil 表示没有排队顾客
+---@param info CustomerWaitInfo
+---@return string
+local function StateText(info)
+    if info.ordering then
+        return "点单中"
+    end
+    if info.walking then
+        return "进店中"
+    end
+    return "排队等待"
+end
+
+--- 刷新等待指示；infos 为空表表示没有排队顾客
 ---@param refs WaitHUDRefs
----@param info CustomerWaitInfo|nil
-function WaitHUD.Refresh(refs, info)
-    if info == nil then
+---@param infos CustomerWaitInfo[]
+function WaitHUD.Refresh(refs, infos)
+    local count = #infos
+    if count == 0 then
         if refs.root:IsVisible() then
             refs.root:SetVisible(false)
         end
@@ -180,13 +223,23 @@ function WaitHUD.Refresh(refs, info)
     if not refs.root:IsVisible() then
         refs.root:SetVisible(true)
     end
-    refs.ring:SetInfo(info.avatar, info.patience)
-    if refs.nameLabel:GetText() ~= info.name then
-        refs.nameLabel:SetText(info.name)
-    end
-    local stateText = info.ordering and "点单中" or "排队等待"
-    if refs.stateLabel:GetText() ~= stateText then
-        refs.stateLabel:SetText(stateText)
+    for i, cell in ipairs(refs.cells) do
+        local info = infos[i]
+        if info == nil then
+            cell.column:SetVisible(false)
+        else
+            if not cell.column:IsVisible() then
+                cell.column:SetVisible(true)
+            end
+            cell.ring:SetInfo(info.avatar, info.patience)
+            if cell.nameLabel:GetText() ~= info.name then
+                cell.nameLabel:SetText(info.name)
+            end
+            local stateText = StateText(info)
+            if cell.stateLabel:GetText() ~= stateText then
+                cell.stateLabel:SetText(stateText)
+            end
+        end
     end
 end
 

@@ -1541,8 +1541,8 @@ function CreateUI()
     sellHintBar:SetVisible(false)
     sellHintBar_ = sellHintBar
 
-    -- 顶部中央：队首顾客头像 + 外圈耐心进度
-    waitHud_ = WaitHUD.Build(compact, (compact and 10 or 16) + saTop)
+    -- 顶部中央：队列里每位顾客一组头像 + 外圈耐心进度，并排显示
+    waitHud_ = WaitHUD.Build(compact, (compact and 10 or 16) + saTop, Customer.GetQueueSize())
 
     local uiRoot = UI.Panel {
         id = "sceneUI",
@@ -2047,12 +2047,12 @@ function UpdateSellUI(dt)
     end
 end
 
---- 刷新顶部顾客等待头像与耐心环
+--- 刷新顶部所有排队顾客的头像与耐心环
 function UpdateWaitHUD()
     if waitHud_ == nil then
         return
     end
-    WaitHUD.Refresh(waitHud_, Customer.GetWaitInfo())
+    WaitHUD.Refresh(waitHud_, Customer.GetWaitInfos())
 end
 
 --- 刷新左侧食材弹窗：说明与逐节剁切进度

@@ -862,24 +862,34 @@ end
 ---@field avatar string
 ---@field patience number
 ---@field ordering boolean
+---@field walking boolean
 ---@field slot integer
 
---- 队首排队顾客的等待信息（顶部头像与耐心环的数据源）
----@return CustomerWaitInfo|nil
-function Customer.GetWaitInfo()
+--- 队列长度（顶部同时显示几组耐心环）
+---@return integer
+function Customer.GetQueueSize()
+    return #QUEUE
+end
+
+--- 队列里每位顾客的等待信息，按从队首到队尾排列（顶部头像与耐心环的数据源）
+---@return CustomerWaitInfo[]
+function Customer.GetWaitInfos()
+    ---@type CustomerWaitInfo[]
+    local infos = {}
     for slot = 1, #QUEUE do
         local u = units_[slot]
         if u ~= nil then
-            return {
+            infos[#infos + 1] = {
                 name = u.look.name,
                 avatar = u.look.avatar,
                 patience = u.patience,
                 ordering = u.state == "ordering",
+                walking = not u.queued,
                 slot = slot,
             }
         end
     end
-    return nil
+    return infos
 end
 
 --- 收银完成：队首顾客端盘去座位，后面的顾客向前补位
