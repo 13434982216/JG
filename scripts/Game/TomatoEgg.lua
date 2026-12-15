@@ -157,6 +157,8 @@ local tossCount_ = 0
 local tossAnimT_ = 1.0
 local cookedVisual_ = false
 local time_ = 0.0
+-- 案板上有暂存的餐盘时藏起待机番茄，避免穿进盘子里
+local boardHiddenForTray_ = false
 
 ---@type Sound|nil
 local cutSound_
@@ -854,6 +856,13 @@ end
 ---@param dt number
 function TomatoEgg.Update(dt)
     time_ = time_ + dt
+    if phase_ == PHASE_IDLE then
+        local blocked = Tray.IsOnBoard()
+        if blocked ~= boardHiddenForTray_ then
+            boardHiddenForTray_ = blocked
+            ResetBoard(not blocked)
+        end
+    end
     UpdateBoardVisuals(dt)
     UpdateCut(dt)
     if phase_ == PHASE_CUT and cut_ == nil and cuts_ >= CUT_TOTAL and cutLinger_ > 0.0 then
@@ -886,6 +895,7 @@ function TomatoEgg.Build(root, mats)
     cookedVisual_ = false
     cutLinger_ = 0.0
     time_ = 0.0
+    boardHiddenForTray_ = false
 
     local station = root:CreateChild("TomatoEggStation")
     station:AddTag("NoStaticMerge")
