@@ -7,6 +7,8 @@ local Customer = require("Game.Customer")
 local WaitHUD = require("Game.WaitHUD")
 local Collision = require("Game.Collision")
 local Tray = require("Game.Tray")
+local Ledger = require("Game.Ledger")
+local HomePage = require("Game.HomePage")
 local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 
 ---@type Scene
@@ -126,7 +128,8 @@ local dayTimeLeft_ = DAY_SECONDS
 local dayTimerText_ = ""
 local todayRevenue_ = 0
 -- 累计金币：跨天不清零，只有当天目标进度会重置
-local coins_ = 0
+-- 开局给一笔启动资金，用来在老板账本里进货 / 装修
+local coins_ = Ledger.START_COINS
 ---@type Label|nil
 local dayLabel_
 ---@type Label|nil
@@ -1552,6 +1555,21 @@ function CreateUI()
         children = {
             dayHud,
             waitHud_.root,
+            -- 右上角：随时打开老板账本
+            PixelUI.Button {
+                id = "openLedgerBtn",
+                text = "账本",
+                fontSize = compact and 12 or 14,
+                width = compact and 58 or 76,
+                height = compact and 30 or 36,
+                primary = false,
+                position = "absolute",
+                right = (compact and 12 or 16) + saRight,
+                top = (compact and 12 or 16) + saTop,
+                onClick = function()
+                    HomePage.OpenLedger("ingredient")
+                end,
+            },
             chopPanel,
             beefPanel,
             tomatoPanel,
@@ -1754,6 +1772,32 @@ function CreateUI()
     if sellButton_ ~= nil then
         sellButton_:SetVisible(false)
     end
+
+    -- 像素风首页 + 老板账本：开局盖在 3D 场景之上，点「开始营业」后进入店内
+    HomePage.Build(uiRoot, {
+        getCoins = function()
+            return coins_
+        end,
+        addCoins = function(delta)
+            coins_ = math.max(0, coins_ + delta)
+            RefreshDayHUD()
+            return coins_
+        end,
+        getDay = function()
+            return dayNumber_
+        end,
+        getDayTarget = function(day)
+            return DailyTarget(day)
+        end,
+        onStartBusiness = function()
+            print("[清馨] 点击开始营业")
+        end,
+        onBlockChange = function(blocked)
+            if PlatformUtils.NeedsVirtualJoystick() then
+                VirtualControls.SetVisible(not blocked)
+            end
+        end,
+    })
 end
 
 -- ===== 售卖/出餐 =====
@@ -2468,12 +2512,21 @@ function CreateTouchControls()
     })
 
     print("[清馨] 触屏控制已启用")
+
+    -- 开局首页盖在场景上，摇杆先藏起来
+    if HomePage.IsBlocking() then
+        VirtualControls.SetVisible(false)
+    end
 end
 
 ---@param eventType string
 ---@param eventData UpdateEventData
 function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
+    -- 首页 / 老板账本打开时暂停店内玩法（镜头、顾客、天数都停住）
+    if HomePage.IsBlocking() then
+        return
+    end
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)
