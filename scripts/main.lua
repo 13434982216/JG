@@ -1848,6 +1848,12 @@ function CreateUI()
         onStartBusiness = function()
             print("[清馨] 点击开始营业")
         end,
+        onDecorChange = function(key, owned)
+            if key == "floor2" then
+                Restaurant.SetSecondFloor(owned > 0)
+                print(string.format("[清馨] 二层加建：%s", owned > 0 and "已启用" or "已隐藏"))
+            end
+        end,
         onHomeView = function(active)
             if active then
                 EnterHomeView()

@@ -46,6 +46,12 @@ function Restaurant.Build(scene)
         merger.numSourceDrawables, merger.numMergedDrawables, merger.numSkipped))
 end
 
+--- 装修「加建二层」：显示 / 隐藏店铺二层
+---@param enabled boolean
+function Restaurant.SetSecondFloor(enabled)
+    Room.SetSecondFloor(enabled)
+end
+
 --- 每帧更新厨房挡板门
 ---@param position Vector3
 ---@param dt number

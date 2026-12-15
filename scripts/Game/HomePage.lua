@@ -25,6 +25,7 @@ local cart_ = {}
 ---@field getDay fun(): integer
 ---@field getDayTarget fun(day: integer): integer
 ---@field onStartBusiness fun()
+---@field onDecorChange fun(key: string, owned: integer)|nil
 ---@field onHomeView fun(active: boolean)|nil
 ---@field onBlockChange fun(blocked: boolean)|nil
 
@@ -43,6 +44,7 @@ local opts_ = {
         return 120
     end,
     onStartBusiness = function() end,
+    onDecorChange = nil,
     onHomeView = nil,
     onBlockChange = nil,
 }
@@ -266,6 +268,9 @@ local function BuyDecor(item)
     end
     opts_.addCoins(-item.price)
     item.owned = item.owned + 1
+    if opts_.onDecorChange ~= nil then
+        opts_.onDecorChange(item.key, item.owned)
+    end
     HomePage.Refresh()
     HomePage.Toast(string.format("已布置「%s」", item.name), "success")
 end
@@ -1175,6 +1180,7 @@ function HomePage.Build(parent, options)
         opts_.getDay = options.getDay or opts_.getDay
         opts_.getDayTarget = options.getDayTarget or opts_.getDayTarget
         opts_.onStartBusiness = options.onStartBusiness or opts_.onStartBusiness
+        opts_.onDecorChange = options.onDecorChange
         opts_.onHomeView = options.onHomeView
         opts_.onBlockChange = options.onBlockChange
     end

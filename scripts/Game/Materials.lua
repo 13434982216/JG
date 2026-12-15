@@ -30,6 +30,7 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field potConcrete Material
 ---@field porcelain Material
 ---@field warmGlow Material
+---@field windowGlow Material
 ---@field whiteGlow Material
 ---@field fireGlow Material
 ---@field gasFlame Material
@@ -135,6 +136,8 @@ function Materials.Create()
     m.porcelain = Solid(Color(0.95, 0.95, 0.93), 0.0, 0.3)
 
     m.warmGlow = Glow(Color(1.0, 0.80, 0.55), Color(2.2, 1.4, 0.7))
+    -- 二层窗带：暖黄但不过曝的窗光
+    m.windowGlow = Glow(Color(0.92, 0.74, 0.46), Color(0.95, 0.66, 0.32))
     m.whiteGlow = Glow(Color(1.0, 0.98, 0.94), Color(2.4, 2.3, 2.1))
     m.fireGlow = Glow(Color(1.0, 0.55, 0.15), Color(2.2, 0.9, 0.2))
     -- 燃气灶：偏蓝的火环

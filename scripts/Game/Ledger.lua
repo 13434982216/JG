@@ -161,6 +161,16 @@ Ledger.DECOR = {
         comfort = 12,
         owned = 0,
     },
+    {
+        key = "floor2",
+        name = "加建二层",
+        desc = "加盖一层楼 · 临窗雅座",
+        icon = "image/pixel_icon_floor2_20261215152543.png",
+        price = 260,
+        max = 1,
+        comfort = 25,
+        owned = 0,
+    },
 }
 
 --- 按 key 找食材
