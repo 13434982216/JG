@@ -183,6 +183,78 @@ function Restaurant.CancelBeefBalls()
     Kitchen.CancelBeefBalls()
 end
 
+--- 玩家是否站在番茄炒鸡蛋操作台旁
+---@param pos Vector3
+---@return boolean
+function Restaurant.IsNearTomatoEgg(pos)
+    return Kitchen.IsNearTomatoEgg(pos)
+end
+
+--- 离牛肉丸 / 番茄炒鸡蛋操作台的距离平方（用于两按钮重叠时择近）
+---@param pos Vector3
+---@return number
+function Restaurant.BeefBallsSqrDistance(pos)
+    return Kitchen.BeefBallsSqrDistance(pos)
+end
+
+---@param pos Vector3
+---@return number
+function Restaurant.TomatoEggSqrDistance(pos)
+    return Kitchen.TomatoEggSqrDistance(pos)
+end
+
+--- 是否可以开始做番茄炒鸡蛋
+---@return boolean
+function Restaurant.CanStartTomatoEgg()
+    return Kitchen.CanStartTomatoEgg()
+end
+
+--- 开始做番茄炒鸡蛋
+function Restaurant.StartTomatoEgg()
+    Kitchen.StartTomatoEgg()
+end
+
+--- 切一刀番茄
+function Restaurant.CutTomato()
+    Kitchen.CutTomato()
+end
+
+--- 在炒锅里颠一次锅
+function Restaurant.TossTomatoEgg()
+    Kitchen.TossTomatoEgg()
+end
+
+--- 番茄炒鸡蛋当前阶段与进度
+---@return string phase
+---@return integer filled
+---@return integer total
+function Restaurant.GetTomatoEggProgress()
+    return Kitchen.GetTomatoEggProgress()
+end
+
+--- 切番茄动画是否正在进行
+---@return boolean
+function Restaurant.IsTomatoEggCutting()
+    return Kitchen.IsTomatoEggCutting()
+end
+
+--- 食材是否正在飞进炒锅
+---@return boolean
+function Restaurant.IsTomatoEggLoading()
+    return Kitchen.IsTomatoEggLoading()
+end
+
+--- 进锅/颠锅动画是否正在进行
+---@return boolean
+function Restaurant.IsTomatoEggTossBusy()
+    return Kitchen.IsTomatoEggTossBusy()
+end
+
+--- 离开操作台：清掉没做完的半成品
+function Restaurant.CancelTomatoEgg()
+    Kitchen.CancelTomatoEgg()
+end
+
 --- 每帧推进厨房可动道具（猪脚勾取动画）
 ---@param dt number
 function Restaurant.UpdateKitchenProps(dt)

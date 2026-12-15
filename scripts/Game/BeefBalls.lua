@@ -876,13 +876,20 @@ function BeefBalls.IsScooping()
     return scoop_ ~= nil
 end
 
+--- 玩家离操作台有多远（平方距离）
+---@param pos Vector3
+---@return number
+function BeefBalls.SqrDistance(pos)
+    local dx = pos.x - STATION_X
+    local dz = pos.z - (BOARD_Z + BASIN_Z) * 0.5
+    return dx * dx + dz * dz
+end
+
 --- 玩家是否站在牛肉丸操作台旁
 ---@param pos Vector3
 ---@return boolean
 function BeefBalls.IsNear(pos)
-    local dx = pos.x - STATION_X
-    local dz = pos.z - (BOARD_Z + BASIN_Z) * 0.5
-    return dx * dx + dz * dz <= NEAR_DIST * NEAR_DIST
+    return BeefBalls.SqrDistance(pos) <= NEAR_DIST * NEAR_DIST
 end
 
 --- 完成后把温水里的丸子装进快餐盘

@@ -3,6 +3,7 @@ local U = require("Game.Util")
 local Decals = require("Game.Decals")
 local BraisedPork = require("Game.BraisedPork")
 local BeefBalls = require("Game.BeefBalls")
+local TomatoEgg = require("Game.TomatoEgg")
 local Tray = require("Game.Tray")
 local Dishes = require("Game.Dishes")
 
@@ -27,9 +28,9 @@ local COUNTER_NEAR_DIST = 2.4
 -- 菜板上表面与猪脚整体缩放（贴板高度由 BraisedPork 按实际网格算）
 local BOARD_TOP_Y = 1.010
 local BOARD_TRAY_Y = 1.010
--- 继续剁下一只时，上一只的餐盘暂存在后墙台面（炒锅与炖锅之间）；盘心贴台面上表面
-local TRAY_STAGE_Y = 0.962
-local TRAY_STAGE_Z = 1.60
+-- 继续剁下一只时，上一只的餐盘暂存在番茄案板上表面（该处有盘时番茄炒蛋不能开始）
+local TRAY_STAGE_Y = 1.012
+local TRAY_STAGE_Z = 1.62
 local TROTTER_SCALE = 1.1
 local BOARD_OFFSETS = { 0.0, -0.09, 0.09, -0.18, 0.18 }
 ---@type integer
@@ -872,11 +873,10 @@ local function BuildEquipment(root, mats, atlas)
         end
     end
 
-    -- 后墙台面上的两口炒锅：靠牛肉丸操作台的一口由 BeefBalls 自建（颠锅时整体起伏）
+    -- 后墙台面上的两口炒锅：两口分别由牛肉丸、番茄炒蛋模块自建（颠锅时整体起伏）
     for _, z in ipairs({ -0.7, 0.7 }) do
         BuildGasBurner(z, false)
     end
-    BeefBalls.BuildWok(root, BACK_X, 1.13, 0.7, mats)
 
     -- 菜板放到后墙台面上（原来的独立备餐岛台已移除）
     U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(BACK_X, 0.985, BOARD_Z))
@@ -1774,17 +1774,98 @@ function Kitchen.CancelBeefBalls()
     BeefBalls.Cancel()
 end
 
+--- 玩家是否站在番茄炒鸡蛋操作台旁
+---@param pos Vector3
+---@return boolean
+function Kitchen.IsNearTomatoEgg(pos)
+    return TomatoEgg.IsNear(pos)
+end
+
+--- 玩家离牛肉丸操作台的距离平方（两个台子都在后墙时用来择近显示开始按钮）
+---@param pos Vector3
+---@return number
+function Kitchen.BeefBallsSqrDistance(pos)
+    return BeefBalls.SqrDistance(pos)
+end
+
+--- 玩家离番茄炒鸡蛋操作台的距离平方
+---@param pos Vector3
+---@return number
+function Kitchen.TomatoEggSqrDistance(pos)
+    return TomatoEgg.SqrDistance(pos)
+end
+
+--- 是否可以开始做番茄炒鸡蛋
+---@return boolean
+function Kitchen.CanStartTomatoEgg()
+    return TomatoEgg.CanStart()
+end
+
+--- 开始做番茄炒鸡蛋
+function Kitchen.StartTomatoEgg()
+    TomatoEgg.Start()
+end
+
+--- 切一刀番茄
+function Kitchen.CutTomato()
+    TomatoEgg.Cut()
+end
+
+--- 在炒锅里颠一次锅
+function Kitchen.TossTomatoEgg()
+    TomatoEgg.Toss()
+end
+
+--- 番茄炒鸡蛋当前阶段与进度
+---@return string phase
+---@return integer filled
+---@return integer total
+function Kitchen.GetTomatoEggProgress()
+    return TomatoEgg.GetProgress()
+end
+
+--- 切番茄动画是否正在进行
+---@return boolean
+function Kitchen.IsTomatoEggCutting()
+    return TomatoEgg.IsCutting()
+end
+
+--- 食材是否正在飞进炒锅
+---@return boolean
+function Kitchen.IsTomatoEggLoading()
+    return TomatoEgg.IsWokLoading()
+end
+
+--- 进锅/颠锅动画是否正在进行
+---@return boolean
+function Kitchen.IsTomatoEggTossBusy()
+    return TomatoEgg.IsTossBusy()
+end
+
+--- 离开操作台：清掉没做完的半成品
+function Kitchen.CancelTomatoEgg()
+    TomatoEgg.Cancel()
+end
+
 --- 每帧推进厨房可动道具的动画
 ---@param dt number
 function Kitchen.UpdateProps(dt)
     BraisedPork.Update(dt)
     BeefBalls.Update(dt)
-    -- 只有牛肉丸炒锅在使用时才点着它下面的灶眼，其余灶眼保持熄火
+    TomatoEgg.Update(dt)
+    -- 只有正在使用的炒锅才点着下面的灶眼，其余灶眼保持熄火
     local beefFlame = gasFlames_["-0.70"]
     if beefFlame ~= nil then
         local on = BeefBalls.IsWokCooking()
         if beefFlame.enabled ~= on then
             beefFlame:SetDeepEnabled(on)
+        end
+    end
+    local tomatoFlame = gasFlames_["0.70"]
+    if tomatoFlame ~= nil then
+        local on = TomatoEgg.IsWokCooking()
+        if tomatoFlame.enabled ~= on then
+            tomatoFlame:SetDeepEnabled(on)
         end
     end
     -- 油泡：从小到大再破掉，循环翻滚
@@ -1809,6 +1890,7 @@ function Kitchen.Build(root, mats, atlas)
     BuildPantryCorner(root, mats, atlas)
     BuildDishStation(root, mats)
     BeefBalls.Build(root, mats)
+    TomatoEgg.Build(root, mats)
 
     -- 快餐盘复用前台这排槽位（只有 x/z，落槽高度在 Tray 里按盘沿算）
     local slots = {}

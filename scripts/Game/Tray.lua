@@ -423,7 +423,8 @@ function Tray.PieceCount()
     for i = 0, tray_.numChildren - 1 do
         local child = tray_:GetChild(i)
         local childName = child.name
-        if childName:sub(1, 12) == "ChoppedPiece" or childName:sub(1, 8) == "BeefBall" then
+        if childName:sub(1, 12) == "ChoppedPiece" or childName:sub(1, 8) == "BeefBall"
+            or childName:sub(1, 12) == "TomatoEggDis" then
             count = count + 1
         end
     end

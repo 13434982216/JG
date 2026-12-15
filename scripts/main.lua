@@ -91,6 +91,30 @@ local beefButtonDisabled_ = false
 local beefLabelFilled_ = -1
 local beefLabelPhase_ = ""
 
+-- ===== 番茄炒鸡蛋操作台 =====
+local TOMATO_ICON = "image/dish_fill_tomato_egg.png"
+local TOMATO_PIP_COUNT = 12
+---@type Widget[]
+local tomatoPips_ = {}
+local tomatoFilled_ = -1
+---@type Panel|nil
+local tomatoPanel_
+---@type Label|nil
+local tomatoStageLabel_
+---@type Label|nil
+local tomatoHintLabel_
+---@type Label|nil
+local tomatoProgressLabel_
+---@type Button|nil
+local tomatoButton_
+---@type Button|nil
+local tomatoStartButton_
+local tomatoPanelVisible_ = false
+local tomatoButtonLabel_ = ""
+local tomatoButtonDisabled_ = false
+local tomatoLabelFilled_ = -1
+local tomatoLabelPhase_ = ""
+
 -- ===== 左上角经营 HUD =====
 -- 一局 1 分钟 = 一天；每天的收益目标逐日抬一点
 local DAY_SECONDS = 60.0
@@ -138,7 +162,7 @@ local RICE_PRICE = 1
 local VEG_DISHES = { ["番茄滑蛋"] = true }
 -- 玩家自己做的、每天不自动补份数的菜
 ---@type table<string, boolean>
-local COOKED_DISHES = { ["牛肉丸"] = true }
+local COOKED_DISHES = { ["牛肉丸"] = true, ["番茄滑蛋"] = true }
 
 --- 按菜名取单价
 ---@param name string
@@ -249,11 +273,19 @@ local BEEF_TOP_PITCH = 90.0
 local BEEF_TOSS_POS = Vector3(10.42, 1.72, -0.66)
 local BEEF_TOSS_YAW = 90.0
 local BEEF_TOSS_PITCH = 22.0
+-- 番茄炒鸡蛋：切番茄阶段俯看案板（z=1.62）
+local TOMATO_CUT_POS = Vector3(10.62, 1.78, 1.62)
+local TOMATO_CUT_YAW = 90.0
+local TOMATO_CUT_PITCH = 40.0
+-- 下锅/颠锅阶段：镜头挪到旁边 z=0.7 的炒锅
+local TOMATO_TOSS_POS = Vector3(10.42, 1.72, 0.74)
+local TOMATO_TOSS_YAW = 90.0
+local TOMATO_TOSS_PITCH = 22.0
 -- 离开菜板后自动转向店内（-X，朝前台/玻璃隔断），端着盘子不用再手动转身
 local LEAVE_YAW = 270.0
 local LEAVE_PITCH = -3.0
 ---@type string|nil
-local focusMode_ = nil -- "chop" | "beef"
+local focusMode_ = nil -- "chop" | "beef" | "tomato"
 local chopWasActive_ = false
 local focusSavedPos_ = Vector3(0, 0, 0)
 
@@ -414,7 +446,7 @@ local function UpdateDayHUD(dt)
         dayTimeLeft_ = dayTimeLeft_ + DAY_SECONDS
         dayNumber_ = dayNumber_ + 1
         todayRevenue_ = 0
-        -- 新的一天：自己不能做的展示菜补满份数，能做的菜（牛肉丸）保留库存
+        -- 新的一天：自己不能做的展示菜补满份数，能做的菜（牛肉丸、番茄滑蛋）保留库存
         Tray.RestockDisplayDishes(COOKED_DISHES)
         RefreshDayHUD()
         if sellPanelOpen_ then
@@ -455,6 +487,9 @@ function ExitFocusCamera()
     elseif mode == "beef" then
         -- 没做完的半成品直接清掉；做完的丸子已经装盘
         Restaurant.CancelBeefBalls()
+    elseif mode == "tomato" then
+        -- 没做完的半成品直接清掉；做完的番茄炒鸡蛋已经装盘
+        Restaurant.CancelTomatoEgg()
     end
     if TrayReady() then
         if Tray.Grab() then
@@ -787,6 +822,89 @@ function CreateUI()
     beefPanelVisible_ = false
     beefLabelFilled_ = -1
     beefLabelPhase_ = ""
+
+    -- ===== 番茄炒鸡蛋：切番茄 → 下锅 → 颠锅 =====
+    local tomatoPipChildren = {}
+    tomatoPips_ = {}
+    for i = 1, TOMATO_PIP_COUNT do
+        local pip = UI.Panel {
+            flexGrow = 1,
+            height = compact and 8 or 12,
+            backgroundColor = P.panelDark,
+            borderWidth = 2,
+            borderColor = P.border,
+        }
+        tomatoPipChildren[i] = pip
+        tomatoPips_[i] = pip
+    end
+    tomatoFilled_ = -1
+
+    tomatoStageLabel_ = Txt("番茄炒鸡蛋", compact and 15 or 20, P.text)
+    tomatoHintLabel_ = Txt("先切番茄，再下锅颠炒", compact and 10 or 12, P.dim)
+    tomatoProgressLabel_ = Txt("0/6", compact and 11 or 12, P.text)
+
+    local tomatoPanel = UI.Panel {
+        id = "tomatoPanel",
+        position = "absolute",
+        left = edge + saLeft,
+        bottom = edge + saBottom,
+        width = chopW,
+        padding = chopPad,
+        flexDirection = "column",
+        gap = chopGap,
+        backgroundColor = P.panel,
+        borderWidth = 2,
+        borderColor = P.border,
+        boxShadow = PixelUI.BEVEL,
+        opacity = 0,
+        translateX = -16,
+        children = {
+            Row({
+                UI.Panel {
+                    width = chopPhoto,
+                    height = chopPhoto,
+                    backgroundImage = TOMATO_ICON,
+                    backgroundFit = "cover",
+                    backgroundColor = P.panelDark,
+                    borderWidth = 2,
+                    borderColor = P.border,
+                    boxShadow = PixelUI.BEVEL_RECESS,
+                },
+                UI.Panel {
+                    flexGrow = 1,
+                    flexShrink = 1,
+                    flexDirection = "column",
+                    gap = 3,
+                    children = {
+                        tomatoStageLabel_,
+                        tomatoHintLabel_,
+                        Txt("番茄切块，热锅颠炒出锅", compact and 10 or 12, P.dim),
+                    },
+                },
+            }, 12),
+            Row({
+                UI.Panel {
+                    flexGrow = 1,
+                    flexShrink = 1,
+                    height = compact and 14 or 20,
+                    padding = 3,
+                    flexDirection = "row",
+                    gap = 3,
+                    backgroundColor = P.recess,
+                    borderWidth = 2,
+                    borderColor = P.border,
+                    boxShadow = PixelUI.BEVEL_RECESS,
+                    children = tomatoPipChildren,
+                },
+                tomatoProgressLabel_,
+            }, 10),
+        },
+    }
+    tomatoPanel_ = tomatoPanel
+    tomatoPanel:SetVisible(false)
+    tomatoPanelVisible_ = false
+    tomatoLabelFilled_ = -1
+    tomatoLabelPhase_ = ""
 
     -- ===== 左上角经营 HUD =====
     dayLabel_ = Txt("第 " .. tostring(dayNumber_) .. " 天", hudTitle, P.text)
@@ -1436,6 +1554,7 @@ function CreateUI()
             waitHud_.root,
             chopPanel,
             beefPanel,
+            tomatoPanel,
             sellPanel,
             sellHintBar,
             -- 右下角大拇指操作位：钩一只 / 上柜 / 售卖
@@ -1543,6 +1662,44 @@ function CreateUI()
                 end,
             },
             PixelUI.Button {
+                id = "tomatoStartBtn",
+                text = "番茄炒蛋",
+                fontSize = compact and 14 or 17,
+                width = compact and 92 or 112,
+                height = compact and 92 or 112,
+                primary = true,
+                position = "absolute",
+                right = edge + saRight,
+                bottom = edge + saBottom,
+                onClick = function()
+                    if focusMode_ ~= nil or not Restaurant.CanStartTomatoEgg() then
+                        return
+                    end
+                    focusSavedPos_ = cameraNode_.position
+                    Restaurant.StartTomatoEgg()
+                    focusMode_ = "tomato"
+                end,
+            },
+            PixelUI.Button {
+                id = "tomatoActionBtn",
+                text = "切番茄",
+                fontSize = compact and 14 or 17,
+                width = compact and 92 or 112,
+                height = compact and 80 or 96,
+                primary = true,
+                position = "absolute",
+                right = (compact and 22 or 32) + saRight,
+                bottom = (compact and 132 or 152) + saBottom,
+                onClick = function()
+                    local phase = Restaurant.GetTomatoEggProgress()
+                    if phase == "cut" then
+                        Restaurant.CutTomato()
+                    elseif phase == "toss" then
+                        Restaurant.TossTomatoEgg()
+                    end
+                end,
+            },
+            PixelUI.Button {
                 id = "leaveFocusBtn",
                 text = "← 回去",
                 fontSize = compact and 13 or 16,
@@ -1572,6 +1729,14 @@ function CreateUI()
     beefStartButton_ = uiRoot:FindById("beefStartBtn") --[[@as Button]]
     if beefStartButton_ ~= nil then
         beefStartButton_:SetVisible(false)
+    end
+    tomatoButton_ = uiRoot:FindById("tomatoActionBtn") --[[@as Button]]
+    if tomatoButton_ ~= nil then
+        tomatoButton_:SetVisible(false)
+    end
+    tomatoStartButton_ = uiRoot:FindById("tomatoStartBtn") --[[@as Button]]
+    if tomatoStartButton_ ~= nil then
+        tomatoStartButton_:SetVisible(false)
     end
     hookButton_ = uiRoot:FindById("hookTrotterBtn") --[[@as Button]]
     if hookButton_ ~= nil then
@@ -2076,13 +2241,140 @@ function UpdateBeefUI()
     end
 end
 
+--- 刷新番茄炒鸡蛋面板、动作按钮与开始按钮
+function UpdateTomatoEggUI()
+    local phase, filled, total = Restaurant.GetTomatoEggProgress()
+    local active = phase ~= "idle"
+
+    if tomatoPanel_ ~= nil and active ~= tomatoPanelVisible_ then
+        tomatoPanelVisible_ = active
+        if active then
+            tomatoPanel_:SetVisible(true)
+            tomatoPanel_:SetStyle({ opacity = 1, translateX = 0 })
+        else
+            tomatoPanel_:SetStyle({ opacity = 0, translateX = -16 })
+            tomatoPanel_:SetVisible(false)
+        end
+    end
+
+    local visual = 0
+    if total > 0 then
+        visual = math.floor(filled * TOMATO_PIP_COUNT / total + 0.5)
+    end
+    if visual ~= tomatoFilled_ then
+        tomatoFilled_ = visual
+        for i, pip in ipairs(tomatoPips_) do
+            if i <= visual then
+                pip:SetStyle({
+                    backgroundColor = P.amber,
+                    borderColor = P.amberLo,
+                    boxShadow = {},
+                })
+            else
+                pip:SetStyle({
+                    backgroundColor = P.panelDark,
+                    borderColor = P.border,
+                    boxShadow = {},
+                })
+            end
+        end
+    end
+
+    if phase ~= tomatoLabelPhase_ or filled ~= tomatoLabelFilled_ then
+        tomatoLabelPhase_ = phase
+        tomatoLabelFilled_ = filled
+        if tomatoProgressLabel_ ~= nil then
+            if phase == "cut" then
+                tomatoProgressLabel_:SetText(string.format("%d/%d 切块", filled, total))
+            elseif phase == "load" then
+                tomatoProgressLabel_:SetText("下锅")
+            elseif phase == "toss" then
+                tomatoProgressLabel_:SetText(string.format("%d/%d 颠锅", filled, total))
+            elseif phase == "done" then
+                tomatoProgressLabel_:SetText("完成")
+            else
+                tomatoProgressLabel_:SetText("0/6")
+            end
+        end
+        if tomatoHintLabel_ ~= nil then
+            if phase == "cut" then
+                tomatoHintLabel_:SetText("番茄下案板，逐刀切块")
+            elseif phase == "load" then
+                tomatoHintLabel_:SetText("番茄和蛋液一起下锅")
+            elseif phase == "toss" then
+                tomatoHintLabel_:SetText("颠锅翻炒，出锅装盘")
+            elseif phase == "done" then
+                tomatoHintLabel_:SetText("番茄炒鸡蛋做好，可以端走")
+            else
+                tomatoHintLabel_:SetText("先切番茄，再下锅颠炒")
+            end
+        end
+    end
+
+    local showAction = focusMode_ == "tomato"
+        and (phase == "cut" or phase == "load" or phase == "toss")
+    local label = "切番茄"
+    local disabled = false
+    if phase == "cut" then
+        if Restaurant.IsTomatoEggCutting() then
+            label = "切…"
+            disabled = true
+        elseif total > 0 and filled >= total then
+            label = "下锅…"
+            disabled = true
+        end
+    elseif phase == "load" then
+        label = "下锅…"
+        disabled = true
+    elseif phase == "toss" then
+        if Restaurant.IsTomatoEggLoading() then
+            label = "入锅…"
+            disabled = true
+        elseif Restaurant.IsTomatoEggTossBusy() then
+            label = "颠锅中…"
+            disabled = true
+        else
+            label = "颠锅"
+        end
+    end
+    if tomatoButton_ ~= nil then
+        if tomatoButton_:IsVisible() ~= showAction then
+            tomatoButton_:SetVisible(showAction)
+        end
+        if showAction and tomatoButtonLabel_ ~= label then
+            tomatoButtonLabel_ = label
+            tomatoButton_:SetText(label)
+        end
+        if tomatoButtonDisabled_ ~= disabled then
+            tomatoButtonDisabled_ = disabled
+            tomatoButton_:SetDisabled(disabled)
+        end
+    end
+
+    local pos = cameraNode_.position
+    local nearTomato = Restaurant.IsNearTomatoEgg(pos)
+    local canStart = nearTomato and focusMode_ == nil and not sellPanelOpen_
+        and Restaurant.CanStartTomatoEgg()
+    -- 两个操作台距离近，开始按钮在同一位置：同时够得着时只显示更近的那个
+    if canStart and beefStartButton_ ~= nil and beefStartButton_:IsVisible() then
+        if Restaurant.TomatoEggSqrDistance(pos) < Restaurant.BeefBallsSqrDistance(pos) then
+            beefStartButton_:SetVisible(false)
+        else
+            canStart = false
+        end
+    end
+    if tomatoStartButton_ ~= nil and tomatoStartButton_:IsVisible() ~= canStart then
+        tomatoStartButton_:SetVisible(canStart)
+    end
+end
+
 --- 餐盘阶段：端起、落槽与按钮显隐
 ---@param dt number
 function UpdateTrayPhase(dt)
     -- 盘子落进槽位后提示上菜完成
     local placedNow = Tray.IsPlaced()
     if placedNow and not wasPlaced_ then
-        print("[清馨] 剁好的猪脚已放入前台餐槽")
+        print("[清馨] 做好的菜已放入前台餐槽")
     end
     wasPlaced_ = placedNow
 
@@ -2107,6 +2399,11 @@ function UpdateTrayPhase(dt)
             end
         elseif focusMode_ == "beef" then
             local phase = Restaurant.GetBeefProgress()
+            if phase == "done" then
+                label = "装盘离开"
+            end
+        elseif focusMode_ == "tomato" then
+            local phase = Restaurant.GetTomatoEggProgress()
             if phase == "done" then
                 label = "装盘离开"
             end
@@ -2183,6 +2480,7 @@ function HandleUpdate(eventType, eventData)
     Tray.Update(dt, cameraNode_)
     UpdateChopProgress()
     UpdateBeefUI()
+    UpdateTomatoEggUI()
     UpdateTrayPhase(dt)
     UpdateSellUI(dt)
     UpdateDayHUD(dt)
@@ -2220,6 +2518,19 @@ function UpdateFocusCamera(dt)
             targetPos = BEEF_FOCUS_POS
             targetYaw = BEEF_FOCUS_YAW
             targetPitch = BEEF_FOCUS_PITCH
+        end
+    elseif focusMode_ == "tomato" then
+        local phase = Restaurant.GetTomatoEggProgress()
+        if phase == "load" or phase == "toss" then
+            -- 下锅/颠锅阶段看旁边那口炒锅
+            targetPos = TOMATO_TOSS_POS
+            targetYaw = TOMATO_TOSS_YAW
+            targetPitch = TOMATO_TOSS_PITCH
+        else
+            -- 切番茄与装盘后都对准案板
+            targetPos = TOMATO_CUT_POS
+            targetYaw = TOMATO_CUT_YAW
+            targetPitch = TOMATO_CUT_PITCH
         end
     end
     cameraNode_.position = cameraNode_.position:Lerp(targetPos, k)
