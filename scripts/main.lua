@@ -611,9 +611,9 @@ end
 
 -- ===== 首页店铺全景 =====
 -- 开局首页把相机摆到店外高处，斜俯视整间店（含门头、屋顶、广场）
-local HOME_CAM_POS = Vector3(12.5, 13.5, 21.0)
+local HOME_CAM_POS = Vector3(13.5, 14.5, 23.0)
 local HOME_CAM_PITCH = 26.0
-local HOME_CAM_YAW = 226.0
+local HOME_CAM_YAW = 213.0
 ---@type Vector3|nil
 local homeSavedPos_
 ---@type Node|nil

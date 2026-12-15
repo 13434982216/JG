@@ -391,14 +391,14 @@ local function BuildHome(parent)
             gap = 4,
             children = {
                 Row({
-                    Txt("清馨", 64, P.amber, { lineHeight = 1.0 }),
+                    Txt("清馨", 60, P.amber, { lineHeight = 1.0, whiteSpace = "nowrap" }),
                     UI.Panel { width = 2, height = 46, backgroundColor = P.amber, marginHorizontal = 14 },
                     UI.Panel {
                         flexDirection = "column",
                         gap = 4,
                         children = {
-                            Txt("快餐店", 24, P.text),
-                            Txt("雨夜营业中 · 炉火不熄", 11, P.dim),
+                            Txt("快餐店", 22, P.text, { whiteSpace = "nowrap" }),
+                            Txt("雨夜营业中 · 炉火不熄", 10, P.dim, { whiteSpace = "nowrap" }),
                         },
                     },
                 }, 0, { alignItems = "flex-end" }),
@@ -564,10 +564,13 @@ local function BuildHome(parent)
             children = { content },
         }
     else
-        -- 桌面：左右结构。左侧一列 UI，右侧完全留给店铺，不加任何黑幕
-        local weather = PixelUI.Panel(P.panel, {
-            paddingHorizontal = 10,
-            paddingVertical = 6,
+        -- 桌面：明确的左右结构。
+        -- 左：像素风侧栏（实色面板，承载全部首页 UI）；
+        -- 右：整块留给 3D 店铺展示，不叠任何遮罩。
+        local weather = PixelUI.Panel(P.recess, {
+            alignSelf = "flex-start",
+            paddingHorizontal = 8,
+            paddingVertical = 5,
             flexDirection = "row",
             alignItems = "center",
             gap = 6,
@@ -577,34 +580,49 @@ local function BuildHome(parent)
             },
         })
 
-        local leftCol = UI.Panel {
-            width = 400,
-            height = "100%",
+        local brandRow = UI.Panel {
+            width = "100%",
             flexDirection = "column",
-            justifyContent = "space-between",
+            gap = 10,
+            children = { brand, weather },
+        }
+
+        local menuCol = UI.Panel {
+            width = "100%",
+            flexDirection = "column",
+            gap = 10,
+            children = { startBtn, ledgerBtn, decorBtn, helpBtn },
+        }
+
+        -- 侧栏底部：一句收尾文案
+        local tip = UI.Panel {
+            width = "100%",
+            paddingHorizontal = 10,
+            paddingVertical = 8,
+            backgroundColor = P.recess,
+            borderWidth = 2,
+            borderColor = P.border,
+            boxShadow = PixelUI.BEVEL_RECESS,
             children = {
-                brand,
-                UI.Panel {
-                    width = "100%",
-                    flexDirection = "column",
-                    gap = 10,
-                    children = { startBtn, ledgerBtn, decorBtn, helpBtn },
-                },
-                infoCard,
+                Txt("点「开始营业」回到店内 · 「老板账本」进货与装修", 10, P.dim, { whiteSpace = "normal" }),
             },
         }
-        local content = UI.Panel {
-            width = "100%",
+
+        local sidebar = UI.Panel {
+            width = 420,
             height = "100%",
-            flexDirection = "row",
-            padding = edge,
-            children = { leftCol, Spacer() },
-        }
-        local topRight = UI.Panel {
-            position = "absolute",
-            right = edge,
-            top = edge,
-            children = { weather },
+            paddingHorizontal = 28,
+            paddingVertical = 26,
+            flexDirection = "column",
+            justifyContent = "space-between",
+            backgroundColor = P.panel,
+            borderRightWidth = 2,
+            borderRightColor = P.border,
+            boxShadow = {
+                { x = -2, y = 2, blur = 0, color = P.bevHi, inset = true },
+                { x = 2, y = -2, blur = 0, color = P.bevLo, inset = true },
+            },
+            children = { brandRow, menuCol, infoCard, tip },
         }
 
         root_ = UI.Panel {
@@ -614,7 +632,9 @@ local function BuildHome(parent)
             top = 0,
             width = "100%",
             height = "100%",
-            children = { content, topRight },
+            flexDirection = "row",
+            pointerEvents = "box-none",
+            children = { sidebar },
         }
     end
 
