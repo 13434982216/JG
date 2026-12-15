@@ -611,8 +611,9 @@ end
 
 -- ===== 首页店铺全景 =====
 -- 开局首页把相机摆到店外高处，斜俯视整间店（含门头、屋顶、广场）
-local HOME_CAM_POS = Vector3(11.0, 12.0, 18.5)
-local HOME_CAM_TARGET = Vector3(-1.5, 2.3, 0.0)
+local HOME_CAM_POS = Vector3(12.5, 13.5, 21.0)
+local HOME_CAM_PITCH = 26.0
+local HOME_CAM_YAW = 226.0
 ---@type Vector3|nil
 local homeSavedPos_
 ---@type Node|nil
@@ -625,7 +626,7 @@ function EnterHomeView()
     end
     homeSavedPos_ = cameraNode_.position
     cameraNode_.position = HOME_CAM_POS
-    cameraNode_:LookAt(HOME_CAM_TARGET)
+    cameraNode_.rotation = Quaternion(HOME_CAM_PITCH, HOME_CAM_YAW, 0)
     -- 店外夜景偏暗，首页加一盏不投影的暖色补光，照亮门头与招牌
     homeLightNode_ = scene_:CreateChild("HomeViewLights")
     local homeLight = homeLightNode_:CreateComponent("Light")

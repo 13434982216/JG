@@ -368,28 +368,6 @@ end
 -- ===== 首页 =====
 local function BuildHome(parent)
     local edge = compact_ and 16 or 44
-    -- 背景是实时俯视的店内 3D 场景：整体轻微压暗 + 左侧渐变压暗，保证文字可读
-    local veil = UI.Panel {
-        position = "absolute",
-        left = 0,
-        top = 0,
-        width = "100%",
-        height = "100%",
-        backgroundColor = { 6, 9, 14, compact_ and 68 or 34 },
-    }
-    local shade = UI.Panel {
-        position = "absolute",
-        left = 0,
-        top = 0,
-        width = compact_ and "100%" or "48%",
-        height = "100%",
-        backgroundGradient = {
-            type = "linear",
-            direction = "to-right",
-            from = { 6, 9, 14, compact_ and 168 or 238 },
-            to = { 6, 9, 14, compact_ and 118 or 0 },
-        },
-    }
 
     -- 品牌：清馨快餐店
     ---@type Panel
@@ -474,7 +452,7 @@ local function BuildHome(parent)
         startBtn = PixelUI.Button {
             text = "开始营业",
             fontSize = 19,
-            width = 216,
+            width = "100%",
             height = 54,
             primary = true,
             onClick = function()
@@ -484,7 +462,7 @@ local function BuildHome(parent)
         ledgerBtn = PixelUI.Button {
             text = "老板账本",
             fontSize = 15,
-            width = 150,
+            width = "100%",
             height = 44,
             primary = false,
             onClick = function()
@@ -494,7 +472,7 @@ local function BuildHome(parent)
         decorBtn = PixelUI.Button {
             text = "店铺装修",
             fontSize = 15,
-            width = 150,
+            width = "100%",
             height = 44,
             primary = false,
             onClick = function()
@@ -504,7 +482,7 @@ local function BuildHome(parent)
         helpBtn = PixelUI.Button {
             text = "玩法说明",
             fontSize = 11,
-            width = 96,
+            width = "100%",
             height = 34,
             primary = false,
             onClick = function()
@@ -542,7 +520,7 @@ local function BuildHome(parent)
         homePips_ = MakePips(5, 14)
         local pipRow = UI.Panel { flexDirection = "row", gap = 3, children = homePips_ }
         infoCard = PixelUI.Panel(P.panel, {
-            width = 270,
+            width = "100%",
             padding = 12,
             flexDirection = "column",
             gap = 7,
@@ -583,10 +561,10 @@ local function BuildHome(parent)
             top = 0,
             width = "100%",
             height = "100%",
-            children = { veil, shade, content },
+            children = { content },
         }
     else
-        -- 桌面：整屏展示店外全景；品牌左上、资金右上、主菜单贴底，中间不遮店
+        -- 桌面：左右结构。左侧一列 UI，右侧完全留给店铺，不加任何黑幕
         local weather = PixelUI.Panel(P.panel, {
             paddingHorizontal = 10,
             paddingVertical = 6,
@@ -598,81 +576,35 @@ local function BuildHome(parent)
                 Txt("12°C", 10, P.amber),
             },
         })
-        local viewHint = PixelUI.Panel(P.recess, {
-            paddingHorizontal = 10,
-            paddingVertical = 6,
-            flexDirection = "row",
-            alignItems = "center",
-            gap = 6,
-            children = {
-                Txt("店铺全景", 10, P.dim),
-                Txt("点「开始营业」回到店内", 10, P.amber),
-            },
-        })
 
-        local brandWrap = UI.Panel {
-            position = "absolute",
-            left = edge,
-            top = edge,
-            width = 420,
-            children = { brand },
+        local leftCol = UI.Panel {
+            width = 400,
+            height = "100%",
+            flexDirection = "column",
+            justifyContent = "space-between",
+            children = {
+                brand,
+                UI.Panel {
+                    width = "100%",
+                    flexDirection = "column",
+                    gap = 10,
+                    children = { startBtn, ledgerBtn, decorBtn, helpBtn },
+                },
+                infoCard,
+            },
+        }
+        local content = UI.Panel {
+            width = "100%",
+            height = "100%",
+            flexDirection = "row",
+            padding = edge,
+            children = { leftCol, Spacer() },
         }
         local topRight = UI.Panel {
             position = "absolute",
             right = edge,
             top = edge,
-            flexDirection = "column",
-            alignItems = "flex-end",
-            gap = 8,
-            children = { weather, infoCard },
-        }
-        local menuBar = UI.Panel {
-            position = "absolute",
-            left = edge,
-            bottom = edge,
-            flexDirection = "row",
-            alignItems = "center",
-            gap = 10,
-            children = { startBtn, ledgerBtn, decorBtn, helpBtn },
-        }
-        local hintWrap = UI.Panel {
-            position = "absolute",
-            right = edge,
-            bottom = edge,
-            children = { viewHint },
-        }
-        local content = UI.Panel {
-            width = "100%",
-            height = "100%",
-            children = { brandWrap, topRight, menuBar, hintWrap },
-        }
-
-        -- 上下渐变压暗保证文字可读，中间留给店铺
-        local topShade = UI.Panel {
-            position = "absolute",
-            left = 0,
-            top = 0,
-            width = "100%",
-            height = "38%",
-            backgroundGradient = {
-                type = "linear",
-                direction = "to-bottom",
-                from = { 6, 9, 14, 210 },
-                to = { 6, 9, 14, 0 },
-            },
-        }
-        local bottomShade = UI.Panel {
-            position = "absolute",
-            left = 0,
-            bottom = 0,
-            width = "100%",
-            height = "26%",
-            backgroundGradient = {
-                type = "linear",
-                direction = "to-top",
-                from = { 6, 9, 14, 220 },
-                to = { 6, 9, 14, 0 },
-            },
+            children = { weather },
         }
 
         root_ = UI.Panel {
@@ -682,7 +614,7 @@ local function BuildHome(parent)
             top = 0,
             width = "100%",
             height = "100%",
-            children = { veil, topShade, bottomShade, content },
+            children = { content, topRight },
         }
     end
 
