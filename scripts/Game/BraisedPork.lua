@@ -752,6 +752,17 @@ function BraisedPork.ChoppedPieceCount()
     return count
 end
 
+--- 菜板是否正被卤猪脚占用（勾取飞行、在案板上或还有没装盘的切块）
+---@return boolean
+function BraisedPork.BoardOccupied()
+    for _, e in ipairs(trotters_) do
+        if e.state == "moving" or e.state == "board" then
+            return true
+        end
+    end
+    return BraisedPork.ChoppedPieceCount() > 0
+end
+
 --- 把菜板上剁好的切块收进餐盘。盘里已有上一只的切块时，两批一起重新铺网格。
 ---@param trayNode Node
 function BraisedPork.PlatePieces(trayNode)

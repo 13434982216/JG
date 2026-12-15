@@ -28,9 +28,9 @@ local COUNTER_NEAR_DIST = 2.4
 -- 菜板上表面与猪脚整体缩放（贴板高度由 BraisedPork 按实际网格算）
 local BOARD_TOP_Y = 1.010
 local BOARD_TRAY_Y = 1.010
--- 继续剁下一只时，上一只的餐盘暂存在番茄案板上表面（该处有盘时番茄炒蛋不能开始）
-local TRAY_STAGE_Y = 1.012
-local TRAY_STAGE_Z = 1.62
+-- 继续剁下一只时，上一只的餐盘暂存在后墙台面（炒锅与炖锅之间）；盘心贴台面上表面
+local TRAY_STAGE_Y = 0.962
+local TRAY_STAGE_Z = 1.60
 local TROTTER_SCALE = 1.1
 local BOARD_OFFSETS = { 0.0, -0.09, 0.09, -0.18, 0.18 }
 ---@type integer
@@ -878,7 +878,7 @@ local function BuildEquipment(root, mats, atlas)
         BuildGasBurner(z, false)
     end
 
-    -- 菜板放到后墙台面上（原来的独立备餐岛台已移除）
+    -- 菜板放到后墙台面上（卤猪脚和番茄炒蛋共用这块最左侧的菜板）
     U.Box(root, "CuttingBoard", Vector3(0.62, 0.05, 0.95), mats.woodLight, Vector3(BACK_X, 0.985, BOARD_Z))
 
     -- 菜板左侧的小水槽 + 水龙头

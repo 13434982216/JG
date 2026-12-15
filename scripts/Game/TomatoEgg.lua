@@ -4,19 +4,19 @@ local U = require("Game.Util")
 local Tray = require("Game.Tray")
 local Dishes = require("Game.Dishes")
 local BeefBalls = require("Game.BeefBalls")
+local BraisedPork = require("Game.BraisedPork")
 
 local TomatoEgg = {}
 
--- 操作台贴在后墙台面：番茄案板在两口炒锅与炖锅之间，蛋液碗靠炖锅一侧
+-- 操作台复用后墙最左侧那块共用菜板（卤猪脚 / 番茄炒蛋共用）；蛋液碗放在菜板角落
 local STATION_X = 11.5
-local BOARD_Z = 1.62
+local BOARD_Z = 3.9
 local BOARD_TOP_Y = 1.010
 local BOARD_TRAY_Y = 1.012
-local COUNTER_TOP_Y = 0.960
-local EGG_BOWL_X = 11.5
-local EGG_BOWL_Z = 1.99
--- 玩家站多近可以开始操作
-local NEAR_DIST = 1.85
+local EGG_BOWL_X = 11.70
+local EGG_BOWL_Z = 4.19
+-- 玩家站多近可以开始操作（菜板与炒锅分别在两端，取中间点放宽一点距离）
+local NEAR_DIST = 2.2
 local NEAR_CENTER_Z = (BOARD_Z + 0.7) * 0.5
 
 -- 后墙台面右侧那口炒锅（z = 0.7，由本模块自建，颠锅时整体起伏）
@@ -47,7 +47,8 @@ local CUT_UP_TIME = 0.15
 -- 最后一刀切完稍停一下再下锅，让切好的番茄片摆稳
 local CUT_LINGER = 0.42
 local SLICE_SETTLE_TIME = 0.34
-local LOAD_FLY = 0.40
+local LOAD_FLY = 0.50
+local LOAD_ARC = 0.42
 local LOAD_STEP = 0.026
 local EGG_PIECE_COUNT = 10
 
@@ -91,6 +92,8 @@ local sliceSkinModels_ = {}
 local sliceFleshModels_ = {}
 ---@type Node|nil
 local knifeNode_
+---@type Node|nil
+local bowlNode_
 ---@type Node|nil
 local bowlLiquidNode_
 ---@type Node|nil
@@ -204,7 +207,7 @@ local cutSource_
 ---@type SoundSource|nil
 local stirSource_
 
--- 三个番茄在案板靠里一侧排开，切片朝玩家方向（-X）滑落
+-- 三个番茄在共用菜板中部靠里一侧排开，切片朝玩家方向（-X）滑落
 ---@type { x: number, z: number, r: number }[]
 local TOMATO_SPOTS = {
     { x = STATION_X + 0.10, z = BOARD_Z - 0.14, r = 0.054 },
@@ -227,9 +230,9 @@ local SLICE_DEFS = {
     { x0 = 1.0 / 3.0, x1 = 1.0, centerX = 2.0 / 3.0, cap0 = -1, cap1 = 0, flatSign = -1 },
 }
 
--- 切片平躺后在案板上的三个位置（相对 STATION_X）与轻微偏转
+-- 切片平躺后在菜板上的三个位置（相对 STATION_X）与轻微偏转
 ---@type number[]
-local SLICE_REST_X = { -0.18, -0.06, 0.06 }
+local SLICE_REST_X = { -0.14, 0.0, 0.14 }
 ---@type number[]
 local SLICE_YAWS = { -9.0, 5.0, -3.0 }
 
@@ -647,9 +650,10 @@ local function WokSpot(index, count, y, seed)
     return Vector3(WOK_X + math.cos(a) * r, y, WOK_Z + math.sin(a) * r), a, r
 end
 
---- 把案板和碗里的食材恢复成待机状态
+--- 把菜板和碗里的食材恢复成待机状态
 ---@param showWhole boolean 是否显示整颗番茄和碗里的蛋液
-local function ResetBoard(showWhole)
+---@param hideBowl? boolean 菜板被卤猪脚占用时整只碗也收起来
+local function ResetBoard(showWhole, hideBowl)
     sliceAnims_ = {}
     for _, entry in ipairs(tomatoes_) do
         entry.stage = 0
@@ -677,8 +681,12 @@ local function ResetBoard(showWhole)
         e.node.scale = Vector3(e.scale, e.scale, e.scale)
         SetPieceMaterials(e, false)
     end
+    local hide = hideBowl == true
+    if bowlNode_ ~= nil then
+        bowlNode_:SetDeepEnabled(not hide)
+    end
     if bowlLiquidNode_ ~= nil then
-        bowlLiquidNode_:SetDeepEnabled(showWhole)
+        bowlLiquidNode_:SetDeepEnabled(showWhole and not hide)
     end
 end
 
@@ -906,7 +914,7 @@ local function StartWokLoad()
             targetScale = targetScale,
             start = (i - 1) * LOAD_STEP,
             done = false,
-            arcHeight = 0.15 + (i % 3) * 0.025,
+            arcHeight = LOAD_ARC + (i % 3) * 0.025,
         }
     end
     local eggStart = sliceCount * LOAD_STEP + 0.10
@@ -933,7 +941,7 @@ local function StartWokLoad()
             targetScale = e.scale,
             start = eggStart + (j - 1) * LOAD_STEP,
             done = false,
-            arcHeight = 0.13 + (j % 3) * 0.02,
+            arcHeight = LOAD_ARC + (j % 3) * 0.02,
         }
     end
     local lastStart = 0.0
@@ -1086,7 +1094,14 @@ function TomatoEgg.Cancel()
     if knifeNode_ ~= nil then
         knifeNode_:SetDeepEnabled(false)
     end
-    ResetBoard(not keepDish)
+    if keepDish then
+        -- 装好的盘子还要端走：先藏起待机番茄，等盘子端起后 Update 再恢复
+        ResetBoard(false)
+        boardHiddenForTray_ = true
+    else
+        ResetBoard(true)
+        boardHiddenForTray_ = false
+    end
     phase_ = PHASE_IDLE
 end
 
@@ -1104,6 +1119,7 @@ function TomatoEgg.Start()
         knifeNode_:SetDeepEnabled(false)
     end
     ResetBoard(true)
+    boardHiddenForTray_ = false
     phase_ = PHASE_CUT
     print("[清馨] 番茄炒鸡蛋：开始切番茄")
     return true
@@ -1116,6 +1132,9 @@ function TomatoEgg.CanStart()
         return false
     end
     if Tray.IsBusy() or Tray.IsOnBoard() then
+        return false
+    end
+    if BraisedPork.BoardOccupied() then
         return false
     end
     return true
@@ -1240,10 +1259,10 @@ end
 function TomatoEgg.Update(dt)
     time_ = time_ + dt
     if phase_ == PHASE_IDLE then
-        local blocked = Tray.IsOnBoard()
+        local blocked = Tray.IsOnBoard() or BraisedPork.BoardOccupied()
         if blocked ~= boardHiddenForTray_ then
             boardHiddenForTray_ = blocked
-            ResetBoard(not blocked)
+            ResetBoard(not blocked, blocked)
         end
     end
     UpdateSliceAnims(dt)
@@ -1288,9 +1307,7 @@ function TomatoEgg.Build(root, mats)
     station:AddTag("NoStaticMerge")
     stationNode_ = station
 
-    -- 厚木砧板
-    U.Box(station, "TomatoBoard", Vector3(0.50, 0.05, 0.46), mats.woodLight,
-        Vector3(STATION_X, BOARD_TOP_Y - 0.025, BOARD_Z))
+    -- 菜板复用 Kitchen 里已有的最左侧那块共用菜板，这里不再另建
 
     -- 材质
     tomatoSkinMat_ = TexturedMaterial(TEX_TOMATO_SKIN, 0.28)
@@ -1450,7 +1467,8 @@ function TomatoEgg.Build(root, mats)
     -- 蛋液碗：瓷碗 + 蓝边 + 碗里的蛋液
     local bowl = station:CreateChild("EggBowl")
     bowl:AddTag("NoStaticMerge")
-    bowl.position = Vector3(EGG_BOWL_X, COUNTER_TOP_Y, EGG_BOWL_Z)
+    bowl.position = Vector3(EGG_BOWL_X, BOARD_TOP_Y, EGG_BOWL_Z)
+    bowlNode_ = bowl
     local wall = bowl:CreateChild("BowlWall")
     wall.position = Vector3(0.0, 0.035, 0.0)
     AddModel(wall, CylinderGeometry(0.085, 0.060, 0.070, 22, 1, true):ToModel(), mats.porcelain, true)
@@ -1480,7 +1498,7 @@ function TomatoEgg.Build(root, mats)
         local a = (j * 2.399963) % (math.pi * 2.0)
         local rr = 0.015 + (j % 4) * 0.012
         local from = Vector3(EGG_BOWL_X + math.cos(a) * rr,
-            COUNTER_TOP_Y + 0.064, EGG_BOWL_Z + math.sin(a) * rr)
+            BOARD_TOP_Y + 0.064, EGG_BOWL_Z + math.sin(a) * rr)
         local baseScale = 0.90 + (j % 3) * 0.10
         node.position = from
         node.scale = Vector3(baseScale, baseScale, baseScale)
