@@ -129,10 +129,10 @@ local function BuildSouthWall(root, mats, atlas)
 
     -- 门头灯箱
     -- 招牌立在女儿墙外侧，避开屋檐遮挡；加建二层后让位给二层屋顶招牌
-    roofCoverNodes_[#roofCoverNodes_ + 1] = U.Box(root, "SignBox", Vector3(7.0, 0.95, 0.2), mats.blackMetal, Vector3(0, 4.8, z + 0.78))
-    roofCoverNodes_[#roofCoverNodes_ + 1] = U.Box(root, "SignBracketL", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(-2.6, 4.55, z + 0.72))
-    roofCoverNodes_[#roofCoverNodes_ + 1] = U.Box(root, "SignBracketR", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(2.6, 4.55, z + 0.72))
-    roofCoverNodes_[#roofCoverNodes_ + 1] = Decals.Place(root, atlas, "sign", 0.78, Vector3(0, 4.8, z + 0.887), Vector3(0, 0, 1))
+    U.Box(root, "SignBox", Vector3(7.0, 0.95, 0.2), mats.blackMetal, Vector3(0, 4.8, z + 0.78))
+    U.Box(root, "SignBracketL", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(-2.6, 4.55, z + 0.72))
+    U.Box(root, "SignBracketR", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(2.6, 4.55, z + 0.72))
+    Decals.Place(root, atlas, "sign", 0.78, Vector3(0, 4.8, z + 0.887), Vector3(0, 0, 1))
 
     -- 雨棚 + 支撑柱 + 灯带
     U.Box(root, "Canopy", Vector3(7.6, 0.12, 2.0), mats.blackMetal, Vector3(0, 3.5, 9.0))
@@ -234,7 +234,7 @@ local function BuildRoof(root, mats)
     end
 end
 
---- 二层加建：白色外墙 + 暖光窗带 + 屋顶招牌，默认隐藏，装修买下后显示
+--- 二层加建：白色外墙 + 暖光窗带 + 屋顶空调机组，默认隐藏，装修买下后显示
 ---@param root Node
 ---@param mats GameMaterials
 ---@param atlas DecalAtlas
@@ -349,31 +349,50 @@ local function BuildSecondFloor(root, mats, atlas)
     FB("F2ParapetW", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(-12.55, parY, 0))
     FB("F2ParapetE", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(12.55, parY, 0))
 
-    for _, p in ipairs({ Vector3(-6, F2_TOP + 0.9, -2.0), Vector3(6, F2_TOP + 0.9, 3.0) }) do
-        FB("F2ACUnit", Vector3(1.4, 0.8, 1.0), mats.wallGrey, p)
-        local fan = FB("F2ACFan", Vector3(0.7, 0.05, 0.7), mats.steelDark, Vector3(p.x, p.y + 0.42, p.z))
-        fan:Rotate(Quaternion(90, Vector3.RIGHT))
+    -- 屋顶空调外机：减震底座 + 机组箱体 + 正面百叶 + 顶部圆形风扇罩
+    local roofY = F2_TOP + 0.42
+    ---@param name string
+    ---@param radius number
+    ---@param height number
+    ---@param material Material
+    ---@param pos Vector3
+    ---@param castShadows boolean
+    ---@return Node
+    local function FCyl(name, radius, height, material, pos, castShadows)
+        local node = group:CreateChild(name)
+        node:AddTag("NoStaticMerge")
+        node.position = pos
+        local model = node:CreateComponent("StaticModel")
+        model.model = CylinderGeometry(radius, radius, height, 20):ToModel()
+        model.material = material
+        model.castShadows = castShadows
+        return node
     end
 
-    -- 楼顶招牌（复用门头灯箱贴花）
-    FB("F2SignBox", Vector3(7.0, 0.95, 0.2), mats.blackMetal, Vector3(0, F2_TOP + 0.75, 8.78))
-    FB("F2SignBracketL", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(-2.6, F2_TOP + 0.5, 8.72))
-    FB("F2SignBracketR", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(2.6, F2_TOP + 0.5, 8.72))
-    local signDecal = Decals.Place(group, atlas, "sign", 0.78, Vector3(0, F2_TOP + 0.75, 8.907), Vector3(0, 0, 1))
-    signDecal:AddTag("NoStaticMerge")
-
-    -- 楼顶招牌补光：让二层在雨夜里也能被看见
-    local signLightNode = group:CreateChild("F2SignLight")
-    signLightNode:AddTag("NoStaticMerge")
-    signLightNode.position = Vector3(0, F2_TOP + 0.4, 10.6)
-    local signLight = signLightNode:CreateComponent("Light")
-    signLight.lightType = LIGHT_POINT
-    signLight.color = Color(1.0, 0.86, 0.66)
-    signLight.brightness = 9.0
-    signLight.range = 13.0
-    signLight.castShadows = false
-
-    -- 门头雨棚位置不变，二层窗带下沿正好落在雨棚上方
+    for _, p in ipairs({ Vector3(-6.0, 0, -2.0), Vector3(6.0, 0, 3.0) }) do
+        -- 减震底座
+        FB("F2ACBase", Vector3(1.72, 0.12, 1.32), mats.darkSteel, Vector3(p.x, roofY + 0.06, p.z))
+        -- 机组主体（外壳）与顶部压边
+        FB("F2ACUnit", Vector3(1.5, 0.82, 1.1), mats.wallGrey, Vector3(p.x, roofY + 0.12 + 0.41, p.z))
+        FB("F2ACTopRim", Vector3(1.6, 0.07, 1.2), mats.steelDark, Vector3(p.x, roofY + 0.97, p.z))
+        FB("F2ACBottomRim", Vector3(1.58, 0.06, 1.18), mats.steelDark, Vector3(p.x, roofY + 0.15, p.z))
+        -- 正面百叶格栅（朝 +Z 店外方向）
+        for i = 0, 4 do
+            FB("F2ACLouver" .. i, Vector3(1.28, 0.06, 0.04), mats.darkSteel,
+                Vector3(p.x, roofY + 0.27 + i * 0.135, p.z + 0.56), false)
+        end
+        -- 侧面检修板
+        FB("F2ACPanel", Vector3(0.04, 0.58, 0.78), mats.steelDark, Vector3(p.x + 0.77, roofY + 0.53, p.z), false)
+        -- 顶部圆形风扇罩：外圈圆盘（带深色扇叶内芯）+ 中心轴帽
+        FCyl("F2ACFanDisc", 0.36, 0.05, mats.steelDark, Vector3(p.x - 0.2, roofY + 1.02, p.z), false)
+        FCyl("F2ACFanBlades", 0.28, 0.06, mats.darkSteel, Vector3(p.x - 0.2, roofY + 1.05, p.z), false)
+        FCyl("F2ACFanHub", 0.08, 0.09, mats.steel, Vector3(p.x - 0.2, roofY + 1.08, p.z), false)
+        -- 顶部格栅筋（三根横条）
+        for k = -1, 1 do
+            FB("F2ACFanBar" .. k, Vector3(0.62, 0.02, 0.04), mats.steelDark,
+                Vector3(p.x - 0.2, roofY + 1.06, p.z + k * 0.18), false)
+        end
+    end
 
     -- 默认隐藏，装修买下后由 Room.SetSecondFloor(true) 打开
     group:SetDeepEnabled(false)
