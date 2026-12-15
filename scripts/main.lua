@@ -609,13 +609,14 @@ function SetupCamera()
     renderer:SetViewport(0, Viewport:new(scene_, camera))
 end
 
--- ===== 首页俯视店铺 =====
--- 开局首页把相机抬到店面上方、整组隐藏屋顶，直接看到店内布局
-local HOME_CAM_POS = Vector3(0.0, 12.5, 9.6)
-local HOME_CAM_PITCH = 57.0
-local HOME_CAM_YAW = 180.0
+-- ===== 首页店铺全景 =====
+-- 开局首页把相机摆到店外高处，斜俯视整间店（含门头、屋顶、广场）
+local HOME_CAM_POS = Vector3(13.0, 16.5, 21.0)
+local HOME_CAM_TARGET = Vector3(0.2, 2.2, 0.0)
 ---@type Vector3|nil
 local homeSavedPos_
+---@type Node|nil
+local homeLightNode_
 local homeViewOn_ = false
 
 function EnterHomeView()
@@ -623,23 +624,27 @@ function EnterHomeView()
         return
     end
     homeSavedPos_ = cameraNode_.position
-    local roof = scene_:GetChild("RoofGroup", true)
-    if roof ~= nil then
-        roof:SetDeepEnabled(false)
-    end
     cameraNode_.position = HOME_CAM_POS
-    cameraNode_.rotation = Quaternion(HOME_CAM_PITCH, HOME_CAM_YAW, 0)
+    cameraNode_:LookAt(HOME_CAM_TARGET)
+    -- 店外夜景偏暗，首页加一盏不投影的暖色补光，照亮门头与招牌
+    homeLightNode_ = scene_:CreateChild("HomeViewLight")
+    local homeLight = homeLightNode_:CreateComponent("Light")
+    homeLight.lightType = LIGHT_DIRECTIONAL
+    homeLight.direction = Vector3(0.35, -1.0, -0.3)
+    homeLight.color = Color(1.0, 0.93, 0.82)
+    homeLight.brightness = 2.5
+    homeLight.castShadows = false
     homeViewOn_ = true
-    print("[清馨] 首页俯视店铺")
+    print("[清馨] 首页店铺全景")
 end
 
 function ExitHomeView()
     if not homeViewOn_ then
         return
     end
-    local roof = scene_:GetChild("RoofGroup", true)
-    if roof ~= nil then
-        roof:SetDeepEnabled(true)
+    if homeLightNode_ ~= nil then
+        homeLightNode_:Remove()
+        homeLightNode_ = nil
     end
     local pos = homeSavedPos_ or Vector3(0, EYE_HEIGHT, 6.3)
     cameraNode_.position = pos

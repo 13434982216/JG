@@ -622,7 +622,7 @@ local function BuildHome(parent)
             alignItems = "center",
             gap = 6,
             children = {
-                Txt("俯视店铺", 10, P.dim),
+                Txt("店铺全景", 10, P.dim),
                 Txt("点「开始营业」回到店内", 10, P.amber),
             },
         })
