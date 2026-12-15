@@ -56,18 +56,53 @@ local chopPanel_
 ---@type Label|nil
 local chopProgressLabel_
 ---@type Button|nil
-local chopButton_
----@type Button|nil
-local hookButton_
----@type Button|nil
-local placeButton_
----@type Button|nil
 local leaveButton_
 local leaveLabel_ = ""
 local wasPlaced_ = false
 local chopPanelVisible_ = true
-local chopButtonVisible_ = true
 local chopLabelFilled_ = -1
+
+-- ===== 底部菜品选择列表（点「炒菜」弹出，可上下滑动）+ 圆形 Q 版按钮 =====
+---@class DishOptionRef
+---@field root Panel
+---@field name string
+local dishOptions_ = {}
+---@type Panel|nil
+local dishListPanel_
+local dishListOpen_ = false
+---@type Button|nil
+local cookButtonWidget_
+---@type Button|nil
+local leaveButtonWidget_
+---@type Button|nil
+local actionButtonWidget_
+---@type Label|nil
+local actionLabel_
+---@type Label|nil
+local mainLabel_
+local actionLabelText_ = ""
+local mainLabelText_ = ""
+local mainActionMode_ = nil
+local actionButtonDisabled_ = false
+local actionButtonShown_ = false
+local cookButtonShown_ = false
+local leaveButtonShown_ = false
+local leaveText_ = ""
+local dishListBuilt_ = false
+-- 主按钮 / 动作按钮的动态回调（CreateUI 里赋值）
+---@type fun()|nil
+local mainActionHandler_ = nil
+---@type fun()|nil
+local actionButtonHandler_ = nil
+local OpenDishList
+local CloseDishList
+-- 底部菜品列表可选菜（名称 + 图标，和操作台对应）
+---@type { name: string, icon: string }[]
+local DISH_LIST = {
+    { name = "手打牛肉丸", icon = "image/dish_fill_beef_balls.png" },
+    { name = "番茄炒鸡蛋", icon = "image/dish_fill_tomato_egg.png" },
+    { name = "卤猪脚", icon = "image/ingredient_trotter_20261211111422.png" },
+}
 
 -- ===== 手打牛肉丸操作台 =====
 local BEEF_ICON = "image/ingredient_beef_paste_20261214080925.png"
@@ -83,13 +118,7 @@ local beefStageLabel_
 local beefHintLabel_
 ---@type Label|nil
 local beefProgressLabel_
----@type Button|nil
-local beefButton_
----@type Button|nil
-local beefStartButton_
 local beefPanelVisible_ = false
-local beefButtonLabel_ = ""
-local beefButtonDisabled_ = false
 local beefLabelFilled_ = -1
 local beefLabelPhase_ = ""
 
@@ -107,13 +136,7 @@ local tomatoStageLabel_
 local tomatoHintLabel_
 ---@type Label|nil
 local tomatoProgressLabel_
----@type Button|nil
-local tomatoButton_
----@type Button|nil
-local tomatoStartButton_
 local tomatoPanelVisible_ = false
-local tomatoButtonLabel_ = ""
-local tomatoButtonDisabled_ = false
 local tomatoLabelFilled_ = -1
 local tomatoLabelPhase_ = ""
 
@@ -219,8 +242,6 @@ local sellRiceSlotSmall_
 ---@type Panel|nil
 local sellRiceSlotLarge_
 ---@type Button|nil
-local sellButton_
----@type Button|nil
 local sellServeButton_
 ---@type Panel|nil
 local sellPanel_
@@ -264,12 +285,12 @@ local ServeOrder
 local FOCUS_POS = Vector3(10.95, 1.40, 3.86)
 local FOCUS_YAW = 90.0
 local FOCUS_PITCH = 30.0
--- 手打牛肉丸操作台的自动镜头：同时看到砧板与温水盆
-local BEEF_FOCUS_POS = Vector3(10.28, 1.64, -1.98)
+-- 手打牛肉丸操作台的自动镜头：统一在最左侧共用菜板（z=3.9）上做，温水盆在菜板旁
+local BEEF_FOCUS_POS = Vector3(10.95, 1.48, 3.86)
 local BEEF_FOCUS_YAW = 90.0
-local BEEF_FOCUS_PITCH = 24.0
--- 捶打阶段：正俯视对准菜板，留出握把和下砸空间
-local BEEF_TOP_POS = Vector3(11.35, 2.75, -2.35)
+local BEEF_FOCUS_PITCH = 32.0
+-- 捶打阶段：正俯视对准共用菜板，留出握把和下砸空间
+local BEEF_TOP_POS = Vector3(11.35, 2.70, 3.90)
 local BEEF_TOP_YAW = 90.0
 local BEEF_TOP_PITCH = 90.0
 -- 颠锅阶段：镜头挪到旁边那口炒锅
@@ -663,6 +684,216 @@ function ExitHomeView()
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = pos
     homeViewOn_ = false
+end
+
+-- ===== 圆形 Q 版按钮 / 底部菜品列表 =====
+-- 圆形按钮：正圆（半径 = 边长/2）、粗深色描边、上下渐变高光、底部硬阴影、白色粗描边文字
+---@param opts table { size, from, to, border, top, bottom, text, fontSize, textColor, disabledFrom, disabledTo, onClick }
+---@return Button, Label
+local function MakeRoundButton(opts)
+    local size = opts.size
+    local from = opts.from
+    local to = opts.to
+    local textColor = opts.textColor or { 255, 250, 240, 255 }
+    local label = UI.Label {
+        text = opts.text or "",
+        fontSize = opts.fontSize or math.floor(size * 0.26),
+        fontColor = textColor,
+        fontFamily = "pixel",
+        textAlign = "center",
+        verticalAlign = "middle",
+        width = "100%",
+        textStroke = { width = 2, color = opts.strokeColor or { 70, 34, 12, 255 } },
+        textShadow = { offsetX = 0, offsetY = 2, blur = 0, color = { 0, 0, 0, 110 } },
+        pointerEvents = "none",
+    }
+    local highlight = UI.Panel {
+        position = "absolute",
+        top = math.floor(size * 0.10),
+        left = math.floor(size * 0.20),
+        width = math.floor(size * 0.60),
+        height = math.floor(size * 0.26),
+        borderRadius = math.floor(size * 0.30),
+        backgroundColor = { 255, 255, 255, 70 },
+        pointerEvents = "none",
+    }
+    local btn = UI.Button {
+        id = opts.id,
+        width = size,
+        height = size,
+        borderRadius = math.floor(size * 0.5),
+        backgroundGradient = { type = "linear", direction = "to-bottom", from = from, to = to },
+        hoverBackgroundGradient = {
+            type = "linear", direction = "to-bottom",
+            from = { math.min(255, from[1] + 18), math.min(255, from[2] + 18), math.min(255, from[3] + 18), from[4] },
+            to = { math.min(255, to[1] + 18), math.min(255, to[2] + 18), math.min(255, to[3] + 18), to[4] },
+        },
+        pressedBackgroundGradient = {
+            type = "linear", direction = "to-bottom",
+            from = { math.max(0, from[1] - 22), math.max(0, from[2] - 22), math.max(0, from[3] - 22), from[4] },
+            to = { math.max(0, to[1] - 22), math.max(0, to[2] - 22), math.max(0, to[3] - 22), to[4] },
+        },
+        borderWidth = 3,
+        borderColor = opts.border or { 64, 32, 12, 255 },
+        boxShadow = {
+            { x = 0, y = 5, blur = 0, spread = 0, color = { 0, 0, 0, 120 } },
+            { x = 0, y = -3, blur = 6, spread = 0, color = { 255, 255, 255, 40 }, inset = true },
+        },
+        padding = 0,
+        justifyContent = "center",
+        alignItems = "center",
+        children = { highlight, label },
+        onClick = opts.onClick,
+    }
+    return btn, label
+end
+
+--- 底部菜品列表（屏幕底部居中的横向菜品卡条，可左右滑动）；点某道菜开始对应操作流程
+---@param parent Widget
+local function BuildDishListUI(parent)
+    if dishListBuilt_ then
+        return
+    end
+    dishListBuilt_ = true
+    local compact = PixelUI.Compact == true
+    local sa = UI.GetSafeAreaInsets() or { left = 0, top = 0, right = 0, bottom = 0 }
+    local saBottom = sa.bottom or 0
+    local cardW = compact and 118 or 146
+    local cardH = compact and 62 or 78
+    local iconSize = compact and 40 or 54
+    local nameSize = compact and 11 or 13
+
+    local cards = {}
+    dishOptions_ = {}
+    for _, dish in ipairs(DISH_LIST) do
+        local nameLabel = UI.Label {
+            text = dish.name,
+            fontSize = nameSize,
+            fontColor = P.text,
+            fontFamily = "pixel",
+            textAlign = "center",
+            whiteSpace = "nowrap",
+            pointerEvents = "none",
+        }
+        local icon = UI.Panel {
+            width = iconSize,
+            height = iconSize,
+            borderRadius = math.floor(iconSize * 0.5),
+            backgroundImage = dish.icon,
+            backgroundFit = "cover",
+            borderWidth = 2,
+            borderColor = P.amber,
+            pointerEvents = "none",
+        }
+        local card = UI.Button {
+            width = cardW,
+            height = cardH,
+            borderRadius = compact and 14 or 18,
+            flexDirection = compact and "row" or "column",
+            alignItems = "center",
+            justifyContent = "center",
+            gap = compact and 6 or 4,
+            padding = 4,
+            backgroundColor = P.panel,
+            hoverBackgroundColor = P.panelHi,
+            pressedBackgroundColor = P.panelDark,
+            borderWidth = 2,
+            borderColor = P.border,
+            boxShadow = PixelUI.BEVEL,
+            children = { icon, nameLabel },
+            onClick = function()
+                -- 选中这道菜：按菜名开始对应操作，然后收起列表
+                local started = false
+                if dish.name == "手打牛肉丸" then
+                    if focusMode_ == nil and Restaurant.CanStartBeefBalls() then
+                        focusSavedPos_ = cameraNode_.position
+                        Restaurant.StartBeefBalls()
+                        focusMode_ = "beef"
+                        started = true
+                    end
+                elseif dish.name == "番茄炒鸡蛋" then
+                    if focusMode_ == nil and Restaurant.CanStartTomatoEgg() then
+                        focusSavedPos_ = cameraNode_.position
+                        Restaurant.StartTomatoEgg()
+                        focusMode_ = "tomato"
+                        started = true
+                    end
+                elseif dish.name == "卤猪脚" then
+                    if focusMode_ == nil and not Tray.IsBusy() then
+                        Restaurant.HookTrotter()
+                        started = true
+                    end
+                end
+                if started then
+                    CloseDishList()
+                end
+            end,
+        }
+        cards[#cards + 1] = card
+        dishOptions_[#dishOptions_ + 1] = { root = card, name = dish.name }
+    end
+
+    -- 可左右滑动的菜品卡条（底部居中）
+    local scroll = UI.ScrollView {
+        width = compact and math.min(540, 620) or math.min(760, 900),
+        height = cardH + (compact and 16 or 20),
+        scrollX = true,
+        scrollY = false,
+        showScrollbar = false,
+        bounces = true,
+        children = {
+            UI.Panel {
+                flexDirection = "row",
+                alignItems = "center",
+                gap = compact and 8 or 12,
+                paddingHorizontal = compact and 10 or 14,
+                height = "100%",
+                children = cards,
+            },
+        },
+    }
+    -- 包一层：底部居中 + 不挡游戏点击（空白区域穿透）
+    local panel = UI.Panel {
+        id = "dishListPanel",
+        position = "absolute",
+        left = 0,
+        right = 0,
+        bottom = (compact and 18 or 26) + saBottom,
+        alignItems = "center",
+        pointerEvents = "box-none",
+        children = { scroll },
+    }
+    panel:SetVisible(false)
+    dishListBuilt_ = true
+    dishListPanel_ = panel
+    parent:AddChild(panel)
+end
+
+--- 打开/关闭底部菜品列表（只允许在烹饪区展开）
+OpenDishList = function()
+    if dishListPanel_ == nil then
+        return
+    end
+    dishListOpen_ = true
+    dishListPanel_:SetVisible(true)
+    -- 打开列表时收起摇杆，避免误触
+    if PlatformUtils.NeedsVirtualJoystick() then
+        touchMoveX_ = 0.0
+        touchMoveY_ = 0.0
+        VirtualControls.SetVisible(false)
+    end
+    print("[清馨] 打开菜品列表")
+end
+
+CloseDishList = function()
+    if dishListPanel_ == nil then
+        return
+    end
+    dishListOpen_ = false
+    dishListPanel_:SetVisible(false)
+    if PlatformUtils.NeedsVirtualJoystick() and focusMode_ == nil and not sellPanelOpen_ then
+        VirtualControls.SetVisible(true)
+    end
 end
 
 function CreateUI()
@@ -1631,203 +1862,124 @@ function CreateUI()
             tomatoPanel,
             sellPanel,
             sellHintBar,
-            -- 右下角大拇指操作位：钩一只 / 上柜 / 售卖
-            PixelUI.Button {
-                id = "hookTrotterBtn",
-                text = "钩一只",
-                fontSize = compact and 15 or 18,
-                width = compact and 92 or 112,
-                height = compact and 92 or 112,
-                primary = true,
-                position = "absolute",
-                right = edge + saRight,
-                bottom = edge + saBottom,
-                onClick = function()
-                    if not Tray.IsBusy() then
-                        Restaurant.HookTrotter()
+            -- 右下角圆形 Q 版主操作按钮（靠近锅/灶台/前台时显示：炒菜 / 上柜 / 售卖）
+            (function()
+                local btn, label = MakeRoundButton {
+                    id = "cookActionBtn",
+                    size = compact and 92 or 112,
+                    from = { 255, 190, 66, 255 },
+                    to = { 232, 128, 28, 255 },
+                    border = { 96, 46, 10, 255 },
+                    text = "炒菜",
+                    fontSize = compact and 17 or 21,
+                    onClick = function()
+                        if mainActionHandler_ ~= nil then
+                            mainActionHandler_()
+                        end
+                    end,
+                }
+                btn:SetVisible(false)
+                btn:SetStyle({ position = "absolute", right = edge + saRight, bottom = edge + saBottom })
+                cookButtonWidget_ = btn
+                mainLabel_ = label
+                mainLabelText_ = "炒菜"
+                mainActionHandler_ = function()
+                    if mainActionMode_ == "place" then
+                        local index = Tray.FindSlotNear(cameraNode_.position)
+                        if index ~= nil and Tray.Place(index) then
+                            print(string.format("[清馨] 快餐盘放入第 %d 个餐槽", index))
+                        end
+                    elseif mainActionMode_ == "sell" then
+                        OpenSellPanel()
+                    elseif mainActionMode_ == "cook" then
+                        if dishListOpen_ then
+                            CloseDishList()
+                        else
+                            OpenDishList()
+                        end
+                    elseif mainActionMode_ == "hook" then
+                        if not Tray.IsBusy() then
+                            Restaurant.HookTrotter()
+                        end
                     end
-                end,
-            },
-            PixelUI.Button {
-                id = "placeTrayBtn",
-                text = "上柜",
-                fontSize = compact and 17 or 20,
-                width = compact and 92 or 112,
-                height = compact and 92 or 112,
-                primary = true,
-                position = "absolute",
-                right = edge + saRight,
-                bottom = edge + saBottom,
-                onClick = function()
-                    local index = Tray.FindSlotNear(cameraNode_.position)
-                    if index ~= nil and Tray.Place(index) then
-                        print(string.format("[清馨] 快餐盘放入第 %d 个餐槽", index))
+                end
+            end)(),
+            -- 操作流程中的圆形 Q 版动作按钮（捶打 / 挤丸子 / 剁一节 / 切番茄 / 颠锅）
+            (function()
+                local btn, label = MakeRoundButton {
+                    id = "actionBtn",
+                    size = compact and 82 or 98,
+                    from = { 255, 150, 86, 255 },
+                    to = { 217, 78, 42, 255 },
+                    border = { 92, 30, 16, 255 },
+                    text = "",
+                    fontSize = compact and 15 or 18,
+                    onClick = function()
+                        if actionButtonHandler_ ~= nil then
+                            actionButtonHandler_()
+                        end
+                    end,
+                }
+                btn:SetVisible(false)
+                btn:SetStyle({
+                    position = "absolute",
+                    right = (compact and 24 or 34) + saRight,
+                    bottom = (compact and 120 or 140) + saBottom,
+                })
+                actionButtonWidget_ = btn
+                actionLabel_ = label
+                actionButtonHandler_ = function()
+                    if focusMode_ == "chop" then
+                        Restaurant.ChopTrotter()
+                    elseif focusMode_ == "beef" then
+                        local phase = Restaurant.GetBeefProgress()
+                        if phase == "beat" then
+                            Restaurant.BeatBeef()
+                        elseif phase == "squeeze" then
+                            Restaurant.SqueezeBeefBall()
+                        elseif phase == "scoop" then
+                            Restaurant.ScoopBeefBalls()
+                        elseif phase == "toss" then
+                            Restaurant.TossBeefBalls()
+                        end
+                    elseif focusMode_ == "tomato" then
+                        local phase = Restaurant.GetTomatoEggProgress()
+                        if phase == "cut" then
+                            Restaurant.CutTomato()
+                        elseif phase == "toss" then
+                            Restaurant.TossTomatoEgg()
+                        end
                     end
-                end,
-            },
-            PixelUI.Button {
-                id = "sellBtn",
-                text = "售卖",
-                fontSize = compact and 17 or 20,
-                width = compact and 92 or 112,
-                height = compact and 92 or 112,
-                primary = true,
-                position = "absolute",
-                right = edge + saRight,
-                bottom = edge + saBottom,
-                onClick = function()
-                    OpenSellPanel()
-                end,
-            },
-            PixelUI.Button {
-                id = "chopTrotterBtn",
-                text = "剁一节",
-                fontSize = compact and 14 or 16,
-                width = compact and 80 or 96,
-                height = compact and 80 or 96,
-                primary = true,
-                position = "absolute",
-                right = (compact and 22 or 32) + saRight,
-                bottom = (compact and 132 or 152) + saBottom,
-                onClick = function()
-                    Restaurant.ChopTrotter()
-                end,
-            },
-            PixelUI.Button {
-                id = "beefStartBtn",
-                text = "打牛肉丸",
-                fontSize = compact and 14 or 17,
-                width = compact and 92 or 112,
-                height = compact and 92 or 112,
-                primary = true,
-                position = "absolute",
-                right = edge + saRight,
-                bottom = edge + saBottom,
-                onClick = function()
-                    if focusMode_ ~= nil or not Restaurant.CanStartBeefBalls() then
-                        return
-                    end
-                    focusSavedPos_ = cameraNode_.position
-                    Restaurant.StartBeefBalls()
-                    focusMode_ = "beef"
-                end,
-            },
-            PixelUI.Button {
-                id = "beefActionBtn",
-                text = "捶打",
-                fontSize = compact and 14 or 17,
-                width = compact and 92 or 112,
-                height = compact and 80 or 96,
-                primary = true,
-                position = "absolute",
-                right = (compact and 22 or 32) + saRight,
-                bottom = (compact and 132 or 152) + saBottom,
-                onClick = function()
-                    local phase = Restaurant.GetBeefProgress()
-                    if phase == "beat" then
-                        Restaurant.BeatBeef()
-                    elseif phase == "squeeze" then
-                        Restaurant.SqueezeBeefBall()
-                    elseif phase == "scoop" then
-                        Restaurant.ScoopBeefBalls()
-                    elseif phase == "toss" then
-                        Restaurant.TossBeefBalls()
-                    end
-                end,
-            },
-            PixelUI.Button {
-                id = "tomatoStartBtn",
-                text = "番茄炒蛋",
-                fontSize = compact and 14 or 17,
-                width = compact and 92 or 112,
-                height = compact and 92 or 112,
-                primary = true,
-                position = "absolute",
-                right = edge + saRight,
-                bottom = edge + saBottom,
-                onClick = function()
-                    if focusMode_ ~= nil or not Restaurant.CanStartTomatoEgg() then
-                        return
-                    end
-                    focusSavedPos_ = cameraNode_.position
-                    Restaurant.StartTomatoEgg()
-                    focusMode_ = "tomato"
-                end,
-            },
-            PixelUI.Button {
-                id = "tomatoActionBtn",
-                text = "切番茄",
-                fontSize = compact and 14 or 17,
-                width = compact and 92 or 112,
-                height = compact and 80 or 96,
-                primary = true,
-                position = "absolute",
-                right = (compact and 22 or 32) + saRight,
-                bottom = (compact and 132 or 152) + saBottom,
-                onClick = function()
-                    local phase = Restaurant.GetTomatoEggProgress()
-                    if phase == "cut" then
-                        Restaurant.CutTomato()
-                    elseif phase == "toss" then
-                        Restaurant.TossTomatoEgg()
-                    end
-                end,
-            },
-            PixelUI.Button {
-                id = "leaveFocusBtn",
-                text = "← 回去",
-                fontSize = compact and 13 or 16,
-                width = compact and 124 or 150,
-                height = compact and 38 or 46,
-                primary = false,
-                position = "absolute",
-                right = edge + saRight,
-                bottom = (compact and 224 or 264) + saBottom,
-                onClick = function()
-                    ExitFocusCamera()
-                end,
-            },
+                end
+            end)(),
+            -- 聚焦操作时的圆形「回去 / 装盘离开」按钮
+            (function()
+                local btn, label = MakeRoundButton {
+                    size = compact and 64 or 74,
+                    from = { 78, 92, 118, 255 },
+                    to = { 40, 48, 64, 255 },
+                    border = { 14, 18, 26, 255 },
+                    text = "← 回去",
+                    fontSize = compact and 12 or 14,
+                    strokeColor = { 20, 24, 32, 255 },
+                    onClick = function()
+                        ExitFocusCamera()
+                    end,
+                }
+                btn:SetVisible(false)
+                btn:SetStyle({
+                    position = "absolute",
+                    right = (compact and 34 or 46) + saRight,
+                    bottom = (compact and 204 or 244) + saBottom,
+                })
+                leaveButton_ = btn
+                leaveButtonWidget_ = btn
+            end)(),
         },
     }
 
     UI.SetRoot(uiRoot)
-
-    chopButton_ = uiRoot:FindById("chopTrotterBtn") --[[@as Button]]
-    if chopButton_ ~= nil then
-        chopButton_:SetVisible(false)
-    end
-    beefButton_ = uiRoot:FindById("beefActionBtn") --[[@as Button]]
-    if beefButton_ ~= nil then
-        beefButton_:SetVisible(false)
-    end
-    beefStartButton_ = uiRoot:FindById("beefStartBtn") --[[@as Button]]
-    if beefStartButton_ ~= nil then
-        beefStartButton_:SetVisible(false)
-    end
-    tomatoButton_ = uiRoot:FindById("tomatoActionBtn") --[[@as Button]]
-    if tomatoButton_ ~= nil then
-        tomatoButton_:SetVisible(false)
-    end
-    tomatoStartButton_ = uiRoot:FindById("tomatoStartBtn") --[[@as Button]]
-    if tomatoStartButton_ ~= nil then
-        tomatoStartButton_:SetVisible(false)
-    end
-    hookButton_ = uiRoot:FindById("hookTrotterBtn") --[[@as Button]]
-    if hookButton_ ~= nil then
-        hookButton_:SetVisible(false)
-    end
-    placeButton_ = uiRoot:FindById("placeTrayBtn") --[[@as Button]]
-    if placeButton_ ~= nil then
-        placeButton_:SetVisible(false)
-    end
-    leaveButton_ = uiRoot:FindById("leaveFocusBtn") --[[@as Button]]
-    if leaveButton_ ~= nil then
-        leaveButton_:SetVisible(false)
-    end
-    sellButton_ = uiRoot:FindById("sellBtn") --[[@as Button]]
-    if sellButton_ ~= nil then
-        sellButton_:SetVisible(false)
-    end
+    BuildDishListUI(uiRoot)
 
     -- 像素风首页 + 老板账本：开局盖在 3D 场景之上，点「开始营业」后进入店内
     HomePage.Build(uiRoot, {
@@ -2050,6 +2202,7 @@ OpenSellPanel = function()
     if sellPanel_ == nil then
         return
     end
+    CloseDishList()
     sellHintTimer_ = 0.0
     if sellHintBar_ ~= nil then
         sellHintBar_:SetVisible(false)
@@ -2156,14 +2309,9 @@ function UpdateSellUI(dt)
             sellHintBar_:SetVisible(false)
         end
     end
-    local near = Restaurant.IsNearCounter(cameraNode_.position)
     -- 能不能卖：在台前、没聚焦、没端盘；出餐单打开时按钮要收起
-    local canSell = near and focusMode_ == nil
+    local canSell = Restaurant.IsNearCounter(cameraNode_.position) and focusMode_ == nil
         and not Tray.IsCarried() and not Tray.IsPlacing()
-    local showButton = canSell and not sellPanelOpen_
-    if sellButton_ ~= nil and sellButton_:IsVisible() ~= showButton then
-        sellButton_:SetVisible(showButton)
-    end
     if not canSell and sellPanelOpen_ then
         CloseSellPanel()
     end
@@ -2193,10 +2341,6 @@ function UpdateChopProgress()
             chopPanel_:SetVisible(false)
         end
     end
-    if chopButton_ ~= nil and active ~= chopButtonVisible_ then
-        chopButtonVisible_ = active
-        chopButton_:SetVisible(active)
-    end
 
     -- 肉落到菜板后自动靠近并锁定镜头；回去由右下角「回去」或移动操作触发
     if active and not chopWasActive_ then
@@ -2207,9 +2351,9 @@ function UpdateChopProgress()
     end
     chopWasActive_ = active
 
-    -- 摇杆只在没聚焦剁猪脚时显示：点了「回去」退出聚焦后才恢复
+    -- 摇杆只在没聚焦时显示：点了「回去」退出聚焦后才恢复
     if PlatformUtils.NeedsVirtualJoystick() then
-        local shouldShow = focusMode_ == nil and not sellPanelOpen_
+        local shouldShow = focusMode_ == nil and not sellPanelOpen_ and not dishListOpen_
         if VirtualControls.IsVisible() ~= shouldShow then
             if not shouldShow then
                 touchMoveX_ = 0.0
@@ -2246,7 +2390,7 @@ function UpdateChopProgress()
     end
 end
 
---- 刷新手打牛肉丸面板、动作按钮与开始按钮
+--- 刷新手打牛肉丸面板（开始入口统一收进底部菜品列表，不再有单独开始按钮）
 function UpdateBeefUI()
     local phase, filled, total = Restaurant.GetBeefProgress()
     local active = phase ~= "idle"
@@ -2319,54 +2463,9 @@ function UpdateBeefUI()
             end
         end
     end
-
-    local showAction = focusMode_ == "beef"
-        and (phase == "beat" or phase == "squeeze" or phase == "scoop" or phase == "toss")
-    local label = "捶打"
-    local disabled = false
-    if phase == "squeeze" then
-        label = "挤丸子"
-    elseif phase == "scoop" then
-        if Restaurant.IsBeefScooping() then
-            label = "下锅中…"
-            disabled = true
-        else
-            label = "下温水"
-        end
-    elseif phase == "toss" then
-        if Restaurant.IsBeefWokLoading() then
-            label = "入锅…"
-            disabled = true
-        elseif Restaurant.IsBeefTossBusy() then
-            label = "颠锅中…"
-            disabled = true
-        else
-            label = "颠锅"
-        end
-    end
-    if beefButton_ ~= nil then
-        if beefButton_:IsVisible() ~= showAction then
-            beefButton_:SetVisible(showAction)
-        end
-        if showAction and beefButtonLabel_ ~= label then
-            beefButtonLabel_ = label
-            beefButton_:SetText(label)
-        end
-        if beefButtonDisabled_ ~= disabled then
-            beefButtonDisabled_ = disabled
-            beefButton_:SetDisabled(disabled)
-        end
-    end
-
-    local near = Restaurant.IsNearBeefBalls(cameraNode_.position)
-    local canStart = near and focusMode_ == nil and not sellPanelOpen_
-        and Restaurant.CanStartBeefBalls()
-    if beefStartButton_ ~= nil and beefStartButton_:IsVisible() ~= canStart then
-        beefStartButton_:SetVisible(canStart)
-    end
 end
 
---- 刷新番茄炒鸡蛋面板、动作按钮与开始按钮
+--- 刷新番茄炒鸡蛋面板（开始入口统一收进底部菜品列表）
 function UpdateTomatoEggUI()
     local phase, filled, total = Restaurant.GetTomatoEggProgress()
     local active = phase ~= "idle"
@@ -2435,61 +2534,192 @@ function UpdateTomatoEggUI()
             end
         end
     end
+end
 
-    local showAction = focusMode_ == "tomato"
-        and (phase == "cut" or phase == "load" or phase == "toss")
-    local label = "切番茄"
-    local disabled = false
-    if phase == "cut" then
-        if Restaurant.IsTomatoEggCutting() then
-            label = "切…"
-            disabled = true
-        elseif total > 0 and filled >= total then
-            label = "下锅…"
-            disabled = true
-        end
-    elseif phase == "load" then
-        label = "下锅…"
-        disabled = true
-    elseif phase == "toss" then
-        if Restaurant.IsTomatoEggLoading() then
-            label = "入锅…"
-            disabled = true
-        elseif Restaurant.IsTomatoEggTossBusy() then
-            label = "颠锅中…"
-            disabled = true
-        else
-            label = "颠锅"
-        end
-    end
-    if tomatoButton_ ~= nil then
-        if tomatoButton_:IsVisible() ~= showAction then
-            tomatoButton_:SetVisible(showAction)
-        end
-        if showAction and tomatoButtonLabel_ ~= label then
-            tomatoButtonLabel_ = label
-            tomatoButton_:SetText(label)
-        end
-        if tomatoButtonDisabled_ ~= disabled then
-            tomatoButtonDisabled_ = disabled
-            tomatoButton_:SetDisabled(disabled)
-        end
-    end
-
+--- 统一主操作按钮：靠近灶台/锅显示「炒菜」；端盘显示「上柜」；前台显示「售卖」；炖锅旁显示「钩一只」
+function UpdateMainActionButton()
     local pos = cameraNode_.position
-    local nearTomato = Restaurant.IsNearTomatoEgg(pos)
-    local canStart = nearTomato and focusMode_ == nil and not sellPanelOpen_
-        and Restaurant.CanStartTomatoEgg()
-    -- 两个操作台距离近，开始按钮在同一位置：同时够得着时只显示更近的那个
-    if canStart and beefStartButton_ ~= nil and beefStartButton_:IsVisible() then
-        if Restaurant.TomatoEggSqrDistance(pos) < Restaurant.BeefBallsSqrDistance(pos) then
-            beefStartButton_:SetVisible(false)
-        else
-            canStart = false
+    local carrying = Tray.IsCarried()
+    local nearCounter = Restaurant.IsNearCounter(pos)
+    local nearCook = Restaurant.IsNearCooking(pos)
+    local hookable = Restaurant.CanHookTrotter()
+        and not Restaurant.IsHookingTrotter()
+        and not Restaurant.IsBeefBallsActive() and not Restaurant.IsTomatoEggActive()
+
+    local mode = nil
+    if carrying then
+        mode = "place"
+    elseif focusMode_ == nil and not sellPanelOpen_ then
+        if nearCounter then
+            mode = "sell"
+        elseif nearCook then
+            mode = "cook"   -- 列表展开时保持按钮可点（再点收起）
+        elseif hookable and Restaurant.IsNearTrotter(pos) then
+            mode = "hook"
         end
     end
-    if tomatoStartButton_ ~= nil and tomatoStartButton_:IsVisible() ~= canStart then
-        tomatoStartButton_:SetVisible(canStart)
+    -- 离开烹饪区自动收起菜品列表
+    if dishListOpen_ and (mode ~= "cook") then
+        CloseDishList()
+    end
+
+    local show = mode ~= nil
+    if cookButtonWidget_ ~= nil and cookButtonShown_ ~= show then
+        cookButtonShown_ = show
+        cookButtonWidget_:SetVisible(show)
+    end
+    if not show then
+        mainActionMode_ = nil
+        return
+    end
+    local label = "炒菜"
+    local fromC = { 255, 190, 66, 255 }
+    local fromT = { 232, 128, 28, 255 }
+    if mode == "place" then
+        label = "上柜"
+        fromC = { 126, 210, 110, 255 }
+        fromT = { 58, 160, 62, 255 }
+    elseif mode == "sell" then
+        label = "售卖"
+    elseif mode == "hook" then
+        label = "钩一只"
+        fromC = { 255, 158, 92, 255 }
+        fromT = { 219, 78, 42, 255 }
+    end
+    local key = mode .. "|" .. label
+    if key ~= mainLabelText_ then
+        mainLabelText_ = key
+        if mainLabel_ ~= nil then
+            mainLabel_:SetText(label)
+        end
+        if cookButtonWidget_ ~= nil then
+            cookButtonWidget_:SetStyle({
+                backgroundGradient = { type = "linear", direction = "to-bottom", from = fromC, to = fromT },
+                hoverBackgroundGradient = {
+                    type = "linear", direction = "to-bottom",
+                    from = { math.min(255, fromC[1] + 18), math.min(255, fromC[2] + 18), math.min(255, fromC[3] + 18), 255 },
+                    to = { math.min(255, fromT[1] + 18), math.min(255, fromT[2] + 18), math.min(255, fromT[3] + 18), 255 },
+                },
+                pressedBackgroundGradient = {
+                    type = "linear", direction = "to-bottom",
+                    from = { math.max(0, fromC[1] - 22), math.max(0, fromC[2] - 22), math.max(0, fromC[3] - 22), 255 },
+                    to = { math.max(0, fromT[1] - 22), math.max(0, fromT[2] - 22), math.max(0, fromT[3] - 22), 255 },
+                },
+            })
+        end
+    end
+    mainActionMode_ = mode
+end
+
+--- 聚焦中的操作流程按钮（捶打/挤丸子/下温水/颠锅/剁一节/切番茄）
+function UpdateActionButton()
+    local pos = cameraNode_.position
+    local show = false
+    local label = ""
+    local disabled = false
+
+    if focusMode_ == "chop" then
+        local _, _, chopActive = Restaurant.GetChopProgress()
+        if chopActive then
+            show = true
+            label = "剁一节"
+        end
+    elseif focusMode_ == "beef" then
+        local phase, _, _ = Restaurant.GetBeefProgress()
+        if phase == "beat" then
+            show, label = true, "捶打"
+        elseif phase == "squeeze" then
+            show, label = true, "挤丸子"
+        elseif phase == "scoop" then
+            show = true
+            if Restaurant.IsBeefScooping() then
+                label, disabled = "下锅中…", true
+            else
+                label = "下温水"
+            end
+        elseif phase == "toss" then
+            show = true
+            if Restaurant.IsBeefWokLoading() then
+                label, disabled = "入锅…", true
+            elseif Restaurant.IsBeefTossBusy() then
+                label, disabled = "颠锅中…", true
+            else
+                label = "颠锅"
+            end
+        end
+        -- 底部菜品列表里点「手打牛肉丸」直接进入聚焦；若尚未开始但已选，则不需要动作按钮
+    elseif focusMode_ == "tomato" then
+        local phase, filled, total = Restaurant.GetTomatoEggProgress()
+        if phase == "cut" then
+            show = true
+            if Restaurant.IsTomatoEggCutting() then
+                label, disabled = "切…", true
+            elseif total > 0 and filled >= total then
+                label, disabled = "下锅…", true
+            else
+                label = "切番茄"
+            end
+        elseif phase == "load" then
+            show, label, disabled = true, "下锅…", true
+        elseif phase == "toss" then
+            show = true
+            if Restaurant.IsTomatoEggLoading() then
+                label, disabled = "入锅…", true
+            elseif Restaurant.IsTomatoEggTossBusy() then
+                label, disabled = "颠锅中…", true
+            else
+                label = "颠锅"
+            end
+        end
+    end
+
+    if actionButtonWidget_ ~= nil and actionButtonShown_ ~= show then
+        actionButtonShown_ = show
+        actionButtonWidget_:SetVisible(show)
+    end
+    if show then
+        if actionLabel_ ~= nil and actionLabel_:GetText() ~= label then
+            actionLabel_:SetText(label)
+        end
+        if actionButtonDisabled_ ~= disabled then
+            actionButtonDisabled_ = disabled
+            actionButtonWidget_:SetDisabled(disabled)
+        end
+    end
+end
+
+--- 聚焦中的「回去 / 装盘离开」按钮
+function UpdateLeaveButton()
+    local focused = focusMode_ ~= nil
+    if leaveButton_ == nil then
+        return
+    end
+    if leaveButtonShown_ ~= focused then
+        leaveButtonShown_ = focused
+        leaveButton_:SetVisible(focused)
+    end
+    if not focused then
+        return
+    end
+    local label = "← 回去"
+    if focusMode_ == "chop" then
+        if Restaurant.ChoppedPieceCount() > 0 then
+            label = "装盘离开"
+        end
+    elseif focusMode_ == "beef" then
+        local phase = Restaurant.GetBeefProgress()
+        if phase == "done" then
+            label = "装盘离开"
+        end
+    elseif focusMode_ == "tomato" then
+        local phase = Restaurant.GetTomatoEggProgress()
+        if phase == "done" then
+            label = "装盘离开"
+        end
+    end
+    if leaveText_ ~= label then
+        leaveText_ = label
+        leaveButton_:SetText(label)
     end
 end
 
@@ -2503,7 +2733,6 @@ function UpdateTrayPhase(dt)
     end
     wasPlaced_ = placedNow
 
-    local _, _, chopActive = Restaurant.GetChopProgress()
     -- 剁好的切块一直留在菜板上，玩家点「离开」时才装盘端走；
     -- 只在聚焦已结束（没有「离开」可点）时兜底收进餐盘，避免切块滞留在案板上
     if focusMode_ == nil and Restaurant.ChoppedPieceCount() > 0 then
@@ -2511,47 +2740,6 @@ function UpdateTrayPhase(dt)
     end
     if TrayReady() and focusMode_ == nil and Tray.Grab() then
         print("[清馨] 端起了做好的快餐盘")
-    end
-
-    -- 右下角「离开」只在聚焦时出现；做好菜时说明离开即装盘端走
-    if leaveButton_ ~= nil then
-        local focused = focusMode_ ~= nil
-        leaveButton_:SetVisible(focused)
-        local label = "← 回去"
-        if focusMode_ == "chop" then
-            if Restaurant.ChoppedPieceCount() > 0 then
-                label = "装盘离开"
-            end
-        elseif focusMode_ == "beef" then
-            local phase = Restaurant.GetBeefProgress()
-            if phase == "done" then
-                label = "装盘离开"
-            end
-        elseif focusMode_ == "tomato" then
-            local phase = Restaurant.GetTomatoEggProgress()
-            if phase == "done" then
-                label = "装盘离开"
-            end
-        end
-        if leaveLabel_ ~= label then
-            leaveLabel_ = label
-            leaveButton_:SetText(label)
-        end
-    end
-
-    local carrying = Tray.IsCarried()
-    if placeButton_ ~= nil and placeButton_:IsVisible() ~= carrying then
-        placeButton_:SetVisible(carrying)
-    end
-
-    if hookButton_ ~= nil then
-        -- 剁切过程中隐藏「钩一只」；剁完（案板清空）后聚焦中也可以继续勾
-        local hookVisible = (focusMode_ == nil or (focusMode_ == "chop" and not chopActive))
-            and Restaurant.CanHookTrotter()
-            and Restaurant.IsNearTrotter(cameraNode_.position)
-        if hookButton_:IsVisible() ~= hookVisible then
-            hookButton_:SetVisible(hookVisible)
-        end
     end
 end
 
@@ -2616,6 +2804,9 @@ function HandleUpdate(eventType, eventData)
     UpdateBeefUI()
     UpdateTomatoEggUI()
     UpdateTrayPhase(dt)
+    UpdateMainActionButton()
+    UpdateActionButton()
+    UpdateLeaveButton()
     UpdateSellUI(dt)
     UpdateDayHUD(dt)
     Restaurant.UpdateCat(cameraNode_, dt)

@@ -1705,6 +1705,34 @@ function Kitchen.GetChopProgress()
     return BraisedPork.GetChopProgress()
 end
 
+--- 手打牛肉丸是否正在进行
+---@return boolean
+function Kitchen.IsBeefBallsActive()
+    return BeefBalls.IsActive()
+end
+
+--- 番茄炒鸡蛋是否正在进行
+---@return boolean
+function Kitchen.IsTomatoEggActive()
+    return TomatoEgg.IsActive()
+end
+
+--- 是否有一只卤猪脚正被勾向菜板
+---@return boolean
+function Kitchen.IsHookingTrotter()
+    return BraisedPork.IsMoving()
+end
+
+--- 玩家是否站在后排灶台 / 共用菜板这一带（统一「炒菜」入口）
+---@param pos Vector3
+---@return boolean
+function Kitchen.IsNearCooking(pos)
+    if pos.x < 8.2 then
+        return false
+    end
+    return pos.z >= -1.8 and pos.z <= 5.2
+end
+
 --- 玩家是否站在手打牛肉丸操作台旁
 ---@param pos Vector3
 ---@return boolean
@@ -1715,11 +1743,14 @@ end
 --- 是否可以开始一板手打牛肉丸
 ---@return boolean
 function Kitchen.CanStartBeefBalls()
-    return BeefBalls.CanStart()
+    return BeefBalls.CanStart() and not TomatoEgg.IsActive()
 end
 
 --- 开始捶打
 function Kitchen.StartBeefBalls()
+    if not Kitchen.CanStartBeefBalls() then
+        return
+    end
     BeefBalls.Start()
 end
 
@@ -1798,12 +1829,15 @@ end
 --- 是否可以开始做番茄炒鸡蛋
 ---@return boolean
 function Kitchen.CanStartTomatoEgg()
-    return TomatoEgg.CanStart()
+    return TomatoEgg.CanStart() and not BeefBalls.IsActive()
 end
 
 --- 开始做番茄炒鸡蛋
 ---@return boolean
 function Kitchen.StartTomatoEgg()
+    if not Kitchen.CanStartTomatoEgg() then
+        return false
+    end
     return TomatoEgg.Start()
 end
 

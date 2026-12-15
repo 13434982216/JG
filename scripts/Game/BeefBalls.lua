@@ -2,17 +2,19 @@
 local U = require("Game.Util")
 local Tray = require("Game.Tray")
 local Dishes = require("Game.Dishes")
+local BraisedPork = require("Game.BraisedPork")
 
 local BeefBalls = {}
 
--- 操作台贴在后墙台面空闲段（米饭锅与炒锅之间），菜板在 z=-2.35，温水盆在 z=-1.50
+-- 统一在后墙最左侧那块共用菜板上操作（卤猪脚 / 番茄炒蛋 / 牛肉丸共用）：菜板中心 z=3.9
 local STATION_X = 11.5
-local BOARD_Z = -2.35
-local BOARD_TOP_Y = 1.030
-local BASIN_Z = -1.50
+local BOARD_Z = 3.9
+local BOARD_TOP_Y = 1.010
+-- 温水盆放在共用菜板与炖锅之间的台面空档（直径略缩到 0.34 刚好放下）
+local BASIN_Z = 3.235
 local WATER_Y = 1.072
 -- 玩家站多近可以开始操作
-local NEAR_DIST = 2.2
+local NEAR_DIST = 2.8
 
 -- 捶打次数与挤出的丸子数
 local BEAT_TOTAL = 16
@@ -304,9 +306,9 @@ end
 ---@return Vector3
 local function BasinBallPos(index)
     local a = (index - 1) * math.pi * 2.0 / BALL_TOTAL
-    return Vector3(STATION_X - 0.02 + math.cos(a) * 0.09,
+    return Vector3(STATION_X - 0.02 + math.cos(a) * 0.075,
         WATER_Y + 0.028,
-        BASIN_Z + math.sin(a) * 0.09)
+        BASIN_Z + math.sin(a) * 0.075)
 end
 
 --- 炒锅油面上一颗丸子的基准位置（内外两圈，堆成一小堆）
@@ -450,7 +452,8 @@ local function ResetMeat()
     if meat == nil then
         return
     end
-    meat:SetDeepEnabled(true)
+    -- 待机时食材默认收起来（选了牛肉丸 Start 后才摆上菜板）
+    meat:SetDeepEnabled(phase_ ~= PHASE_IDLE)
     meat.scale = Vector3(1, 1, 1)
     local rawMat = beefRawMat_
     if rawMat == nil and mats_ ~= nil then
@@ -550,6 +553,9 @@ local function UpdateMeat(dt)
         return
     end
     if phase_ ~= PHASE_BEAT then
+        if phase_ == PHASE_IDLE then
+            meat:SetDeepEnabled(false)
+        end
         return
     end
     meat.scale = Vector3(1, 1, 1)
@@ -734,6 +740,12 @@ function BeefBalls.Start()
     return true
 end
 
+--- 是否正在做（含装盘未端走）
+---@return boolean
+function BeefBalls.IsActive()
+    return phase_ ~= PHASE_IDLE and phase_ ~= PHASE_DONE
+end
+
 --- 当前是否可以开始（没有端盘、案板上没有残留餐盘）
 ---@return boolean
 function BeefBalls.CanStart()
@@ -741,6 +753,9 @@ function BeefBalls.CanStart()
         return false
     end
     if Tray.IsBusy() or Tray.IsOnBoard() then
+        return false
+    end
+    if BraisedPork.BoardOccupied() then
         return false
     end
     return true
@@ -881,7 +896,13 @@ end
 ---@return number
 function BeefBalls.SqrDistance(pos)
     local dx = pos.x - STATION_X
-    local dz = pos.z - (BOARD_Z + BASIN_Z) * 0.5
+    -- 操作台横跨共用菜板(z=3.9)到炒锅(z=-0.7)，取到这一段的最近距离
+    local dz = 0.0
+    if pos.z > BOARD_Z then
+        dz = pos.z - BOARD_Z
+    elseif pos.z < WOK_Z then
+        dz = WOK_Z - pos.z
+    end
     return dx * dx + dz * dz
 end
 
@@ -1232,12 +1253,6 @@ function BeefBalls.Build(root, mats)
     station:AddTag("NoStaticMerge")
     stationNode_ = station
 
-    -- 厚木砧板
-    U.Box(station, "BeefBoard", Vector3(0.52, 0.07, 0.58), mats.woodLight,
-        Vector3(STATION_X, BOARD_TOP_Y - 0.035, BOARD_Z))
-    U.Box(station, "BeefBoardFoot", Vector3(0.46, 0.02, 0.52), mats.woodDark,
-        Vector3(STATION_X, BOARD_TOP_Y - 0.075, BOARD_Z))
-
     -- 真实肉纹理：粗绞鲜牛肉 / 细腻肉浆
     ---@param path string
     ---@param roughness number
@@ -1386,8 +1401,8 @@ function BeefBalls.Build(root, mats)
     juiceDrops_ = {}
     ---@type { x: number, z: number }[]
     local dropSpots = {
-        { x = 11.36, z = -2.50 }, { x = 11.70, z = -2.52 }, { x = 11.31, z = -2.29 },
-        { x = 11.74, z = -2.19 }, { x = 11.44, z = -2.55 }, { x = 11.62, z = -2.12 },
+        { x = 11.36, z = 3.74 }, { x = 11.70, z = 3.72 }, { x = 11.31, z = 3.97 },
+        { x = 11.74, z = 4.06 }, { x = 11.44, z = 3.70 }, { x = 11.62, z = 4.12 },
     }
     for i, spot in ipairs(dropSpots) do
         local node = station:CreateChild("BeefJuice" .. i)
@@ -1401,17 +1416,17 @@ function BeefBalls.Build(root, mats)
     -- 温水盆：外壁 + 盆底 + 盆沿 + 水面
     local wallNode = station:CreateChild("WarmBasinWall")
     wallNode.position = Vector3(STATION_X - 0.02, 0.96 + 0.065, BASIN_Z)
-    AddModel(wallNode, CylinderGeometry(0.20, 0.185, 0.13, 28, 1, true):ToModel(), mats.stainless, true)
+    AddModel(wallNode, CylinderGeometry(0.17, 0.155, 0.13, 28, 1, true):ToModel(), mats.stainless, true)
     local bottomNode = station:CreateChild("WarmBasinBottom")
     bottomNode.position = Vector3(STATION_X - 0.02, 0.966, BASIN_Z)
-    AddModel(bottomNode, CylinderGeometry(0.185, 0.185, 0.012, 28):ToModel(), mats.stainless, true)
+    AddModel(bottomNode, CylinderGeometry(0.155, 0.155, 0.012, 28):ToModel(), mats.stainless, true)
     local rimNode = station:CreateChild("WarmBasinRim")
     rimNode.position = Vector3(STATION_X - 0.02, 0.96 + 0.13, BASIN_Z)
     rimNode.rotation = Quaternion(90.0, Vector3.RIGHT)
-    AddModel(rimNode, TorusGeometry(0.196, 0.011, 8, 28):ToModel(), mats.stainless, true)
+    AddModel(rimNode, TorusGeometry(0.166, 0.011, 8, 28):ToModel(), mats.stainless, true)
     local waterNode = station:CreateChild("WarmWater")
     waterNode.position = Vector3(STATION_X - 0.02, WATER_Y, BASIN_Z)
-    AddModel(waterNode, CylinderGeometry(0.183, 0.183, 0.008, 28):ToModel(), mats.waterWarm, false)
+    AddModel(waterNode, CylinderGeometry(0.155, 0.155, 0.008, 28):ToModel(), mats.waterWarm, false)
 
     -- 热气
     steams_ = {}

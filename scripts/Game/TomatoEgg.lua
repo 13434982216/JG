@@ -1096,10 +1096,10 @@ function TomatoEgg.Cancel()
     end
     if keepDish then
         -- 装好的盘子还要端走：先藏起待机番茄，等盘子端起后 Update 再恢复
-        ResetBoard(false)
+        ResetBoard(false, true)
         boardHiddenForTray_ = true
     else
-        ResetBoard(true)
+        ResetBoard(false, true)
         boardHiddenForTray_ = false
     end
     phase_ = PHASE_IDLE
@@ -1123,6 +1123,12 @@ function TomatoEgg.Start()
     phase_ = PHASE_CUT
     print("[清馨] 番茄炒鸡蛋：开始切番茄")
     return true
+end
+
+--- 是否正在做（含装盘未端走）
+---@return boolean
+function TomatoEgg.IsActive()
+    return phase_ ~= PHASE_IDLE and phase_ ~= PHASE_DONE
 end
 
 --- 当前是否可以开始（没有端盘、案板上没有残留餐盘）
@@ -1259,10 +1265,10 @@ end
 function TomatoEgg.Update(dt)
     time_ = time_ + dt
     if phase_ == PHASE_IDLE then
-        local blocked = Tray.IsOnBoard() or BraisedPork.BoardOccupied()
-        if blocked ~= boardHiddenForTray_ then
-            boardHiddenForTray_ = blocked
-            ResetBoard(not blocked, blocked)
+        -- 食材（整颗番茄 + 蛋液碗）默认收起来，选中这道菜 Start() 时才摆上菜板
+        if not boardHiddenForTray_ then
+            boardHiddenForTray_ = true
+            ResetBoard(false, true)
         end
     end
     UpdateSliceAnims(dt)
@@ -1604,7 +1610,8 @@ function TomatoEgg.Build(root, mats)
 
     EnsureAudio(station)
     ClearWok()
-    ResetBoard(true)
+    ResetBoard(false, true)
+    boardHiddenForTray_ = true
     phase_ = PHASE_IDLE
 end
 

@@ -711,6 +711,17 @@ function BraisedPork.Spawn(parent, name, position, rotation, scale)
     return node
 end
 
+--- 是否有一只猪脚正在铁钩上飞向菜板
+---@return boolean
+function BraisedPork.IsMoving()
+    for _, e in ipairs(trotters_) do
+        if e.state == "moving" then
+            return true
+        end
+    end
+    return false
+end
+
 --- 是否还能再勾一只猪脚（锅里还有、且没有正在勾取或停在案板上的）
 ---@return boolean
 function BraisedPork.CanHook()

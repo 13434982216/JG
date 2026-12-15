@@ -120,6 +120,31 @@ function Restaurant.GetChopProgress()
     return Kitchen.GetChopProgress()
 end
 
+--- 是否有一只卤猪脚正被勾向菜板
+---@return boolean
+function Restaurant.IsHookingTrotter()
+    return Kitchen.IsHookingTrotter()
+end
+
+--- 玩家是否站在后排灶台 / 共用菜板这一带（统一「炒菜」入口）
+---@param pos Vector3
+---@return boolean
+function Restaurant.IsNearCooking(pos)
+    return Kitchen.IsNearCooking(pos)
+end
+
+--- 手打牛肉丸是否正在进行
+---@return boolean
+function Restaurant.IsBeefBallsActive()
+    return Kitchen.IsBeefBallsActive()
+end
+
+--- 番茄炒鸡蛋是否正在进行
+---@return boolean
+function Restaurant.IsTomatoEggActive()
+    return Kitchen.IsTomatoEggActive()
+end
+
 --- 玩家是否站在手打牛肉丸操作台旁
 ---@param pos Vector3
 ---@return boolean
