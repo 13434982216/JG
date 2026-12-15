@@ -7,7 +7,7 @@ local Ledger = require("Game.Ledger")
 local P = PixelUI.COL
 local HomePage = {}
 
-local BG = "image/homepage_night_bg_20261215140114.png"
+local SHOP_PREVIEW = "image/pixel_shop_topdown_20261215141852.png"
 
 -- ===== 状态 =====
 local compact_ = false
@@ -25,6 +25,7 @@ local cart_ = {}
 ---@field getDay fun(): integer
 ---@field getDayTarget fun(day: integer): integer
 ---@field onStartBusiness fun()
+---@field onHomeView fun(active: boolean)|nil
 ---@field onBlockChange fun(blocked: boolean)|nil
 
 ---@type HomePageOptions
@@ -42,6 +43,7 @@ local opts_ = {
         return 120
     end,
     onStartBusiness = function() end,
+    onHomeView = nil,
     onBlockChange = nil,
 }
 
@@ -366,42 +368,41 @@ end
 -- ===== 首页 =====
 local function BuildHome(parent)
     local edge = compact_ and 16 or 44
-    local bg = UI.Panel {
+    -- 背景是实时俯视的店内 3D 场景：整体轻微压暗 + 左侧渐变压暗，保证文字可读
+    local veil = UI.Panel {
         position = "absolute",
         left = 0,
         top = 0,
         width = "100%",
         height = "100%",
-        backgroundImage = BG,
-        backgroundFit = "cover",
+        backgroundColor = { 6, 9, 14, compact_ and 128 or 54 },
     }
-    -- 左侧压暗，保证文字可读
     local shade = UI.Panel {
         position = "absolute",
         left = 0,
         top = 0,
-        width = "100%",
+        width = compact_ and "100%" or "48%",
         height = "100%",
         backgroundGradient = {
             type = "linear",
             direction = "to-right",
-            from = { 7, 10, 16, 238 },
-            to = { 7, 10, 16, 30 },
+            from = { 6, 9, 14, compact_ and 168 or 238 },
+            to = { 6, 9, 14, compact_ and 118 or 0 },
         },
     }
 
-    -- 品牌：444 号快餐店
+    -- 品牌：清馨快餐店
     ---@type Panel
     local brand
     if compact_ then
         brand = Row({
-            Txt("444", 26, P.amber),
+            Txt("清馨", 26, P.amber),
             UI.Panel { width = 2, height = 18, backgroundColor = P.amber, marginHorizontal = 7 },
             UI.Panel {
                 flexDirection = "column",
                 gap = 1,
                 children = {
-                    Txt("号快餐店", 13, P.text),
+                    Txt("快餐店", 13, P.text),
                     Txt("雨夜营业中", 8, P.dim),
                 },
             },
@@ -412,13 +413,13 @@ local function BuildHome(parent)
             gap = 4,
             children = {
                 Row({
-                    Txt("444", 64, P.amber, { lineHeight = 1.0 }),
+                    Txt("清馨", 64, P.amber, { lineHeight = 1.0 }),
                     UI.Panel { width = 2, height = 46, backgroundColor = P.amber, marginHorizontal = 14 },
                     UI.Panel {
                         flexDirection = "column",
                         gap = 4,
                         children = {
-                            Txt("号快餐店", 24, P.text),
+                            Txt("快餐店", 24, P.text),
                             Txt("雨夜营业中 · 炉火不熄", 11, P.dim),
                         },
                     },
@@ -582,7 +583,7 @@ local function BuildHome(parent)
             top = 0,
             width = "100%",
             height = "100%",
-            children = { bg, shade, content },
+            children = { veil, shade, content },
         }
     else
         leftCol = UI.Panel {
@@ -602,7 +603,7 @@ local function BuildHome(parent)
             },
         }
 
-        -- 右上角天气 + 右下角今日菜单
+        -- 右上角天气 + 右下角俯视提示
         local weather = PixelUI.Panel(P.panel, {
             paddingHorizontal = 10,
             paddingVertical = 6,
@@ -614,57 +615,24 @@ local function BuildHome(parent)
                 Txt("12°C", 10, P.amber),
             },
         })
-
-        ---@param icon string
-        ---@param name string
-        ---@param price string
-        ---@return Panel
-        local function DishRow(icon, name, price)
-            return UI.Panel {
-                width = "100%",
-                flexDirection = "row",
-                alignItems = "center",
-                gap = 8,
-                paddingVertical = 3,
-                children = {
-                    UI.Panel {
-                        width = 28,
-                        height = 28,
-                        backgroundImage = icon,
-                        backgroundFit = "contain",
-                        backgroundColor = P.panelDark,
-                        borderWidth = 2,
-                        borderColor = P.border,
-                    },
-                    Txt(name, 12, P.text),
-                    Spacer(),
-                    Txt(price, 12, P.amber),
-                },
-            }
-        end
-
-        local menuCard = PixelUI.Panel(P.panel, {
-            width = 232,
-            padding = 12,
-            flexDirection = "column",
+        local viewHint = PixelUI.Panel(P.recess, {
+            paddingHorizontal = 10,
+            paddingVertical = 6,
+            flexDirection = "row",
+            alignItems = "center",
             gap = 6,
             children = {
-                Row({ Txt("今日菜单", 14, P.text), Spacer(), Txt("老板定价", 9, P.dim) }),
-                PixelUI.Divider(),
-                DishRow("image/pixel_icon_trotter_20261215140125.png", "卤猪脚", "¥5"),
-                DishRow("image/pixel_icon_beef_20261215140119.png", "手打牛肉丸", "¥5"),
-                DishRow("image/pixel_icon_tomato_20261215140118.png", "番茄滑蛋", "¥2"),
-                DishRow("image/pixel_icon_rice_20261215140120.png", "米饭", "¥1"),
+                Txt("俯视店铺", 10, P.dim),
+                Txt("点「开始营业」回到店内", 10, P.amber),
             },
         })
-
         local rightCol = UI.Panel {
             flexGrow = 1,
             height = "100%",
             flexDirection = "column",
             justifyContent = "space-between",
             alignItems = "flex-end",
-            children = { weather, menuCard },
+            children = { weather, viewHint },
         }
 
         local content = UI.Panel {
@@ -682,7 +650,7 @@ local function BuildHome(parent)
             top = 0,
             width = "100%",
             height = "100%",
-            children = { bg, shade, content },
+            children = { veil, shade, content },
         }
     end
 
@@ -997,7 +965,7 @@ local function BuildDecorPage()
                 UI.Panel {
                     width = "100%",
                     height = 112,
-                    backgroundImage = BG,
+                    backgroundImage = SHOP_PREVIEW,
                     backgroundFit = "cover",
                     borderWidth = 2,
                     borderColor = P.border,
@@ -1226,6 +1194,9 @@ function HomePage.SetHomeVisible(visible)
     if not visible and ledgerOpen_ then
         HomePage.CloseLedger()
     end
+    if opts_.onHomeView ~= nil then
+        opts_.onHomeView(visible)
+    end
     NotifyBlock()
 end
 
@@ -1278,6 +1249,7 @@ function HomePage.Build(parent, options)
         opts_.getDay = options.getDay or opts_.getDay
         opts_.getDayTarget = options.getDayTarget or opts_.getDayTarget
         opts_.onStartBusiness = options.onStartBusiness or opts_.onStartBusiness
+        opts_.onHomeView = options.onHomeView
         opts_.onBlockChange = options.onBlockChange
     end
     compact_ = PixelUI.Compact == true

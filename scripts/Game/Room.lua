@@ -175,37 +175,54 @@ end
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildRoof(root, mats)
-    U.Box(root, "Ceiling", Vector3(24.5, 0.12, 16.5), mats.ceiling, Vector3(0, 4.2, 0))
-    U.Box(root, "RoofSlab", Vector3(25.4, 0.3, 17.4), mats.roofSlab, Vector3(0, 4.43, 0))
+    -- 首页俯视图会整组隐藏屋顶（含吊顶、灯带、空调外机），
+    -- 所以单独挂一个 RoofGroup 并禁止静态合批，隐藏才生效
+    local roof = U.Pivot(root, "RoofGroup", Vector3(0, 0, 0))
+    roof:AddTag("NoStaticMerge")
+
+    ---@param name string
+    ---@param size Vector3
+    ---@param material Material
+    ---@param position Vector3
+    ---@param castShadows? boolean
+    ---@return Node
+    local function RB(name, size, material, position, castShadows)
+        local node = U.Box(roof, name, size, material, position, nil, castShadows)
+        node:AddTag("NoStaticMerge")
+        return node
+    end
+
+    RB("Ceiling", Vector3(24.5, 0.12, 16.5), mats.ceiling, Vector3(0, 4.2, 0))
+    RB("RoofSlab", Vector3(25.4, 0.3, 17.4), mats.roofSlab, Vector3(0, 4.43, 0))
 
     -- 女儿墙
-    U.Box(root, "ParapetS", Vector3(25.4, 0.55, 0.3), mats.wallGrey, Vector3(0, 4.7, 8.55))
-    U.Box(root, "ParapetN", Vector3(25.4, 0.55, 0.3), mats.wallGrey, Vector3(0, 4.7, -8.55))
-    U.Box(root, "ParapetW", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(-12.55, 4.7, 0))
-    U.Box(root, "ParapetE", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(12.55, 4.7, 0))
+    RB("ParapetS", Vector3(25.4, 0.55, 0.3), mats.wallGrey, Vector3(0, 4.7, 8.55))
+    RB("ParapetN", Vector3(25.4, 0.55, 0.3), mats.wallGrey, Vector3(0, 4.7, -8.55))
+    RB("ParapetW", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(-12.55, 4.7, 0))
+    RB("ParapetE", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(12.55, 4.7, 0))
 
     -- 屋顶空调外机
     for _, p in ipairs({ Vector3(-6, 5.0, -2.0), Vector3(6, 5.0, 3.0) }) do
-        U.Box(root, "ACUnit", Vector3(1.4, 0.8, 1.0), mats.wallGrey, p)
-        local fan = U.Box(root, "ACFan", Vector3(0.7, 0.05, 0.7), mats.steelDark,
+        RB("ACUnit", Vector3(1.4, 0.8, 1.0), mats.wallGrey, p)
+        local fan = RB("ACFan", Vector3(0.7, 0.05, 0.7), mats.steelDark,
             Vector3(p.x, p.y + 0.42, p.z))
         fan:Rotate(Quaternion(90, Vector3.RIGHT))
     end
 
     -- 大厅线性灯带
     for _, z in ipairs({ -5.0, -2.0, 1.0, 4.0 }) do
-        U.Box(root, "LightBarBody" .. tostring(z), Vector3(20, 0.06, 0.16), mats.blackMetal,
-            Vector3(0, 4.08, z), nil, false)
-        U.Box(root, "LightBarGlow" .. tostring(z), Vector3(19.7, 0.03, 0.1), mats.whiteGlow,
-            Vector3(0, 4.045, z), nil, false)
+        RB("LightBarBody" .. tostring(z), Vector3(20, 0.06, 0.16), mats.blackMetal,
+            Vector3(0, 4.08, z), false)
+        RB("LightBarGlow" .. tostring(z), Vector3(19.7, 0.03, 0.1), mats.whiteGlow,
+            Vector3(0, 4.045, z), false)
     end
 
     -- 厨房灯带
     for _, x in ipairs({ 7.8, 9.8 }) do
-        U.Box(root, "KitchenLightBar" .. tostring(x), Vector3(0.16, 0.06, 13), mats.blackMetal,
-            Vector3(x, 4.08, 0), nil, false)
-        U.Box(root, "KitchenLightGlow" .. tostring(x), Vector3(0.1, 0.03, 12.8), mats.whiteGlow,
-            Vector3(x, 4.045, 0), nil, false)
+        RB("KitchenLightBar" .. tostring(x), Vector3(0.16, 0.06, 13), mats.blackMetal,
+            Vector3(x, 4.08, 0), false)
+        RB("KitchenLightGlow" .. tostring(x), Vector3(0.1, 0.03, 12.8), mats.whiteGlow,
+            Vector3(x, 4.045, 0), false)
     end
 end
 

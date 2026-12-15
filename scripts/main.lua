@@ -609,6 +609,45 @@ function SetupCamera()
     renderer:SetViewport(0, Viewport:new(scene_, camera))
 end
 
+-- ===== 首页俯视店铺 =====
+-- 开局首页把相机抬到店面上方、整组隐藏屋顶，直接看到店内布局
+local HOME_CAM_POS = Vector3(0.0, 12.5, 9.6)
+local HOME_CAM_PITCH = -57.0
+local HOME_CAM_YAW = 180.0
+---@type Vector3|nil
+local homeSavedPos_
+local homeViewOn_ = false
+
+function EnterHomeView()
+    if cameraNode_ == nil or homeViewOn_ then
+        return
+    end
+    homeSavedPos_ = cameraNode_.position
+    local roof = scene_:GetChild("RoofGroup", true)
+    if roof ~= nil then
+        roof:SetDeepEnabled(false)
+    end
+    cameraNode_.position = HOME_CAM_POS
+    cameraNode_.rotation = Quaternion(HOME_CAM_PITCH, HOME_CAM_YAW, 0)
+    homeViewOn_ = true
+    print("[清馨] 首页俯视店铺")
+end
+
+function ExitHomeView()
+    if not homeViewOn_ then
+        return
+    end
+    local roof = scene_:GetChild("RoofGroup", true)
+    if roof ~= nil then
+        roof:SetDeepEnabled(true)
+    end
+    local pos = homeSavedPos_ or Vector3(0, EYE_HEIGHT, 6.3)
+    cameraNode_.position = pos
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
+    lastPos_ = pos
+    homeViewOn_ = false
+end
+
 function CreateUI()
     ---@param children Widget[]
     ---@param gap? number
@@ -1791,6 +1830,13 @@ function CreateUI()
         end,
         onStartBusiness = function()
             print("[清馨] 点击开始营业")
+        end,
+        onHomeView = function(active)
+            if active then
+                EnterHomeView()
+            else
+                ExitHomeView()
+            end
         end,
         onBlockChange = function(blocked)
             if PlatformUtils.NeedsVirtualJoystick() then
