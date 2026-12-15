@@ -479,6 +479,9 @@ local function StartWokLoad()
     if wokGarnishRoot_ ~= nil then
         wokGarnishRoot_:SetDeepEnabled(true)
     end
+    if wokSteamRoot_ ~= nil then
+        wokSteamRoot_:SetDeepEnabled(true)
+    end
     if bowlLiquidNode_ ~= nil then
         bowlLiquidNode_:SetDeepEnabled(false)
     end
@@ -896,15 +899,16 @@ function TomatoEgg.Build(root, mats)
     tomatoSkinMat_ = TexturedMaterial(TEX_TOMATO_SKIN, 0.35)
     tomatoRawMat_ = Solid(Color(0.86, 0.17, 0.08), 0.0, 0.36, Color(0.55, 0.45, 0.40, 1.0))
     tomatoCookedMat_ = Solid(Color(0.77, 0.12, 0.05), 0.0, 0.28, Color(0.65, 0.50, 0.40, 1.0))
-    eggRawMat_ = Solid(Color(0.98, 0.82, 0.30), 0.0, 0.20, Color(0.80, 0.75, 0.55, 1.0))
-    eggCookedMat_ = Solid(Color(0.97, 0.70, 0.12), 0.0, 0.52, Color(0.55, 0.45, 0.30, 1.0))
-    eggLiquidMat_ = Solid(Color(0.98, 0.77, 0.16), 0.0, 0.12, Color(0.90, 0.85, 0.65, 1.0))
+    eggRawMat_ = Solid(Color(0.98, 0.76, 0.14), 0.0, 0.28, Color(0.75, 0.68, 0.45, 1.0))
+    eggCookedMat_ = Solid(Color(0.96, 0.62, 0.06), 0.0, 0.52, Color(0.55, 0.42, 0.22, 1.0))
+    eggLiquidMat_ = Solid(Color(0.98, 0.74, 0.10), 0.0, 0.12, Color(0.90, 0.85, 0.60, 1.0))
+    local bowlRimMat = Solid(Color(0.16, 0.28, 0.45), 0.0, 0.32, Color(0.55, 0.62, 0.75, 1.0))
 
     -- 模型
     tomatoModel_ = SphereGeometry(1, 18, 14):ToModel()
     calyxModel_ = ConeGeometry(0.018, 0.010, 8):ToModel()
     local wedgeAngle = math.rad(78.0)
-    wedgeModel_ = CylinderGeometry(0.032, 0.032, 0.028, 6, 1, false,
+    wedgeModel_ = CylinderGeometry(0.034, 0.034, 0.030, 6, 1, false,
         -wedgeAngle * 0.5, wedgeAngle):ToModel()
 
     -- 案板上的番茄与切好的番茄瓣
@@ -931,7 +935,7 @@ function TomatoEgg.Build(root, mats)
         for k, off in ipairs(WEDGE_OFFSETS) do
             local wn = station:CreateChild("TomatoWedge" .. i .. "_" .. k)
             wn:AddTag("NoStaticMerge")
-            local home = Vector3(spot.x + off.x, BOARD_TOP_Y + 0.014 + off.lift, spot.z + off.z)
+            local home = Vector3(spot.x + off.x, BOARD_TOP_Y + 0.016 + off.lift, spot.z + off.z)
             local homeRot = Quaternion(off.yaw, Vector3.UP)
             wn.position = home
             wn.rotation = homeRot
@@ -984,7 +988,7 @@ function TomatoEgg.Build(root, mats)
     local rim = bowl:CreateChild("BowlRim")
     rim.position = Vector3(0.0, 0.070, 0.0)
     rim.rotation = Quaternion(90.0, Vector3.RIGHT)
-    AddModel(rim, TorusGeometry(0.086, 0.007, 8, 26):ToModel(), mats.porcelain, true)
+    AddModel(rim, TorusGeometry(0.086, 0.007, 8, 26):ToModel(), bowlRimMat, true)
     local liquid = bowl:CreateChild("EggLiquid")
     liquid.position = Vector3(0.0, 0.060, 0.0)
     AddModel(liquid, CylinderGeometry(0.075, 0.070, 0.008, 22):ToModel(), eggLiquidMat_, false)
@@ -1007,7 +1011,12 @@ function TomatoEgg.Build(root, mats)
         local baseScale = 0.90 + (j % 3) * 0.10
         node.position = from
         node.scale = Vector3(baseScale, baseScale, baseScale)
-        local comp = AddModel(node, eggModels[(j - 1) % #eggModels + 1], eggRawMat_, true)
+        local eggModel = SphereGeometry(0.042, 10, 8):Scale(1.05, 0.55, 0.95):ToModel()
+        local candidate = eggModels[(j - 1) % #eggModels + 1]
+        if candidate ~= nil then
+            eggModel = candidate
+        end
+        local comp = AddModel(node, eggModel, eggRawMat_, true)
         node:SetDeepEnabled(false)
         eggPieces_[j] = {
             node = node,
@@ -1085,15 +1094,15 @@ function TomatoEgg.Build(root, mats)
     knife.position = Vector3(STATION_X, BOARD_TOP_Y + 0.30, BOARD_Z)
     knife.rotation = Quaternion(-35.0, Vector3.UP)
     local blade = knife:CreateChild("KnifeBlade")
-    blade.position = Vector3(0.0, 0.065, 0.0)
-    AddModel(blade, ChamferBoxGeometry(0.17, 0.13, 0.006, 0.001):ToModel(), mats.steel, true)
+    blade.position = Vector3(0.0, 0.0725, 0.0)
+    AddModel(blade, ChamferBoxGeometry(0.20, 0.145, 0.006, 0.001):ToModel(), mats.steel, true)
     local spine = knife:CreateChild("KnifeSpine")
-    spine.position = Vector3(0.0, 0.132, 0.0)
-    AddModel(spine, ChamferBoxGeometry(0.18, 0.02, 0.010, 0.002):ToModel(), mats.steelDark, true)
+    spine.position = Vector3(0.0, 0.147, 0.0)
+    AddModel(spine, ChamferBoxGeometry(0.21, 0.02, 0.010, 0.002):ToModel(), mats.steelDark, true)
     local handle = knife:CreateChild("KnifeHandle")
-    handle.position = Vector3(-0.14, 0.12, 0.0)
+    handle.position = Vector3(-0.155, 0.135, 0.0)
     handle.rotation = Quaternion(90.0, Vector3.FORWARD)
-    AddModel(handle, CylinderGeometry(0.013, 0.016, 0.13, 12):ToModel(), mats.woodDark, true)
+    AddModel(handle, CylinderGeometry(0.013, 0.016, 0.14, 12):ToModel(), mats.woodDark, true)
     knife:SetDeepEnabled(false)
     knifeNode_ = knife
 
