@@ -375,7 +375,7 @@ local function BuildHome(parent)
         top = 0,
         width = "100%",
         height = "100%",
-        backgroundColor = { 6, 9, 14, compact_ and 128 or 34 },
+        backgroundColor = { 6, 9, 14, compact_ and 68 or 34 },
     }
     local shade = UI.Panel {
         position = "absolute",
@@ -521,7 +521,7 @@ local function BuildHome(parent)
         homePips_ = MakePips(5, 9)
         local pipRow = UI.Panel { flexDirection = "row", gap = 2, children = homePips_ }
         infoCard = PixelUI.Panel(P.panel, {
-            width = "100%",
+            alignSelf = "flex-start",
             paddingHorizontal = 8,
             paddingVertical = 5,
             flexDirection = "row",
@@ -562,11 +562,11 @@ local function BuildHome(parent)
             width = "100%",
             height = "100%",
             flexDirection = "column",
-            justifyContent = "space-between",
-            gap = 6,
+            gap = 7,
             children = {
                 brand,
                 infoCard,
+                Spacer(),
                 Row({ startBtn, ledgerBtn, decorBtn }, 6, { justifyContent = "space-between" }),
             },
         }

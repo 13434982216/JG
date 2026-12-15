@@ -637,12 +637,12 @@ function EnterHomeView()
     -- 门头两盏暖光，把招牌、雨棚和门口绿植照亮
     for _, x in ipairs({ -6.0, 6.0 }) do
         local lampNode = homeLightNode_:CreateChild("HomeViewLamp")
-        lampNode.position = Vector3(x, 3.4, 11.0)
+        lampNode.position = Vector3(x, 4.2, 10.0)
         local lamp = lampNode:CreateComponent("Light")
         lamp.lightType = LIGHT_POINT
-        lamp.color = Color(1.0, 0.86, 0.66)
-        lamp.brightness = 10.0
-        lamp.range = 16.0
+        lamp.color = Color(1.0, 0.87, 0.68)
+        lamp.brightness = 14.0
+        lamp.range = 18.0
         lamp.castShadows = false
     end
     homeViewOn_ = true
