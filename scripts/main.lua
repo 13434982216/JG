@@ -611,8 +611,8 @@ end
 
 -- ===== 首页店铺全景 =====
 -- 开局首页把相机摆到店外高处，斜俯视整间店（含门头、屋顶、广场）
-local HOME_CAM_POS = Vector3(13.0, 16.5, 21.0)
-local HOME_CAM_TARGET = Vector3(0.2, 2.2, 0.0)
+local HOME_CAM_POS = Vector3(11.0, 12.0, 18.5)
+local HOME_CAM_TARGET = Vector3(-1.5, 2.3, 0.0)
 ---@type Vector3|nil
 local homeSavedPos_
 ---@type Node|nil
@@ -627,13 +627,24 @@ function EnterHomeView()
     cameraNode_.position = HOME_CAM_POS
     cameraNode_:LookAt(HOME_CAM_TARGET)
     -- 店外夜景偏暗，首页加一盏不投影的暖色补光，照亮门头与招牌
-    homeLightNode_ = scene_:CreateChild("HomeViewLight")
+    homeLightNode_ = scene_:CreateChild("HomeViewLights")
     local homeLight = homeLightNode_:CreateComponent("Light")
     homeLight.lightType = LIGHT_DIRECTIONAL
-    homeLight.direction = Vector3(0.35, -1.0, -0.3)
+    homeLight.direction = Vector3(-0.3, -1.0, -0.55)
     homeLight.color = Color(1.0, 0.93, 0.82)
-    homeLight.brightness = 2.5
+    homeLight.brightness = 5.5
     homeLight.castShadows = false
+    -- 门头两盏暖光，把招牌、雨棚和门口绿植照亮
+    for _, x in ipairs({ -6.0, 6.0 }) do
+        local lampNode = homeLightNode_:CreateChild("HomeViewLamp")
+        lampNode.position = Vector3(x, 3.4, 11.0)
+        local lamp = lampNode:CreateComponent("Light")
+        lamp.lightType = LIGHT_POINT
+        lamp.color = Color(1.0, 0.86, 0.66)
+        lamp.brightness = 10.0
+        lamp.range = 16.0
+        lamp.castShadows = false
+    end
     homeViewOn_ = true
     print("[清馨] 首页店铺全景")
 end

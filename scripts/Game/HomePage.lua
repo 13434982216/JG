@@ -375,7 +375,7 @@ local function BuildHome(parent)
         top = 0,
         width = "100%",
         height = "100%",
-        backgroundColor = { 6, 9, 14, compact_ and 128 or 54 },
+        backgroundColor = { 6, 9, 14, compact_ and 128 or 34 },
     }
     local shade = UI.Panel {
         position = "absolute",
@@ -473,9 +473,9 @@ local function BuildHome(parent)
     else
         startBtn = PixelUI.Button {
             text = "开始营业",
-            fontSize = 20,
-            width = "100%",
-            height = 56,
+            fontSize = 19,
+            width = 216,
+            height = 54,
             primary = true,
             onClick = function()
                 HomePage.StartBusiness()
@@ -483,9 +483,9 @@ local function BuildHome(parent)
         }
         ledgerBtn = PixelUI.Button {
             text = "老板账本",
-            fontSize = 17,
-            width = "100%",
-            height = 48,
+            fontSize = 15,
+            width = 150,
+            height = 44,
             primary = false,
             onClick = function()
                 HomePage.OpenLedger("ingredient")
@@ -493,9 +493,9 @@ local function BuildHome(parent)
         }
         decorBtn = PixelUI.Button {
             text = "店铺装修",
-            fontSize = 17,
-            width = "100%",
-            height = 48,
+            fontSize = 15,
+            width = 150,
+            height = 44,
             primary = false,
             onClick = function()
                 HomePage.OpenLedger("decor")
@@ -503,9 +503,9 @@ local function BuildHome(parent)
         }
         helpBtn = PixelUI.Button {
             text = "玩法说明",
-            fontSize = 12,
-            width = "100%",
-            height = 32,
+            fontSize = 11,
+            width = 96,
+            height = 34,
             primary = false,
             onClick = function()
                 HomePage.Toast("WASD 移动 · 靠近案板做菜 · 顾客到店后到前台出餐", "info")
@@ -542,7 +542,7 @@ local function BuildHome(parent)
         homePips_ = MakePips(5, 14)
         local pipRow = UI.Panel { flexDirection = "row", gap = 3, children = homePips_ }
         infoCard = PixelUI.Panel(P.panel, {
-            width = "100%",
+            width = 270,
             padding = 12,
             flexDirection = "column",
             gap = 7,
@@ -586,24 +586,7 @@ local function BuildHome(parent)
             children = { veil, shade, content },
         }
     else
-        leftCol = UI.Panel {
-            width = 380,
-            height = "100%",
-            flexDirection = "column",
-            justifyContent = "space-between",
-            children = {
-                brand,
-                UI.Panel {
-                    width = "100%",
-                    flexDirection = "column",
-                    gap = 10,
-                    children = { startBtn, ledgerBtn, decorBtn, helpBtn },
-                },
-                infoCard,
-            },
-        }
-
-        -- 右上角天气 + 右下角俯视提示
+        -- 桌面：整屏展示店外全景；品牌左上、资金右上、主菜单贴底，中间不遮店
         local weather = PixelUI.Panel(P.panel, {
             paddingHorizontal = 10,
             paddingVertical = 6,
@@ -626,23 +609,72 @@ local function BuildHome(parent)
                 Txt("点「开始营业」回到店内", 10, P.amber),
             },
         })
-        local rightCol = UI.Panel {
-            flexGrow = 1,
-            height = "100%",
-            flexDirection = "column",
-            justifyContent = "space-between",
-            alignItems = "flex-end",
-            children = { weather, viewHint },
-        }
 
+        local brandWrap = UI.Panel {
+            position = "absolute",
+            left = edge,
+            top = edge,
+            width = 420,
+            children = { brand },
+        }
+        local topRight = UI.Panel {
+            position = "absolute",
+            right = edge,
+            top = edge,
+            flexDirection = "column",
+            alignItems = "flex-end",
+            gap = 8,
+            children = { weather, infoCard },
+        }
+        local menuBar = UI.Panel {
+            position = "absolute",
+            left = edge,
+            bottom = edge,
+            flexDirection = "row",
+            alignItems = "center",
+            gap = 10,
+            children = { startBtn, ledgerBtn, decorBtn, helpBtn },
+        }
+        local hintWrap = UI.Panel {
+            position = "absolute",
+            right = edge,
+            bottom = edge,
+            children = { viewHint },
+        }
         local content = UI.Panel {
             width = "100%",
             height = "100%",
-            flexDirection = "row",
-            padding = edge,
-            gap = 20,
-            children = { leftCol, rightCol },
+            children = { brandWrap, topRight, menuBar, hintWrap },
         }
+
+        -- 上下渐变压暗保证文字可读，中间留给店铺
+        local topShade = UI.Panel {
+            position = "absolute",
+            left = 0,
+            top = 0,
+            width = "100%",
+            height = "38%",
+            backgroundGradient = {
+                type = "linear",
+                direction = "to-bottom",
+                from = { 6, 9, 14, 210 },
+                to = { 6, 9, 14, 0 },
+            },
+        }
+        local bottomShade = UI.Panel {
+            position = "absolute",
+            left = 0,
+            bottom = 0,
+            width = "100%",
+            height = "26%",
+            backgroundGradient = {
+                type = "linear",
+                direction = "to-top",
+                from = { 6, 9, 14, 220 },
+                to = { 6, 9, 14, 0 },
+            },
+        }
+
         root_ = UI.Panel {
             id = "homePage",
             position = "absolute",
@@ -650,7 +682,7 @@ local function BuildHome(parent)
             top = 0,
             width = "100%",
             height = "100%",
-            children = { veil, shade, content },
+            children = { veil, topShade, bottomShade, content },
         }
     end
 
