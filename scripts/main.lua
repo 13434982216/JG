@@ -612,7 +612,7 @@ end
 -- ===== 首页俯视店铺 =====
 -- 开局首页把相机抬到店面上方、整组隐藏屋顶，直接看到店内布局
 local HOME_CAM_POS = Vector3(0.0, 12.5, 9.6)
-local HOME_CAM_PITCH = -57.0
+local HOME_CAM_PITCH = 57.0
 local HOME_CAM_YAW = 180.0
 ---@type Vector3|nil
 local homeSavedPos_
@@ -1836,6 +1836,18 @@ function CreateUI()
                 EnterHomeView()
             else
                 ExitHomeView()
+            end
+            -- 俯视首页只留店铺实景：把游戏内 HUD 收起来
+            local dayHudWidget = uiRoot:FindById("dayHud")
+            if dayHudWidget ~= nil then
+                dayHudWidget:SetVisible(not active)
+            end
+            if waitHud_ ~= nil then
+                waitHud_.root:SetVisible(not active)
+            end
+            local ledgerBtnWidget = uiRoot:FindById("openLedgerBtn")
+            if ledgerBtnWidget ~= nil then
+                ledgerBtnWidget:SetVisible(not active)
             end
         end,
         onBlockChange = function(blocked)
