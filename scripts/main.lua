@@ -1903,6 +1903,7 @@ function CreateUI()
                         end
                     end
                 end
+                return btn
             end)(),
             -- 操作流程中的圆形 Q 版动作按钮（捶打 / 挤丸子 / 剁一节 / 切番茄 / 颠锅）
             (function()
@@ -1951,6 +1952,7 @@ function CreateUI()
                         end
                     end
                 end
+                return btn
             end)(),
             -- 聚焦操作时的圆形「回去 / 装盘离开」按钮
             (function()
@@ -1974,6 +1976,7 @@ function CreateUI()
                 })
                 leaveButton_ = btn
                 leaveButtonWidget_ = btn
+                return btn
             end)(),
         },
     }
@@ -2863,6 +2866,20 @@ function UpdateFocusCamera(dt)
     pitch_ = pitch_ + (targetPitch - pitch_) * k
     cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
     lastPos_ = cameraNode_.position
+end
+
+--- 直接把玩家镜头放到指定位置（调试/验证用）
+---@param x number
+---@param z number
+---@param yaw number
+---@param pitch number
+function TeleportPlayer(x, z, yaw, pitch)
+    local pos = Vector3(x, EYE_HEIGHT, z)
+    cameraNode_.position = pos
+    lastPos_ = pos
+    yaw_ = yaw
+    pitch_ = pitch
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0)
 end
 
 ---@param dt number
