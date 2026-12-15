@@ -210,18 +210,21 @@ function Restaurant.CanStartTomatoEgg()
 end
 
 --- 开始做番茄炒鸡蛋
+---@return boolean
 function Restaurant.StartTomatoEgg()
-    Kitchen.StartTomatoEgg()
+    return Kitchen.StartTomatoEgg()
 end
 
 --- 切一刀番茄
+---@return boolean
 function Restaurant.CutTomato()
-    Kitchen.CutTomato()
+    return Kitchen.CutTomato()
 end
 
 --- 在炒锅里颠一次锅
+---@return boolean
 function Restaurant.TossTomatoEgg()
-    Kitchen.TossTomatoEgg()
+    return Kitchen.TossTomatoEgg()
 end
 
 --- 番茄炒鸡蛋当前阶段与进度

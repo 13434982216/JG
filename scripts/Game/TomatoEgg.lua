@@ -743,19 +743,7 @@ local function ApplyCutVisual(entry)
         rem.scale = Vector3(r, r, r)
 
         local slice = entry.slices[1]
-        local node = slice.node
-        node:SetDeepEnabled(true)
-        local startPos = center + Vector3(slice.centerX * r, 0.0, 0.0)
-        node.position = startPos
-        node.rotation = Quaternion()
-        node.scale = Vector3(r, r, r)
-        SetPieceMaterials(slice, false)
-        StartSliceSettle(slice, startPos, 0.0)
-    else
-        -- 第二刀把剩下 2/3 分成中段、后段两片，依次滑落翻平
-        entry.rem2Node:SetDeepEnabled(false)
-        for k = 2, 3 do
-            local slice = entry.slices[k]
+        if slice ~= nil then
             local node = slice.node
             node:SetDeepEnabled(true)
             local startPos = center + Vector3(slice.centerX * r, 0.0, 0.0)
@@ -763,7 +751,23 @@ local function ApplyCutVisual(entry)
             node.rotation = Quaternion()
             node.scale = Vector3(r, r, r)
             SetPieceMaterials(slice, false)
-            StartSliceSettle(slice, startPos, k == 3 and 0.05 or 0.0)
+            StartSliceSettle(slice, startPos, 0.0)
+        end
+    else
+        -- 第二刀把剩下 2/3 分成中段、后段两片，依次滑落翻平
+        entry.rem2Node:SetDeepEnabled(false)
+        for k = 2, 3 do
+            local slice = entry.slices[k]
+            if slice ~= nil then
+                local node = slice.node
+                node:SetDeepEnabled(true)
+                local startPos = center + Vector3(slice.centerX * r, 0.0, 0.0)
+                node.position = startPos
+                node.rotation = Quaternion()
+                node.scale = Vector3(r, r, r)
+                SetPieceMaterials(slice, false)
+                StartSliceSettle(slice, startPos, k == 3 and 0.12 or 0.0)
+            end
         end
     end
 end
@@ -1388,8 +1392,12 @@ function TomatoEgg.Build(root, mats)
             node.scale = Vector3(r, r, r)
             local startPos = center + Vector3(def.centerX * r, 0.0, 0.0)
             node.position = startPos
-            local skinComp = AddModel(node:CreateChild("Skin"), sliceSkinModels_[k], tomatoSkinMat_, true)
-            local fleshComp = AddModel(node:CreateChild("Flesh"), sliceFleshModels_[k], tomatoFleshMat_, true)
+            local skinModel = sliceSkinModels_[k]
+            local fleshModel = sliceFleshModels_[k]
+            if skinModel == nil then skinModel = wholeTomatoModel_ or Model:new() end
+            if fleshModel == nil then fleshModel = rem2FleshModel_ or Model:new() end
+            local skinComp = AddModel(node:CreateChild("Skin"), skinModel, tomatoSkinMat_, true)
+            local fleshComp = AddModel(node:CreateChild("Flesh"), fleshModel, tomatoFleshMat_, true)
             node:SetDeepEnabled(false)
 
             local thickness = (def.x1 - def.x0) * r
