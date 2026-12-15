@@ -156,7 +156,10 @@ function WaitHUD.Build(compact, top, count)
         local stateLabel = UI.Label {
             text = "",
             fontSize = compact and 8 or 9,
-            fontColor = { 142, 150, 166, 255 },
+            fontColor = { 198, 205, 218, 255 },
+            backgroundColor = { 16, 19, 25, 200 },
+            paddingHorizontal = 4,
+            paddingVertical = 0,
         }
         local column = UI.Panel {
             width = ringSize + (compact and 6 or 10),

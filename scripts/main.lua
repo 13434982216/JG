@@ -1532,8 +1532,8 @@ function CreateUI()
         position = "absolute",
         left = 0,
         right = 0,
-        -- 压在顶部顾客头像下方，避免盖住耐心环
-        top = compact and 96 or 126,
+        -- 压在顶部一排顾客头像下方，避免盖住耐心环
+        top = compact and 108 or 138,
         alignItems = "center",
         pointerEvents = "none",
         children = { sellHintLabel_ },
