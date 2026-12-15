@@ -328,7 +328,7 @@ function HomePage.Refresh()
         homeDayLabel_:SetText("第 " .. tostring(day) .. " 天")
     end
     if homeTargetLabel_ ~= nil then
-        homeTargetLabel_:SetText("目标 " .. Money(opts_.getDayTarget(day)))
+        homeTargetLabel_:SetText(Money(opts_.getDayTarget(day)))
     end
     if homeCompactInfo_ ~= nil then
         homeCompactInfo_:SetText(string.format("第 %d 天 · 目标 %s", day, Money(opts_.getDayTarget(day))))
@@ -434,12 +434,12 @@ local function BuildHome(parent)
     local decorBtn
     local helpBtn
     if compact_ then
-        local btnW = "32%"
         local btnH = 32
         startBtn = PixelUI.Button {
             text = "开始营业",
             fontSize = 12,
-            width = btnW,
+            flexGrow = 1,
+            flexBasis = 0,
             height = btnH,
             primary = true,
             onClick = function()
@@ -449,7 +449,8 @@ local function BuildHome(parent)
         ledgerBtn = PixelUI.Button {
             text = "老板账本",
             fontSize = 12,
-            width = btnW,
+            flexGrow = 1,
+            flexBasis = 0,
             height = btnH,
             primary = false,
             onClick = function()
@@ -459,7 +460,8 @@ local function BuildHome(parent)
         decorBtn = PixelUI.Button {
             text = "店铺装修",
             fontSize = 12,
-            width = btnW,
+            flexGrow = 1,
+            flexBasis = 0,
             height = btnH,
             primary = false,
             onClick = function()
@@ -535,7 +537,7 @@ local function BuildHome(parent)
     else
         homeMoneyLabel_ = Txt(Money(Coins()), 22, P.amber)
         homeDayLabel_ = Txt("第 " .. tostring(opts_.getDay()) .. " 天", 12, P.text)
-        homeTargetLabel_ = Txt("目标 " .. Money(opts_.getDayTarget(opts_.getDay())), 12, P.amber)
+        homeTargetLabel_ = Txt(Money(opts_.getDayTarget(opts_.getDay())), 12, P.amber)
         homePips_ = MakePips(5, 14)
         local pipRow = UI.Panel { flexDirection = "row", gap = 3, children = homePips_ }
         infoCard = PixelUI.Panel(P.panel, {
@@ -1050,7 +1052,7 @@ end
 
 local function BuildLedger(parent)
     local pad = compact_ and 8 or 14
-    local headerH = compact_ and 44 or 60
+    local headerH = compact_ and 38 or 60
 
     local closeBtn = PixelUI.Button {
         text = "关闭",
@@ -1166,6 +1168,12 @@ local function BuildLedger(parent)
         },
     }
 
+    ---@type Widget[]
+    local bookChildren = { header, tabBar, content }
+    if not compact_ then
+        bookChildren[#bookChildren + 1] = footer
+    end
+
     local book = PixelUI.Panel(P.panel, {
         width = compact_ and "98%" or "92%",
         height = compact_ and "94%" or "86%",
@@ -1177,7 +1185,7 @@ local function BuildLedger(parent)
             { x = 2, y = 2, blur = 0, color = P.bevHi, inset = true },
             { x = -2, y = -2, blur = 0, color = P.bevLo, inset = true },
         },
-        children = { header, tabBar, content, footer },
+        children = bookChildren,
     })
 
     ledgerRoot_ = UI.Panel {
