@@ -366,60 +366,133 @@ function HomePage.Refresh()
 end
 
 -- ===== 首页 =====
+-- 结构：左上品牌与资金 / 左侧标题 + 两个按钮 / 右侧留给 3D 店铺场景，全程不加黑幕
 local function BuildHome(parent)
-    local edge = compact_ and 16 or 44
+    local edge = compact_ and 14 or 40
+    local titleSize = compact_ and 20 or 34
+    local subSize = compact_ and 9 or 12
 
-    -- 品牌：清馨快餐店
+    -- 左上角：品牌
     ---@type Panel
     local brand
     if compact_ then
         brand = Row({
-            Txt("清馨", 26, P.amber),
-            UI.Panel { width = 2, height = 18, backgroundColor = P.amber, marginHorizontal = 7 },
+            Txt("清馨", 22, P.amber, { whiteSpace = "nowrap" }),
+            UI.Panel { width = 2, height = 14, backgroundColor = P.amber, marginHorizontal = 6 },
             UI.Panel {
                 flexDirection = "column",
-                gap = 1,
+                gap = 0,
                 children = {
-                    Txt("快餐店", 13, P.text),
-                    Txt("雨夜营业中", 8, P.dim),
+                    Txt("快餐店", 11, P.text, { whiteSpace = "nowrap" }),
+                    Txt("雨夜营业中", 7, P.dim, { whiteSpace = "nowrap" }),
                 },
             },
         }, 0, { alignItems = "flex-end" })
     else
-        brand = UI.Panel {
+        brand = Row({
+            Txt("清馨", 46, P.amber, { lineHeight = 1.0, whiteSpace = "nowrap" }),
+            UI.Panel { width = 2, height = 32, backgroundColor = P.amber, marginHorizontal = 12 },
+            UI.Panel {
+                flexDirection = "column",
+                gap = 3,
+                children = {
+                    Txt("快餐店", 18, P.text, { whiteSpace = "nowrap" }),
+                    Txt("雨夜营业中 · 炉火不熄", 10, P.dim, { whiteSpace = "nowrap" }),
+                },
+            },
+        }, 0, { alignItems = "flex-end" })
+    end
+
+    -- 资金 / 天数 / 目标 / 评级
+    local infoCard
+    if compact_ then
+        homeMoneyLabel_ = Txt(Money(Coins()), 13, P.amber)
+        homeCompactInfo_ = Txt("第 1 天 · 目标 " .. Money(opts_.getDayTarget(opts_.getDay())), 8, P.dim)
+        homePips_ = MakePips(5, 8)
+        local pipRow = UI.Panel { flexDirection = "row", gap = 2, children = homePips_ }
+        infoCard = PixelUI.Panel(P.panel, {
+            alignSelf = "flex-start",
+            paddingHorizontal = 8,
+            paddingVertical = 4,
+            flexDirection = "row",
+            alignItems = "center",
+            gap = 6,
+            children = {
+                Txt("资金", 8, P.dim),
+                homeMoneyLabel_,
+                homeCompactInfo_,
+                pipRow,
+            },
+        })
+    else
+        homeMoneyLabel_ = Txt(Money(Coins()), 20, P.amber)
+        homeDayLabel_ = Txt("第 " .. tostring(opts_.getDay()) .. " 天", 11, P.text)
+        homeTargetLabel_ = Txt(Money(opts_.getDayTarget(opts_.getDay())), 11, P.amber)
+        homePips_ = MakePips(5, 12)
+        local pipRow = UI.Panel { flexDirection = "row", gap = 3, children = homePips_ }
+        infoCard = PixelUI.Panel(P.panel, {
+            alignSelf = "flex-start",
+            paddingHorizontal = 12,
+            paddingVertical = 8,
+            flexDirection = "row",
+            alignItems = "center",
+            gap = 10,
+            children = {
+                Txt("资金", 10, P.dim),
+                homeMoneyLabel_,
+                UI.Panel { width = 2, height = 16, backgroundColor = P.border },
+                homeDayLabel_,
+                UI.Panel { width = 2, height = 16, backgroundColor = P.border },
+                Txt("目标", 10, P.dim),
+                homeTargetLabel_,
+                UI.Panel { width = 2, height = 16, backgroundColor = P.border },
+                pipRow,
+            },
+        })
+    end
+
+    -- 标题区：大标题 + 一行说明，左侧竖排
+    local titleBlock
+    if compact_ then
+        titleBlock = UI.Panel {
             flexDirection = "column",
-            gap = 4,
+            gap = 3,
             children = {
                 Row({
-                    Txt("清馨", 60, P.amber, { lineHeight = 1.0, whiteSpace = "nowrap" }),
-                    UI.Panel { width = 2, height = 46, backgroundColor = P.amber, marginHorizontal = 14 },
+                    UI.Panel { width = 4, height = 14, backgroundColor = P.amber },
+                    Txt("今晚照常开门吗？", titleSize, P.text, { whiteSpace = "nowrap" }),
+                }, 7, { alignItems = "center" }),
+                Txt("进门是客，落座是缘。", subSize, P.dim, { whiteSpace = "nowrap" }),
+            },
+        }
+    else
+        titleBlock = UI.Panel {
+            flexDirection = "column",
+            gap = 8,
+            children = {
+                Row({
                     UI.Panel {
-                        flexDirection = "column",
-                        gap = 4,
-                        children = {
-                            Txt("快餐店", 22, P.text, { whiteSpace = "nowrap" }),
-                            Txt("雨夜营业中 · 炉火不熄", 10, P.dim, { whiteSpace = "nowrap" }),
-                        },
+                        width = 6,
+                        height = titleSize,
+                        backgroundColor = P.amber,
+                        boxShadow = PixelUI.BEVEL_AMBER,
                     },
-                }, 0, { alignItems = "flex-end" }),
-                UI.Panel { width = 46, height = 3, backgroundColor = P.amber, marginTop = 2 },
-                Txt("进门是客，落座是缘。老板，今晚照常开门吗？", 12, P.dim, { whiteSpace = "normal" }),
+                    Txt("今晚照常开门吗？", titleSize, P.text, { whiteSpace = "nowrap" }),
+                }, 12, { alignItems = "center" }),
+                Txt("进门是客，落座是缘。灶上老卤咕嘟着，等你点灯开张。", subSize, P.dim, { whiteSpace = "nowrap" }),
             },
         }
     end
 
+    -- 两个按钮：开始营业 / 老板账本（采购与装修都在账本里）
     local startBtn
     local ledgerBtn
-    local decorBtn
-    local helpBtn
     if compact_ then
-        local btnH = 32
         startBtn = PixelUI.Button {
             text = "开始营业",
             fontSize = 12,
-            flexGrow = 1,
-            flexBasis = 0,
-            height = btnH,
+            width = 128,
+            height = 34,
             primary = true,
             onClick = function()
                 HomePage.StartBusiness()
@@ -428,31 +501,18 @@ local function BuildHome(parent)
         ledgerBtn = PixelUI.Button {
             text = "老板账本",
             fontSize = 12,
-            flexGrow = 1,
-            flexBasis = 0,
-            height = btnH,
+            width = 128,
+            height = 34,
             primary = false,
             onClick = function()
                 HomePage.OpenLedger("ingredient")
             end,
         }
-        decorBtn = PixelUI.Button {
-            text = "店铺装修",
-            fontSize = 12,
-            flexGrow = 1,
-            flexBasis = 0,
-            height = btnH,
-            primary = false,
-            onClick = function()
-                HomePage.OpenLedger("decor")
-            end,
-        }
-        helpBtn = nil
     else
         startBtn = PixelUI.Button {
             text = "开始营业",
-            fontSize = 19,
-            width = "100%",
+            fontSize = 20,
+            width = 264,
             height = 54,
             primary = true,
             onClick = function()
@@ -461,182 +521,64 @@ local function BuildHome(parent)
         }
         ledgerBtn = PixelUI.Button {
             text = "老板账本",
-            fontSize = 15,
-            width = "100%",
-            height = 44,
+            fontSize = 16,
+            width = 264,
+            height = 46,
             primary = false,
             onClick = function()
                 HomePage.OpenLedger("ingredient")
             end,
         }
-        decorBtn = PixelUI.Button {
-            text = "店铺装修",
-            fontSize = 15,
-            width = "100%",
-            height = 44,
-            primary = false,
-            onClick = function()
-                HomePage.OpenLedger("decor")
-            end,
-        }
-        helpBtn = PixelUI.Button {
-            text = "玩法说明",
-            fontSize = 11,
-            width = "100%",
-            height = 34,
-            primary = false,
-            onClick = function()
-                HomePage.Toast("WASD 移动 · 靠近案板做菜 · 顾客到店后到前台出餐", "info")
-            end,
-        }
-    end
-
-    -- 资金 / 评级信息卡
-    local infoCard
-    if compact_ then
-        homeMoneyLabel_ = Txt(Money(Coins()), 15, P.amber)
-        homeCompactInfo_ = Txt("第 1 天 · 目标 " .. Money(opts_.getDayTarget(opts_.getDay())), 9, P.dim)
-        homePips_ = MakePips(5, 9)
-        local pipRow = UI.Panel { flexDirection = "row", gap = 2, children = homePips_ }
-        infoCard = PixelUI.Panel(P.panel, {
-            alignSelf = "flex-start",
-            paddingHorizontal = 8,
-            paddingVertical = 5,
-            flexDirection = "row",
-            alignItems = "center",
-            gap = 7,
-            children = {
-                Txt("资金", 9, P.dim),
-                homeMoneyLabel_,
-                homeCompactInfo_,
-                Spacer(),
-                pipRow,
-            },
-        })
-    else
-        homeMoneyLabel_ = Txt(Money(Coins()), 22, P.amber)
-        homeDayLabel_ = Txt("第 " .. tostring(opts_.getDay()) .. " 天", 12, P.text)
-        homeTargetLabel_ = Txt(Money(opts_.getDayTarget(opts_.getDay())), 12, P.amber)
-        homePips_ = MakePips(5, 14)
-        local pipRow = UI.Panel { flexDirection = "row", gap = 3, children = homePips_ }
-        infoCard = PixelUI.Panel(P.panel, {
-            width = "100%",
-            padding = 12,
-            flexDirection = "column",
-            gap = 7,
-            children = {
-                Row({ Txt("今日资金", 10, P.dim), Spacer(), homeMoneyLabel_ }),
-                PixelUI.Divider(),
-                Row({ homeDayLabel_, Spacer(), Txt("目标", 10, P.dim), homeTargetLabel_ }, 6),
-                Row({ Txt("店铺评级", 10, P.dim), Spacer(), pipRow }),
-            },
-        })
     end
 
     ---@type Panel
-    local leftCol
+    local buttonCol
     if compact_ then
-        leftCol = UI.Panel {
-            width = "100%",
-            height = "100%",
-            flexDirection = "column",
-            gap = 7,
-            children = {
-                brand,
-                infoCard,
-                Spacer(),
-                Row({ startBtn, ledgerBtn, decorBtn }, 6, { justifyContent = "space-between" }),
-            },
-        }
-        local content = UI.Panel {
-            width = "100%",
-            height = "100%",
-            padding = edge,
-            children = { leftCol },
-        }
-        root_ = UI.Panel {
-            id = "homePage",
-            position = "absolute",
-            left = 0,
-            top = 0,
-            width = "100%",
-            height = "100%",
-            children = { content },
-        }
+        buttonCol = Row({ startBtn, ledgerBtn }, 8)
     else
-        -- 桌面：明确的左右结构。
-        -- 左：像素风侧栏（实色面板，承载全部首页 UI）；
-        -- 右：整块留给 3D 店铺展示，不叠任何遮罩。
-        local weather = PixelUI.Panel(P.recess, {
-            alignSelf = "flex-start",
-            paddingHorizontal = 8,
-            paddingVertical = 5,
-            flexDirection = "row",
-            alignItems = "center",
-            gap = 6,
-            children = {
-                Txt("雨夜", 10, P.dim),
-                Txt("12°C", 10, P.amber),
-            },
-        })
-
-        local brandRow = UI.Panel {
-            width = "100%",
+        buttonCol = UI.Panel {
+            width = "auto",
             flexDirection = "column",
-            gap = 10,
-            children = { brand, weather },
-        }
-
-        local menuCol = UI.Panel {
-            width = "100%",
-            flexDirection = "column",
-            gap = 10,
-            children = { startBtn, ledgerBtn, decorBtn, helpBtn },
-        }
-
-        -- 侧栏底部：一句收尾文案
-        local tip = UI.Panel {
-            width = "100%",
-            paddingHorizontal = 10,
-            paddingVertical = 8,
-            backgroundColor = P.recess,
-            borderWidth = 2,
-            borderColor = P.border,
-            boxShadow = PixelUI.BEVEL_RECESS,
-            children = {
-                Txt("点「开始营业」回到店内 · 「老板账本」进货与装修", 10, P.dim, { whiteSpace = "normal" }),
-            },
-        }
-
-        local sidebar = UI.Panel {
-            width = 420,
-            height = "100%",
-            paddingHorizontal = 28,
-            paddingVertical = 26,
-            flexDirection = "column",
-            justifyContent = "space-between",
-            backgroundColor = P.panel,
-            borderRightWidth = 2,
-            borderRightColor = P.border,
-            boxShadow = {
-                { x = -2, y = 2, blur = 0, color = P.bevHi, inset = true },
-                { x = 2, y = -2, blur = 0, color = P.bevLo, inset = true },
-            },
-            children = { brandRow, menuCol, infoCard, tip },
-        }
-
-        root_ = UI.Panel {
-            id = "homePage",
-            position = "absolute",
-            left = 0,
-            top = 0,
-            width = "100%",
-            height = "100%",
-            flexDirection = "row",
-            pointerEvents = "box-none",
-            children = { sidebar },
+            gap = 12,
+            children = { startBtn, ledgerBtn },
         }
     end
+
+    -- 左上信息 + 左侧标题按钮：整组浮在场景上方，不占满屏、不加黑幕
+    local leftColumn = UI.Panel {
+        width = compact_ and "100%" or 470,
+        height = "100%",
+        flexDirection = "column",
+        gap = compact_ and 7 or 16,
+        children = {
+            brand,
+            infoCard,
+            Spacer(),
+            titleBlock,
+            buttonCol,
+            Spacer(),
+        },
+    }
+
+    local content = UI.Panel {
+        width = "100%",
+        height = "100%",
+        padding = edge,
+        flexDirection = "column",
+        pointerEvents = "box-none",
+        children = { leftColumn },
+    }
+
+    root_ = UI.Panel {
+        id = "homePage",
+        position = "absolute",
+        left = 0,
+        top = 0,
+        width = "100%",
+        height = "100%",
+        pointerEvents = "box-none",
+        children = { content },
+    }
 
     parent:AddChild(root_)
 end
