@@ -80,6 +80,8 @@ local actionButtonWidget_
 local actionLabel_
 ---@type Label|nil
 local mainLabel_
+---@type Label|nil
+local leaveLabel_
 local actionLabelText_ = ""
 local mainLabelText_ = ""
 local mainActionMode_ = nil
@@ -687,6 +689,64 @@ function ExitHomeView()
 end
 
 -- ===== 圆形 Q 版按钮 / 底部菜品列表 =====
+--- 按可用宽度把字号缩小到不溢出（pt 单位；留 4px 边距给描边）
+---@param text string
+---@param baseFontSize number 期望字号（pt）
+---@param maxWidth number 可用宽度（base px）
+---@param minFontSize? number 最小字号（pt）
+---@return number 实际可用字号（pt）
+local function FitFontSize(text, baseFontSize, maxWidth, minFontSize)
+    if text == "" or baseFontSize <= 0 or maxWidth <= 0 then
+        return baseFontSize
+    end
+    local face = UI.Theme.FontFace("pixel", "normal")
+    local pxSize = UI.Theme.FontSize(baseFontSize)
+    local w = UI.MeasureTextWidth(text, pxSize, face, nil)
+    local usable = math.max(1, maxWidth - 4)
+    if w <= usable or w <= 0 then
+        return baseFontSize
+    end
+    -- FontSize(pt) 对 pt 线性：按宽度比例反推字号
+    local scale = UI.Theme.FontSize(10) / 10
+    if scale <= 0 then
+        scale = 1
+    end
+    local fittedPx = pxSize * usable / w
+    local fittedPt = fittedPx / scale
+    local minSize = minFontSize or 8
+    return math.max(minSize, math.min(baseFontSize, math.floor(fittedPt * 10 + 0.5) / 10))
+end
+
+-- 每个标签记住自己的基础字号 / 可用宽度，切换文案时重新适配
+---@class FitLabelCfg
+---@field baseFontSize number
+---@field maxWidth number
+---@field minFontSize number
+---@type table<Label, FitLabelCfg>
+local fitLabelCfg_ = setmetatable({}, { __mode = "k" })
+
+---@param label Label|nil
+---@param cfg FitLabelCfg
+local function RememberLabelFit(label, cfg)
+    if label ~= nil then
+        fitLabelCfg_[label] = cfg
+    end
+end
+
+--- 设置文字并按宽度自动缩字号，保证按钮文字不溢出
+---@param label Label|nil
+---@param text string
+local function SetLabelFit(label, text)
+    if label == nil then
+        return
+    end
+    local cfg = fitLabelCfg_[label]
+    if cfg ~= nil then
+        label:SetFontSize(FitFontSize(text, cfg.baseFontSize, cfg.maxWidth, cfg.minFontSize))
+    end
+    label:SetText(text)
+end
+
 -- 圆形按钮：正圆（半径 = 边长/2）、粗深色描边、上下渐变高光、底部硬阴影、白色粗描边文字
 ---@param opts table { size, from, to, border, top, bottom, text, fontSize, textColor, disabledFrom, disabledTo, onClick }
 ---@return Button, Label
@@ -695,18 +755,28 @@ local function MakeRoundButton(opts)
     local from = opts.from
     local to = opts.to
     local textColor = opts.textColor or { 255, 250, 240, 255 }
+    local baseFontSize = opts.fontSize or math.floor(size * 0.26)
+    -- 圆内文字可用宽度（按圆内接矩形估：直径的 ~72%，留出描边）
+    local textMaxW = opts.textMaxWidth or math.floor(size * 0.72)
     local label = UI.Label {
         text = opts.text or "",
-        fontSize = opts.fontSize or math.floor(size * 0.26),
+        fontSize = FitFontSize(opts.text or "", baseFontSize, textMaxW, opts.minFontSize or 8),
         fontColor = textColor,
         fontFamily = "pixel",
         textAlign = "center",
         verticalAlign = "middle",
-        width = "100%",
+        width = textMaxW,
+        maxLines = 1,
+        whiteSpace = "nowrap",
         textStroke = { width = 2, color = opts.strokeColor or { 70, 34, 12, 255 } },
         textShadow = { offsetX = 0, offsetY = 2, blur = 0, color = { 0, 0, 0, 110 } },
         pointerEvents = "none",
     }
+    RememberLabelFit(label, {
+        baseFontSize = baseFontSize,
+        maxWidth = textMaxW,
+        minFontSize = opts.minFontSize or 8,
+    })
     local highlight = UI.Panel {
         position = "absolute",
         top = math.floor(size * 0.10),
@@ -766,9 +836,10 @@ local function BuildDishListUI(parent)
     local cards = {}
     dishOptions_ = {}
     for dishIndex, dish in ipairs(DISH_LIST) do
+        local nameMaxW = compact and (cardW - iconSize - 20) or (cardW - 16)
         local nameLabel = UI.Label {
             text = dish.name,
-            fontSize = nameSize,
+            fontSize = FitFontSize(dish.name, nameSize, nameMaxW, 9),
             fontColor = P.text,
             fontFamily = "pixel",
             textAlign = "center",
@@ -777,6 +848,11 @@ local function BuildDishListUI(parent)
             flexShrink = 0,
             pointerEvents = "none",
         }
+        RememberLabelFit(nameLabel, {
+            baseFontSize = nameSize,
+            maxWidth = compact and (cardW - iconSize - 20) or (cardW - 16),
+            minFontSize = 9,
+        })
         local icon = UI.Panel {
             width = iconSize,
             height = iconSize,
@@ -1964,7 +2040,7 @@ function CreateUI()
                     from = { 78, 92, 118, 255 },
                     to = { 40, 48, 64, 255 },
                     border = { 14, 18, 26, 255 },
-                    text = "← 回去",
+                    text = "回去",
                     fontSize = compact and 12 or 14,
                     strokeColor = { 20, 24, 32, 255 },
                     onClick = function()
@@ -1979,6 +2055,7 @@ function CreateUI()
                 })
                 leaveButton_ = btn
                 leaveButtonWidget_ = btn
+                leaveLabel_ = label
                 return btn
             end)(),
         },
@@ -2596,7 +2673,7 @@ function UpdateMainActionButton()
     if key ~= mainLabelText_ then
         mainLabelText_ = key
         if mainLabel_ ~= nil then
-            mainLabel_:SetText(label)
+            SetLabelFit(mainLabel_, label)
         end
         if cookButtonWidget_ ~= nil then
             cookButtonWidget_:SetStyle({
@@ -2639,7 +2716,7 @@ function UpdateActionButton()
         elseif phase == "scoop" then
             show = true
             if Restaurant.IsBeefScooping() then
-                label, disabled = "下锅中…", true
+                label, disabled = "下锅…", true
             else
                 label = "下温水"
             end
@@ -2648,7 +2725,7 @@ function UpdateActionButton()
             if Restaurant.IsBeefWokLoading() then
                 label, disabled = "入锅…", true
             elseif Restaurant.IsBeefTossBusy() then
-                label, disabled = "颠锅中…", true
+                label, disabled = "颠锅…", true
             else
                 label = "颠锅"
             end
@@ -2685,7 +2762,7 @@ function UpdateActionButton()
     end
     if show then
         if actionLabel_ ~= nil and actionLabel_:GetText() ~= label then
-            actionLabel_:SetText(label)
+            SetLabelFit(actionLabel_, label)
         end
         if actionButtonDisabled_ ~= disabled then
             actionButtonDisabled_ = disabled
@@ -2707,25 +2784,29 @@ function UpdateLeaveButton()
     if not focused then
         return
     end
-    local label = "← 回去"
+    local label = "回去"
     if focusMode_ == "chop" then
         if Restaurant.ChoppedPieceCount() > 0 then
-            label = "装盘离开"
+            label = "离开"
         end
     elseif focusMode_ == "beef" then
         local phase = Restaurant.GetBeefProgress()
         if phase == "done" then
-            label = "装盘离开"
+            label = "离开"
         end
     elseif focusMode_ == "tomato" then
         local phase = Restaurant.GetTomatoEggProgress()
         if phase == "done" then
-            label = "装盘离开"
+            label = "离开"
         end
     end
     if leaveText_ ~= label then
         leaveText_ = label
-        leaveButton_:SetText(label)
+        if leaveLabel_ ~= nil then
+            SetLabelFit(leaveLabel_, label)
+        else
+            leaveButton_:SetText(label)
+        end
     end
 end
 

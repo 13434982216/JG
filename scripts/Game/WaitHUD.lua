@@ -191,6 +191,8 @@ function WaitHUD.Build(compact, top, count)
         top = top,
         alignItems = "center",
         pointerEvents = "none",
+        -- 压在售卖弹窗、账本等浮层之上，顾客耐心环永远不被弹窗挡住
+        zIndex = 100,
         children = { row },
     }
     root:SetVisible(false)
