@@ -204,12 +204,12 @@ local function BuildWillowProp()
     for i = 0, branchCount - 1 do
         local a = (i / branchCount) * math.pi * 2.0 + 0.35
         local ca, sa = math.cos(a), math.sin(a)
-        local reach = 1.65 + (i % 3) * 0.22
-        local topY = 4.9 + (i % 2) * 0.35
+        local reach = 1.55 + (i % 3) * 0.2
+        local topY = 4.45 + (i % 2) * 0.25
         local p0 = Vector3(0.12, 3.35, 0.04)
-        local p1 = Vector3(ca * 0.55, 4.25 + (i % 2) * 0.18, sa * 0.55)
+        local p1 = Vector3(ca * 0.5, 3.95 + (i % 2) * 0.12, sa * 0.5)
         local p2 = Vector3(ca * reach, topY, sa * reach)
-        local p3 = Vector3(ca * (reach + 0.45), topY - 1.05, sa * (reach + 0.45))
+        local p3 = Vector3(ca * (reach + 0.25), topY - 1.35, sa * (reach + 0.25))
         local pts = SampleBezier(p0, p1, p2, p3, 5)
         AddLimb(b, "bark", pts, 0.105, 0.028, 7)
 
@@ -225,7 +225,7 @@ local function BuildWillowProp()
         end
     end
 
-    -- 垂落柳丝：围绕树冠一圈 + 内层，挂成片的柳条帘（双面镂空卡片）
+    -- 垂落柳丝：围绕树冠挂成帘的柳条（双面镂空卡片），留出枝干和层次
     local rng = 20261216
     local function Rand(minV, maxV)
         rng = (rng * 1103515245 + 12345) % 2147483648
@@ -233,33 +233,66 @@ local function BuildWillowProp()
         return minV + (maxV - minV) * t
     end
 
-    local cardCount = 30
-    for i = 1, cardCount do
-        local a = (i / cardCount) * math.pi * 2.0 + Rand(-0.18, 0.18)
-        local r = Rand(0.75, 2.15)
-        -- 外圈顶部略低（顺着拱枝），内圈高
-        local topY = 5.05 - (r / 2.15) * 0.55 + Rand(-0.15, 0.15)
-        local bottomY = Rand(0.55, 1.35)
+    -- 外圈长柳帘：沿树冠外缘垂下，宽度窄一些，彼此有间隙
+    local outerCount = 16
+    for i = 1, outerCount do
+        local a = (i / outerCount) * math.pi * 2.0 + Rand(-0.14, 0.14)
+        local r = Rand(1.35, 2.35)
+        local topY = 5.0 - (r / 2.35) * 0.6 + Rand(-0.12, 0.12)
+        local bottomY = Rand(0.55, 1.45)
         local h = topY - bottomY
-        local w = Rand(1.15, 1.95)
-        local yaw = a + math.pi * 0.5 + Rand(-0.45, 0.45)
+        local w = Rand(0.85, 1.3)
+        local yaw = a + math.pi * 0.5 + Rand(-0.35, 0.35)
         local rot = Quaternion(math.deg(yaw), Vector3.UP)
         local x = math.cos(a) * r
         local z = math.sin(a) * r
         local y = bottomY + h * 0.5
-        local half = (i % 2 == 0)
-        local uScale = half and 0.55 or 0.85
-        local uOffset = half and (i % 4 == 0 and 0.0 or 0.45) or Rand(0.0, 0.15)
-        local mat = (i % 3 == 0) and "leafDeep" or "leaf"
-        AddCard(b, mat, w * (half and 0.78 or 1.0), h, x, y, z, rot, uScale, uOffset, (i % 5 == 0))
+        local uScale = (i % 2 == 0) and 0.55 or 0.8
+        local uOffset = (i % 2 == 0) and ((i % 4 == 0) and 0.0 or 0.45) or Rand(0.0, 0.15)
+        local mat = (i % 4 == 0) and "leafDeep" or "leaf"
+        AddCard(b, mat, w, h, x, y, z, rot, uScale, uOffset, (i % 5 == 0))
     end
-    -- 冠顶补叶：几片更宽的柳帘压住枝头，避免顶部露空
-    for i = 1, 6 do
-        local a = (i / 6) * math.pi * 2.0
-        local x = math.cos(a) * 0.45
-        local z = math.sin(a) * 0.45
+    -- 内圈柳帘：填补枝干之间，长度略短，色调偏深
+    local innerCount = 8
+    for i = 1, innerCount do
+        local a = (i / innerCount) * math.pi * 2.0 + 0.3
+        local r = Rand(0.65, 1.25)
+        local topY = Rand(4.55, 5.0)
+        local bottomY = Rand(1.1, 1.9)
+        local h = topY - bottomY
+        local w = Rand(0.8, 1.15)
+        local yaw = a + math.pi * 0.5 + Rand(-0.4, 0.4)
+        local rot = Quaternion(math.deg(yaw), Vector3.UP)
+        local x = math.cos(a) * r
+        local z = math.sin(a) * r
+        local y = bottomY + h * 0.5
+        AddCard(b, "leafDeep", w, h, x, y, z, rot, 0.7, Rand(0.0, 0.2), (i % 2 == 0))
+    end
+    -- 冠顶压叶：斜铺在枝头，封住顶部空隙、形成伞状轮廓
+    for i = 1, 10 do
+        local a = (i / 10) * math.pi * 2.0
+        local ring = (i % 2 == 0) and 0.55 or 1.05
+        local x = math.cos(a) * ring
+        local z = math.sin(a) * ring
         local rot = Quaternion(math.deg(a + math.pi * 0.5), Vector3.UP)
-        AddCard(b, "leaf", 1.7, 2.7, x, 4.15, z, rot, 1.0, 0.0, (i % 2 == 0))
+            * Quaternion(math.deg(Rand(58, 78)), Vector3.RIGHT)
+        AddCard(b, (i % 3 == 0) and "leafDeep" or "leaf", 1.55, 2.2, x, 4.45, z, rot, 0.9, 0.0, (i % 2 == 0))
+    end
+    -- 中心一簇高顶叶
+    for i = 1, 4 do
+        local a = (i / 4) * math.pi * 2.0 + 0.4
+        local rot = Quaternion(math.deg(a + math.pi * 0.5), Vector3.UP)
+            * Quaternion(math.deg(Rand(70, 82)), Vector3.RIGHT)
+        AddCard(b, "leaf", 1.45, 2.2, math.cos(a) * 0.25, 4.75, math.sin(a) * 0.25, rot, 0.8, 0.0, (i % 2 == 0))
+    end
+    -- 外圈伞顶：竖向微斜的宽叶帘，从冠顶罩到枝头，遮住裸露的细枝
+    for i = 1, 8 do
+        local a = (i / 8) * math.pi * 2.0 + 0.2
+        local r = 0.85
+        local rot = Quaternion(math.deg(a + math.pi * 0.5), Vector3.UP)
+            * Quaternion(math.deg(Rand(12, 22)), Vector3.RIGHT)
+        AddCard(b, (i % 2 == 0) and "leaf" or "leafDeep", 1.5, 2.4,
+            math.cos(a) * r, 4.15, math.sin(a) * r, rot, 0.85, 0.0, (i % 2 == 1))
     end
 
     return b:Build()
@@ -654,11 +687,10 @@ end
 ---@param visible boolean
 ---@param valid boolean
 function Trees.SetGhost(kind, x, z, visible, valid)
-    if ghostNode_ == nil then
-        return
-    end
     if kind == nil or not visible then
-        ghostNode_:SetDeepEnabled(false)
+        if ghostNode_ ~= nil then
+            ghostNode_:SetDeepEnabled(false)
+        end
         if markerNode_ ~= nil then
             markerNode_:SetDeepEnabled(false)
         end

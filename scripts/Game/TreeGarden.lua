@@ -712,6 +712,15 @@ function TreeGarden.Refresh()
     end
 end
 
+--- 当前摆位预览状态
+---@return number x
+---@return number z
+---@return boolean valid
+---@return string reason
+function TreeGarden.GetGhostState()
+    return ghostX_, ghostZ_, ghostValid_, ghostReason_
+end
+
 --- 种植模式下屏蔽相机拖拽移动等（外部读取）
 ---@return boolean
 function TreeGarden.BlocksCamera()

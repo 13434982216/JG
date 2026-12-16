@@ -2119,6 +2119,10 @@ function CreateUI()
             if ledgerBtnWidget ~= nil then
                 ledgerBtnWidget:SetVisible(not active)
             end
+            local treeBtnWidget = uiRoot:FindById("treeGardenBtn")
+            if treeBtnWidget ~= nil then
+                treeBtnWidget:SetVisible(not active)
+            end
         end,
         onBlockChange = function(blocked)
             if PlatformUtils.NeedsVirtualJoystick() then
