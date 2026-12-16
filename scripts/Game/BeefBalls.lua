@@ -428,7 +428,8 @@ local function ClearWok()
     end
     wokBalls_ = {}
     if wokNode_ ~= nil then
-        wokNode_:SetDeepEnabled(false)
+        -- 炒锅本体默认常驻台面，只收起锅里正在烹饪的油面/食材/热气
+        wokNode_:SetDeepEnabled(true)
         wokNode_.position = Vector3(WOK_X, WOK_NODE_Y, WOK_Z)
     end
     if wokOilNode_ ~= nil then
@@ -668,7 +669,8 @@ local function UpdateStick(dt)
     if stick == nil then
         return
     end
-    local show = phase_ == PHASE_BEAT or stickSwingT_ < 1.0
+    -- 木棍默认收起，只在点下「捶打」挥棍的瞬间出现
+    local show = stickSwingT_ < 1.0
     if show ~= stickShown_ then
         stickShown_ = show
         stick:SetDeepEnabled(show)
@@ -711,6 +713,10 @@ function BeefBalls.Cancel()
     impactIndex_ = 0
     stickTargetX_ = STICK_PIVOT_X
     stickTargetZ_ = BOARD_Z
+    stickShown_ = false
+    if stickNode_ ~= nil then
+        stickNode_:SetDeepEnabled(false)
+    end
     if spoonNode_ ~= nil then
         spoonNode_:SetDeepEnabled(false)
     end
@@ -735,6 +741,10 @@ function BeefBalls.Start()
     impactIndex_ = 0
     stickTargetX_ = STICK_PIVOT_X
     stickTargetZ_ = BOARD_Z
+    stickShown_ = false
+    if stickNode_ ~= nil then
+        stickNode_:SetDeepEnabled(false)
+    end
     ResetMeat()
     print("[清馨] 手打牛肉丸：开始捶打")
     return true
@@ -1451,7 +1461,8 @@ function BeefBalls.Build(root, mats)
     -- 旁边的炒锅：凹面锅体 + 锅把 + 油面，温水定型后把丸子倒进来颠锅
     local wok = BeefBalls.BuildWok(station, WOK_X, WOK_NODE_Y, WOK_Z, mats)
     wok:AddTag("NoStaticMerge")
-    wok:SetDeepEnabled(false)
+    -- 炒锅默认就摆在灶台上，颠锅时才显示油面等锅内内容
+    wok:SetDeepEnabled(true)
     wokNode_ = wok
 
     local stirOilMat = Material:new()

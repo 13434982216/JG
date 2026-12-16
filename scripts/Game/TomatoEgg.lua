@@ -699,7 +699,8 @@ local function ClearWok()
     tossAnimT_ = 1.0
     cookedVisual_ = false
     if wokNode_ ~= nil then
-        wokNode_:SetDeepEnabled(false)
+        -- 炒锅本体默认常驻台面
+        wokNode_:SetDeepEnabled(true)
         wokNode_.position = Vector3(WOK_X, WOK_NODE_Y, WOK_Z)
     end
     if wokOilNode_ ~= nil then
@@ -1539,7 +1540,8 @@ function TomatoEgg.Build(root, mats)
     -- 旁边的炒锅（与牛肉丸炒锅同款，自建以便颠锅时整体起伏）
     local wok = BeefBalls.BuildWok(station, WOK_X, WOK_NODE_Y, WOK_Z, mats)
     wok:AddTag("NoStaticMerge")
-    wok:SetDeepEnabled(false)
+    -- 炒锅默认就摆在灶台上
+    wok:SetDeepEnabled(true)
     wokNode_ = wok
 
     local stirOilMat = Solid(Color(0.36, 0.14, 0.035), 0.0, 0.14, Color(0.95, 0.80, 0.55, 1.0))
