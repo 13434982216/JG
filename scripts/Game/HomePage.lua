@@ -601,6 +601,7 @@ local function BuildHome(parent)
         width = "100%",
         height = "100%",
         pointerEvents = "box-none",
+        zIndex = 200,
         children = { content },
     }
 
@@ -1197,6 +1198,8 @@ local function BuildLedger(parent)
             { x = 2, y = 2, blur = 0, color = P.bevHi, inset = true },
             { x = -2, y = -2, blur = 0, color = P.bevLo, inset = true },
         },
+        -- 吃掉账本面板内的空白点击，避免冒泡到遮罩层把账本关掉
+        onClick = function() end,
         children = bookChildren,
     })
 
@@ -1210,7 +1213,13 @@ local function BuildLedger(parent)
         backgroundColor = { 4, 6, 10, 175 },
         justifyContent = "center",
         alignItems = "center",
+        pointerEvents = "auto",
         transition = "opacity 0.18s easeOut",
+        zIndex = 300,
+        -- 点账本外的暗色遮罩直接收起账本
+        onClick = function()
+            HomePage.CloseLedger()
+        end,
         children = { book },
     }
     ledgerRoot_:SetVisible(false)
@@ -1221,6 +1230,12 @@ end
 -- ===== 对外接口 =====
 function HomePage.IsBlocking()
     return homeVisible_ or ledgerOpen_
+end
+
+--- 首页画面当前是否显示（供外部在构建完成后同步 HUD 显隐）
+---@return boolean
+function HomePage.IsHomeVisible()
+    return homeVisible_
 end
 
 local function NotifyBlock()

@@ -453,6 +453,8 @@ function TreeGarden.Build(parentUI, scene, cameraNode, onModeChange)
         position = "absolute",
         right = (compact_ and 12 or 16) + saRight,
         top = (compact_ and 48 or 60) + (sa.top or 0),
+        -- 位于首页按钮之上、账本浮层之下：首页/种树被账本盖住，不会串点
+        zIndex = 210,
         onClick = function()
             if TreeGarden.IsActive() then
                 TreeGarden.Exit()
@@ -630,6 +632,7 @@ function TreeGarden.Build(parentUI, scene, cameraNode, onModeChange)
         bottom = (compact_ and 14 or 22) + saBottom,
         alignItems = "center",
         pointerEvents = "box-none",
+        zIndex = 220,
         children = { panelContent },
     }
     panel_:SetVisible(false)

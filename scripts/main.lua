@@ -983,6 +983,30 @@ CloseDishList = function()
     end
 end
 
+--- 首页俯视状态下收起游戏内 HUD / 场景入口按钮（账本等浮层由各自 zIndex 控制）
+---@param active boolean
+function SyncHomeViewUI(active)
+    local uiRoot = sceneUiRoot_
+    if uiRoot == nil then
+        return
+    end
+    local dayHudWidget = uiRoot:FindById("dayHud")
+    if dayHudWidget ~= nil then
+        dayHudWidget:SetVisible(not active)
+    end
+    if waitHud_ ~= nil then
+        waitHud_.root:SetVisible(not active)
+    end
+    local ledgerBtnWidget = uiRoot:FindById("openLedgerBtn")
+    if ledgerBtnWidget ~= nil then
+        ledgerBtnWidget:SetVisible(not active)
+    end
+    local treeBtnWidget = uiRoot:FindById("treeGardenBtn")
+    if treeBtnWidget ~= nil then
+        treeBtnWidget:SetVisible(not active)
+    end
+end
+
 function CreateUI()
     ---@param children Widget[]
     ---@param gap? number
@@ -2108,21 +2132,7 @@ function CreateUI()
                 ExitHomeView()
             end
             -- 俯视首页只留店铺实景：把游戏内 HUD 收起来
-            local dayHudWidget = uiRoot:FindById("dayHud")
-            if dayHudWidget ~= nil then
-                dayHudWidget:SetVisible(not active)
-            end
-            if waitHud_ ~= nil then
-                waitHud_.root:SetVisible(not active)
-            end
-            local ledgerBtnWidget = uiRoot:FindById("openLedgerBtn")
-            if ledgerBtnWidget ~= nil then
-                ledgerBtnWidget:SetVisible(not active)
-            end
-            local treeBtnWidget = uiRoot:FindById("treeGardenBtn")
-            if treeBtnWidget ~= nil then
-                treeBtnWidget:SetVisible(not active)
-            end
+            SyncHomeViewUI(active)
         end,
         onBlockChange = function(blocked)
             if PlatformUtils.NeedsVirtualJoystick() then
@@ -2152,6 +2162,8 @@ function CreateUI()
     end)
     -- 记录 uiRoot 供种树模式切换 HUD 显隐
     sceneUiRoot_ = uiRoot
+    -- HomePage.Build 早于 TreeGarden.Build，开局同步一次首页/账本对场景 UI 的显隐
+    SyncHomeViewUI(HomePage.IsHomeVisible())
 end
 
 -- ===== 售卖/出餐 =====
@@ -2910,7 +2922,7 @@ function CreateTouchControls()
     print("[清馨] 触屏控制已启用")
 
     -- 开局首页盖在场景上，摇杆先藏起来
-    if HomePage.IsBlocking() then
+    if HomePage.IsBlocking() or TreeGarden.IsActive() then
         VirtualControls.SetVisible(false)
     end
 end
