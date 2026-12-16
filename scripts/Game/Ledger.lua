@@ -173,6 +173,44 @@ Ledger.DECOR = {
     },
 }
 
+
+---@class TreeDef
+---@field key string
+---@field name string
+---@field desc string
+---@field icon string
+---@field price integer 每棵树苗价格
+---@field max integer 广场最多同时种几棵
+---@field comfort integer 每棵增加的舒适度
+---@field stock integer 账本里未种下的树苗库存
+---@field planted integer 已种在广场上的数量
+
+---@type TreeDef[]
+Ledger.TREES = {
+    {
+        key = "willow",
+        name = "垂柳",
+        desc = "枝条垂落 · 雨夜最有氛围",
+        icon = "image/pixel_icon_willow.png",
+        price = 90,
+        max = 6,
+        comfort = 6,
+        stock = 0,
+        planted = 0,
+    },
+    {
+        key = "sakura",
+        name = "樱花树",
+        desc = "满树粉白 · 落瓣随风",
+        icon = "image/pixel_icon_sakura.png",
+        price = 120,
+        max = 6,
+        comfort = 8,
+        stock = 0,
+        planted = 0,
+    },
+}
+
 --- 按 key 找食材
 ---@param key string
 ---@return IngredientDef|nil
@@ -228,6 +266,71 @@ function Ledger.ConsumeStock(key, amount)
     return true
 end
 
+--- 按 key 找树苗
+---@param key string
+---@return TreeDef|nil
+function Ledger.FindTree(key)
+    for _, item in ipairs(Ledger.TREES) do
+        if item.key == key then
+            return item
+        end
+    end
+    return nil
+end
+
+--- 购买一棵树苗（账本调用）
+---@param key string
+---@return boolean ok
+function Ledger.BuyTreeSapling(key)
+    local item = Ledger.FindTree(key)
+    if item == nil then
+        return false
+    end
+    item.stock = item.stock + 1
+    return true
+end
+
+--- 种下一棵：消耗一棵树苗库存（已种到上限返回 false）
+---@param key string
+---@return boolean ok
+function Ledger.UseTreeSapling(key)
+    local item = Ledger.FindTree(key)
+    if item == nil or item.stock <= 0 or item.planted >= item.max then
+        return false
+    end
+    item.stock = item.stock - 1
+    return true
+end
+
+--- 种下成功后登记
+---@param key string
+function Ledger.MarkTreePlanted(key)
+    local item = Ledger.FindTree(key)
+    if item ~= nil then
+        item.planted = item.planted + 1
+    end
+end
+
+--- 收走一棵树：退回树苗库存
+---@param key string
+function Ledger.MarkTreeUprooted(key)
+    local item = Ledger.FindTree(key)
+    if item ~= nil and item.planted > 0 then
+        item.planted = item.planted - 1
+        item.stock = item.stock + 1
+    end
+end
+
+--- 已种树总棵数
+---@return integer
+function Ledger.TreePlantedTotal()
+    local total = 0
+    for _, item in ipairs(Ledger.TREES) do
+        total = total + item.planted
+    end
+    return total
+end
+
 --- 已布置的装修件数量
 ---@param key string
 ---@return integer
@@ -242,6 +345,9 @@ function Ledger.TotalComfort()
     local total = 0
     for _, item in ipairs(Ledger.DECOR) do
         total = total + item.comfort * item.owned
+    end
+    for _, tree in ipairs(Ledger.TREES) do
+        total = total + tree.comfort * tree.planted
     end
     return total
 end
@@ -279,6 +385,9 @@ function Ledger.TotalOwned()
     local total = 0
     for _, item in ipairs(Ledger.DECOR) do
         total = total + item.owned
+    end
+    for _, tree in ipairs(Ledger.TREES) do
+        total = total + tree.planted
     end
     return total
 end

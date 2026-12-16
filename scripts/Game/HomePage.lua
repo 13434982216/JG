@@ -26,6 +26,7 @@ local cart_ = {}
 ---@field getDayTarget fun(day: integer): integer
 ---@field onStartBusiness fun()
 ---@field onDecorChange fun(key: string, owned: integer)|nil
+---@field onTreeChange fun(key: string, stock: integer)|nil
 ---@field onHomeView fun(active: boolean)|nil
 ---@field onBlockChange fun(blocked: boolean)|nil
 
@@ -45,6 +46,7 @@ local opts_ = {
     end,
     onStartBusiness = function() end,
     onDecorChange = nil,
+    onTreeChange = nil,
     onHomeView = nil,
     onBlockChange = nil,
 }
@@ -104,6 +106,13 @@ local ingredientCards_ = {}
 ---@field button Button
 ---@type table<string, DecorCardRef>
 local decorCards_ = {}
+
+---@class TreeCardRef
+---@field stock Label
+---@field planted Label
+---@field button Button
+---@type table<string, TreeCardRef>
+local treeCards_ = {}
 
 -- ===== 小工具 =====
 ---@param n integer
@@ -365,6 +374,16 @@ function HomePage.Refresh()
             ref.owned:SetText(string.format("%d/%d", item.owned, item.max))
             ref.button:SetDisabled(item.owned >= item.max)
             ref.button:SetText(item.owned >= item.max and "已布置" or ("购买 " .. Money(item.price)))
+        end
+    end
+    for _, tree in ipairs(Ledger.TREES) do
+        local ref = treeCards_[tree.key]
+        if ref ~= nil then
+            ref.stock:SetText(string.format("树苗 %d 棵", tree.stock))
+            ref.planted:SetText(string.format("已种 %d/%d", tree.planted, tree.max))
+            local full = tree.planted + tree.stock >= tree.max
+            ref.button:SetDisabled(full)
+            ref.button:SetText(full and "已种满" or ("买树苗 " .. Money(tree.price)))
         end
     end
     RefreshCart()
@@ -834,12 +853,106 @@ local function BuildIngredientPage()
     }
 end
 
+
+---@param item TreeDef
+local function BuyTreeSapling(item)
+    if item.planted + item.stock >= item.max then
+        HomePage.Toast(string.format("「%s」最多养 %d 棵，已经够了", item.name, item.max), "info")
+        return
+    end
+    if Coins() < item.price then
+        HomePage.Toast("资金不够，先营业赚点钱吧", "warning")
+        return
+    end
+    opts_.addCoins(-item.price)
+    Ledger.BuyTreeSapling(item.key)
+    if opts_.onTreeChange ~= nil then
+        opts_.onTreeChange(item.key, item.stock)
+    end
+    HomePage.Refresh()
+    HomePage.Toast(string.format("买下了一棵「%s」树苗，去店门口种下吧", item.name), "success")
+end
+
+---@param item TreeDef
+---@return Panel
+local function BuildTreeCard(item)
+    local iconSize = compact_ and 38 or 54
+    local nameSize = compact_ and 12 or 15
+    local descSize = compact_ and 8 or 10
+    local buyH = compact_ and 24 or 30
+    local stockLabel = Txt(string.format("树苗 %d 棵", item.stock), compact_ and 9 or 10, P.text)
+    local plantedLabel = Txt(string.format("已种 %d/%d", item.planted, item.max), compact_ and 9 or 10, P.dim)
+    local buyBtn = PixelUI.Button {
+        text = "买树苗 " .. Money(item.price),
+        fontSize = compact_ and 10 or 12,
+        width = compact_ and 70 or 96,
+        height = buyH,
+        primary = true,
+        onClick = function()
+            BuyTreeSapling(item)
+        end,
+    }
+    local card = PixelUI.Panel(P.panelHi, {
+        width = compact_ and "100%" or "48.6%",
+        padding = compact_ and 7 or 10,
+        flexDirection = "row",
+        alignItems = "center",
+        gap = compact_ and 7 or 10,
+        children = {
+            UI.Panel {
+                width = iconSize,
+                height = iconSize,
+                backgroundImage = item.icon,
+                backgroundFit = "contain",
+                backgroundColor = P.panelDark,
+                borderWidth = 2,
+                borderColor = P.border,
+                boxShadow = PixelUI.BEVEL_RECESS,
+            },
+            UI.Panel {
+                flexGrow = 1,
+                flexShrink = 1,
+                flexDirection = "column",
+                gap = 2,
+                children = {
+                    Txt(item.name, nameSize, P.text),
+                    Txt(item.desc, descSize, P.dim, { maxLines = 1 }),
+                    Txt(string.format("舒适度 +%d / 棵", item.comfort), compact_ and 9 or 10, P.amber),
+                },
+            },
+            UI.Panel {
+                flexDirection = "column",
+                alignItems = "flex-end",
+                gap = 4,
+                children = { stockLabel, plantedLabel, buyBtn },
+            },
+        },
+    })
+    treeCards_[item.key] = { stock = stockLabel, planted = plantedLabel, button = buyBtn }
+    return card
+end
+
 ---@return Panel
 local function BuildDecorPage()
     local gap = compact_ and 6 or 8
     local cards = {}
     for _, item in ipairs(Ledger.DECOR) do
         cards[#cards + 1] = BuildDecorCard(item)
+    end
+    cards[#cards + 1] = UI.Panel {
+        width = "100%",
+        flexDirection = "row",
+        alignItems = "center",
+        gap = 8,
+        marginTop = 4,
+        children = {
+            UI.Panel { width = 4, height = compact_ and 12 or 14, backgroundColor = P.amber },
+            Txt("门口种树", compact_ and 11 or 13, P.text),
+            Txt("买树苗后在店门口自由选位置种下，可随时挪动", compact_ and 8 or 9, P.dim),
+        },
+    }
+    for _, tree in ipairs(Ledger.TREES) do
+        cards[#cards + 1] = BuildTreeCard(tree)
     end
     local listContent = UI.Panel {
         width = "100%",
@@ -1181,6 +1294,7 @@ function HomePage.Build(parent, options)
         opts_.getDayTarget = options.getDayTarget or opts_.getDayTarget
         opts_.onStartBusiness = options.onStartBusiness or opts_.onStartBusiness
         opts_.onDecorChange = options.onDecorChange
+        opts_.onTreeChange = options.onTreeChange
         opts_.onHomeView = options.onHomeView
         opts_.onBlockChange = options.onBlockChange
     end

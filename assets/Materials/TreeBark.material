@@ -1,0 +1,8 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/TreeBark.shader" />
+    <surfacetexture name="albedo_map" texture="image/tree_bark_albedo.png" />
+    <surfacetexture name="normal_map" texture="image/tree_bark_normal.png" />
+    <parameter name="normal_strength" value="1.2" />
+    <parameter name="uv_scale" value="0.85" />
+    <parameter name="tint" value="0.95 0.92 0.86" />
+</material>

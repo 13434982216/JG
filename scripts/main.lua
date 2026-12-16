@@ -9,6 +9,8 @@ local Collision = require("Game.Collision")
 local Tray = require("Game.Tray")
 local Ledger = require("Game.Ledger")
 local HomePage = require("Game.HomePage")
+local Trees = require("Game.Trees")
+local TreeGarden = require("Game.TreeGarden")
 local SkyUtils = require("urhox-libs/Rendering/SkyUtils")
 
 ---@type Scene
@@ -314,6 +316,8 @@ local LEAVE_PITCH = -3.0
 local focusMode_ = nil -- "chop" | "beef" | "tomato"
 local chopWasActive_ = false
 local focusSavedPos_ = Vector3(0, 0, 0)
+---@type Widget|nil
+local sceneUiRoot_
 
 ---@param from number
 ---@param to number
@@ -549,12 +553,16 @@ function Start()
     CreateScene()
     SetupCamera()
     Restaurant.Build(scene_)
+    Trees.Init(scene_)
     CreateRain()
     CreateUI()
     RefreshDayHUD()
     CreateTouchControls()
 
     SubscribeToEvent("Update", "HandleUpdate")
+    SubscribeToEvent("MouseButtonDown", "HandleTreeMouseDown")
+    SubscribeToEvent("MouseButtonUp", "HandleTreeMouseUp")
+    SubscribeToEvent("MouseMove", "HandleTreeMouseMove")
 
     print("=== 清馨快餐店（雨夜）场景已加载 ===")
 end
@@ -2089,6 +2097,10 @@ function CreateUI()
                 print(string.format("[清馨] 二层加建：%s", owned > 0 and "已启用" or "已隐藏"))
             end
         end,
+        onTreeChange = function(key, stock)
+            TreeGarden.Refresh()
+            print(string.format("[清馨] 树苗库存更新：%s × %d", tostring(key), stock))
+        end,
         onHomeView = function(active)
             if active then
                 EnterHomeView()
@@ -2114,6 +2126,28 @@ function CreateUI()
             end
         end,
     })
+
+    -- 店门口种树：右上角入口 + 底部摆位面板
+    TreeGarden.Build(uiRoot, scene_, cameraNode_, function(active)
+        -- 种树模式打开时，先收起其他操作弹窗/列表，并暂停相机拖动由 HandleCamera 判断
+        if active then
+            CloseDishList()
+            if sellPanelOpen_ then
+                CloseSellPanel()
+            end
+        end
+        -- 种树时触屏摇杆/视角区禁用，避免拖拽树时镜头跟着转
+        if PlatformUtils.NeedsVirtualJoystick() then
+            VirtualControls.SetEnabled(not active)
+            VirtualControls.SetVisible(not active and not HomePage.IsBlocking())
+            if active then
+                touchMoveX_ = 0.0
+                touchMoveY_ = 0.0
+            end
+        end
+    end)
+    -- 记录 uiRoot 供种树模式切换 HUD 显隐
+    sceneUiRoot_ = uiRoot
 end
 
 -- ===== 售卖/出餐 =====
@@ -2630,7 +2664,9 @@ function UpdateMainActionButton()
         and not Restaurant.IsBeefBallsActive() and not Restaurant.IsTomatoEggActive()
 
     local mode = nil
-    if carrying then
+    if TreeGarden.IsActive() then
+        mode = nil
+    elseif carrying then
         mode = "place"
     elseif focusMode_ == nil and not sellPanelOpen_ then
         if nearCounter then
@@ -2883,6 +2919,8 @@ function HandleUpdate(eventType, eventData)
     if HomePage.IsBlocking() then
         return
     end
+    Trees.Update(dt)
+    TreeGarden.Update(dt)
     HandleCamera(dt)
     Restaurant.UpdateDoors(cameraNode_.position, dt)
     Restaurant.UpdateKitchenProps(dt)
@@ -2958,6 +2996,10 @@ function HandleCamera(dt)
         UpdateFocusCamera(dt)
         return
     end
+    -- 种树摆位时：拖拽用于移动树的位置，镜头移动/转向先停住
+    if TreeGarden.IsPlacing() then
+        return
+    end
     if input:GetMouseButtonDown(MOUSEB_RIGHT) then
         yaw_ = yaw_ + input.mouseMoveX * CONFIG.MouseSensitivity
         pitch_ = pitch_ + input.mouseMoveY * CONFIG.MouseSensitivity
@@ -3005,4 +3047,70 @@ function HandleCamera(dt)
     pos.y = EYE_HEIGHT
     cameraNode_.position = pos
     lastPos_ = pos
+end
+
+
+-- ===== 店门口种树：指针事件 =====
+--- 屏幕坐标是否落在 UI 控件上（物理像素）
+---@param x number
+---@param y number
+---@return boolean
+local function TreePointerOverUI(x, y)
+    local s = UI.GetScale()
+    if s == nil or s <= 0 then
+        return false
+    end
+    return UI.FindWidgetAt(x / s, y / s) ~= nil
+end
+
+---@param eventType string
+---@param eventData MouseButtonDownEventData
+function HandleTreeMouseDown(eventType, eventData)
+    if HomePage.IsBlocking() or focusMode_ ~= nil or sellPanelOpen_ or dishListOpen_ then
+        return
+    end
+    local x = eventData["X"]:GetInt()
+    local y = eventData["Y"]:GetInt()
+    local button = eventData["Button"]:GetInt()
+    if button ~= MOUSEB_LEFT then
+        return
+    end
+    if TreePointerOverUI(x, y) then
+        return
+    end
+    if TreeGarden.OnPointerDown(x, y) then
+        return
+    end
+    -- 选树模式下点中已种的树 → 拿起挪动
+    if TreeGarden.IsActive() then
+        TreeGarden.OnClickAt(x, y)
+    end
+end
+
+---@param eventType string
+---@param eventData MouseButtonUpEventData
+function HandleTreeMouseUp(eventType, eventData)
+    if HomePage.IsBlocking() then
+        return
+    end
+    local x = eventData["X"]:GetInt()
+    local y = eventData["Y"]:GetInt()
+    TreeGarden.OnPointerUp(x, y)
+end
+
+---@param eventType string
+---@param eventData MouseMoveEventData
+function HandleTreeMouseMove(eventType, eventData)
+    if HomePage.IsBlocking() then
+        return
+    end
+    if not TreeGarden.IsPlacing() then
+        return
+    end
+    -- 触屏拖动时引擎的 MouseMove 也会带坐标；这里只做摆位预览
+    local x = eventData["X"]:GetInt()
+    local y = eventData["Y"]:GetInt()
+    local dx = eventData["DX"]:GetInt()
+    local dy = eventData["DY"]:GetInt()
+    TreeGarden.OnPointerMove(x, y, dx, dy)
 end

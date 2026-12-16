@@ -1,0 +1,5 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/ParticlePetal.shader" />
+    <surfacetexture name="main_tex" texture="image/sakura_petal.png" />
+    <parameter name="brightness" value="0.9" />
+</material>

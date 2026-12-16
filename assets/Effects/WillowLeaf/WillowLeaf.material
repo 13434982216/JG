@@ -1,0 +1,5 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/ParticlePetal.shader" />
+    <surfacetexture name="main_tex" texture="image/tree_willow_leaf.png" />
+    <parameter name="brightness" value="0.8" />
+</material>
