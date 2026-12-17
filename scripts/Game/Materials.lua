@@ -4,24 +4,16 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@class GameMaterials
 ---@field floor Material
 ---@field plaza Material
----@field pavement Material
----@field pavingDark Material
----@field sidewalkMat Material
----@field asphalt Material
----@field curbStone Material
----@field roadPaint Material
+---@field terraceStone Material
+---@field palaceRed Material
+---@field palaceRedDark Material
+---@field glazedGold Material
+---@field glazedGoldDark Material
+---@field marbleWhite Material
+---@field marbleShade Material
+---@field waterDark Material
 ---@field amberStrip Material
----@field lawnBase Material
----@field hedgeGreen Material
----@field hedgeDeep Material
----@field flowerPink Material
----@field flowerWhite Material
----@field flowerYellow Material
 ---@field lampWarm Material
----@field cityBody Material
----@field cityBody2 Material
----@field cityWinWarm Material
----@field cityWinCool Material
 ---@field roofSlab Material
 ---@field wallWhite Material
 ---@field wallGrey Material
@@ -105,29 +97,28 @@ function Materials.Create()
     local m = {} --[[@as GameMaterials]]
 
     m.floor = Solid(Color(0.38, 0.375, 0.36), 0.0, 0.72)
-    -- 门前广场：雨夜微湿的蓝灰铺装
+    -- 门前广场：雨夜微湿的蓝灰石铺地
     m.plaza = Solid(Color(0.20, 0.23, 0.29), 0.0, 0.42)
-    -- 店外：人行道、沥青马路、路缘石、引导步道（晚间冷灰调）
-    m.pavement = Solid(Color(0.27, 0.30, 0.36), 0.0, 0.5)
-    m.sidewalkMat = Solid(Color(0.24, 0.27, 0.32), 0.0, 0.52)
-    m.asphalt = Solid(Color(0.12, 0.14, 0.18), 0.0, 0.38)
-    m.curbStone = Solid(Color(0.33, 0.36, 0.41), 0.0, 0.55)
-    m.pavingDark = Solid(Color(0.14, 0.16, 0.21), 0.0, 0.34)
-    m.roadPaint = Solid(Color(0.55, 0.58, 0.62), 0.0, 0.5)
+    -- 故宫风外围：汉白玉栏杆 / 台面石 / 宫墙红 / 琉璃瓦黄 / 暗色水面
+    m.terraceStone = Solid(Color(0.20, 0.23, 0.28), 0.0, 0.55)
+    m.palaceRed = Solid(Color(0.46, 0.07, 0.055), 0.0, 0.72)
+    m.palaceRedDark = Solid(Color(0.33, 0.045, 0.04), 0.0, 0.78)
+    m.glazedGold = Solid(Color(0.82, 0.60, 0.16), 0.0, 0.28)
+    m.glazedGoldDark = Solid(Color(0.52, 0.36, 0.09), 0.0, 0.35)
+    m.marbleWhite = Solid(Color(0.60, 0.63, 0.67), 0.0, 0.48)
+    m.marbleShade = Solid(Color(0.40, 0.43, 0.48), 0.0, 0.62)
     m.amberStrip = Glow(Color(1.0, 0.74, 0.36), Color(1.5, 0.9, 0.32))
-    -- 绿化带：草底、绿篱、花点
-    m.lawnBase = Solid(Color(0.10, 0.18, 0.08), 0.0, 0.95)
-    m.hedgeGreen = Solid(Color(0.08, 0.20, 0.09), 0.0, 0.85)
-    m.hedgeDeep = Solid(Color(0.05, 0.14, 0.07), 0.0, 0.9)
-    m.flowerPink = Solid(Color(0.92, 0.45, 0.62), 0.0, 0.7)
-    m.flowerWhite = Solid(Color(0.94, 0.92, 0.85), 0.0, 0.7)
-    m.flowerYellow = Solid(Color(0.95, 0.76, 0.25), 0.0, 0.7)
-    -- 室外灯具与远景城市剪影
     m.lampWarm = Glow(Color(1.0, 0.82, 0.55), Color(3.2, 2.0, 0.9))
-    m.cityBody = Solid(Color(0.018, 0.024, 0.04), 0.0, 0.95)
-    m.cityBody2 = Solid(Color(0.028, 0.036, 0.055), 0.0, 0.92)
-    m.cityWinWarm = Glow(Color(0.95, 0.78, 0.48), Color(0.42, 0.28, 0.12))
-    m.cityWinCool = Glow(Color(0.65, 0.78, 0.95), Color(0.16, 0.22, 0.36))
+    do
+        local water = Material:new()
+        water:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"))
+        water:SetShaderParameter("MatDiffColor", Variant(Color(0.02, 0.04, 0.07)))
+        water:SetShaderParameter("MatSpecColor", Variant(Color(0.9, 0.95, 1.0, 1.0)))
+        water:SetShaderParameter("Metallic", Variant(0.15))
+        water:SetShaderParameter("Roughness", Variant(0.06))
+        water:SetShaderParameter("MatEmissiveColor", Variant(Color(0.01, 0.015, 0.025)))
+        m.waterDark = water
+    end
     m.roofSlab = Solid(Color(0.24, 0.27, 0.33), 0.0, 0.6)
     m.wallWhite = Solid(Color(0.92, 0.92, 0.90), 0.0, 0.75)
     m.wallGrey = Solid(Color(0.50, 0.51, 0.53), 0.0, 0.7)

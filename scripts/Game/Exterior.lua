@@ -1,4 +1,4 @@
--- 店外场景：街道 / 人行道 / 路灯 / 绿篱 / 长椅 / 菜单立牌 / 外墙设备 / 屋顶设备 / 远景城市剪影
+-- 店外场景：汉白玉围栏 / 石拱桥 / 宫灯 / 水池 / 门口街具 / 外墙设备 / 屋顶设备
 -- 只为观感服务：不改变可走范围与种树区域，所有静态几何都走 Room / Restaurant 的合批管线
 local U = require("Game.Util")
 local Decals = require("Game.Decals")
@@ -32,21 +32,6 @@ local function AddTube(b, mat, from, to, radius, sides)
     b:Add(mat, geo)
 end
 
---- 确定性伪随机（远景楼窗排列用，避免每次运行外观抖动）
----@param seed integer
----@return fun(min: number, max: number): number
-local function MakeRand(seed)
-    local state = seed % 2147483647
-    if state <= 0 then
-        state = state + 2147483646
-    end
-    return function(minV, maxV)
-        state = (state * 16807) % 2147483647
-        local t = state / 2147483647
-        return minV + (maxV - minV) * t
-    end
-end
-
 --- 给整棵节点树打标签
 ---@param node Node
 ---@param tag string
@@ -73,68 +58,53 @@ local function AddModel(parent, name, geo, material, castShadows)
     return node
 end
 
--- ===== 地面与街道 =====
+-- ===== 台基与水池（故宫式台面 + 前池）=====
 ---@param root Node
 ---@param mats GameMaterials
-local function BuildGroundStreet(root, mats)
-    local street = U.Pivot(root, "StreetGroup", Vector3(0, 0, 0))
+local function BuildGround(root, mats)
+    local ground = U.Pivot(root, "GroundGroup", Vector3(0, 0, 0))
 
-    -- 城市底地：填掉广场四周的虚空，夜空里不再是一块浮着的板
-    U.Box(street, "CityGround", Vector3(160, 0.4, 150), mats.asphalt, Vector3(0, -0.26, 0), nil, false)
+    -- 远景暗色地面（兜底，不再出现城市楼群）
+    U.Box(ground, "FarGround", Vector3(150, 0.3, 150), mats.terraceStone, Vector3(0, -0.95, 0), nil, false)
 
-    -- 前侧人行道（广场外沿到路缘）
-    U.Box(street, "FrontSidewalk", Vector3(160, 0.14, 2.5), mats.sidewalkMat, Vector3(0, -0.05, 18.35), nil, false)
-    -- 人行道路缘石
-    U.Box(street, "FrontCurb", Vector3(160, 0.22, 0.24), mats.curbStone, Vector3(0, 0.07, 19.62), nil, false)
-    -- 车行道（微湿沥青）
-    U.Box(street, "Road", Vector3(160, 0.12, 8.8), mats.asphalt, Vector3(0, -0.06, 24.14), nil, false)
-    -- 对面路缘与对面人行道
-    U.Box(street, "FarCurb", Vector3(160, 0.22, 0.24), mats.curbStone, Vector3(0, 0.07, 28.66), nil, false)
-    U.Box(street, "FarSidewalk", Vector3(160, 0.14, 3.4), mats.sidewalkMat, Vector3(0, -0.05, 30.48), nil, false)
+    -- 广场外侧的台地（东 / 西 / 北 / 远岸），顶面与广场齐平
+    local bankH = 0.9
+    local bankY = PLAZA_TOP - bankH * 0.5
+    U.Box(ground, "TerraceWest", Vector3(37, bankH, 76), mats.terraceStone, Vector3(-41.5, bankY, 2), nil, false)
+    U.Box(ground, "TerraceEast", Vector3(37, bankH, 76), mats.terraceStone, Vector3(41.5, bankY, 2), nil, false)
+    U.Box(ground, "TerraceNorth", Vector3(46, bankH, 44), mats.terraceStone, Vector3(0, bankY, -39), nil, false)
+    U.Box(ground, "TerraceSouth", Vector3(46, bankH, 26), mats.terraceStone, Vector3(0, bankY, 42.5), nil, false)
 
-    -- 广场左右两侧与背面的人行道围边
-    for _, side in ipairs({ -1, 1 }) do
-        U.Box(street, side < 0 and "WestSidewalk" or "EastSidewalk", Vector3(3.2, 0.14, 34.4),
-            mats.sidewalkMat, Vector3(side * 24.75, -0.05, 0), nil, false)
-        U.Box(street, side < 0 and "WestCurbOuter" or "EastCurbOuter", Vector3(0.24, 0.22, 34.6),
-            mats.curbStone, Vector3(side * 26.4, 0.07, 0), nil, false)
-        -- 背面人行道
-        U.Box(street, side < 0 and "BackSidewalkW" or "BackSidewalkE", Vector3(26.4, 0.14, 3.0),
-            mats.sidewalkMat, Vector3(side * 13.2, -0.05, -18.6), nil, false)
-    end
-    U.Box(street, "BackCurb", Vector3(53.0, 0.22, 0.24), mats.curbStone, Vector3(0, 0.07, -20.12), nil, false)
+    -- 前池：广场正门前的水面
+    local poolZ0 = 17.0
+    local poolZ1 = 29.6
+    local poolMid = (poolZ0 + poolZ1) * 0.5
+    local poolLen = poolZ1 - poolZ0
+    U.Box(ground, "PoolBed", Vector3(46, 0.2, poolLen), mats.terraceStone, Vector3(0, -0.95, poolMid), nil, false)
+    U.Box(ground, "PoolWater", Vector3(46, 0.06, poolLen), mats.waterDark, Vector3(0, -0.62, poolMid), nil, false)
+    -- 水池四周的汉白玉压边（南侧远岸 + 东西两侧）
+    U.Box(ground, "PoolCurbS", Vector3(46.0, 0.16, 0.34), mats.marbleShade, Vector3(0, PLAZA_TOP - 0.02, poolZ1 + 0.15))
+    U.Box(ground, "PoolCurbW", Vector3(0.34, 0.16, poolLen), mats.marbleShade, Vector3(-22.85, PLAZA_TOP - 0.02, poolMid))
+    U.Box(ground, "PoolCurbE", Vector3(0.34, 0.16, poolLen), mats.marbleShade, Vector3(22.85, PLAZA_TOP - 0.02, poolMid))
+    -- 广场临水面的石壁（让台基有厚度）
+    U.Box(ground, "PoolWallFront", Vector3(46, 0.6, 0.18), mats.marbleShade, Vector3(0, -0.24, 17.06), nil, false)
+    U.Box(ground, "PoolWallW", Vector3(0.18, 0.9, poolLen), mats.marbleShade, Vector3(-22.9, -0.5, poolMid), nil, false)
+    U.Box(ground, "PoolWallE", Vector3(0.18, 0.9, poolLen), mats.marbleShade, Vector3(22.9, -0.5, poolMid), nil, false)
+    U.Box(ground, "PoolWallFar", Vector3(46, 0.9, 0.18), mats.marbleShade, Vector3(0, -0.5, poolZ1 + 0.02), nil, false)
 
-    -- 车道中线虚线
-    local dashIndex = 0
-    for x = -54, 54, 5.0 do
-        dashIndex = dashIndex + 1
-        U.Box(street, "LaneDash" .. dashIndex, Vector3(2.4, 0.012, 0.14), mats.roadPaint,
-            Vector3(x, 0.008, 24.14), nil, false)
-    end
-    -- 门前斑马线（横过车行道）
-    for i = 0, 8 do
-        local z = 20.15 + i * 0.92
-        U.Box(street, "ZebraStripe" .. i, Vector3(3.4, 0.012, 0.46), mats.roadPaint,
-            Vector3(0, 0.009, z), nil, false)
-    end
-
-    -- 广场正门引导铺装：深色步道 + 两侧浅色边石
+    -- 广场正门引导铺装：深色步道 + 两侧浅色边石（保留，衔接石桥）
     local walk = U.Pivot(root, "EntryWalkGroup", Vector3(0, 0, 0))
     U.Box(walk, "EntryWalk", Vector3(3.4, 0.04, 8.65), mats.pavingDark, Vector3(0, PLAZA_TOP, 12.75), nil, false)
     for _, side in ipairs({ -1, 1 }) do
-        U.Box(walk, "EntryWalkEdge" .. (side < 0 and "L" or "R"), Vector3(0.16, 0.05, 8.65), mats.pavement,
+        U.Box(walk, "EntryWalkEdge" .. (side < 0 and "L" or "R"), Vector3(0.16, 0.05, 8.65), mats.marbleWhite,
             Vector3(side * 1.80, PLAZA_TOP + 0.005, 12.75), nil, false)
     end
-    -- 步道上的横向分隔条
     for i, z in ipairs({ 10.6, 13.0, 15.4 }) do
-        U.Box(walk, "EntryWalkBand" .. i, Vector3(3.4, 0.046, 0.16), mats.pavement,
+        U.Box(walk, "EntryWalkBand" .. i, Vector3(3.4, 0.046, 0.16), mats.marbleShade,
             Vector3(0, PLAZA_TOP + 0.004, z), nil, false)
     end
-    -- 门口迎宾垫
     U.Box(walk, "DoorMat", Vector3(2.9, 0.05, 1.15), mats.pavingDark, Vector3(0, PLAZA_TOP + 0.005, 8.95), nil, false)
     U.Box(walk, "DoorMatTrim", Vector3(3.0, 0.048, 0.12), mats.amberStrip, Vector3(0, PLAZA_TOP + 0.002, 8.40), nil, false)
-
-    -- 步道两侧嵌入式地灯
     for i, z in ipairs({ 10.2, 12.2, 14.2, 16.2 }) do
         for _, side in ipairs({ -1, 1 }) do
             U.Box(walk, "WalkLight" .. i .. (side < 0 and "L" or "R"), Vector3(0.14, 0.03, 0.14),
@@ -143,145 +113,367 @@ local function BuildGroundStreet(root, mats)
     end
 end
 
--- ===== 路灯 =====
----@return PropBuilderProp
-local function BuildLampProp()
-    local b = PropBuilder.new()
-    -- 灯座 + 立柱
-    b:Add("metalDark", CylinderGeometry(0.16, 0.20, 0.34, 14):Translate(0, 0.17, 0))
-    b:Add("metalDark", CylinderGeometry(0.075, 0.10, 0.55, 12):Translate(0, 0.62, 0))
-    b:Add("metalDark", CylinderGeometry(0.05, 0.07, 3.95, 12):Translate(0, 2.85, 0))
-    -- 灯颈 + 发光灯罩 + 顶盖
-    b:Add("metalDark", CylinderGeometry(0.10, 0.06, 0.12, 12):Translate(0, 4.82, 0))
-    b:Add("glow", CylinderGeometry(0.12, 0.105, 0.26, 14):Translate(0, 4.99, 0), { castShadows = false })
-    b:Add("metalDark", CylinderGeometry(0.21, 0.14, 0.09, 14):Translate(0, 5.16, 0))
-    b:Add("metalDark", CylinderGeometry(0.04, 0.04, 0.08, 10):Translate(0, 5.24, 0))
-    return b:Build()
+-- ===== 汉白玉围栏 =====
+--- 一根望柱（柱础 + 柱身 + 柱头 + 莲瓣顶珠）
+---@param parent Node
+---@param name string
+---@param x number
+---@param y number
+---@param z number
+---@param mats GameMaterials
+---@param scale number
+local function BuildRailPost(parent, name, x, y, z, mats, scale)
+    local s = scale or 1.0
+    local node = parent:CreateChild(name)
+    node.position = Vector3(x, y, z)
+    -- 柱础（方座）
+    U.Box(node, "Base", Vector3(0.34 * s, 0.12 * s, 0.34 * s), mats.marbleShade, Vector3(0, 0.06 * s, 0))
+    -- 柱身
+    U.Box(node, "Shaft", Vector3(0.24 * s, 0.82 * s, 0.24 * s), mats.marbleWhite, Vector3(0, 0.53 * s, 0))
+    -- 柱头压沿
+    U.Box(node, "Cap", Vector3(0.30 * s, 0.08 * s, 0.30 * s), mats.marbleShade, Vector3(0, 0.98 * s, 0))
+    -- 莲瓣座 + 望柱顶珠
+    AddModel(node, "Lotus", CylinderGeometry(0.13 * s, 0.16 * s, 0.08 * s, 12):Translate(0, 1.06 * s, 0), mats.marbleWhite)
+    AddModel(node, "Finial", SphereGeometry(0.115 * s, 12, 10):Translate(0, 1.19 * s, 0), mats.marbleWhite)
+end
+
+--- 一段栏板（下枋 + 栏板 + 上枋 + 两面浅浮雕暗框）
+---@param parent Node
+---@param name string
+---@param x1 number
+---@param z1 number
+---@param x2 number
+---@param z2 number
+---@param y number
+---@param mats GameMaterials
+---@param height number
+local function BuildRailPanel(parent, name, x1, z1, x2, z2, y, mats, height)
+    local h = height or 1.0
+    local dx, dz = x2 - x1, z2 - z1
+    local len = math.sqrt(dx * dx + dz * dz)
+    if len < 0.05 then
+        return
+    end
+    local node = parent:CreateChild(name)
+    node.position = Vector3((x1 + x2) * 0.5, y, (z1 + z2) * 0.5)
+    -- 绕 Y 轴让局部 +X 对齐 (dx, dz)
+    node.rotation = Quaternion(-math.deg(math.atan2(dz, dx)), Vector3.UP)
+
+    -- 下枋（贴地）
+    U.Box(node, "Bottom", Vector3(len, 0.14, 0.26), mats.marbleShade, Vector3(0, 0.07, 0))
+    -- 栏板主体
+    U.Box(node, "Panel", Vector3(len - 0.10, h * 0.52, 0.13), mats.marbleWhite, Vector3(0, 0.14 + h * 0.26, 0))
+    -- 两面浅浮雕暗框
+    for _, side in ipairs({ -1, 1 }) do
+        U.Box(node, "Relief" .. (side < 0 and "A" or "B"), Vector3(len - 0.42, h * 0.30, 0.03), mats.marbleShade,
+            Vector3(0, 0.14 + h * 0.26, side * 0.075), nil, false)
+        U.Box(node, "ReliefCore" .. (side < 0 and "A" or "B"), Vector3(len - 0.66, h * 0.16, 0.028), mats.marbleWhite,
+            Vector3(0, 0.14 + h * 0.26, side * 0.082), nil, false)
+    end
+    -- 上枋（拍面较宽）
+    U.Box(node, "Top", Vector3(len, 0.14, 0.30), mats.marbleWhite,
+        Vector3(0, 0.14 + h * 0.52 + 0.07, 0))
+    -- 上枋下的束腰细条
+    U.Box(node, "Band", Vector3(len - 0.06, 0.04, 0.20), mats.marbleShade,
+        Vector3(0, 0.14 + h * 0.52 + 0.02, 0), nil, false)
+end
+
+--- 沿直线铺一整段围栏（两端自动立柱，中间按间距分段）
+---@param parent Node
+---@param name string
+---@param x1 number
+---@param z1 number
+---@param x2 number
+---@param z2 number
+---@param mats GameMaterials
+---@param height? number
+---@param spacing? number
+---@param endScale? number
+local function BuildBalustrade(parent, name, x1, z1, x2, z2, mats, height, spacing, endScale)
+    local group = parent:CreateChild(name)
+    local h = height or 0.96
+    local gap = spacing or 2.15
+    local dx, dz = x2 - x1, z2 - z1
+    local len = math.sqrt(dx * dx + dz * dz)
+    local segs = math.max(1, math.floor(len / gap + 0.5))
+    local stepX, stepZ = dx / segs, dz / segs
+    for i = 0, segs do
+        local px = x1 + stepX * i
+        local pz = z1 + stepZ * i
+        local sc = 1.0
+        if (i == 0 or i == segs) and endScale ~= nil then
+            sc = endScale
+        end
+        BuildRailPost(group, name .. "_Post" .. i, px, PLAZA_TOP, pz, mats, sc)
+    end
+    for i = 0, segs - 1 do
+        local ax, az = x1 + stepX * i, z1 + stepZ * i
+        local bx, bz = x1 + stepX * (i + 1), z1 + stepZ * (i + 1)
+        -- 两端收进柱身一点
+        local ux, uz = stepX / math.max(1e-4, math.sqrt(stepX * stepX + stepZ * stepZ)) * 0.16,
+            stepZ / math.max(1e-4, math.sqrt(stepX * stepX + stepZ * stepZ)) * 0.16
+        BuildRailPanel(group, name .. "_Panel" .. i, ax + ux, az + uz, bx - ux, bz - uz, PLAZA_TOP, mats, h)
+    end
+    return group
 end
 
 ---@param root Node
 ---@param mats GameMaterials
-local function BuildLamps(root, mats)
-    local prop = BuildLampProp()
-    local propMats = {
-        metalDark = mats.darkSteel,
-        glow = mats.lampWarm,
-    }
-    ---@type { x: number, z: number, light: boolean, bright: number, range: number }[]
-    local spots = {
-        -- 门前人行道两盏（对称，作为种树俯视视角的前景框）
-        { x = -13.5, z = 19.0, light = true, bright = 6.5, range = 11.0 },
-        { x = 13.5, z = 19.0, light = true, bright = 6.5, range = 11.0 },
-        -- 街道远侧两盏（弱一点，只做纵深感）
-        { x = -30.0, z = 19.0, light = false, bright = 0, range = 0 },
-        { x = 30.0, z = 19.0, light = false, bright = 0, range = 0 },
-        -- 广场东 / 西两角（店侧小街）
-        { x = 25.4, z = 8.2, light = true, bright = 5.2, range = 8.5 },
-        { x = -25.4, z = 8.2, light = true, bright = 5.2, range = 8.5 },
-        -- 对面人行道两盏（弱光，做远景灯点）
-        { x = -11.0, z = 29.6, light = false, bright = 0, range = 0 },
-        { x = 11.0, z = 29.6, light = false, bright = 0, range = 0 },
-    }
-    for i, s in ipairs(spots) do
-        local node = root:CreateChild("StreetLamp" .. i)
-        node.position = Vector3(s.x, 0.02, s.z)
-        PropBuilder.Attach(node, prop, propMats)
-        if s.light then
-            local light = node:CreateComponent("Light")
-            light.lightType = LIGHT_POINT
-            light.color = Color(1.0, 0.78, 0.50)
-            light.brightness = s.bright
-            light.range = s.range
-            light.castShadows = false
+local function BuildCourtyardRail(root, mats)
+    local group = U.Pivot(root, "CourtyardRail", Vector3(0, 0, 0))
+    local HALF_X = 22.95
+    local HALF_Z = 17.08
+    local GATE_HALF = 2.95
+
+    -- 北侧整段
+    BuildBalustrade(group, "RailN", -HALF_X, -HALF_Z, HALF_X, -HALF_Z, mats, 0.96, 2.15)
+    -- 东侧、西侧整段
+    BuildBalustrade(group, "RailE", HALF_X, -HALF_Z, HALF_X, HALF_Z, mats, 0.96, 2.15)
+    BuildBalustrade(group, "RailW", -HALF_X, -HALF_Z, -HALF_X, HALF_Z, mats, 0.96, 2.15)
+    -- 南侧留出石桥入口
+    BuildBalustrade(group, "RailSL", -HALF_X, HALF_Z, -GATE_HALF, HALF_Z, mats, 0.96, 2.15)
+    BuildBalustrade(group, "RailSR", GATE_HALF, HALF_Z, HALF_X, HALF_Z, mats, 0.96, 2.15)
+
+    -- 桥头两侧的加粗望柱（抱鼓石位）
+    for _, side in ipairs({ -1, 1 }) do
+        local node = group:CreateChild("BridgeHeadPost" .. (side < 0 and "L" or "R"))
+        node.position = Vector3(side * GATE_HALF, PLAZA_TOP, HALF_Z)
+        local s = 1.32
+        U.Box(node, "Base", Vector3(0.46 * s, 0.16 * s, 0.46 * s), mats.marbleShade, Vector3(0, 0.08 * s, 0))
+        U.Box(node, "Shaft", Vector3(0.30 * s, 1.00 * s, 0.30 * s), mats.marbleWhite, Vector3(0, 0.66 * s, 0))
+        U.Box(node, "Cap", Vector3(0.38 * s, 0.09 * s, 0.38 * s), mats.marbleShade, Vector3(0, 1.20 * s, 0))
+        AddModel(node, "Lotus", CylinderGeometry(0.16 * s, 0.20 * s, 0.09 * s, 12):Translate(0, 1.30 * s, 0), mats.marbleWhite)
+        AddModel(node, "Finial", SphereGeometry(0.14 * s, 12, 10):Translate(0, 1.46 * s, 0), mats.marbleWhite)
+        -- 抱鼓石（贴在望柱外侧的圆鼓）
+        AddModel(node, "Drum", CylinderGeometry(0.30 * s, 0.30 * s, 0.13 * s, 18)
+            :ApplyQuaternion(Quaternion(90, Vector3.RIGHT)):Translate(side * 0.28 * s, 0.42 * s, 0),
+            mats.marbleShade)
+    end
+end
+
+-- ===== 石拱桥 =====
+---@param root Node
+---@param mats GameMaterials
+local function BuildStoneBridge(root, mats)
+    local group = U.Pivot(root, "StoneBridge", Vector3(0, 0, 0))
+    local Z0 = 17.22      -- 近端（广场侧）
+    local Z1 = 27.45      -- 远端（对岸）
+    local LEN = Z1 - Z0
+    local MID_Z = (Z0 + Z1) * 0.5
+    local HALF_W = 2.35   -- 桥面半宽
+    local RISE = 1.12
+    local SLAB_T = 0.26
+    local WATER_Y = -0.62
+    local SEGS = 16
+
+    --- 桥面拱线高度（t 0..1）
+    ---@param t number
+    ---@return number
+    local function DeckY(t)
+        return PLAZA_TOP + RISE * math.sin(math.pi * t)
+    end
+
+    --- 拱券外缘高度（位于桥面下方，按椭圆拱）
+    ---@param z number
+    ---@return number
+    local function ArchOuterY(z)
+        local dx = (z - MID_Z) / (LEN * 0.5)
+        if math.abs(dx) >= 1.0 then
+            return WATER_Y - 0.25
+        end
+        local ry = 1.58
+        return WATER_Y + ry * math.sqrt(1.0 - dx * dx)
+    end
+
+    -- 桥面板：逐段沿拱线铺
+    for i = 0, SEGS - 1 do
+        local t0 = i / SEGS
+        local t1 = (i + 1) / SEGS
+        local z0 = Z0 + LEN * t0
+        local z1 = Z0 + LEN * t1
+        local y0 = DeckY(t0)
+        local y1 = DeckY(t1)
+        local dz = z1 - z0
+        local dy = y1 - y0
+        local segLen = math.sqrt(dz * dz + dy * dy)
+        local node = group:CreateChild("Deck" .. i)
+        node.position = Vector3(0, (y0 + y1) * 0.5 - SLAB_T * 0.5, (z0 + z1) * 0.5)
+        node.rotation = Quaternion(-math.deg(math.atan2(dy, dz)), Vector3.RIGHT)
+        U.Box(node, "Slab", Vector3(HALF_W * 2.0, SLAB_T, segLen + 0.03), mats.marbleWhite, Vector3(0, 0, 0))
+        -- 桥面横向石阶线（每段中心压一条细暗缝，形成踏跺感）
+        if i > 0 and i < SEGS - 1 then
+            U.Box(node, "Seam", Vector3(HALF_W * 2.0 - 0.34, 0.03, 0.06), mats.marbleShade,
+                Vector3(0, SLAB_T * 0.5 + 0.012, 0), nil, false)
         end
     end
-end
 
--- ===== 绿篱 / 花箱 =====
---- 一段带顶部起伏的绿篱
----@param parent Node
----@param name string
----@param length number
----@param height number
----@param mats GameMaterials
----@param seed integer
-local function BuildHedge(parent, name, length, height, mats, seed)
-    local node = parent:CreateChild(name)
-    U.Box(node, "HedgeBody", Vector3(1.15, height, length), mats.hedgeGreen,
-        Vector3(0, height * 0.5 - 0.02, 0))
-    U.Box(node, "HedgeBase", Vector3(1.25, 0.22, length + 0.1), mats.curbStone, Vector3(0, 0.1, 0))
-    local rand = MakeRand(seed)
-    local count = math.floor(length / 1.35)
-    for i = 1, count do
-        local z = -length * 0.5 + (i - 0.5) * (length / count)
-        local r = rand(0.36, 0.52)
-        local geo = SphereGeometry(r, 10, 8):Scale(1.0, 0.62, 1.0):Translate(0, height - 0.12, z)
-        local bump = AddModel(node, "HedgeBump" .. i, geo, (i % 3 == 0) and mats.hedgeDeep or mats.hedgeGreen)
-        bump.position = Vector3(rand(-0.12, 0.12), 0, 0)
+    -- 桥面板两侧压沿（沿拱线延续）
+    for _, side in ipairs({ -1, 1 }) do
+        for i = 0, SEGS - 1 do
+            local t0 = i / SEGS
+            local t1 = (i + 1) / SEGS
+            local z0, z1 = Z0 + LEN * t0, Z0 + LEN * t1
+            local y0, y1 = DeckY(t0), DeckY(t1)
+            local dz, dy = z1 - z0, y1 - y0
+            local segLen = math.sqrt(dz * dz + dy * dy)
+            local node = group:CreateChild("DeckCurb" .. (side < 0 and "L" or "R") .. i)
+            node.position = Vector3(side * (HALF_W - 0.12), (y0 + y1) * 0.5 + 0.04, (z0 + z1) * 0.5)
+            node.rotation = Quaternion(-math.deg(math.atan2(dy, dz)), Vector3.RIGHT)
+            U.Box(node, "Curb", Vector3(0.22, 0.14, segLen + 0.03), mats.marbleShade, Vector3(0, 0, 0))
+        end
     end
+
+    -- 拱券石（两侧 + 外圈）：沿椭圆拱线分段，桥外侧形成拱形轮廓
+    local ARCH_SEGS = 14
+    local rx = LEN * 0.5
+    local ryInner = 1.40
+    local ryOuter = 1.62
+    for i = 0, ARCH_SEGS - 1 do
+        local a0 = math.pi * i / ARCH_SEGS
+        local a1 = math.pi * (i + 1) / ARCH_SEGS
+        local am = (a0 + a1) * 0.5
+        -- 内缘中心点
+        local zc = MID_Z + rx * math.cos(am)
+        local yc = WATER_Y + (ryInner + ryOuter) * 0.5 * math.sin(am)
+        -- 切向角
+        local dz = -rx * math.sin(am)
+        local dy = (ryInner + ryOuter) * 0.5 * math.cos(am)
+        local segLen = math.sqrt((rx * math.cos(a1) - rx * math.cos(a0)) ^ 2
+            + ((ryInner + ryOuter) * 0.5 * (math.sin(a1) - math.sin(a0))) ^ 2) + 0.08
+        local node = group:CreateChild("Arch" .. i)
+        node.position = Vector3(0, yc, zc)
+        node.rotation = Quaternion(-math.deg(math.atan2(dy, dz)), Vector3.RIGHT)
+        U.Box(node, "Voussoir", Vector3(HALF_W * 2.0 + 0.16, 0.34, segLen), mats.marbleShade, Vector3(0, 0, 0))
+    end
+
+    -- 桥身侧墙（拱券外缘以上到桥面下方的实心侧壁，按分段高度贴合）
+    for _, side in ipairs({ -1, 1 }) do
+        for i = 0, SEGS - 1 do
+            local t = (i + 0.5) / SEGS
+            local z = Z0 + LEN * t
+            local deckBottom = DeckY(t) - SLAB_T
+            local archTop = ArchOuterY(z)
+            local h = deckBottom - archTop
+            if h > 0.08 then
+                local node = group:CreateChild("Spandrel" .. (side < 0 and "L" or "R") .. i)
+                local segLen = LEN / SEGS + 0.02
+                node.position = Vector3(side * (HALF_W - 0.16), archTop + h * 0.5, z)
+                U.Box(node, "Wall", Vector3(0.30, h, segLen), mats.marbleShade, Vector3(0, 0, 0))
+            end
+        end
+    end
+
+    -- 桥墩（两端入水处的加宽石座）
+    for _, z in ipairs({ Z0 + 0.25, Z1 - 0.25 }) do
+        U.Box(group, z < MID_Z and "AbutNear" or "AbutFar", Vector3(HALF_W * 2.0 + 0.6, 0.5, 0.9),
+            mats.marbleShade, Vector3(0, WATER_Y - 0.05, z))
+    end
+
+    -- 桥栏：沿两侧弧线立柱 + 栏板
+    local POSTS = 8
+    for _, side in ipairs({ -1, 1 }) do
+        local x = side * (HALF_W - 0.16)
+        ---@type { z: number, y: number }[]
+        local pts = {}
+        for i = 0, POSTS do
+            local t = i / POSTS
+            local z = Z0 + LEN * t
+            local y = DeckY(t)
+            pts[i + 1] = { z = z, y = y }
+            -- 望柱（桥栏柱比广场栏杆略细）
+            local node = group:CreateChild("BridgePost" .. (side < 0 and "L" or "R") .. i)
+            node.position = Vector3(x, y - 0.02, z)
+            local s = (i == 0 or i == POSTS) and 1.08 or 0.82
+            U.Box(node, "Base", Vector3(0.32 * s, 0.10 * s, 0.32 * s), mats.marbleShade, Vector3(0, 0.05 * s, 0))
+            U.Box(node, "Shaft", Vector3(0.21 * s, 0.78 * s, 0.21 * s), mats.marbleWhite, Vector3(0, 0.49 * s, 0))
+            U.Box(node, "Cap", Vector3(0.27 * s, 0.07 * s, 0.27 * s), mats.marbleShade, Vector3(0, 0.91 * s, 0))
+            AddModel(node, "Finial", SphereGeometry(0.105 * s, 10, 8):Translate(0, 1.02 * s, 0), mats.marbleWhite)
+        end
+        -- 栏板：连接相邻两柱，跟随桥面坡度
+        for i = 1, POSTS do
+            local a = pts[i]
+            local b = pts[i + 1]
+            local dz = b.z - a.z
+            local dy = b.y - a.y
+            local segLen = math.sqrt(dz * dz + dy * dy) - 0.26
+            local node = group:CreateChild("BridgePanel" .. (side < 0 and "L" or "R") .. i)
+            node.position = Vector3(x, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5)
+            node.rotation = Quaternion(-math.deg(math.atan2(dy, dz)), Vector3.RIGHT)
+            U.Box(node, "Bottom", Vector3(0.20, 0.11, segLen), mats.marbleShade, Vector3(0, 0.15, 0))
+            U.Box(node, "Panel", Vector3(0.11, 0.44, segLen - 0.06), mats.marbleWhite, Vector3(0, 0.43, 0))
+            U.Box(node, "Relief", Vector3(0.13, 0.22, segLen - 0.42), mats.marbleShade, Vector3(0, 0.43, 0), nil, false)
+            U.Box(node, "Top", Vector3(0.24, 0.12, segLen + 0.02), mats.marbleWhite, Vector3(0, 0.71, 0))
+        end
+    end
+
+    -- 对岸石台（桥头落脚平台 + 两级台阶）
+    local landingZ = Z1 + 0.9
+    U.Box(group, "Landing", Vector3(HALF_W * 2.0 + 1.4, 0.5, 1.9), mats.terraceStone,
+        Vector3(0, PLAZA_TOP - 0.25, landingZ))
+    U.Box(group, "LandingEdge", Vector3(HALF_W * 2.0 + 1.7, 0.16, 0.30), mats.marbleShade,
+        Vector3(0, PLAZA_TOP - 0.02, landingZ + 0.85))
+    -- 对岸短栏（左右各一段，中间留进出）
+    BuildBalustrade(group, "RailLandingL", -HALF_W - 0.5, landingZ + 0.75, -HALF_W + 0.1, landingZ + 0.75, mats, 0.9, 2.0, 1.1)
+    BuildBalustrade(group, "RailLandingR", HALF_W - 0.1, landingZ + 0.75, HALF_W + 0.5, landingZ + 0.75, mats, 0.9, 2.0, 1.1)
 end
 
---- 矩形花箱（石块 + 灌木 + 零星花点）
+-- ===== 宫灯 =====
+--- 石座宫灯：石基 + 红漆灯杆 + 金色灯帽 + 暖光灯笼（带点光）
 ---@param parent Node
 ---@param name string
 ---@param pos Vector3
 ---@param mats GameMaterials
----@param seed integer
-local function BuildFlowerBox(parent, name, pos, mats, seed)
+---@param bright number
+---@param range number
+local function BuildPalaceLantern(parent, name, pos, mats, bright, range)
     local node = parent:CreateChild(name)
     node.position = pos
-    U.Box(node, "Box", Vector3(1.1, 0.46, 0.56), mats.potConcrete, Vector3(0, 0.23, 0))
-    U.Box(node, "Soil", Vector3(1.0, 0.06, 0.46), mats.lawnBase, Vector3(0, 0.47, 0))
-    local rand = MakeRand(seed)
-    for i = 1, 4 do
-        local x = -0.38 + (i - 1) * 0.25
-        local r = rand(0.16, 0.24)
-        AddModel(node, "Bush" .. i, SphereGeometry(r, 10, 8):Scale(1.15, 0.85, 1.0):Translate(x, 0.52 + r * 0.5, rand(-0.06, 0.06)),
-            mats.hedgeDeep)
-    end
-    for i = 1, 5 do
-        local x = rand(-0.42, 0.42)
-        local z = rand(-0.16, 0.16)
-        local y = rand(0.68, 0.84)
-        local mat = (i % 3 == 0) and mats.flowerPink or ((i % 3 == 1) and mats.flowerWhite or mats.flowerYellow)
-        AddModel(node, "Flower" .. i, SphereGeometry(0.065, 8, 6):Translate(x, y, z), mat, false)
-    end
+    -- 石基座
+    U.Box(node, "StoneBase", Vector3(0.56, 0.22, 0.56), mats.marbleShade, Vector3(0, 0.11, 0))
+    U.Box(node, "StonePlinth", Vector3(0.42, 0.26, 0.42), mats.marbleWhite, Vector3(0, 0.35, 0))
+    -- 红漆灯杆
+    AddModel(node, "Pole", CylinderGeometry(0.055, 0.07, 1.55, 10):Translate(0, 1.25, 0), mats.palaceRedDark)
+    -- 柱头金环
+    AddModel(node, "GoldRing", CylinderGeometry(0.11, 0.11, 0.07, 12):Translate(0, 2.02, 0), mats.glazedGold)
+    -- 灯笼：六角暖光罩 + 上下金沿 + 金色攒尖顶 + 顶珠
+    AddModel(node, "LanternGlow", CylinderGeometry(0.24, 0.21, 0.52, 6):Translate(0, 2.33, 0), mats.lampWarm, false)
+    AddModel(node, "LanternTopRim", CylinderGeometry(0.28, 0.26, 0.07, 6):Translate(0, 2.62, 0), mats.glazedGoldDark)
+    AddModel(node, "LanternBottomRim", CylinderGeometry(0.24, 0.25, 0.07, 6):Translate(0, 2.05, 0), mats.glazedGoldDark)
+    AddModel(node, "LanternRoof", ConeGeometry(0.36, 0.26, 6):Translate(0, 2.78, 0), mats.glazedGold)
+    AddModel(node, "Finial", SphereGeometry(0.055, 8, 6):Translate(0, 2.94, 0), mats.glazedGold)
+    -- 暖光点光
+    local lampNode = node:CreateChild("Light")
+    lampNode.position = Vector3(0, 2.33, 0)
+    local light = lampNode:CreateComponent("Light")
+    light.lightType = LIGHT_POINT
+    light.color = Color(1.0, 0.74, 0.42)
+    light.brightness = bright
+    light.range = range
+    light.castShadows = false
 end
 
 ---@param root Node
 ---@param mats GameMaterials
-local function BuildGreenery(root, mats)
-    local group = U.Pivot(root, "GreeneryGroup", Vector3(0, 0, 0))
-    -- 广场东西两侧绿篱（后退到人行道外沿，不挡种树区）
-    for i, z in ipairs({ -7.5, 7.5 }) do
-        local w = group:CreateChild("HedgeW" .. i)
-        w.position = Vector3(-24.6, 0.0, z)
-        BuildHedge(w, "HedgeW" .. i .. "_", 13.2, 1.0, mats, 100 + i)
-        local e = group:CreateChild("HedgeE" .. i)
-        e.position = Vector3(24.6, 0.0, z)
-        BuildHedge(e, "HedgeE" .. i .. "_", 13.2, 1.0, mats, 200 + i)
-    end
-    -- 建筑背面绿篱
-    local back = group:CreateChild("HedgeBack")
-    back.position = Vector3(0, 0.0, -19.2)
-    BuildHedge(back, "HedgeBack_", 34.0, 1.1, mats, 301)
-    -- 广场前角花箱（在种树区之外）
-    BuildFlowerBox(group, "FlowerBoxL", Vector3(-21.8, 0.0, 14.2), mats, 401)
-    BuildFlowerBox(group, "FlowerBoxR", Vector3(21.8, 0.0, 14.2), mats, 402)
+local function BuildLanterns(root, mats)
+    local group = U.Pivot(root, "PalaceLanterns", Vector3(0, 0, 0))
+    -- 桥头（广场侧）一对
+    BuildPalaceLantern(group, "LanternNearL", Vector3(-3.75, PLAZA_TOP, 16.25), mats, 5.5, 10.0)
+    BuildPalaceLantern(group, "LanternNearR", Vector3(3.75, PLAZA_TOP, 16.25), mats, 5.5, 10.0)
+    -- 桥尾（对岸）一对
+    BuildPalaceLantern(group, "LanternFarL", Vector3(-3.75, PLAZA_TOP, 28.95), mats, 4.8, 9.0)
+    BuildPalaceLantern(group, "LanternFarR", Vector3(3.75, PLAZA_TOP, 28.95), mats, 4.8, 9.0)
 end
 
--- ===== 街具：长椅 / 菜单立牌 / 护柱 / 垃圾桶 / 自行车 =====
+-- ===== 街具：长椅 / 菜单立牌 / 垃圾桶 / 自行车（快餐店门口自家道具） =====
 ---@return PropBuilderProp
 local function BuildBenchProp()
     local b = PropBuilder.new()
-    -- 座面木条（4 根）+ 靠背木条（2 根），靠背朝 +Z（面朝店门 -Z）
     for i = 0, 3 do
         b:Add("wood", ChamferBoxGeometry(1.8, 0.055, 0.105, 0.01):Translate(0, 0.44, -0.17 + i * 0.115))
     end
     for i = 0, 1 do
         b:Add("wood", ChamferBoxGeometry(1.8, 0.10, 0.055, 0.01):Translate(0, 0.68 + i * 0.14, 0.24 + i * 0.02))
     end
-    -- 深色金属腿与靠背支架
     for _, x in ipairs({ -0.72, 0.72 }) do
         b:Add("metal", ChamferBoxGeometry(0.06, 0.42, 0.42, 0.008):Translate(x, 0.21, 0.0))
         b:Add("metal", ChamferBoxGeometry(0.06, 0.44, 0.06, 0.008):Translate(x, 0.64, 0.22))
@@ -290,7 +482,6 @@ local function BuildBenchProp()
     return b:Build()
 end
 
---- 菜单立牌：木框 + 微斜背板，正面贴菜单海报
 ---@param parent Node
 ---@param name string
 ---@param pos Vector3
@@ -300,30 +491,16 @@ local function BuildMenuBoard(parent, name, pos, mats, atlas)
     local node = parent:CreateChild(name)
     node.position = pos
     local b = PropBuilder.new()
-    -- 正面立板（朝向 +Z，即面向来店的客人）
     b:Add("frame", ChamferBoxGeometry(0.66, 0.84, 0.05, 0.012):Translate(0, 0.47, 0.15))
-    -- 背面支撑斜板
     b:Push(Vector3(0, 0.47, -0.06), Quaternion(-16.0, Vector3.RIGHT))
     b:Add("frame", ChamferBoxGeometry(0.66, 0.84, 0.035, 0.01))
     b:Pop()
-    -- 顶部小横梁 + 底部支脚
     b:Add("frame", ChamferBoxGeometry(0.72, 0.05, 0.12, 0.01):Translate(0, 0.90, 0.02))
     for _, x in ipairs({ -0.34, 0.34 }) do
         b:Add("frame", ChamferBoxGeometry(0.05, 0.05, 0.52, 0.008):Translate(x, 0.025, 0.0))
     end
-    local prop = b:Build()
-    PropBuilder.Attach(node, prop, { frame = mats.blackMetal })
-    -- 正面菜单海报（贴花）
+    PropBuilder.Attach(node, b:Build(), { frame = mats.blackMetal })
     Decals.Place(node, atlas, "ext_board", 0.70, Vector3(0, 0.47, 0.178), Vector3(0, 0, 1))
-end
-
----@return PropBuilderProp
-local function BuildBollardProp()
-    local b = PropBuilder.new()
-    b:Add("metal", CylinderGeometry(0.085, 0.095, 0.72, 12):Translate(0, 0.36, 0))
-    b:Add("band", CylinderGeometry(0.10, 0.10, 0.07, 12):Translate(0, 0.56, 0), { castShadows = false })
-    b:Add("metal", CylinderGeometry(0.10, 0.11, 0.06, 12):Translate(0, 0.03, 0))
-    return b:Build()
 end
 
 ---@return PropBuilderProp
@@ -335,27 +512,21 @@ local function BuildBinProp()
     return b:Build()
 end
 
---- 靠墙停放的自行车（简化轮廓：两轮 + 车架 + 座垫 + 车把）
 ---@return PropBuilderProp
 local function BuildBikeProp()
     local b = PropBuilder.new()
-    -- 车轮：圆环立在 YZ 平面（轮轴沿 X）
     for _, z in ipairs({ -0.52, 0.52 }) do
-        -- 圆环默认在 XY 平面（轮轴沿 Z）；绕 Y 转 90° 后轮轴沿 X，轮子立起
         b:Add("tire", TorusGeometry(0.31, 0.03, 8, 20):ApplyQuaternion(Quaternion(90, Vector3.UP))
             :Translate(0, 0.34, z))
-        -- 轮辐简化：细横杆
         AddTube(b, "frame", Vector3(0, 0.34, z - 0.27), Vector3(0, 0.34, z + 0.27), 0.012, 6)
         AddTube(b, "frame", Vector3(0, 0.07, z), Vector3(0, 0.61, z), 0.012, 6)
     end
-    -- 车架
     AddTube(b, "frame", Vector3(0, 0.34, -0.52), Vector3(0, 0.36, 0.05), 0.022, 8)
     AddTube(b, "frame", Vector3(0, 0.36, 0.05), Vector3(0, 0.80, 0.30), 0.022, 8)
     AddTube(b, "frame", Vector3(0, 0.36, 0.05), Vector3(0, 0.74, -0.22), 0.022, 8)
     AddTube(b, "frame", Vector3(0, 0.80, 0.30), Vector3(0, 0.34, 0.52), 0.022, 8)
     AddTube(b, "frame", Vector3(0, 0.74, -0.22), Vector3(0, 0.34, 0.52), 0.022, 8)
     AddTube(b, "frame", Vector3(0, 0.74, -0.22), Vector3(0, 0.34, -0.52), 0.022, 8)
-    -- 座垫 + 车把
     b:Add("seat", ChamferBoxGeometry(0.09, 0.05, 0.24, 0.015):Translate(0, 0.86, -0.24))
     AddTube(b, "frame", Vector3(0, 0.80, 0.30), Vector3(0, 0.98, 0.30), 0.02, 8)
     b:Push(Vector3(0, 0.98, 0.30), Quaternion(90, Vector3.FORWARD))
@@ -370,7 +541,6 @@ end
 local function BuildStreetFurniture(root, mats, extAtlas)
     local group = U.Pivot(root, "StreetFurniture", Vector3(0, 0, 0))
 
-    -- 长椅：门面两侧各一把，靠背在外侧
     local benchProp = BuildBenchProp()
     local benchMats = { wood = mats.woodDark, metal = mats.darkSteel }
     for i, x in ipairs({ -8.9, 8.9 }) do
@@ -379,11 +549,9 @@ local function BuildStreetFurniture(root, mats, extAtlas)
         PropBuilder.Attach(node, benchProp, benchMats)
     end
 
-    -- 菜单 A 字立牌：入口两侧
     BuildMenuBoard(group, "MenuBoardL", Vector3(-6.3, PLAZA_TOP, 12.4), mats, extAtlas)
     BuildMenuBoard(group, "MenuBoardR", Vector3(6.3, PLAZA_TOP, 12.4), mats, extAtlas)
 
-    -- 垃圾桶：长椅旁
     local binProp = BuildBinProp()
     local binMats = { metalDark = mats.darkSteel, band = mats.accentYellow }
     for i, x in ipairs({ -10.1, 10.1 }) do
@@ -392,17 +560,6 @@ local function BuildStreetFurniture(root, mats, extAtlas)
         PropBuilder.Attach(node, binProp, binMats)
     end
 
-    -- 广场前沿护柱（路边一排）
-    local bollardProp = BuildBollardProp()
-    local bollardMats = { metal = mats.darkSteel, band = mats.amberStrip }
-    local bx = { -10.5, -7.0, -3.8, 3.8, 7.0, 10.5 }
-    for i, x in ipairs(bx) do
-        local node = group:CreateChild("Bollard" .. i)
-        node.position = Vector3(x, 0.02, 17.45)
-        PropBuilder.Attach(node, bollardProp, bollardMats)
-    end
-
-    -- 靠东墙停的自行车
     local bikeProp = BuildBikeProp()
     local bikeNode = group:CreateChild("Bike")
     bikeNode.position = Vector3(13.15, 0.0, 6.35)
@@ -411,15 +568,13 @@ local function BuildStreetFurniture(root, mats, extAtlas)
 end
 
 -- ===== 建筑外墙与门面小件 =====
---- 墙面空调外机（挂墙式：支架 + 箱体 + 风扇格栅）
 ---@param parent Node
 ---@param name string
----@param pos Vector3 墙面落点（箱体中心）
+---@param pos Vector3
 ---@param mats GameMaterials
 local function BuildWallAC(parent, name, pos, mats)
     local node = parent:CreateChild(name)
     node.position = pos
-    -- 墙在 X=12.24，外机向 +X 突出 0.42，宽高面向 +X
     U.Box(node, "Body", Vector3(0.42, 0.62, 0.98), mats.wallGrey, Vector3(0.21, 0, 0))
     U.Box(node, "Grille", Vector3(0.03, 0.5, 0.82), mats.darkSteel, Vector3(0.43, 0, 0))
     local fanNode = AddModel(node, "Fan", CylinderGeometry(0.22, 0.22, 0.05, 18), mats.steelDark)
@@ -432,7 +587,6 @@ local function BuildWallAC(parent, name, pos, mats)
         U.Box(node, "Bracket" .. (z < 0 and "A" or "B"), Vector3(0.5, 0.06, 0.06), mats.darkSteel,
             Vector3(0.2, -0.36, z))
     end
-    -- 底部冷凝水管
     U.Box(node, "Drain", Vector3(0.05, 1.3, 0.05), mats.darkSteel, Vector3(0.1, -1.0, 0.36), nil, false)
 end
 
@@ -442,7 +596,6 @@ end
 local function BuildWallDressing(root, mats, extAtlas)
     local group = U.Pivot(root, "WallDressing", Vector3(0, 0, 0))
 
-    -- 南立面檐口下的两盏暖光壁灯（与首页 / 种树视角补光位置呼应）
     for i, x in ipairs({ -6.0, 6.0 }) do
         local node = group:CreateChild("FasciaLamp" .. i)
         node.position = Vector3(x, 3.72, 8.36)
@@ -451,17 +604,14 @@ local function BuildWallDressing(root, mats, extAtlas)
         U.Box(node, "Lens", Vector3(0.26, 0.035, 0.20), mats.lampWarm, Vector3(0, -0.065, 0.20), nil, false)
     end
 
-    -- 玻璃幕墙踢脚处的暖色灯带
     for _, side in ipairs({ -1, 1 }) do
         U.Box(group, side < 0 and "BaseGlowL" or "BaseGlowR", Vector3(9.0, 0.045, 0.05), mats.amberStrip,
             Vector3(side * 7.0, 0.24, 8.28), nil, false)
     end
 
-    -- 东墙（厨房侧）彩绘 LOGO、员工通道牌、外机与管线
     Decals.Place(group, extAtlas, "ext_logo", 1.05, Vector3(12.27, 3.0, 3.4), Vector3(1, 0, 0))
     BuildWallAC(group, "WallAC", Vector3(12.24, 2.55, 0.1), mats)
     BuildWallAC(group, "WallAC2", Vector3(12.24, 2.55, -6.4), mats)
-    -- 沿墙的线管与配电箱
     U.Box(group, "ConduitV1", Vector3(0.07, 4.1, 0.07), mats.darkSteel, Vector3(12.31, 2.1, 4.95), nil, false)
     U.Box(group, "ConduitH1", Vector3(0.07, 0.07, 2.6), mats.darkSteel, Vector3(12.31, 4.1, 3.7), nil, false)
     U.Box(group, "MeterBox", Vector3(0.18, 0.52, 0.40), mats.steel, Vector3(12.33, 1.55, 4.95))
@@ -482,11 +632,9 @@ local function BuildWallDressing(root, mats, extAtlas)
     sl.range = 7.5
     sl.castShadows = false
     Decals.Place(group, extAtlas, "ext_staff", 0.26, Vector3(12.33, 1.78, -2.7), Vector3(1, 0, 0))
-    -- 门口纸箱堆
     U.Box(group, "Crate1", Vector3(0.62, 0.44, 0.46), mats.cardboard, Vector3(13.05, 0.22, -4.35))
     U.Box(group, "Crate2", Vector3(0.56, 0.40, 0.42), mats.cardboard, Vector3(13.05, 0.64, -4.33))
     U.Box(group, "Crate3", Vector3(0.50, 0.38, 0.40), mats.plasticCrate, Vector3(13.10, 0.19, -4.86))
-    -- 东墙侧的小壁灯（靠近前角，照亮彩绘与自行车）
     local wallLamp = group:CreateChild("EastWallSconce")
     wallLamp.position = Vector3(12.38, 3.35, 6.6)
     U.Box(wallLamp, "Shade", Vector3(0.26, 0.10, 0.22), mats.blackMetal, Vector3(0.13, 0, 0))
@@ -498,7 +646,6 @@ local function BuildWallDressing(root, mats, extAtlas)
     el.range = 8.5
     el.castShadows = false
 
-    -- 西墙（背向首页镜头的一侧）也补一盏，走店内视角出门时两侧都有细节
     U.Box(group, "WestWallSconceShade", Vector3(0.26, 0.10, 0.22), mats.blackMetal, Vector3(-12.38, 3.35, 6.6))
     U.Box(group, "WestWallSconceLens", Vector3(0.18, 0.035, 0.16), mats.lampWarm,
         Vector3(-12.40, 3.29, 6.6), nil, false)
@@ -511,11 +658,9 @@ local function BuildWallDressing(root, mats, extAtlas)
     wll.range = 8.0
     wll.castShadows = false
 
-    -- 北墙（背面）简单补两台外机与管线，俯视绕到后面时不空
     for i, x in ipairs({ -5.0, 5.0 }) do
         local ac = group:CreateChild("BackAC" .. i)
         ac.position = Vector3(x, 2.0, -8.24)
-        -- 局部 +X 是外机凸出方向：绕 Y 转 90° 后落到世界 -Z（背面朝外）
         ac.rotation = Quaternion(90, Vector3.UP)
         U.Box(ac, "Body", Vector3(0.42, 0.62, 0.98), mats.wallGrey, Vector3(0.21, 0, 0))
         U.Box(ac, "Grille", Vector3(0.03, 0.5, 0.82), mats.darkSteel, Vector3(0.43, 0, 0))
@@ -536,7 +681,6 @@ local function BuildRoofDressing(root, mats)
         return node
     end
 
-    -- 屋顶通风格栅：底座 + 立管 + 蘑菇帽
     for i, p in ipairs({ Vector3(-2.6, ROOF_TOP, -4.6), Vector3(2.8, ROOF_TOP, -5.4), Vector3(9.4, ROOF_TOP, -1.2) }) do
         local base = Track(AddModel(roof, "RoofVentBase" .. i,
             ChamferBoxGeometry(0.6, 0.16, 0.6, 0.01):Translate(p.x, p.y + 0.08, p.z), mats.darkSteel))
@@ -547,11 +691,9 @@ local function BuildRoofDressing(root, mats)
             ConeGeometry(0.32, 0.24, 16):Translate(p.x, p.y + 0.82, p.z), mats.steelDark))
     end
 
-    -- 检修口：矮基座 + 盖板
     Track(U.Box(roof, "RoofHatchBase", Vector3(1.15, 0.24, 1.15), mats.wallGrey, Vector3(9.2, ROOF_TOP + 0.12, -6.0)))
     Track(U.Box(roof, "RoofHatchLid", Vector3(1.28, 0.08, 1.28), mats.darkSteel, Vector3(9.2, ROOF_TOP + 0.28, -6.0)))
 
-    -- 空调机组之间的金属风管
     Track(U.Box(roof, "RoofDuctA", Vector3(0.5, 0.42, 4.4), mats.steel, Vector3(-6.0, ROOF_TOP + 0.36, 0.5)))
     Track(U.Box(roof, "RoofDuctB", Vector3(11.5, 0.42, 0.5), mats.steel, Vector3(0.25, ROOF_TOP + 0.36, 2.7)))
     Track(U.Box(roof, "RoofDuctC", Vector3(0.42, 0.56, 0.42), mats.steelDark, Vector3(-6.0, ROOF_TOP + 0.30, -1.2)))
@@ -560,96 +702,9 @@ local function BuildRoofDressing(root, mats)
             Vector3(x, ROOF_TOP + 0.36, 2.7)))
     end
 
-    -- 屋顶女儿墙顶沿的暖色灯带（面向广场的南沿 + 东西两侧）
     Track(U.Box(roof, "ParapetGlowS", Vector3(24.9, 0.045, 0.07), mats.amberStrip, Vector3(0, 4.98, 8.55), nil, false))
     Track(U.Box(roof, "ParapetGlowW", Vector3(0.07, 0.045, 16.9), mats.amberStrip, Vector3(-12.55, 4.98, 0), nil, false))
     Track(U.Box(roof, "ParapetGlowE", Vector3(0.07, 0.045, 16.9), mats.amberStrip, Vector3(12.55, 4.98, 0), nil, false))
-end
-
--- ===== 远景城市剪影 =====
----@param root Node
----@param mats GameMaterials
-local function BuildSkyline(root, mats)
-    local group = U.Pivot(root, "SkylineGroup", Vector3(0, 0, 0))
-    local rand = MakeRand(20261217)
-
-    ---@param name string
-    ---@param x number
-    ---@param z number
-    ---@param w number 宽（X）
-    ---@param d number 深（Z）
-    ---@param h number 高
-    ---@param mat Material
-    local function AddBuilding(name, x, z, w, d, h, mat)
-        -- 楼体
-        local body = U.Box(group, name, Vector3(w, h, d), mat, Vector3(x, h * 0.5 - 0.1, z), nil, false)
-        body:AddTag("NoCollision")
-        -- 正面（+Z）与东侧（+X，面向首页镜头）的窗格
-        local floors = math.floor(h / 2.4)
-        local colsZ = math.max(2, math.floor(w / 1.5))
-        local colsX = math.max(2, math.floor(d / 1.5))
-        local litCount = 0
-        for f = 1, floors - 1 do
-            local y = 1.3 + f * 2.4
-            for c = 1, colsZ do
-                local wx = x - w * 0.5 + (c - 0.5) * (w / colsZ)
-                local r = rand(0, 1)
-                if r > 0.84 then
-                    litCount = litCount + 1
-                    local winMat = (r > 0.96) and mats.cityWinCool or mats.cityWinWarm
-                    local win = U.Box(group, name .. "_w" .. litCount, Vector3(0.52, 0.68, 0.05), winMat,
-                        Vector3(wx, y, z + d * 0.5 + 0.02), nil, false)
-                    win:AddTag("NoCollision")
-                end
-            end
-            for c = 1, colsX do
-                local wz = z - d * 0.5 + (c - 0.5) * (d / colsX)
-                local r = rand(0, 1)
-                if r > 0.88 then
-                    litCount = litCount + 1
-                    local winMat = (r > 0.97) and mats.cityWinCool or mats.cityWinWarm
-                    local win = U.Box(group, name .. "_e" .. litCount, Vector3(0.05, 0.68, 0.52), winMat,
-                        Vector3(x + w * 0.5 + 0.02, y, wz), nil, false)
-                    win:AddTag("NoCollision")
-                end
-            end
-        end
-        -- 楼顶小设备间
-        if h > 16 then
-            local box = U.Box(group, name .. "_top", Vector3(w * 0.32, 1.6, d * 0.32), mat,
-                Vector3(x + w * 0.12, h + 0.6, z - d * 0.1), nil, false)
-            box:AddTag("NoCollision")
-        end
-    end
-
-    -- 建筑背后一排（首页镜头里位于店铺上方天际线）
-    ---@type { x: number, z: number, w: number, d: number, h: number, thick: boolean }[]
-    local blocks = {
-        -- 店铺正后方一排（中低层，作为屋顶天际线的陪衬）
-        { x = -34, z = -58, w = 12, d = 10, h = 10, thick = false },
-        { x = -22, z = -52, w = 10, d = 9, h = 8, thick = true },
-        { x = -11, z = -60, w = 11, d = 10, h = 12, thick = false },
-        { x = -1, z = -54, w = 9, d = 9, h = 9, thick = true },
-        { x = 9, z = -62, w = 11, d = 10, h = 15, thick = false },
-        { x = 19, z = -53, w = 10, d = 9, h = 11, thick = true },
-        { x = 29, z = -60, w = 12, d = 10, h = 13, thick = false },
-        { x = 40, z = -52, w = 10, d = 9, h = 9, thick = true },
-        -- 更远一排，颜色更接近夜空
-        { x = -46, z = -82, w = 15, d = 11, h = 16, thick = false },
-        { x = -24, z = -86, w = 13, d = 11, h = 19, thick = true },
-        { x = 0, z = -90, w = 14, d = 11, h = 22, thick = false },
-        { x = 24, z = -84, w = 13, d = 11, h = 18, thick = true },
-        { x = 48, z = -80, w = 14, d = 11, h = 15, thick = false },
-        -- 东西两侧远处沿街楼（俯视 360° 环绕时也有城市轮廓）
-        { x = 62, z = -22, w = 11, d = 16, h = 12, thick = false },
-        { x = 64, z = 2, w = 11, d = 14, h = 9, thick = true },
-        { x = -62, z = -22, w = 11, d = 16, h = 11, thick = true },
-        { x = -64, z = 2, w = 11, d = 14, h = 13, thick = false },
-    }
-    for i, bl in ipairs(blocks) do
-        AddBuilding("Skyline" .. i, bl.x, bl.z, bl.w, bl.d, bl.h, bl.thick and mats.cityBody2 or mats.cityBody)
-    end
-    TagTree(group, "NoCollision")
 end
 
 --- 搭建店外场景
@@ -659,13 +714,21 @@ function Exterior.Build(root, mats)
     local extAtlas = Decals.CreateExterior()
 
     local group = U.Pivot(root, "ExteriorGroup", Vector3(0, 0, 0))
-    BuildGroundStreet(group, mats)
-    BuildLamps(group, mats)
-    BuildGreenery(group, mats)
+    BuildGround(group, mats)
+    BuildCourtyardRail(group, mats)
+    BuildStoneBridge(group, mats)
+    BuildLanterns(group, mats)
     BuildStreetFurniture(group, mats, extAtlas)
     BuildWallDressing(group, mats, extAtlas)
     BuildRoofDressing(group, mats)
-    BuildSkyline(group, mats)
+
+    -- 围栏 / 桥栏都只是观景装饰，不需要碰撞体
+    for _, name in ipairs({ "CourtyardRail", "StoneBridge", "PalaceLanterns" }) do
+        local child = group:GetChild(name, false)
+        if child ~= nil then
+            TagTree(child, "NoCollision")
+        end
+    end
 
     print("[清馨] 店外场景已搭建")
 end
