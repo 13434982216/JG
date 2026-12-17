@@ -52,6 +52,12 @@ function Restaurant.SetSecondFloor(enabled)
     Room.SetSecondFloor(enabled)
 end
 
+--- 俯视浏览：临时隐藏 / 恢复屋顶与二层
+---@param hidden boolean
+function Restaurant.SetRoofHidden(hidden)
+    Room.SetRoofHidden(hidden)
+end
+
 --- 每帧更新厨房挡板门
 ---@param position Vector3
 ---@param dt number

@@ -20,8 +20,30 @@ local extraTrigger_ = nil
 -- 二层加建（装修买下后显示）；屋顶盖板在加建后需要让位
 ---@type Node|nil
 local floor2Group_
+---@type Node|nil
+local roofGroup_
 ---@type Node[]
 local roofCoverNodes_ = {}
+-- 俯视浏览模式下临时隐藏屋顶与二层，方便俯视店内布局
+local roofHidden_ = false
+local secondFloorEnabled_ = false
+
+--- 同步屋顶与二层显隐
+local function ApplyRoofState()
+    if roofGroup_ ~= nil then
+        if roofHidden_ then
+            roofGroup_:SetDeepEnabled(false)
+        else
+            roofGroup_:SetDeepEnabled(true)
+            for _, node in ipairs(roofCoverNodes_) do
+                node:SetEnabled(not secondFloorEnabled_)
+            end
+        end
+    end
+    if floor2Group_ ~= nil then
+        floor2Group_:SetDeepEnabled(secondFloorEnabled_ and not roofHidden_)
+    end
+end
 
 local HALF_X = 12.0
 local HALF_Z = 8.0
@@ -186,6 +208,7 @@ local function BuildRoof(root, mats)
     -- 所以单独挂一个 RoofGroup 并禁止静态合批，隐藏才生效
     local roof = U.Pivot(root, "RoofGroup", Vector3(0, 0, 0))
     roof:AddTag("NoStaticMerge")
+    roofGroup_ = roof
 
     ---@param name string
     ---@param size Vector3
@@ -419,7 +442,10 @@ end
 function Room.Build(root, mats, atlas)
     autoDoors_ = {}
     floor2Group_ = nil
+    roofGroup_ = nil
     roofCoverNodes_ = {}
+    roofHidden_ = false
+    secondFloorEnabled_ = false
     U.Box(root, "Floor", Vector3(24.6, 0.2, 16.6), mats.floor, Vector3(0, -0.1, 0))
 
     BuildSouthWall(root, mats, atlas)
@@ -435,12 +461,15 @@ end
 --- 是否显示二层加建（装修买下「加建二层」后开启）
 ---@param enabled boolean
 function Room.SetSecondFloor(enabled)
-    for _, node in ipairs(roofCoverNodes_) do
-        node:SetEnabled(not enabled)
-    end
-    if floor2Group_ ~= nil then
-        floor2Group_:SetDeepEnabled(enabled)
-    end
+    secondFloorEnabled_ = enabled == true
+    ApplyRoofState()
+end
+
+--- 俯视浏览时隐藏屋顶与二层（露出店内布局）
+---@param hidden boolean
+function Room.SetRoofHidden(hidden)
+    roofHidden_ = hidden == true
+    ApplyRoofState()
 end
 
 --- 设置第二位会触发自动门的角色位置（每帧由顾客更新）

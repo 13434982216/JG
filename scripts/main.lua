@@ -1009,6 +1009,10 @@ function SyncHomeViewUI(active)
     if treeBtnWidget ~= nil then
         treeBtnWidget:SetVisible(not active)
     end
+    local browseBtnWidget = uiRoot:FindById("browseViewBtn")
+    if browseBtnWidget ~= nil then
+        browseBtnWidget:SetVisible(not active)
+    end
 end
 
 function CreateUI()
@@ -2174,6 +2178,75 @@ function CreateUI()
             end
         end
     end)
+    -- 店铺自由俯视浏览：右上角「俯视」按钮 + 俯视轨道相机
+    local BrowseView = require("Game.BrowseView")
+    BrowseView.Build(uiRoot, function(active)
+        if active then
+            -- 进入俯视：先收起其他操作弹窗 / 列表 / 聚焦镜头 / 种树模式
+            CloseDishList()
+            if sellPanelOpen_ then
+                CloseSellPanel()
+            end
+            if focusMode_ ~= nil then
+                ExitFocusCamera()
+            end
+            local TreeGarden = require("Game.TreeGarden")
+            if TreeGarden.IsActive() then
+                TreeGarden.Exit()
+            end
+            Restaurant.SetRoofHidden(true)
+            BrowseView.AttachCamera(cameraNode_, yaw_, pitch_)
+            SyncHomeViewUI(true)
+            if cookButtonWidget_ ~= nil then
+                cookButtonWidget_:SetVisible(false)
+                cookButtonShown_ = false
+            end
+            if actionButtonWidget_ ~= nil then
+                actionButtonWidget_:SetVisible(false)
+                actionButtonShown_ = false
+            end
+            if leaveButton_ ~= nil then
+                leaveButton_:SetVisible(false)
+                leaveButtonShown_ = false
+            end
+            -- 收起可能还留在屏幕上的烹饪 / 出餐面板；退出俯视后由 Update 循环按状态恢复
+            if chopPanel_ ~= nil then
+                chopPanel_:SetVisible(false)
+                chopPanelVisible_ = false
+            end
+            if beefPanel_ ~= nil then
+                beefPanel_:SetVisible(false)
+                beefPanelVisible_ = false
+            end
+            if tomatoPanel_ ~= nil then
+                tomatoPanel_:SetVisible(false)
+                tomatoPanelVisible_ = false
+            end
+            if sellPanel_ ~= nil then
+                sellPanel_:SetVisible(false)
+            end
+            if sellHintBar_ ~= nil then
+                sellHintBar_:SetVisible(false)
+            end
+        else
+            Restaurant.SetRoofHidden(false)
+            local savedPos, savedYaw, savedPitch = BrowseView.DetachCamera(cameraNode_)
+            if savedPos ~= nil then
+                yaw_ = savedYaw
+                pitch_ = savedPitch
+                lastPos_ = savedPos
+            end
+            SyncHomeViewUI(HomePage.IsHomeVisible())
+        end
+        if PlatformUtils.NeedsVirtualJoystick() then
+            VirtualControls.SetEnabled(not active)
+            VirtualControls.SetVisible(not active and not HomePage.IsBlocking())
+            if active then
+                touchMoveX_ = 0.0
+                touchMoveY_ = 0.0
+            end
+        end
+    end)
     -- 记录 uiRoot 供种树模式切换 HUD 显隐
     sceneUiRoot_ = uiRoot
     -- HomePage.Build 早于 TreeGarden.Build，开局同步一次首页/账本对场景 UI 的显隐
@@ -2949,6 +3022,12 @@ function HandleUpdate(eventType, eventData)
     if HomePage.IsBlocking() then
         return
     end
+    -- 俯视浏览模式：只推进俯视相机，店内玩法暂停
+    local BrowseView = require("Game.BrowseView")
+    if BrowseView.IsActive() then
+        BrowseView.Update(dt)
+        return
+    end
     Trees.Update(dt)
     TreeGarden.Update(dt)
     HandleCamera(dt)
@@ -3096,7 +3175,20 @@ end
 ---@param eventType string
 ---@param eventData MouseButtonDownEventData
 function HandleTreeMouseDown(eventType, eventData)
-    if HomePage.IsBlocking() or focusMode_ ~= nil or sellPanelOpen_ or dishListOpen_ then
+    if HomePage.IsBlocking() then
+        return
+    end
+    local BrowseView = require("Game.BrowseView")
+    local bx = eventData["X"]:GetInt()
+    local by = eventData["Y"]:GetInt()
+    if BrowseView.IsActive() then
+        if TreePointerOverUI(bx, by) then
+            return
+        end
+        BrowseView.OnPointerDown(eventData["Button"]:GetInt(), bx, by)
+        return
+    end
+    if focusMode_ ~= nil or sellPanelOpen_ or dishListOpen_ then
         return
     end
     local x = eventData["X"]:GetInt()
@@ -3125,6 +3217,11 @@ function HandleTreeMouseUp(eventType, eventData)
     end
     local x = eventData["X"]:GetInt()
     local y = eventData["Y"]:GetInt()
+    local BrowseView = require("Game.BrowseView")
+    if BrowseView.IsActive() then
+        BrowseView.OnPointerUp()
+        return
+    end
     TreeGarden.OnPointerUp(x, y)
 end
 
@@ -3134,11 +3231,16 @@ function HandleTreeMouseMove(eventType, eventData)
     if HomePage.IsBlocking() then
         return
     end
+    local x = eventData["X"]:GetInt()
+    local y = eventData["Y"]:GetInt()
+    local BrowseView = require("Game.BrowseView")
+    if BrowseView.IsActive() then
+        BrowseView.OnPointerMove(x, y)
+        return
+    end
     if not TreeGarden.IsPlacing() then
         return
     end
-    local x = eventData["X"]:GetInt()
-    local y = eventData["Y"]:GetInt()
     local dx = eventData["DX"]:GetInt()
     local dy = eventData["DY"]:GetInt()
     TreeGarden.OnPointerMove(x, y, dx, dy)
@@ -3148,7 +3250,19 @@ end
 ---@param eventType string
 ---@param eventData TouchBeginEventData
 function HandleTreeTouchBegin(eventType, eventData)
-    if HomePage.IsBlocking() or focusMode_ ~= nil or sellPanelOpen_ or dishListOpen_ then
+    if HomePage.IsBlocking() then
+        return
+    end
+    local BrowseView = require("Game.BrowseView")
+    if BrowseView.IsActive() then
+        local bx = eventData["X"]:GetInt()
+        local by = eventData["Y"]:GetInt()
+        if not TreePointerOverUI(bx, by) then
+            BrowseView.OnTouchBegin(eventData["TouchID"]:GetInt(), bx, by)
+        end
+        return
+    end
+    if focusMode_ ~= nil or sellPanelOpen_ or dishListOpen_ then
         return
     end
     local x = eventData["X"]:GetInt()
@@ -3170,6 +3284,11 @@ function HandleTreeTouchMove(eventType, eventData)
     if HomePage.IsBlocking() then
         return
     end
+    local BrowseView = require("Game.BrowseView")
+    if BrowseView.IsActive() then
+        BrowseView.OnTouchMove(eventData["TouchID"]:GetInt(), eventData["X"]:GetInt(), eventData["Y"]:GetInt())
+        return
+    end
     if not TreeGarden.IsPlacing() then
         return
     end
@@ -3188,5 +3307,10 @@ function HandleTreeTouchEnd(eventType, eventData)
     end
     local x = eventData["X"]:GetInt()
     local y = eventData["Y"]:GetInt()
+    local BrowseView = require("Game.BrowseView")
+    if BrowseView.IsActive() then
+        BrowseView.OnTouchEnd(eventData["TouchID"]:GetInt())
+        return
+    end
     TreeGarden.OnPointerUp(x, y)
 end
