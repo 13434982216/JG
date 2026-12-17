@@ -1,9 +1,9 @@
-// 树木枝叶（写实风、双面镂空）：alpha scissor 裁剪 + 微风摆动（按树体局部高度）
+// 宫崎骏风格树冠 / 柳帘（双面镂空卡片）：alpha scissor 裁剪 + 微风摆动 + 顶点色明暗
 shader_type spatial;
 render_mode shading_model_pbr, cull_disabled;
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap, repeat_disable;
-uniform float alpha_scissor_threshold : hint_range(0.0, 1.0, 0.01) = 0.42;
+uniform float alpha_scissor_threshold : hint_range(0.0, 1.0, 0.01) = 0.38;
 uniform float sway_strength = 0.0;       // 顶点摆动幅度（米）
 uniform float sway_speed = 1.2;
 uniform float sway_height = 4.6;         // 树体局部高度：越低摆动越大（柳条末端）
@@ -21,9 +21,10 @@ void vertex() {
 
 void fragment() {
     vec4 tex = texture(albedo_map, UV);
-    ALBEDO = tex.rgb * tint;
+    // COLOR：每个卡片的顶点色（PropBuilder 默认白色，可用于树冠上亮下暗的层次）
+    ALBEDO = tex.rgb * tint * COLOR.rgb;
     ALPHA = tex.a;
     ALPHA_SCISSOR_THRESHOLD = alpha_scissor_threshold;
-    ROUGHNESS = 0.74;
+    ROUGHNESS = 0.82;
     METALLIC = 0.0;
 }

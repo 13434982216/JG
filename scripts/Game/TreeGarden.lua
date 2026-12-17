@@ -18,8 +18,8 @@ local TreeGarden = {}
 
 ---@type TreeKindCard[]
 local KINDS = {
-    { key = "willow", name = "垂柳", icon = "image/pixel_icon_willow.png", max = 6 },
-    { key = "sakura", name = "樱花树", icon = "image/pixel_icon_sakura.png", max = 6 },
+    { key = "willow", name = "垂柳", icon = "image/pixel_icon_willow.png", max = 4 },
+    { key = "sakura", name = "樱花树", icon = "image/pixel_icon_sakura.png", max = 4 },
 }
 
 -- 地面高度（门口广场表面 y=0）
@@ -123,21 +123,17 @@ end
 ---@return number x
 ---@return number z
 local function FindFallbackSpot(centerX, ignoreId)
-    local bestX, bestZ = 6.5, 11.5
+    local bestX, bestZ = 8.5, 14.5
     local bestScore = math.huge
-    -- 沿可种植区域的三条带采样合法点，挑离期望 x 最近的一个
-    for _, rect in ipairs({
-        { minX = -10.2, maxX = 10.2, minZ = 10.7, maxZ = 13.2 },
-        { minX = -10.2, maxX = -4.6, minZ = 9.1, maxZ = 10.4 },
-        { minX = 4.6, maxX = 10.2, minZ = 9.1, maxZ = 10.4 },
-    }) do
+    -- 沿可种植区域采样合法点，挑离期望 x 最近的一个
+    for _, rect in ipairs(Trees.GetPlacementRects()) do
         for zi = 0, 4 do
             local z = rect.minZ + (rect.maxZ - rect.minZ) * zi / 4
             for xi = 0, 8 do
                 local x = rect.minX + (rect.maxX - rect.minX) * xi / 8
                 local ok = Trees.CheckSpot(x, z, ignoreId)
                 if ok then
-                    local d = math.abs(x - centerX) + math.abs(z - 11.5) * 0.2
+                    local d = math.abs(x - centerX) + math.abs(z - 14.8) * 0.2
                     if d < bestScore then
                         bestScore = d
                         bestX, bestZ = x, z
@@ -229,7 +225,7 @@ function TreeGarden.BeginPlace(kind)
     if def.stock <= 0 then
         -- 没库存：提示去账本买树苗
         if UI.Toast ~= nil then
-            UI.Toast.WarningGlobal(string.format("还没有「%s」树苗，先在账本里买一棵吧", def.name), 2.2)
+            UI.Toast.WarningGlobal(string.format("还没有「%s」，先在账本里买一棵吧", def.name), 2.2)
         end
         return
     end
@@ -238,13 +234,13 @@ function TreeGarden.BeginPlace(kind)
     movingRec_ = nil
     dragArmed_ = true
     -- 默认预览：优先落在当前镜头正前方的店门口广场；落在通道/障碍上则就近找一个合法空位
-    local dx, dz = 6.5, 11.5
+    local dx, dz = 8.5, 14.8
     if cameraNode_ ~= nil then
         local p = cameraNode_.position
         dx = p.x
-        local fz = p.z - 2.5
-        if fz < 9.4 or fz > 13.4 then
-            fz = 11.5
+        local fz = p.z - 4.0
+        if fz < 13.4 or fz > 16.8 then
+            fz = 14.8
         end
         dz = fz
     end
@@ -325,7 +321,7 @@ function TreeGarden.Confirm()
         end
         if not Ledger.UseTreeSapling(kind) then
             if UI.Toast ~= nil then
-                UI.Toast.WarningGlobal("树苗不够了", 1.8)
+                UI.Toast.WarningGlobal("树不够了", 1.8)
             end
             TreeGarden.Exit()
             return
@@ -342,7 +338,7 @@ function TreeGarden.Confirm()
         end
         Ledger.MarkTreePlanted(kind)
         if UI.Toast ~= nil then
-            UI.Toast.SuccessGlobal(string.format("种下了一棵%s苗，会慢慢长成%s", Trees.GetName(kind), Trees.GetName(kind)), 1.8)
+            UI.Toast.SuccessGlobal(string.format("种下了一棵%s", Trees.GetName(kind)), 1.8)
         end
     end
     Trees.HideGhost()
@@ -367,7 +363,7 @@ function TreeGarden.Uproot(rec)
     Trees.Remove(rec)
     Ledger.MarkTreeUprooted(rec.kind)
     if UI.Toast ~= nil then
-        UI.Toast.InfoGlobal(string.format("收回了%s，树苗已退回账本", Trees.GetName(rec.kind)), 1.8)
+        UI.Toast.InfoGlobal(string.format("收回了%s，已退回账本", Trees.GetName(rec.kind)), 1.8)
     end
     Trees.HideGhost()
     placingKind_ = nil
@@ -691,7 +687,7 @@ function TreeGarden.Build(parentUI, scene, cameraNode, onModeChange)
         for _, item in ipairs(KINDS) do
             local def = Ledger.FindTree(item.key)
             if def ~= nil and item.stockLabel ~= nil then
-                item.stockLabel:SetText(string.format("树苗 %d · 已种 %d/%d", def.stock, def.planted, def.max))
+                item.stockLabel:SetText(string.format("待种 %d · 已种 %d/%d", def.stock, def.planted, def.max))
                 item.stockLabel:SetStyle({ fontColor = (def.stock > 0) and P.amber or P.dim })
             end
             if item.card ~= nil then
@@ -701,9 +697,9 @@ function TreeGarden.Build(parentUI, scene, cameraNode, onModeChange)
         if hintLabel_ ~= nil then
             if mode_ == "choose" then
                 if #Trees.GetPlaced() > 0 then
-                    hintLabel_:SetText("选一株树苗去种；点院子里已种的树可以挪位置或收走")
+                    hintLabel_:SetText("选一棵树去种；点院子里已种的树可以挪位置或收走")
                 else
-                    hintLabel_:SetText("选一株树苗，在门口广场上点/拖选位置，再点「种下」")
+                    hintLabel_:SetText("选一棵树，在门口广场上点/拖选位置，再点「种下」")
                 end
                 hintLabel_:SetStyle({ fontColor = P.text })
             elseif mode_ == "place" then

@@ -1,9 +1,9 @@
 <material>
     <surfaceshader name="Shaders/BLGL/TreeFoliage.shader" />
-    <surfacetexture name="albedo_map" texture="image/tree_sakura_blossom.png" />
+    <surfacetexture name="albedo_map" texture="image/ghibli_sakura_clump_20261217083911.png" />
     <parameter name="alpha_scissor_threshold" value="0.40" />
-    <parameter name="sway_strength" value="0.04" />
-    <parameter name="sway_speed" value="1.15" />
-    <parameter name="sway_height" value="5.0" />
-    <parameter name="tint" value="1.0 0.80 0.88" />
+    <parameter name="sway_strength" value="0.055" />
+    <parameter name="sway_speed" value="1.1" />
+    <parameter name="sway_height" value="9.5" />
+    <parameter name="tint" value="1.0 0.84 0.9" />
 </material>

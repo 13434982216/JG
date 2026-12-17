@@ -1,0 +1,9 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/TreeFoliage.shader" />
+    <surfacetexture name="albedo_map" texture="image/ghibli_willow_curtain_20261217083008.png" />
+    <parameter name="alpha_scissor_threshold" value="0.38" />
+    <parameter name="sway_strength" value="0.11" />
+    <parameter name="sway_speed" value="1.3" />
+    <parameter name="sway_height" value="7.5" />
+    <parameter name="tint" value="0.96 1.0 0.86" />
+</material>

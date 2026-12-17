@@ -1,8 +1,9 @@
 -- 种树视角：进入种树模式时把相机切到店门口广场俯视并补暖光，退出时恢复原镜头
 local PlantView = {}
 
-local CAM_POS = Vector3(0.0, 13.0, 20.5)
-local CAM_PITCH = 46.0
+-- 大树树冠最高约 9~10m、冠幅约 8m：镜头再高一点、退远一点，整棵和草坪都在画面里
+local CAM_POS = Vector3(0.0, 16.5, 25.5)
+local CAM_PITCH = 40.0
 local CAM_YAW = 180.0
 
 ---@class PlantViewState
@@ -48,7 +49,7 @@ function PlantView.Enter(cameraNode, scene, yaw, pitch)
     dirLight.lightType = LIGHT_DIRECTIONAL
     dirLight.direction = Vector3(-0.3, -1.0, -0.55)
     dirLight.color = Color(1.0, 0.93, 0.82)
-    dirLight.brightness = 5.5
+    dirLight.brightness = 6.2
     dirLight.castShadows = false
     for _, x in ipairs({ -6.0, 6.0 }) do
         local lampNode = lightRoot:CreateChild("PlantViewLamp")

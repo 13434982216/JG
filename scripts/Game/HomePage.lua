@@ -379,11 +379,11 @@ function HomePage.Refresh()
     for _, tree in ipairs(Ledger.TREES) do
         local ref = treeCards_[tree.key]
         if ref ~= nil then
-            ref.stock:SetText(string.format("树苗 %d 棵", tree.stock))
+            ref.stock:SetText(string.format("待种 %d 棵", tree.stock))
             ref.planted:SetText(string.format("已种 %d/%d", tree.planted, tree.max))
             local full = tree.planted + tree.stock >= tree.max
             ref.button:SetDisabled(full)
-            ref.button:SetText(full and "已种满" or ("买树苗 " .. Money(tree.price)))
+            ref.button:SetText(full and "已种满" or ("买树 " .. Money(tree.price)))
         end
     end
     RefreshCart()
@@ -871,7 +871,7 @@ local function BuyTreeSapling(item)
         opts_.onTreeChange(item.key, item.stock)
     end
     HomePage.Refresh()
-    HomePage.Toast(string.format("买下了一棵「%s」树苗，点右上角「种树」去店门口种下吧", item.name), "success")
+    HomePage.Toast(string.format("买下一棵「%s」，点右上角「种树」去店门口种下吧", item.name), "success")
 end
 
 ---@param item TreeDef
@@ -881,10 +881,10 @@ local function BuildTreeCard(item)
     local nameSize = compact_ and 12 or 15
     local descSize = compact_ and 8 or 10
     local buyH = compact_ and 24 or 30
-    local stockLabel = Txt(string.format("树苗 %d 棵", item.stock), compact_ and 9 or 10, P.text)
+    local stockLabel = Txt(string.format("待种 %d 棵", item.stock), compact_ and 9 or 10, P.text)
     local plantedLabel = Txt(string.format("已种 %d/%d", item.planted, item.max), compact_ and 9 or 10, P.dim)
     local buyBtn = PixelUI.Button {
-        text = "买树苗 " .. Money(item.price),
+        text = "买树 " .. Money(item.price),
         fontSize = compact_ and 10 or 12,
         width = compact_ and 70 or 96,
         height = buyH,
@@ -949,7 +949,7 @@ local function BuildDecorPage()
         children = {
             UI.Panel { width = 4, height = compact_ and 12 or 14, backgroundColor = P.amber },
             Txt("门口种树", compact_ and 11 or 13, P.text),
-            Txt("纯装饰：买树苗后在店门口自由选位置种下，可随时挪动", compact_ and 8 or 9, P.dim),
+            Txt("纯装饰：买下后到店门口选位置种下，树下自带草坪与花影，可随时挪动", compact_ and 8 or 9, P.dim),
         },
     }
     for _, tree in ipairs(Ledger.TREES) do
