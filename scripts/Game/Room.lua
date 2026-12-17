@@ -20,28 +20,17 @@ local extraTrigger_ = nil
 -- 二层加建（装修买下后显示）；屋顶盖板在加建后需要让位
 ---@type Node|nil
 local floor2Group_
----@type Node|nil
-local roofGroup_
 ---@type Node[]
 local roofCoverNodes_ = {}
--- 俯视浏览模式下临时隐藏屋顶与二层，方便俯视店内布局
-local roofHidden_ = false
 local secondFloorEnabled_ = false
 
---- 同步屋顶与二层显隐
+--- 同步屋顶与二层显隐（加建二层后一层屋顶盖板让位给二层屋顶）
 local function ApplyRoofState()
-    if roofGroup_ ~= nil then
-        if roofHidden_ then
-            roofGroup_:SetDeepEnabled(false)
-        else
-            roofGroup_:SetDeepEnabled(true)
-            for _, node in ipairs(roofCoverNodes_) do
-                node:SetEnabled(not secondFloorEnabled_)
-            end
-        end
+    for _, node in ipairs(roofCoverNodes_) do
+        node:SetEnabled(not secondFloorEnabled_)
     end
     if floor2Group_ ~= nil then
-        floor2Group_:SetDeepEnabled(secondFloorEnabled_ and not roofHidden_)
+        floor2Group_:SetDeepEnabled(secondFloorEnabled_)
     end
 end
 
@@ -200,15 +189,82 @@ local function BuildNorthWall(root, mats, atlas)
 
 end
 
+--- 屋顶空调外机：减震底座 + 机组箱体 + 正面百叶 + 顶部圆形风扇罩
+---@param parent Node
+---@param prefix string
+---@param pos Vector3 机组落点（y 为屋面高度）
+---@param mats GameMaterials
+---@param track? Node[]
+local function BuildRoofACUnit(parent, prefix, pos, mats, track)
+    local roofY = pos.y
+
+    ---@param name string
+    ---@param size Vector3
+    ---@param material Material
+    ---@param position Vector3
+    ---@param castShadows? boolean
+    ---@return Node
+    local function Box(name, size, material, position, castShadows)
+        local node = U.Box(parent, prefix .. name, size, material, position, nil, castShadows)
+        node:AddTag("NoStaticMerge")
+        if track ~= nil then
+            track[#track + 1] = node
+        end
+        return node
+    end
+
+    ---@param name string
+    ---@param radius number
+    ---@param height number
+    ---@param material Material
+    ---@param position Vector3
+    ---@param castShadows boolean
+    ---@return Node
+    local function Cyl(name, radius, height, material, position, castShadows)
+        local node = parent:CreateChild(prefix .. name)
+        node:AddTag("NoStaticMerge")
+        node.position = position
+        local model = node:CreateComponent("StaticModel")
+        model.model = CylinderGeometry(radius, radius, height, 20):ToModel()
+        model.material = material
+        model.castShadows = castShadows
+        if track ~= nil then
+            track[#track + 1] = node
+        end
+        return node
+    end
+
+    -- 减震底座
+    Box("Base", Vector3(1.72, 0.12, 1.32), mats.darkSteel, Vector3(pos.x, roofY + 0.06, pos.z))
+    -- 机组主体（外壳）与顶部 / 底部压边
+    Box("Unit", Vector3(1.5, 0.82, 1.1), mats.wallGrey, Vector3(pos.x, roofY + 0.53, pos.z))
+    Box("TopRim", Vector3(1.6, 0.07, 1.2), mats.steelDark, Vector3(pos.x, roofY + 0.97, pos.z))
+    Box("BottomRim", Vector3(1.58, 0.06, 1.18), mats.steelDark, Vector3(pos.x, roofY + 0.15, pos.z))
+    -- 正面百叶格栅（朝 +Z 店外方向）
+    for i = 0, 4 do
+        Box("Louver" .. i, Vector3(1.28, 0.06, 0.04), mats.darkSteel,
+            Vector3(pos.x, roofY + 0.27 + i * 0.135, pos.z + 0.56), false)
+    end
+    -- 侧面检修板
+    Box("Panel", Vector3(0.04, 0.58, 0.78), mats.steelDark, Vector3(pos.x + 0.77, roofY + 0.53, pos.z), false)
+    -- 顶部圆形风扇罩：外圈圆盘（带深色扇叶内芯）+ 中心轴帽
+    Cyl("FanDisc", 0.36, 0.05, mats.steelDark, Vector3(pos.x - 0.2, roofY + 1.02, pos.z), false)
+    Cyl("FanBlades", 0.28, 0.06, mats.darkSteel, Vector3(pos.x - 0.2, roofY + 1.05, pos.z), false)
+    Cyl("FanHub", 0.08, 0.09, mats.steel, Vector3(pos.x - 0.2, roofY + 1.08, pos.z), false)
+    -- 顶部格栅筋（三根横条）
+    for k = -1, 1 do
+        Box("FanBar" .. k, Vector3(0.62, 0.02, 0.04), mats.steelDark,
+            Vector3(pos.x - 0.2, roofY + 1.06, pos.z + k * 0.18), false)
+    end
+end
+
 --- 平屋顶、吊顶、灯带、屋顶设备
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildRoof(root, mats)
-    -- 首页俯视图会整组隐藏屋顶（含吊顶、灯带、空调外机），
-    -- 所以单独挂一个 RoofGroup 并禁止静态合批，隐藏才生效
+    -- 屋顶设备单独挂在 RoofGroup 下并禁止静态合批，方便整组显隐
     local roof = U.Pivot(root, "RoofGroup", Vector3(0, 0, 0))
     roof:AddTag("NoStaticMerge")
-    roofGroup_ = roof
 
     ---@param name string
     ---@param size Vector3
@@ -231,13 +287,10 @@ local function BuildRoof(root, mats)
     roofCoverNodes_[#roofCoverNodes_ + 1] = RB("ParapetW", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(-12.55, 4.7, 0))
     roofCoverNodes_[#roofCoverNodes_ + 1] = RB("ParapetE", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(12.55, 4.7, 0))
 
-    -- 屋顶空调外机
-    for _, p in ipairs({ Vector3(-6, 5.0, -2.0), Vector3(6, 5.0, 3.0) }) do
-        roofCoverNodes_[#roofCoverNodes_ + 1] = RB("ACUnit", Vector3(1.4, 0.8, 1.0), mats.wallGrey, p)
-        local fan = RB("ACFan", Vector3(0.7, 0.05, 0.7), mats.steelDark,
-            Vector3(p.x, p.y + 0.42, p.z))
-        fan:Rotate(Quaternion(90, Vector3.RIGHT))
-        roofCoverNodes_[#roofCoverNodes_ + 1] = fan
+    -- 屋顶空调外机（放在平屋顶上表面）
+    local roofTop = 4.43 + 0.15
+    for i, p in ipairs({ Vector3(-6.0, roofTop, -2.0), Vector3(6.0, roofTop, 3.0) }) do
+        BuildRoofACUnit(roof, "AC" .. i .. "_", p, mats, roofCoverNodes_)
     end
 
     -- 大厅线性灯带
@@ -442,9 +495,7 @@ end
 function Room.Build(root, mats, atlas)
     autoDoors_ = {}
     floor2Group_ = nil
-    roofGroup_ = nil
     roofCoverNodes_ = {}
-    roofHidden_ = false
     secondFloorEnabled_ = false
     U.Box(root, "Floor", Vector3(24.6, 0.2, 16.6), mats.floor, Vector3(0, -0.1, 0))
 
@@ -462,13 +513,6 @@ end
 ---@param enabled boolean
 function Room.SetSecondFloor(enabled)
     secondFloorEnabled_ = enabled == true
-    ApplyRoofState()
-end
-
---- 俯视浏览时隐藏屋顶与二层（露出店内布局）
----@param hidden boolean
-function Room.SetRoofHidden(hidden)
-    roofHidden_ = hidden == true
     ApplyRoofState()
 end
 

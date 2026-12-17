@@ -1,4 +1,4 @@
--- 房子自由俯视浏览：切到店铺上方俯视，隐藏屋顶露出室内，可自由平移 / 旋转 / 缩放
+-- 房子自由俯视浏览：切到店铺上方俯视看整栋带屋顶的小楼与屋顶空调外机，可自由平移 / 旋转 / 缩放
 local UI = require("urhox-libs/UI")
 local PixelUI = require("Game.PixelUI")
 

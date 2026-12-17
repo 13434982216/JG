@@ -2194,7 +2194,6 @@ function CreateUI()
             if TreeGarden.IsActive() then
                 TreeGarden.Exit()
             end
-            Restaurant.SetRoofHidden(true)
             BrowseView.AttachCamera(cameraNode_, yaw_, pitch_)
             SyncHomeViewUI(true)
             if cookButtonWidget_ ~= nil then
@@ -2229,7 +2228,6 @@ function CreateUI()
                 sellHintBar_:SetVisible(false)
             end
         else
-            Restaurant.SetRoofHidden(false)
             local savedPos, savedYaw, savedPitch = BrowseView.DetachCamera(cameraNode_)
             if savedPos ~= nil then
                 yaw_ = savedYaw
