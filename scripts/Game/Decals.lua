@@ -402,6 +402,124 @@ function Decals.Create()
     return atlas
 end
 
+--- 店外专用小图集：外墙彩绘 LOGO、门口菜单立牌、员工通道门牌、营业霓虹
+---@return DecalAtlas
+function Decals.CreateExterior()
+    local atlas = DecalAtlas.new({ size = 1024 })
+
+    -- 东墙彩绘 LOGO（透明底，贴在白墙上）
+    atlas:Add("ext_logo", 720, 260, function(vg, w, h)
+        DecalAtlas.Text(vg, "清馨", w * 0.30, 108, {
+            size = 150, spacing = 10, color = nvgRGBA(28, 32, 40, 255),
+        })
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, w * 0.54, 44, 8, 128, 4)
+        nvgFillColor(vg, nvgRGBA(232, 160, 36, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "快餐店", w * 0.60, 84, {
+            size = 62, spacing = 8, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(232, 160, 36, 255),
+        })
+        DecalAtlas.Text(vg, "FAST  FOOD  ·  SINCE  2026", w * 0.60, 146, {
+            size = 26, spacing = 5, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(44, 48, 56, 255),
+        })
+        nvgBeginPath(vg)
+        nvgRect(vg, w * 0.06, 216, w * 0.88, 8)
+        nvgFillColor(vg, nvgRGBA(28, 32, 40, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, w * 0.06, 236, w * 0.44, 6)
+        nvgFillColor(vg, nvgRGBA(232, 160, 36, 255))
+        nvgFill(vg)
+    end)
+
+    -- 门口菜单立牌海报
+    atlas:Add("ext_board", 384, 520, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 0, 0, w, h, 18)
+        nvgFillColor(vg, nvgRGBA(22, 25, 32, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 14, 14, w - 28, h - 28, 12)
+        nvgStrokeColor(vg, nvgRGBA(232, 160, 36, 190))
+        nvgStrokeWidth(vg, 4)
+        nvgStroke(vg)
+
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, 104)
+        nvgFillColor(vg, nvgRGBA(232, 160, 36, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "今日推荐", w / 2, 44, {
+            size = 50, spacing = 6, color = nvgRGBA(24, 26, 32, 255),
+        })
+        DecalAtlas.Text(vg, "TODAY'S  SPECIAL", w / 2, 84, {
+            size = 18, spacing = 4, color = nvgRGBA(46, 40, 26, 255),
+        })
+
+        local items = {
+            { "招牌牛肉饭", "22" },
+            { "番茄滑蛋饭", "18" },
+            { "手打牛肉丸", "20" },
+            { "老卤猪脚饭", "24" },
+            { "例汤 / 饮品", "6" },
+        }
+        for i, item in ipairs(items) do
+            local y = 160 + (i - 1) * 62
+            DecalAtlas.Text(vg, item[1], 34, y, {
+                size = 30, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(240, 238, 230, 255),
+            })
+            DecalAtlas.Text(vg, "¥" .. item[2], w - 34, y, {
+                size = 34, align = NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, color = nvgRGBA(240, 170, 48, 255),
+            })
+            nvgBeginPath(vg)
+            nvgRect(vg, 34, y + 28, w - 68, 2)
+            nvgFillColor(vg, nvgRGBA(70, 76, 88, 200))
+            nvgFill(vg)
+        end
+
+        DecalAtlas.Text(vg, "现点现做 · 清馨快餐店", w / 2, h - 38, {
+            size = 20, spacing = 2, color = nvgRGBA(170, 176, 188, 255),
+        })
+    end)
+
+    -- 员工通道门牌
+    atlas:Add("ext_staff", 400, 120, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 0, 0, w, h, 10)
+        nvgFillColor(vg, nvgRGBA(24, 27, 34, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 6, 6, w - 12, h - 12, 6)
+        nvgStrokeColor(vg, nvgRGBA(232, 160, 36, 220))
+        nvgStrokeWidth(vg, 3)
+        nvgStroke(vg)
+        DecalAtlas.Text(vg, "员工通道", w / 2, 48, {
+            size = 44, spacing = 6, color = nvgRGBA(244, 242, 236, 255),
+        })
+        DecalAtlas.Text(vg, "STAFF  ONLY", w / 2, 90, {
+            size = 20, spacing = 5, color = nvgRGBA(232, 168, 52, 255),
+        })
+    end)
+
+    -- 小号营业霓虹（侧门/橱窗用）
+    atlas:Add("ext_neon", 256, 128, function(vg, w, h)
+        for i = 0, 3 do
+            local size = 62 - i * 4
+            local alpha = (i == 3) and 255 or (60 + i * 50)
+            DecalAtlas.Text(vg, "OPEN", w / 2, h / 2, {
+                size = size, spacing = 8, color = nvgRGBA(255, 96, 74, alpha),
+            })
+        end
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 14, 14, w - 28, h - 28, 16)
+        nvgStrokeColor(vg, nvgRGBA(255, 96, 74, 200))
+        nvgStrokeWidth(vg, 4)
+        nvgStroke(vg)
+    end)
+
+    atlas:Bake()
+    return atlas
+end
+
 --- 把贴花贴到某个面上。normal 指向贴花正面朝外的方向。
 ---@param parent Node
 ---@param atlas DecalAtlas

@@ -509,6 +509,12 @@ function Room.Build(root, mats, atlas)
     BuildExterior(root, mats)
 end
 
+--- 注册随一层屋顶一起显隐的附加装饰节点（加建二层后一层屋顶让位时一起收起）
+---@param node Node
+function Room.AddRoofCover(node)
+    roofCoverNodes_[#roofCoverNodes_ + 1] = node
+end
+
 --- 是否显示二层加建（装修买下「加建二层」后开启）
 ---@param enabled boolean
 function Room.SetSecondFloor(enabled)
