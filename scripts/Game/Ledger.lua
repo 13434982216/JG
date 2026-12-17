@@ -181,10 +181,10 @@ Ledger.DECOR = {
 ---@field icon string
 ---@field price integer 每棵树苗价格
 ---@field max integer 广场最多同时种几棵
----@field comfort integer 每棵增加的舒适度
 ---@field stock integer 账本里未种下的树苗库存
 ---@field planted integer 已种在广场上的数量
 
+-- 树只作店门口装饰，不参与舒适度 / 店铺评级
 ---@type TreeDef[]
 Ledger.TREES = {
     {
@@ -194,7 +194,6 @@ Ledger.TREES = {
         icon = "image/pixel_icon_willow.png",
         price = 90,
         max = 6,
-        comfort = 6,
         stock = 0,
         planted = 0,
     },
@@ -205,7 +204,6 @@ Ledger.TREES = {
         icon = "image/pixel_icon_sakura.png",
         price = 120,
         max = 6,
-        comfort = 8,
         stock = 0,
         planted = 0,
     },
@@ -339,15 +337,12 @@ function Ledger.GetOwned(key)
     return item ~= nil and item.owned or 0
 end
 
---- 店铺总舒适度
+--- 店铺总舒适度（只算室内装修件，树木纯装饰不计入）
 ---@return integer
 function Ledger.TotalComfort()
     local total = 0
     for _, item in ipairs(Ledger.DECOR) do
         total = total + item.comfort * item.owned
-    end
-    for _, tree in ipairs(Ledger.TREES) do
-        total = total + tree.comfort * tree.planted
     end
     return total
 end
@@ -379,15 +374,12 @@ function Ledger.NextRatingComfort()
     return nil
 end
 
---- 已布置的装修件总件数
+--- 已布置的装修件总件数（树木纯装饰，不计入「已布置 N 件」）
 ---@return integer
 function Ledger.TotalOwned()
     local total = 0
     for _, item in ipairs(Ledger.DECOR) do
         total = total + item.owned
-    end
-    for _, tree in ipairs(Ledger.TREES) do
-        total = total + tree.planted
     end
     return total
 end

@@ -12,10 +12,15 @@ local Trees = {}
 ---@field z number
 ---@field node Node
 ---@field blockKey string
----@field baseScale number
+---@field baseScale number 成树时的随机基础缩放
+---@field targetScale number 当前形态的目标缩放
+---@field stage integer 生长阶段：1 树苗 / 2 小树 / 3 成树
+---@field stageSeconds number 当前阶段累计时间
 ---@field grow number 生长动画进度 0..1
+---@field growFrom number 生长动画起始缩放比例
 ---@field growing boolean
 ---@field moving boolean 是否正被拿起挪动
+---@field components StaticModel[]|nil 当前形态挂载的模型组件
 ---@field effect CascadeParticleSystemInstance|nil
 ---@field savedX number
 ---@field savedZ number
@@ -24,14 +29,29 @@ local Trees = {}
 ---@field name string
 ---@field trunkRadius number
 ---@field prop PropBuilderProp|nil
+---@field saplingProp PropBuilderProp|nil
 ---@field materials table<string, Material>|nil
 ---@field effect CascadeParticleSystem|nil
 ---@field effectMaterial string|nil
 
 ---@type table<string, TreeKindDef>
 local KINDS = {
-    willow = { name = "垂柳", trunkRadius = 0.34, prop = nil, materials = nil, effect = nil, effectMaterial = nil },
-    sakura = { name = "樱花树", trunkRadius = 0.32, prop = nil, materials = nil, effect = nil, effectMaterial = nil },
+    willow = { name = "垂柳", trunkRadius = 0.34, prop = nil, saplingProp = nil, materials = nil, effect = nil, effectMaterial = nil },
+    sakura = { name = "樱花树", trunkRadius = 0.32, prop = nil, saplingProp = nil, materials = nil, effect = nil, effectMaterial = nil },
+}
+
+-- 树木生长阶段：种下的是树苗，随游戏时间逐级长成小树、成树
+local STAGE_SAPLING = 1
+local STAGE_YOUNG = 2
+local STAGE_MATURE = 3
+local STAGE_MAX = STAGE_MATURE
+local STAGE_SECONDS = 60.0 -- 每成长一级所需时间（约一个游戏日）
+
+---@type table<integer, string>
+local STAGE_NAMES = {
+    [STAGE_SAPLING] = "树苗",
+    [STAGE_YOUNG] = "小树",
+    [STAGE_MATURE] = "成树",
 }
 
 ---@type Node|nil
@@ -46,6 +66,8 @@ local markerMat_
 local ghostNode_
 ---@type string|nil
 local ghostKind_
+---@type table<string, Node>
+local ghostNodes_ = {}
 
 ---@type TreeRecord[]
 local placed_ = {}
@@ -375,6 +397,75 @@ local function BuildSakuraProp()
     return b:Build()
 end
 
+--- 构建垂柳树苗：细嫩主干 + 顶端几片嫩叶
+---@return PropBuilderProp
+local function BuildWillowSaplingProp()
+    local b = PropBuilder.new()
+
+    -- 细主干，微微弯曲
+    local trunk = SampleBezier(
+        Vector3(0, 0.0, 0), Vector3(0.03, 0.35, 0.02),
+        Vector3(-0.04, 0.75, -0.02), Vector3(0.04, 1.12, 0.02), 4)
+    AddLimb(b, "bark", trunk, 0.055, 0.018, 7)
+    b:Add("bark", ConeGeometry(0.07, 0.14, 8, 1, false):Translate(0, 0.07, 0))
+
+    -- 顶部几片嫩叶（柔和下垂的小叶片）
+    local rng = 20261217
+    local function Rand(minV, maxV)
+        rng = (rng * 1103515245 + 12345) % 2147483648
+        local t = rng / 2147483648
+        return minV + (maxV - minV) * t
+    end
+    local leafCount = 7
+    for i = 1, leafCount do
+        local a = (i / leafCount) * math.pi * 2.0 + Rand(-0.25, 0.25)
+        local r = Rand(0.10, 0.22)
+        local y = Rand(0.86, 1.12)
+        local w = Rand(0.42, 0.58)
+        local h = Rand(0.62, 0.86)
+        local yaw = math.deg(a + math.pi * 0.5) + Rand(-20, 20)
+        local tilt = Rand(-16, 26)
+        local rot = Quaternion(math.deg(tilt), Vector3.RIGHT) * Quaternion(math.deg(yaw), Vector3.UP)
+        local mat = (i % 3 == 0) and "leafDeep" or "leaf"
+        AddCard(b, mat, w, h, math.cos(a) * r, y, math.sin(a) * r, rot, 0.55, Rand(0.0, 0.4), (i % 2 == 0))
+    end
+
+    return b:Build()
+end
+
+--- 构建樱花树苗：细嫩主干 + 顶端几朵小花团
+---@return PropBuilderProp
+local function BuildSakuraSaplingProp()
+    local b = PropBuilder.new()
+
+    local trunk = SampleBezier(
+        Vector3(0, 0.0, 0), Vector3(-0.04, 0.34, 0.03),
+        Vector3(0.05, 0.72, -0.02), Vector3(0.0, 1.05, 0.01), 4)
+    AddLimb(b, "bark", trunk, 0.052, 0.018, 7)
+    b:Add("bark", ConeGeometry(0.065, 0.13, 8, 1, false):Translate(0, 0.065, 0))
+
+    local rng = 5201315
+    local function Rand(minV, maxV)
+        rng = (rng * 1103515245 + 12345) % 2147483648
+        local t = rng / 2147483648
+        return minV + (maxV - minV) * t
+    end
+    local flowerCount = 7
+    for i = 1, flowerCount do
+        local a = (i / flowerCount) * math.pi * 2.0 + Rand(-0.2, 0.2)
+        local r = Rand(0.06, 0.18)
+        local y = Rand(0.88, 1.1)
+        local size = Rand(0.36, 0.52)
+        local yaw = math.deg(a) + Rand(-30, 30)
+        local tilt = Rand(-30, 30)
+        local rot = Quaternion(math.deg(tilt), Vector3.RIGHT) * Quaternion(math.deg(yaw), Vector3.UP)
+        local mat = (i % 3 == 0) and "bloomDeep" or "bloom"
+        AddCard(b, mat, size, size, math.cos(a) * r, y, math.sin(a) * r, rot, 1.0, 0.0, false)
+    end
+
+    return b:Build()
+end
+
 --- 加载树木材质
 ---@return table<string, Material>|nil
 local function LoadMaterials()
@@ -411,9 +502,11 @@ function Trees.Init(scene)
     local mats = LoadMaterials()
     if mats ~= nil then
         KINDS.willow.prop = BuildWillowProp()
+        KINDS.willow.saplingProp = BuildWillowSaplingProp()
         KINDS.willow.materials = { bark = mats.bark, leaf = mats.leaf, leafDeep = mats.leafDeep }
 
         KINDS.sakura.prop = BuildSakuraProp()
+        KINDS.sakura.saplingProp = BuildSakuraSaplingProp()
         KINDS.sakura.materials = {
             bark = mats.bark,
             bloom = mats.bloom,
@@ -442,32 +535,79 @@ function Trees.Init(scene)
     print("[清馨] 可种植树木系统已初始化")
 end
 
+--- 取某一生长阶段的模型资产：树苗用树苗模型，小树和成树共写成树模型
+---@param kind string
+---@param stage integer
+---@return PropBuilderProp|nil
+---@return table<string, Material>|nil
+local function StageProp(kind, stage)
+    local def = KINDS[kind]
+    if def == nil then
+        return nil, nil
+    end
+    if stage <= STAGE_SAPLING and def.saplingProp ~= nil then
+        return def.saplingProp, def.materials
+    end
+    return def.prop, def.materials
+end
+
+--- 把节点切换成某个生长阶段对应的模型
+---@param node Node
+---@param rec TreeRecord
+---@param stage integer
+local function ApplyStageModel(node, rec, stage)
+    local prop, materials = StageProp(rec.kind, stage)
+    if prop == nil or materials == nil then
+        return
+    end
+    if rec.components ~= nil then
+        for _, component in ipairs(rec.components) do
+            node:RemoveComponent(component)
+        end
+    end
+    rec.components = PropBuilder.Attach(node, prop, materials)
+end
+
+--- 树在当前形态下的基础缩放：树苗模型自身小，小树用成树模型缩到约 0.45 倍，成树按随机基础缩放
+---@param rec TreeRecord
+---@param stage integer
+---@return number
+local function StageScale(rec, stage)
+    if stage >= STAGE_MATURE then
+        return rec.baseScale
+    end
+    if stage == STAGE_YOUNG then
+        return 0.45 * rec.baseScale
+    end
+    return 1.0
+end
+
 --- 创建一个树节点（共享模型实例化）
 ---@param kind string
 ---@param x number
 ---@param z number
----@param scale number
+---@param stage integer
 ---@param yawDeg number
 ---@return Node|nil
-local function MakeTreeNode(kind, x, z, scale, yawDeg)
-    local def = KINDS[kind]
-    if def == nil or def.prop == nil or def.materials == nil then
-        return nil
+---@return StaticModel[]|nil
+local function MakeTreeNode(kind, x, z, stage, yawDeg)
+    local prop, materials = StageProp(kind, stage)
+    if prop == nil or materials == nil then
+        return nil, nil
     end
     local treeRoot = root_
     if treeRoot == nil then
-        return nil
+        return nil, nil
     end
     local node = treeRoot:CreateChild(kind == "willow" and "WillowTree" or "SakuraTree")
     node.position = Vector3(x, 0, z)
     node.rotation = Quaternion(yawDeg, Vector3.UP)
-    node.scale = Vector3(scale, scale, scale)
     node:AddTag("NoStaticMerge")
-    PropBuilder.Attach(node, def.prop, def.materials)
-    return node
+    local components = PropBuilder.Attach(node, prop, materials)
+    return node, components
 end
 
---- 生成一棵已种下的树
+--- 生成一棵已种下的树（从树苗开始，随天数长成小树、成树）
 ---@param kind string
 ---@param x number
 ---@param z number
@@ -481,7 +621,8 @@ function Trees.Spawn(kind, x, z, growIn)
     end
     local scale = 0.94 + math.random() * 0.16
     local yaw = math.random() * 360.0
-    local node = MakeTreeNode(kind, x, z, scale, yaw)
+    local stage = STAGE_SAPLING
+    local node, components = MakeTreeNode(kind, x, z, stage, yaw)
     if node == nil then
         return nil
     end
@@ -495,27 +636,82 @@ function Trees.Spawn(kind, x, z, growIn)
         node = node,
         blockKey = "tree_" .. tostring(nextId_),
         baseScale = scale,
+        targetScale = 1.0,
+        stage = stage,
+        stageSeconds = 0.0,
         grow = growIn and 0.0 or 1.0,
+        growFrom = growIn and 0.12 or 1.0,
         growing = growIn == true,
         moving = false,
+        components = components,
         effect = nil,
         savedX = x,
         savedZ = z,
     }
+    rec.targetScale = StageScale(rec, stage)
     if growIn then
         node.scale = Vector3(scale * 0.12, scale * 0.12, scale * 0.12)
+    else
+        node.scale = Vector3(rec.targetScale, rec.targetScale, rec.targetScale)
     end
     placed_[#placed_ + 1] = rec
     Trees.UpdateBlock(rec)
 
-    -- 飘落特效：挂在树节点下（只对樱花/柳叶）
-    if def.effect ~= nil then
-        local inst = CascadeParticle.SpawnEmitterAttached(def.effect, node, Vector3.ZERO, Quaternion(), Vector3.ONE,
-            true, CASCADE_POOL_NONE, true)
-        rec.effect = inst
-    end
-    print(string.format("[清馨] 种下%s #%d（%.1f, %.1f）", def.name, rec.id, x, z))
+    -- 飘落特效：树苗阶段先不挂，长成成树后再挂（只对樱花/柳叶）
+    print(string.format("[清馨] 种下%s苗 #%d（%.1f, %.1f）", def.name, rec.id, x, z))
     return rec
+end
+
+--- 当前形态的显示名（树苗 / 小树 / 成树）
+---@param rec TreeRecord
+---@return string
+function Trees.GetStageName(rec)
+    if rec == nil then
+        return ""
+    end
+    return STAGE_NAMES[rec.stage] or ""
+end
+
+--- 当前形态
+---@param rec TreeRecord
+---@return integer
+function Trees.GetStage(rec)
+    return rec ~= nil and rec.stage or 0
+end
+
+--- 成树后挂上飘落特效
+---@param rec TreeRecord
+local function AttachEffect(rec)
+    if rec.effect ~= nil then
+        return
+    end
+    local def = KINDS[rec.kind]
+    if def == nil or def.effect == nil then
+        return
+    end
+    local inst = CascadeParticle.SpawnEmitterAttached(def.effect, rec.node, Vector3.ZERO, Quaternion(), Vector3.ONE,
+        true, CASCADE_POOL_NONE, true)
+    rec.effect = inst
+end
+
+--- 切换生长阶段：树苗 -> 小树 -> 成树
+---@param rec TreeRecord
+---@param stage integer
+local function SetStage(rec, stage)
+    if rec == nil or stage == rec.stage then
+        return
+    end
+    rec.stage = stage
+    ApplyStageModel(rec.node, rec, stage)
+    rec.targetScale = StageScale(rec, stage)
+    rec.grow = 0.0
+    rec.growFrom = 0.3
+    rec.growing = true
+    Trees.UpdateBlock(rec)
+    if stage >= STAGE_MATURE then
+        AttachEffect(rec)
+    end
+    print(string.format("[清馨] %s #%d 长成了%s", KINDS[rec.kind].name, rec.id, STAGE_NAMES[stage] or ""))
 end
 
 --- 同步一棵树的树干碰撞块
@@ -527,6 +723,9 @@ function Trees.UpdateBlock(rec)
     end
     local def = KINDS[rec.kind]
     local r = (def ~= nil and def.trunkRadius or 0.32) * rec.baseScale
+    if rec.stage < STAGE_MATURE then
+        r = 0.12
+    end
     Collision.UpsertBlock(rec.blockKey, rec.x - r, rec.x + r, rec.z - r, rec.z + r)
 end
 
@@ -680,7 +879,28 @@ function Trees.FinishMove(rec, x, z)
     print(string.format("[清馨] %s #%d 已挪到（%.1f, %.1f）", KINDS[rec.kind].name, rec.id, x, z))
 end
 
---- 刷新种植鬼影（预览）
+--- 取或创建某树种的预览鬼影节点（按树种缓存，多种几棵不重复建）
+---@param kind string
+---@return Node|nil
+local function EnsureGhostNode(kind)
+    local cached = ghostNodes_[kind]
+    if cached ~= nil then
+        return cached
+    end
+    local def = KINDS[kind]
+    local prop = def ~= nil and def.saplingProp or nil
+    local materials = def ~= nil and def.materials or nil
+    local gRoot = ghostRoot_
+    if prop == nil or materials == nil or gRoot == nil then
+        return nil
+    end
+    local created = gRoot:CreateChild("TreeGhost_" .. kind)
+    PropBuilder.Attach(created, prop, materials)
+    ghostNodes_[kind] = created
+    return created
+end
+
+--- 刷新种植鬼影（预览）：种下的是树苗，预览也用树苗模型
 ---@param kind string|nil
 ---@param x number
 ---@param z number
@@ -688,6 +908,9 @@ end
 ---@param valid boolean
 function Trees.SetGhost(kind, x, z, visible, valid)
     if kind == nil or not visible then
+        for _, node in pairs(ghostNodes_) do
+            node:SetDeepEnabled(false)
+        end
         if ghostNode_ ~= nil then
             ghostNode_:SetDeepEnabled(false)
         end
@@ -696,30 +919,18 @@ function Trees.SetGhost(kind, x, z, visible, valid)
         end
         return
     end
-    if ghostKind_ ~= kind then
-        -- 换树种：重建鬼影节点
-        if ghostNode_ ~= nil then
-            local parent = ghostNode_.parent
-            if parent ~= nil then
-                parent:RemoveChild(ghostNode_)
-            end
-            ghostNode_ = nil
-        end
-        local def = KINDS[kind]
-        local gRoot = ghostRoot_
-        if def ~= nil and def.prop ~= nil and def.materials ~= nil and gRoot ~= nil then
-            local created = gRoot:CreateChild("TreeGhost")
-            PropBuilder.Attach(created, def.prop, def.materials)
-            created:SetDeepEnabled(true)
-            ghostNode_ = created
-            ghostKind_ = kind
+    for otherKind, node in pairs(ghostNodes_) do
+        if otherKind ~= kind then
+            node:SetDeepEnabled(false)
         end
     end
-    if ghostNode_ ~= nil then
-        ghostNode_:SetDeepEnabled(true)
-        local s = 0.94
-        ghostNode_.position = Vector3(x, 0, z)
-        ghostNode_.scale = Vector3(s, s, s)
+    local node = EnsureGhostNode(kind)
+    if node ~= nil then
+        node:SetDeepEnabled(true)
+        node.position = Vector3(x, 0, z)
+        node.scale = Vector3(1, 1, 1)
+        ghostNode_ = node
+        ghostKind_ = kind
     end
     if markerNode_ ~= nil and markerMat_ ~= nil then
         markerNode_:SetDeepEnabled(true)
@@ -739,10 +950,18 @@ function Trees.HideGhost()
     Trees.SetGhost(nil, 0, 0, false, false)
 end
 
---- 每帧推进生长动画
+--- 每帧推进生长动画与成长阶段
 ---@param dt number
 function Trees.Update(dt)
     for _, rec in ipairs(placed_) do
+        -- 树苗 -> 小树 -> 成树：每过一个游戏日左右长一级（被拿起挪动时暂停计时）
+        if rec.stage < STAGE_MAX and not rec.moving then
+            rec.stageSeconds = rec.stageSeconds + dt
+            if rec.stageSeconds >= STAGE_SECONDS then
+                rec.stageSeconds = rec.stageSeconds - STAGE_SECONDS
+                SetStage(rec, rec.stage + 1)
+            end
+        end
         if rec.growing then
             rec.grow = math.min(1.0, rec.grow + dt / 0.55)
             local t = rec.grow
@@ -751,11 +970,12 @@ function Trees.Update(dt)
             local c3 = c1 + 1.0
             local u = t - 1.0
             local e = 1.0 + c3 * u * u * u + c1 * u * u
-            local s = rec.baseScale * (0.12 + 0.88 * e)
+            local s = rec.targetScale * (rec.growFrom + (1.0 - rec.growFrom) * e)
             rec.node.scale = Vector3(s, s, s)
             if rec.grow >= 1.0 then
                 rec.growing = false
-                rec.node.scale = Vector3(rec.baseScale, rec.baseScale, rec.baseScale)
+                s = rec.targetScale
+                rec.node.scale = Vector3(s, s, s)
             end
         end
     end
@@ -775,6 +995,7 @@ function Trees.Remove(rec)
         end
     end
     if rec.effect ~= nil then
+        rec.effect:SetEnabled(false)
         rec.effect = nil
     end
     if rec.node ~= nil then
@@ -783,7 +1004,9 @@ function Trees.Remove(rec)
         if parent ~= nil then
             parent:RemoveChild(rec.node)
         end
+        rec.node = nil
     end
+    rec.components = nil
 end
 
 --- 树种显示名

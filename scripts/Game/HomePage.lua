@@ -871,7 +871,7 @@ local function BuyTreeSapling(item)
         opts_.onTreeChange(item.key, item.stock)
     end
     HomePage.Refresh()
-    HomePage.Toast(string.format("买下了一棵「%s」树苗，去店门口种下吧", item.name), "success")
+    HomePage.Toast(string.format("买下了一棵「%s」树苗，点右上角「种树」去店门口种下吧", item.name), "success")
 end
 
 ---@param item TreeDef
@@ -918,7 +918,7 @@ local function BuildTreeCard(item)
                 children = {
                     Txt(item.name, nameSize, P.text),
                     Txt(item.desc, descSize, P.dim, { maxLines = 1 }),
-                    Txt(string.format("舒适度 +%d / 棵", item.comfort), compact_ and 9 or 10, P.amber),
+                    Txt("门口装饰 · 纯装饰不加舒适度", compact_ and 9 or 10, P.amber),
                 },
             },
             UI.Panel {
@@ -949,7 +949,7 @@ local function BuildDecorPage()
         children = {
             UI.Panel { width = 4, height = compact_ and 12 or 14, backgroundColor = P.amber },
             Txt("门口种树", compact_ and 11 or 13, P.text),
-            Txt("买树苗后在店门口自由选位置种下，可随时挪动", compact_ and 8 or 9, P.dim),
+            Txt("纯装饰：买树苗后在店门口自由选位置种下，可随时挪动", compact_ and 8 or 9, P.dim),
         },
     }
     for _, tree in ipairs(Ledger.TREES) do

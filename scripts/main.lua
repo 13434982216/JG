@@ -563,6 +563,10 @@ function Start()
     SubscribeToEvent("MouseButtonDown", "HandleTreeMouseDown")
     SubscribeToEvent("MouseButtonUp", "HandleTreeMouseUp")
     SubscribeToEvent("MouseMove", "HandleTreeMouseMove")
+    -- 手机触屏：单独订阅了 TouchBegin 后触屏只走触摸处理函数，种树摆位要同时接上
+    SubscribeToEvent("TouchBegin", "HandleTreeTouchBegin")
+    SubscribeToEvent("TouchMove", "HandleTreeTouchMove")
+    SubscribeToEvent("TouchEnd", "HandleTreeTouchEnd")
 
     print("=== 清馨快餐店（雨夜）场景已加载 ===")
 end
@@ -2143,11 +2147,21 @@ function CreateUI()
 
     -- 店门口种树：右上角入口 + 底部摆位面板
     TreeGarden.Build(uiRoot, scene_, cameraNode_, function(active)
-        -- 种树模式打开时，先收起其他操作弹窗/列表，并暂停相机拖动由 HandleCamera 判断
+        local PlantView = require("Game.PlantView")
+        -- 种树模式打开时，先收起其他操作弹窗/列表，并切到店门口广场俯视
         if active then
             CloseDishList()
             if sellPanelOpen_ then
                 CloseSellPanel()
+            end
+            PlantView.Enter(cameraNode_, scene_, yaw_, pitch_)
+            lastPos_ = cameraNode_.position
+        else
+            local savedPos, savedYaw, savedPitch = PlantView.Exit(cameraNode_)
+            if savedPos ~= nil then
+                yaw_ = savedYaw
+                pitch_ = savedPitch
+                lastPos_ = savedPos
             end
         end
         -- 种树时触屏摇杆/视角区禁用，避免拖拽树时镜头跟着转
@@ -3012,8 +3026,8 @@ function HandleCamera(dt)
         UpdateFocusCamera(dt)
         return
     end
-    -- 种树摆位时：拖拽用于移动树的位置，镜头移动/转向先停住
-    if TreeGarden.IsPlacing() then
+    -- 种树模式（选树种 / 摆位）时镜头固定在广场俯视，不响应走动与转向
+    if TreeGarden.IsActive() then
         return
     end
     if input:GetMouseButtonDown(MOUSEB_RIGHT) then
@@ -3123,10 +3137,56 @@ function HandleTreeMouseMove(eventType, eventData)
     if not TreeGarden.IsPlacing() then
         return
     end
-    -- 触屏拖动时引擎的 MouseMove 也会带坐标；这里只做摆位预览
     local x = eventData["X"]:GetInt()
     local y = eventData["Y"]:GetInt()
     local dx = eventData["DX"]:GetInt()
     local dy = eventData["DY"]:GetInt()
     TreeGarden.OnPointerMove(x, y, dx, dy)
+end
+
+-- ===== 店门口种树：触屏事件（坐标与鼠标事件同为物理像素） =====
+---@param eventType string
+---@param eventData TouchBeginEventData
+function HandleTreeTouchBegin(eventType, eventData)
+    if HomePage.IsBlocking() or focusMode_ ~= nil or sellPanelOpen_ or dishListOpen_ then
+        return
+    end
+    local x = eventData["X"]:GetInt()
+    local y = eventData["Y"]:GetInt()
+    if TreePointerOverUI(x, y) then
+        return
+    end
+    if TreeGarden.OnPointerDown(x, y) then
+        return
+    end
+    if TreeGarden.IsActive() then
+        TreeGarden.OnClickAt(x, y)
+    end
+end
+
+---@param eventType string
+---@param eventData TouchMoveEventData
+function HandleTreeTouchMove(eventType, eventData)
+    if HomePage.IsBlocking() then
+        return
+    end
+    if not TreeGarden.IsPlacing() then
+        return
+    end
+    local x = eventData["X"]:GetInt()
+    local y = eventData["Y"]:GetInt()
+    local dx = eventData["DX"]:GetInt()
+    local dy = eventData["DY"]:GetInt()
+    TreeGarden.OnPointerMove(x, y, dx, dy)
+end
+
+---@param eventType string
+---@param eventData TouchEndEventData
+function HandleTreeTouchEnd(eventType, eventData)
+    if HomePage.IsBlocking() then
+        return
+    end
+    local x = eventData["X"]:GetInt()
+    local y = eventData["Y"]:GetInt()
+    TreeGarden.OnPointerUp(x, y)
 end

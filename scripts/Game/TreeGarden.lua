@@ -117,6 +117,38 @@ local function ScreenToGround(sx, sy)
     return x, z
 end
 
+--- 在允许区域内找一个合法落点（给默认预览位置兜底，避免开局就卡在「挡住进店通道」）
+---@param centerX number 期望靠近的 x
+---@param ignoreId? integer
+---@return number x
+---@return number z
+local function FindFallbackSpot(centerX, ignoreId)
+    local bestX, bestZ = 6.5, 11.5
+    local bestScore = math.huge
+    -- 沿可种植区域的三条带采样合法点，挑离期望 x 最近的一个
+    for _, rect in ipairs({
+        { minX = -10.2, maxX = 10.2, minZ = 10.7, maxZ = 13.2 },
+        { minX = -10.2, maxX = -4.6, minZ = 9.1, maxZ = 10.4 },
+        { minX = 4.6, maxX = 10.2, minZ = 9.1, maxZ = 10.4 },
+    }) do
+        for zi = 0, 4 do
+            local z = rect.minZ + (rect.maxZ - rect.minZ) * zi / 4
+            for xi = 0, 8 do
+                local x = rect.minX + (rect.maxX - rect.minX) * xi / 8
+                local ok = Trees.CheckSpot(x, z, ignoreId)
+                if ok then
+                    local d = math.abs(x - centerX) + math.abs(z - 11.5) * 0.2
+                    if d < bestScore then
+                        bestScore = d
+                        bestX, bestZ = x, z
+                    end
+                end
+            end
+        end
+    end
+    return bestX, bestZ
+end
+
 ---@param x number
 ---@param z number
 ---@param ignoreId? integer
@@ -125,10 +157,14 @@ local function UpdateGhost(x, z, ignoreId)
     ghostX_ = cx
     ghostZ_ = cz
     local ok, reason = Trees.CheckSpot(cx, cz, ignoreId)
-    -- 若贴边后被夹到不合理的位置（如通道内），提示原因
+    -- 若贴边后被夹到不合理的位置（如通道内 / 障碍物旁），提示原因
     ghostValid_ = ok
     ghostReason_ = reason
     Trees.SetGhost(placingKind_, cx, cz, true, ok)
+    -- 位置或合法性变了要立刻刷新底部面板：提示文字与「种下」按钮的可点状态
+    if RefreshUI_ ~= nil then
+        RefreshUI_()
+    end
 end
 
 --- 当前是否处于种树/摆位模式
@@ -201,18 +237,23 @@ function TreeGarden.BeginPlace(kind)
     placingKind_ = kind
     movingRec_ = nil
     dragArmed_ = true
-    -- 默认放在玩家正前方 / 店门口
-    local dx, dz = 0.0, 11.5
+    -- 默认预览：优先落在当前镜头正前方的店门口广场；落在通道/障碍上则就近找一个合法空位
+    local dx, dz = 6.5, 11.5
     if cameraNode_ ~= nil then
         local p = cameraNode_.position
-        local fx = p.x
-        local fz = p.z + 2.5
+        dx = p.x
+        local fz = p.z - 2.5
         if fz < 9.4 or fz > 13.4 then
             fz = 11.5
         end
-        dx, dz = fx, fz
+        dz = fz
     end
-    UpdateGhost(dx, dz, nil)
+    local cx, cz = Trees.ClampToPlacement(dx, dz)
+    local ok = Trees.CheckSpot(cx, cz, nil)
+    if not ok then
+        cx, cz = FindFallbackSpot(dx, nil)
+    end
+    UpdateGhost(cx, cz, nil)
     RefreshUI_()
     if onModeChange_ ~= nil then
         onModeChange_(true)
@@ -301,7 +342,7 @@ function TreeGarden.Confirm()
         end
         Ledger.MarkTreePlanted(kind)
         if UI.Toast ~= nil then
-            UI.Toast.SuccessGlobal(string.format("种下了一棵%s", Trees.GetName(kind)), 1.8)
+            UI.Toast.SuccessGlobal(string.format("种下了一棵%s苗，会慢慢长成%s", Trees.GetName(kind), Trees.GetName(kind)), 1.8)
         end
     end
     Trees.HideGhost()
@@ -660,9 +701,9 @@ function TreeGarden.Build(parentUI, scene, cameraNode, onModeChange)
         if hintLabel_ ~= nil then
             if mode_ == "choose" then
                 if #Trees.GetPlaced() > 0 then
-                    hintLabel_:SetText("选树苗去种；点院子里已种的树可以挪位置或收走")
+                    hintLabel_:SetText("选一株树苗去种；点院子里已种的树可以挪位置或收走")
                 else
-                    hintLabel_:SetText("选一棵树苗，拖到门口广场上你想种的位置再点「种下」")
+                    hintLabel_:SetText("选一株树苗，在门口广场上点/拖选位置，再点「种下」")
                 end
                 hintLabel_:SetStyle({ fontColor = P.text })
             elseif mode_ == "place" then
