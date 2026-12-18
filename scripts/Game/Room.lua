@@ -1,4 +1,5 @@
--- 建筑主体（现代快餐店）：玻璃幕墙、平屋顶、白色墙面、线性灯带
+-- 建筑主体（两层砖木街角酒馆）：暗红砖墙、深木梁柱、黑木框落地窗、
+-- 红色波纹雨棚、霓虹 444 招牌、二层木格窗与铁栏杆阳台、灰瓦坡顶
 local U = require("Game.Util")
 local Decals = require("Game.Decals")
 
@@ -17,14 +18,14 @@ local autoDoors_ = {}
 ---@type Vector3|nil
 local extraTrigger_ = nil
 
--- 二层加建（装修买下后显示）；屋顶盖板在加建后需要让位
+-- 二层露台雅座（装修买下后显示）；瓦顶盖板在启用后需要让位
 ---@type Node|nil
 local floor2Group_
 ---@type Node[]
 local roofCoverNodes_ = {}
 local secondFloorEnabled_ = false
 
---- 同步屋顶与二层显隐（加建二层后一层屋顶盖板让位给二层屋顶）
+--- 同步瓦顶与二层露台显隐
 local function ApplyRoofState()
     for _, node in ipairs(roofCoverNodes_) do
         node:SetEnabled(not secondFloorEnabled_)
@@ -37,8 +38,10 @@ end
 local HALF_X = 12.0
 local HALF_Z = 8.0
 local WALL_H = 4.2
+local F2_BASE = 4.42
+local F2_TOP = 7.8
 
---- 现代玻璃窗：玻璃 + 黑色金属边框 + 一根中挺
+--- 黑木框玻璃窗：木立框 + 上下横框 + 中挺 + 淡蓝玻璃
 ---@param parent Node
 ---@param name string
 ---@param width number
@@ -59,17 +62,18 @@ function Room.Window(parent, name, width, height, position, rotation, mats)
     glassModel.material = mats.glass
     glassModel.castShadows = false
 
-    local t = 0.06
-    local d = 0.1
-    U.Box(node, "FrameTop", Vector3(width, t, d), mats.blackMetal, Vector3(0, height / 2 - t / 2, 0))
-    U.Box(node, "FrameBottom", Vector3(width, t, d), mats.blackMetal, Vector3(0, -height / 2 + t / 2, 0))
-    U.Box(node, "FrameLeft", Vector3(t, height, d), mats.blackMetal, Vector3(-width / 2 + t / 2, 0, 0))
-    U.Box(node, "FrameRight", Vector3(t, height, d), mats.blackMetal, Vector3(width / 2 - t / 2, 0, 0))
-    U.Box(node, "FrameMullion", Vector3(0.04, height - 2 * t, 0.06), mats.blackMetal, Vector3(0, 0, 0))
+    local t = 0.09
+    local d = 0.12
+    U.Box(node, "FrameTop", Vector3(width, t, d), mats.timberDark, Vector3(0, height / 2 - t / 2, 0))
+    U.Box(node, "FrameBottom", Vector3(width, t, d), mats.timberDark, Vector3(0, -height / 2 + t / 2, 0))
+    U.Box(node, "FrameLeft", Vector3(t, height, d), mats.timberDark, Vector3(-width / 2 + t / 2, 0, 0))
+    U.Box(node, "FrameRight", Vector3(t, height, d), mats.timberDark, Vector3(width / 2 - t / 2, 0, 0))
+    U.Box(node, "FrameMullion", Vector3(0.07, height - 2 * t, 0.07), mats.timberDark, Vector3(0, 0, 0))
+    U.Box(node, "FrameCross", Vector3(width - 2 * t, 0.06, 0.07), mats.timberDark, Vector3(0, 0.15, 0))
     return node
 end
 
---- 一扇自动滑动玻璃门
+--- 一扇自动滑动黑木框玻璃门（门洞与感应逻辑沿用原坐标）
 ---@param root Node
 ---@param mats GameMaterials
 ---@param closedX number
@@ -80,16 +84,43 @@ local function BuildSlidingPanel(root, mats, closedX, dir, z)
     node:AddTag("NoStaticMerge")
     node.position = Vector3(closedX, 0, z + 0.06)
 
-    U.Box(node, "FrameTop", Vector3(1.95, 0.1, 0.08), mats.blackMetal, Vector3(0, 2.5, 0))
-    U.Box(node, "FrameBottom", Vector3(1.95, 0.12, 0.08), mats.blackMetal, Vector3(0, 0.06, 0))
-    U.Box(node, "FrameLeft", Vector3(0.08, 2.5, 0.08), mats.blackMetal, Vector3(-0.94, 1.25, 0))
-    U.Box(node, "FrameRight", Vector3(0.08, 2.5, 0.08), mats.blackMetal, Vector3(0.94, 1.25, 0))
-    U.Box(node, "Glass", Vector3(1.86, 2.34, 0.02), mats.glass, Vector3(0, 1.29, 0), nil, false)
+    U.Box(node, "FrameTop", Vector3(1.95, 0.12, 0.1), mats.timberDark, Vector3(0, 2.5, 0))
+    U.Box(node, "FrameBottom", Vector3(1.95, 0.12, 0.1), mats.timberDark, Vector3(0, 0.06, 0))
+    U.Box(node, "FrameLeft", Vector3(0.1, 2.5, 0.1), mats.timberDark, Vector3(-0.94, 1.25, 0))
+    U.Box(node, "FrameRight", Vector3(0.1, 2.5, 0.1), mats.timberDark, Vector3(0.94, 1.25, 0))
+    U.Box(node, "Glass", Vector3(1.82, 2.30, 0.02), mats.glass, Vector3(0, 1.29, 0), nil, false)
+    U.Box(node, "FrameCross", Vector3(1.82, 0.07, 0.07), mats.timberDark, Vector3(0, 1.75, 0))
 
     autoDoors_[#autoDoors_ + 1] = { node = node, closedX = closedX, dir = dir, current = 0.0 }
 end
 
---- 南立面：整面玻璃幕墙 + 自动滑动玻璃门 + 门头灯箱 + 雨棚
+--- 红色波纹金属雨棚（沿 X 方向一排起伏瓦棱）
+---@param root Node
+---@param mats GameMaterials
+---@param prefix string
+---@param cx number
+---@param cy number
+---@param cz number
+---@param width number
+---@param depth number
+local function BuildAwning(root, mats, prefix, cx, cy, cz, width, depth)
+    local base = U.Box(root, prefix .. "AwningBase", Vector3(width, 0.06, depth), mats.signPanel,
+        Vector3(cx, cy, cz), nil, false)
+    base:AddTag("NoStaticMerge")
+    -- 波纹棱：细分条带，交替明暗制造金属瓦楞感
+    local ribs = 26
+    local ribW = width / ribs
+    for i = 0, ribs - 1 do
+        local x = cx - width / 2 + ribW * (i + 0.5)
+        U.Box(root, prefix .. "AwningRib" .. i, Vector3(ribW * 0.86, 0.035, depth * 0.98),
+            (i % 2 == 0) and mats.signPanel or mats.brickWarm,
+            Vector3(x, cy + 0.05, cz), nil, false)
+    end
+    U.Box(root, prefix .. "AwningLip", Vector3(width, 0.11, 0.12), mats.neonRed,
+        Vector3(cx, cy - 0.02, cz + depth / 2), nil, false)
+end
+
+--- 南立面：暗红砖墙 + 黑木框落地玻璃 + 红色波纹雨棚 + 霓虹 444 招牌
 ---@param root Node
 ---@param mats GameMaterials
 ---@param atlas DecalAtlas
@@ -97,263 +128,116 @@ end
 local function BuildSouthWall(root, mats, atlas, extAtlas)
     local z = HALF_Z
 
-    -- 落地黑色踢脚（门洞处断开）
-    U.Box(root, "StoreBaseL", Vector3(10, 0.18, 0.34), mats.blackMetal, Vector3(-7, 0.09, z + 0.04))
-    U.Box(root, "StoreBaseR", Vector3(10, 0.18, 0.34), mats.blackMetal, Vector3(7, 0.09, z + 0.04))
+    -- 一层砖砌墙垛与腰线（中间 4 米留门洞）
+    U.Box(root, "SouthPierL", Vector3(0.8, WALL_H, 0.42), mats.brickDark, Vector3(-11.6, WALL_H / 2, z))
+    U.Box(root, "SouthPierR", Vector3(0.8, WALL_H, 0.42), mats.brickDark, Vector3(11.6, WALL_H / 2, z))
+    U.Box(root, "SouthBase", Vector3(24.4, 0.42, 0.5), mats.brickWarm, Vector3(0, 0.21, z + 0.04))
+    U.Box(root, "SouthStringCourse", Vector3(24.4, 0.20, 0.52), mats.timberDark,
+        Vector3(0, F2_BASE - 0.10, z + 0.04))
 
-    -- 两端墙垛
-    U.Box(root, "SouthPierL", Vector3(0.6, WALL_H, 0.36), mats.wallWhite, Vector3(-11.7, WALL_H / 2, z))
-    U.Box(root, "SouthPierR", Vector3(0.6, WALL_H, 0.36), mats.wallWhite, Vector3(11.7, WALL_H / 2, z))
-
-    -- 幕墙竖挺与玻璃（中间留出 4m 宽入口）
+    -- 黑木框落地玻璃门面：竖向木立框分隔
     ---@type number[]
-    local mullions = { -11.5, -9.5, -7.5, -5.5, -3.5, -2.0, 2.0, 3.5, 5.5, 7.5, 9.5, 11.5 }
-    for _, x in ipairs(mullions) do
-        U.Box(root, "Mullion" .. tostring(math.floor(x * 10)), Vector3(0.09, 3.62, 0.16), mats.blackMetal,
-            Vector3(x, 2.0, z + 0.02))
+    local mullions = { -11.2, -9.2, -7.2, -5.2, -3.2, -2.0, 2.0, 3.2, 5.2, 7.2, 9.2, 11.2 }
+    for i, x in ipairs(mullions) do
+        U.Box(root, "TimberMullion" .. i, Vector3(0.14, 3.55, 0.18), mats.timberDark,
+            Vector3(x, 1.98, z + 0.02))
     end
     for i = 1, #mullions - 1 do
         local a = mullions[i] or 0
         local b = mullions[i + 1] or 0
-        -- 中间大门洞口（-2 ~ 2）只留自动门，不补固定玻璃
         if not (a >= -2.0 and b <= 2.0) then
-            local width = b - a - 0.12
-            U.Box(root, "StoreGlass" .. tostring(i), Vector3(width, 3.6, 0.02), mats.glass,
-                Vector3((a + b) / 2, 2.0, z + 0.02), nil, false)
+            local width = b - a - 0.16
+            Room.Window(root, "StoreWindow" .. i, width, 3.45,
+                Vector3((a + b) / 2, 1.98, z + 0.02), nil, mats)
         end
     end
+    -- 门洞上方木过梁 + 亮子
+    U.Box(root, "DoorHeader", Vector3(4.2, 0.22, 0.24), mats.timberDark, Vector3(0, 2.68, z + 0.02))
+    Room.Window(root, "DoorTransom", 3.9, 1.05, Vector3(0, 3.30, z + 0.02), nil, mats)
 
-    -- 入口：4m 宽常开门洞 + 门头横梁 + 上方玻璃 + 自动感应器
-    U.Box(root, "DoorHeader", Vector3(4.1, 0.16, 0.2), mats.blackMetal, Vector3(0, 2.66, z + 0.02))
-    U.Box(root, "DoorTransom", Vector3(3.9, 1.1, 0.02), mats.glass, Vector3(0, 3.24, z + 0.02), nil, false)
-    U.Box(root, "DoorSensor", Vector3(0.5, 0.12, 0.14), mats.blackMetal, Vector3(0, 3.86, z + 0.1))
-    U.Box(root, "DoorSensorEye", Vector3(0.3, 0.04, 0.02), mats.whiteGlow,
-        Vector3(0, 3.86, z + 0.18), nil, false)
-
-    -- 自动感应滑动玻璃门
-    U.Box(root, "DoorTrack", Vector3(4.2, 0.05, 0.12), mats.blackMetal, Vector3(0, 2.57, z + 0.06))
-    U.Box(root, "DoorFloorGuide", Vector3(4.0, 0.03, 0.08), mats.blackMetal, Vector3(0, 0.02, z + 0.06))
+    -- 自动感应滑动玻璃门（门洞 x=-2..2 / z=8 与顾客路线一致）
     BuildSlidingPanel(root, mats, -0.98, -1.0, z)
     BuildSlidingPanel(root, mats, 0.98, 1.0, z)
+    U.Box(root, "DoorTrack", Vector3(4.2, 0.06, 0.14), mats.timberDark, Vector3(0, 2.56, z + 0.06))
+    U.Box(root, "DoorFloorGuide", Vector3(4.0, 0.03, 0.08), mats.brass, Vector3(0, 0.02, z + 0.06))
 
-    -- 玻璃顶部的黑色檐口
-    U.Box(root, "StoreFascia", Vector3(24.6, 0.5, 0.44), mats.blackMetal, Vector3(0, 4.0, z + 0.02))
+    -- 红色波纹雨棚横贯门面，下沿嵌暖白筒灯
+    BuildAwning(root, mats, "South", 0, 3.86, 9.02, 22.6, 2.0)
+    for _, x in ipairs({ -9.0, -6.0, -3.0, 0.0, 3.0, 6.0, 9.0 }) do
+        U.Box(root, "AwningDownlight" .. tostring(math.floor(x * 10)), Vector3(0.36, 0.03, 0.36),
+            mats.neonWarm, Vector3(x, 3.80, 9.15), nil, false)
+    end
+    -- 雨棚支撑铁柱
+    U.Box(root, "AwningPostL", Vector3(0.1, 3.8, 0.1), mats.timberDark, Vector3(-11.0, 1.9, 9.9))
+    U.Box(root, "AwningPostR", Vector3(0.1, 3.8, 0.1), mats.timberDark, Vector3(11.0, 1.9, 9.9))
 
-    -- 门头灯箱：深红宽招牌 + 金黄发光 444 + 汉堡图标（霓虹雨夜门面）
-    -- 招牌立在女儿墙外侧，避开屋檐遮挡；加建二层后让位给二层屋顶招牌
+    -- 霓虹 444 招牌：挂在二层砖墙腰线上，暖红底 + 金黄发光字 + 汉堡图标
     local signW = 12.0
-    U.Box(root, "SignBox", Vector3(signW, 1.35, 0.2), mats.signPanel, Vector3(0, 4.8, z + 0.78))
-    U.Box(root, "SignBracketL", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(-4.6, 4.55, z + 0.72))
-    U.Box(root, "SignBracketR", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(4.6, 4.55, z + 0.72))
-    Decals.Place(root, atlas, "sign", 1.16, Vector3(0, 4.8, z + 0.887), Vector3(0, 0, 1))
-    -- 招牌下缘两道霓虹管：橙红主线 + 上方细金线
-    U.Box(root, "SignNeonRed", Vector3(signW + 0.45, 0.055, 0.06), mats.neonRed,
-        Vector3(0, 4.08, z + 0.895), nil, false)
-    U.Box(root, "SignNeonGold", Vector3(signW + 0.2, 0.022, 0.05), mats.neonGold,
-        Vector3(0, 4.16, z + 0.895), nil, false)
-    -- 招牌下的射灯，把红底招牌照亮
+    U.Box(root, "SignBox", Vector3(signW, 1.30, 0.22), mats.signPanel, Vector3(0, 5.16, z + 0.30))
+    U.Box(root, "SignFrameTop", Vector3(signW + 0.2, 0.12, 0.28), mats.timberDark,
+        Vector3(0, 5.87, z + 0.30))
+    Decals.Place(root, atlas, "sign", 1.12, Vector3(0, 5.16, z + 1.12), Vector3(0, 0, 1))
+    U.Box(root, "SignNeonRed", Vector3(signW + 0.35, 0.055, 0.06), mats.neonRed,
+        Vector3(0, 4.47, z + 1.12), nil, false)
+    U.Box(root, "SignNeonGold", Vector3(signW, 0.022, 0.05), mats.neonGold,
+        Vector3(0, 5.83, z + 1.12), nil, false)
     for _, x in ipairs({ -3.6, 0.0, 3.6 }) do
         local lampNode = root:CreateChild("SignSpot" .. tostring(math.floor(x * 10)))
-        lampNode.position = Vector3(x, 4.95, z + 1.15)
+        lampNode.position = Vector3(x, 5.55, z + 0.9)
         local lamp = lampNode:CreateComponent("Light")
         lamp.lightType = LIGHT_POINT
         lamp.color = Color(1.0, 0.72, 0.42)
         lamp.brightness = 5.0
-        lamp.range = 6.0
+        lamp.range = 6.5
         lamp.castShadows = false
     end
 
-    -- 红色坡檐雨棚 + 支撑柱 + 下沿暖白筒灯
-    U.Box(root, "Canopy", Vector3(16.0, 0.14, 2.0), mats.signPanel, Vector3(0, 3.62, 9.0))
-    U.Box(root, "CanopyLip", Vector3(16.0, 0.1, 0.12), mats.neonRed, Vector3(0, 3.56, 9.95), nil, false)
-    U.Box(root, "CanopyPostL", Vector3(0.09, 3.5, 0.09), mats.blackMetal, Vector3(-7.4, 1.75, 9.6))
-    U.Box(root, "CanopyPostR", Vector3(0.09, 3.5, 0.09), mats.blackMetal, Vector3(7.4, 1.75, 9.6))
-    for _, x in ipairs({ -6.0, -3.0, 0.0, 3.0, 6.0 }) do
-        U.Box(root, "CanopyDownlight" .. tostring(math.floor(x * 10)), Vector3(0.34, 0.03, 0.34),
-            mats.neonWarm, Vector3(x, 3.53, 9.1), nil, false)
+    -- 橱窗上的暖橙食物海报 + 营业中霓虹
+    for _, x in ipairs({ -9.9, -7.9, 7.9, 9.9 }) do
+        Decals.Place(root, extAtlas, "poster", 1.20, Vector3(x, 2.05, z + 0.13), Vector3(0, 0, 1))
     end
-    U.Box(root, "CanopyLight", Vector3(15.6, 0.03, 0.1), mats.neonWarm,
-        Vector3(0, 3.53, 9.15), nil, false)
-
-    -- 玻璃橱窗上的暖橙食物海报 + 营业中霓虹（贴在幕墙外侧）
-    for _, x in ipairs({ -9.2, -6.2, 6.2, 9.2 }) do
-        Decals.Place(root, extAtlas, "poster", 1.28, Vector3(x, 2.05, z + 0.115), Vector3(0, 0, 1))
-    end
-    Decals.Place(root, extAtlas, "business", 0.44, Vector3(8.9, 2.9, z + 0.115), Vector3(0, 0, 1))
-    -- 从店内往外看的 OPEN 霓虹（背面）
+    Decals.Place(root, extAtlas, "business", 0.44, Vector3(9.3, 2.95, z + 0.13), Vector3(0, 0, 1))
     Decals.Place(root, atlas, "open", 0.32, Vector3(-6.0, 2.15, z - 0.015), Vector3(0, 0, -1))
 end
 
---- 西墙：两扇现代玻璃窗
+--- 西墙：暗红砖墙 + 两扇木框玻璃窗 + 深木腰线
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildWestWall(root, mats)
     local x = -HALF_X - 0.12
-    U.Box(root, "WestSeg1", Vector3(0.24, WALL_H, 2.5), mats.wallWhite, Vector3(x, WALL_H / 2, -6.75))
-    U.Box(root, "WestSeg2", Vector3(0.24, WALL_H, 3.0), mats.wallWhite, Vector3(x, WALL_H / 2, 0))
-    U.Box(root, "WestSeg3", Vector3(0.24, WALL_H, 2.5), mats.wallWhite, Vector3(x, WALL_H / 2, 6.75))
-
-    U.Box(root, "WestSill1", Vector3(0.24, 0.8, 4), mats.wallWhite, Vector3(x, 0.4, -3.5))
-    U.Box(root, "WestHeader1", Vector3(0.24, 1.0, 4), mats.wallWhite, Vector3(x, 3.7, -3.5))
-    U.Box(root, "WestSill2", Vector3(0.24, 0.8, 4), mats.wallWhite, Vector3(x, 0.4, 3.5))
-    U.Box(root, "WestHeader2", Vector3(0.24, 1.0, 4), mats.wallWhite, Vector3(x, 3.7, 3.5))
-
-    Room.Window(root, "WestWindow1", 4, 2.4, Vector3(-HALF_X, 2.0, -3.5), Quaternion(90, Vector3.UP), mats)
-    Room.Window(root, "WestWindow2", 4, 2.4, Vector3(-HALF_X, 2.0, 3.5), Quaternion(90, Vector3.UP), mats)
-
-    U.Box(root, "WestBaseboard", Vector3(0.06, 0.1, 16), mats.blackMetal, Vector3(-HALF_X + 0.04, 0.05, 0))
+    U.Box(root, "WestWall", Vector3(0.28, WALL_H, 16.4), mats.brickDark, Vector3(x, WALL_H / 2, 0))
+    U.Box(root, "WestBase", Vector3(0.32, 0.42, 16.4), mats.brickWarm, Vector3(x, 0.21, 0))
+    U.Box(root, "WestStringCourse", Vector3(0.34, 0.20, 16.4), mats.timberDark,
+        Vector3(x, F2_BASE - 0.10, 0))
+    -- 窗洞用木框玻璃盖在砖墙前，形成内嵌感
+    for i, z in ipairs({ -3.5, 3.5 }) do
+        Room.Window(root, "WestWindow" .. i, 3.6, 2.3, Vector3(-HALF_X + 0.04, 2.0, z),
+            Quaternion(90, Vector3.UP), mats)
+    end
 end
 
---- 北墙：LOGO + 两块菜单灯箱
+--- 北墙：暗红砖墙 + 木梁 + LOGO 木匾
 ---@param root Node
 ---@param mats GameMaterials
 ---@param atlas DecalAtlas
 local function BuildNorthWall(root, mats, atlas)
     local z = -HALF_Z - 0.12
-    U.Box(root, "NorthWall", Vector3(24.48, WALL_H, 0.24), mats.wallWhite, Vector3(0, WALL_H / 2, z))
-    U.Box(root, "NorthBaseboard", Vector3(24, 0.1, 0.06), mats.blackMetal, Vector3(0, 0.05, -HALF_Z + 0.04))
-
-    U.Box(root, "LogoPanel", Vector3(1.75, 1.75, 0.08), mats.blackMetal, Vector3(0, 2.95, -HALF_Z + 0.045))
-    Decals.Place(root, atlas, "logo", 1.25, Vector3(0, 2.95, -HALF_Z + 0.095), Vector3(0, 0, 1))
-
+    U.Box(root, "NorthWall", Vector3(24.4, WALL_H, 0.28), mats.brickDark, Vector3(0, WALL_H / 2, z))
+    U.Box(root, "NorthBase", Vector3(24.4, 0.42, 0.32), mats.brickWarm, Vector3(0, 0.21, z))
+    U.Box(root, "NorthStringCourse", Vector3(24.4, 0.20, 0.34), mats.timberDark,
+        Vector3(0, F2_BASE - 0.10, z))
+    U.Box(root, "LogoPanel", Vector3(1.75, 1.75, 0.10), mats.timberDark, Vector3(0, 2.95, -HALF_Z + 0.05))
+    Decals.Place(root, atlas, "logo", 1.25, Vector3(0, 2.95, -HALF_Z + 0.105), Vector3(0, 0, 1))
 end
 
---- 屋顶空调外机：减震底座 + 机组箱体 + 正面百叶 + 顶部圆形风扇罩
----@param parent Node
----@param prefix string
----@param pos Vector3 机组落点（y 为屋面高度）
----@param mats GameMaterials
----@param track? Node[]
-local function BuildRoofACUnit(parent, prefix, pos, mats, track)
-    local roofY = pos.y
-
-    ---@param name string
-    ---@param size Vector3
-    ---@param material Material
-    ---@param position Vector3
-    ---@param castShadows? boolean
-    ---@return Node
-    local function Box(name, size, material, position, castShadows)
-        local node = U.Box(parent, prefix .. name, size, material, position, nil, castShadows)
-        node:AddTag("NoStaticMerge")
-        if track ~= nil then
-            track[#track + 1] = node
-        end
-        return node
-    end
-
-    ---@param name string
-    ---@param radius number
-    ---@param height number
-    ---@param material Material
-    ---@param position Vector3
-    ---@param castShadows boolean
-    ---@return Node
-    local function Cyl(name, radius, height, material, position, castShadows)
-        local node = parent:CreateChild(prefix .. name)
-        node:AddTag("NoStaticMerge")
-        node.position = position
-        local model = node:CreateComponent("StaticModel")
-        model.model = CylinderGeometry(radius, radius, height, 20):ToModel()
-        model.material = material
-        model.castShadows = castShadows
-        if track ~= nil then
-            track[#track + 1] = node
-        end
-        return node
-    end
-
-    -- 减震底座
-    Box("Base", Vector3(1.72, 0.12, 1.32), mats.darkSteel, Vector3(pos.x, roofY + 0.06, pos.z))
-    -- 机组主体（外壳）与顶部 / 底部压边
-    Box("Unit", Vector3(1.5, 0.82, 1.1), mats.wallGrey, Vector3(pos.x, roofY + 0.53, pos.z))
-    Box("TopRim", Vector3(1.6, 0.07, 1.2), mats.steelDark, Vector3(pos.x, roofY + 0.97, pos.z))
-    Box("BottomRim", Vector3(1.58, 0.06, 1.18), mats.steelDark, Vector3(pos.x, roofY + 0.15, pos.z))
-    -- 正面百叶格栅（朝 +Z 店外方向）
-    for i = 0, 4 do
-        Box("Louver" .. i, Vector3(1.28, 0.06, 0.04), mats.darkSteel,
-            Vector3(pos.x, roofY + 0.27 + i * 0.135, pos.z + 0.56), false)
-    end
-    -- 侧面检修板
-    Box("Panel", Vector3(0.04, 0.58, 0.78), mats.steelDark, Vector3(pos.x + 0.77, roofY + 0.53, pos.z), false)
-    -- 顶部圆形风扇罩：外圈圆盘（带深色扇叶内芯）+ 中心轴帽
-    Cyl("FanDisc", 0.36, 0.05, mats.steelDark, Vector3(pos.x - 0.2, roofY + 1.02, pos.z), false)
-    Cyl("FanBlades", 0.28, 0.06, mats.darkSteel, Vector3(pos.x - 0.2, roofY + 1.05, pos.z), false)
-    Cyl("FanHub", 0.08, 0.09, mats.steel, Vector3(pos.x - 0.2, roofY + 1.08, pos.z), false)
-    -- 顶部格栅筋（三根横条）
-    for k = -1, 1 do
-        Box("FanBar" .. k, Vector3(0.62, 0.02, 0.04), mats.steelDark,
-            Vector3(pos.x - 0.2, roofY + 1.06, pos.z + k * 0.18), false)
-    end
-end
-
---- 平屋顶、吊顶、灯带、屋顶设备
+--- 二层砖木主体：暗红砖 + 深木梁柱 + 木格窗 + 外挑铁栏杆阳台
 ---@param root Node
 ---@param mats GameMaterials
-local function BuildRoof(root, mats)
-    -- 屋顶设备单独挂在 RoofGroup 下并禁止静态合批，方便整组显隐
-    local roof = U.Pivot(root, "RoofGroup", Vector3(0, 0, 0))
-    roof:AddTag("NoStaticMerge")
-
-    ---@param name string
-    ---@param size Vector3
-    ---@param material Material
-    ---@param position Vector3
-    ---@param castShadows? boolean
-    ---@return Node
-    local function RB(name, size, material, position, castShadows)
-        local node = U.Box(roof, name, size, material, position, nil, castShadows)
-        node:AddTag("NoStaticMerge")
-        return node
-    end
-
-    RB("Ceiling", Vector3(24.5, 0.12, 16.5), mats.ceiling, Vector3(0, 4.2, 0))
-    roofCoverNodes_[#roofCoverNodes_ + 1] = RB("RoofSlab", Vector3(25.4, 0.3, 17.4), mats.roofSlab, Vector3(0, 4.43, 0))
-
-    -- 女儿墙
-    roofCoverNodes_[#roofCoverNodes_ + 1] = RB("ParapetS", Vector3(25.4, 0.55, 0.3), mats.wallGrey, Vector3(0, 4.7, 8.55))
-    roofCoverNodes_[#roofCoverNodes_ + 1] = RB("ParapetN", Vector3(25.4, 0.55, 0.3), mats.wallGrey, Vector3(0, 4.7, -8.55))
-    roofCoverNodes_[#roofCoverNodes_ + 1] = RB("ParapetW", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(-12.55, 4.7, 0))
-    roofCoverNodes_[#roofCoverNodes_ + 1] = RB("ParapetE", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(12.55, 4.7, 0))
-
-    -- 屋顶空调外机（放在平屋顶上表面）
-    local roofTop = 4.43 + 0.15
-    for i, p in ipairs({ Vector3(-6.0, roofTop, -2.0), Vector3(6.0, roofTop, 3.0) }) do
-        BuildRoofACUnit(roof, "AC" .. i .. "_", p, mats, roofCoverNodes_)
-    end
-
-    -- 大厅线性灯带
-    for _, z in ipairs({ -5.0, -2.0, 1.0, 4.0 }) do
-        RB("LightBarBody" .. tostring(z), Vector3(20, 0.06, 0.16), mats.blackMetal,
-            Vector3(0, 4.08, z), false)
-        RB("LightBarGlow" .. tostring(z), Vector3(19.7, 0.03, 0.1), mats.whiteGlow,
-            Vector3(0, 4.045, z), false)
-    end
-
-    -- 厨房灯带
-    for _, x in ipairs({ 7.8, 9.8 }) do
-        RB("KitchenLightBar" .. tostring(x), Vector3(0.16, 0.06, 13), mats.blackMetal,
-            Vector3(x, 4.08, 0), false)
-        RB("KitchenLightGlow" .. tostring(x), Vector3(0.1, 0.03, 12.8), mats.whiteGlow,
-            Vector3(x, 4.045, 0), false)
-    end
-end
-
---- 二层加建：白色外墙 + 暖光窗带 + 屋顶空调机组，默认隐藏，装修买下后显示
----@param root Node
----@param mats GameMaterials
----@param atlas DecalAtlas
-local function BuildSecondFloor(root, mats, atlas)
-    local F2_BASE = 4.42
-    local F2_H = 3.38
-    local F2_TOP = F2_BASE + F2_H -- 7.8
-    local midY = F2_BASE + F2_H / 2
-    local winY = F2_BASE + 1.85
-    local winH = 1.86
-
-    local group = U.Pivot(root, "Floor2Group", Vector3(0, 0, 0))
+local function BuildSecondFloorBody(root, mats)
+    local group = U.Pivot(root, "UpperStorey", Vector3(0, 0, 0))
     group:AddTag("NoStaticMerge")
-    floor2Group_ = group
+    local midY = (F2_BASE + F2_TOP) / 2
+    local h = F2_TOP - F2_BASE
 
     ---@param name string
     ---@param size Vector3
@@ -367,154 +251,177 @@ local function BuildSecondFloor(root, mats, atlas)
         return node
     end
 
-    ---@param node Node
-    local function TagTree(node)
-        node:AddTag("NoStaticMerge")
-        for i = 0, node.numChildren - 1 do
-            TagTree(node:GetChild(i))
-        end
+    -- 四面砖墙
+    FB("F2SouthWall", Vector3(24.6, h, 0.30), mats.brickDark, Vector3(0, midY, HALF_Z))
+    FB("F2NorthWall", Vector3(24.6, h, 0.30), mats.brickDark, Vector3(0, midY, -HALF_Z))
+    FB("F2WestWall", Vector3(0.30, h, 16.5), mats.brickDark, Vector3(-HALF_X, midY, 0))
+    FB("F2EastWall", Vector3(0.30, h, 16.5), mats.brickDark, Vector3(HALF_X, midY, 0))
+    -- 砖砌腰线与檐口木带
+    FB("F2SillBand", Vector3(24.8, 0.22, 0.36), mats.brickWarm, Vector3(0, F2_BASE + 0.12, HALF_Z))
+    FB("F2Cornice", Vector3(25.0, 0.28, 0.44), mats.timberDark, Vector3(0, F2_TOP - 0.06, 0))
+    -- 外露深木立柱（柱距 3.9 米）
+    for i, x in ipairs({ -11.7, -7.8, -3.9, 0.0, 3.9, 7.8, 11.7 }) do
+        FB("F2TimberPostS" .. i, Vector3(0.24, h, 0.36), mats.timberDark, Vector3(x, midY, HALF_Z + 0.06))
+        FB("F2TimberPostN" .. i, Vector3(0.24, h, 0.36), mats.timberDark, Vector3(x, midY, -HALF_Z - 0.06))
+    end
+    for _, z in ipairs({ -7.8, -3.9, 0.0, 3.9, 7.8 }) do
+        FB("F2TimberPostW" .. tostring(math.floor(z)), Vector3(0.36, h, 0.24), mats.timberDark,
+            Vector3(-HALF_X - 0.06, midY, z))
+        FB("F2TimberPostE" .. tostring(math.floor(z)), Vector3(0.36, h, 0.24), mats.timberDark,
+            Vector3(HALF_X + 0.06, midY, z))
     end
 
-    ---@param name string
-    ---@param width number
-    ---@param height number
-    ---@param position Vector3
-    ---@param rotation Quaternion|nil
-    ---@param glowSize Vector3
-    ---@param glowPos Vector3
-    local function WindowWithGlow(name, width, height, position, rotation, glowSize, glowPos)
-        local w = Room.Window(group, name, width, height, position, rotation, mats)
-        TagTree(w)
-        FB(name .. "Glow", glowSize, mats.windowGlow, glowPos, false)
-    end
-
-    -- 楼板：紧贴一层墙顶（4.2）
-    FB("Floor2Slab", Vector3(24.9, 0.22, 16.9), mats.wallGrey, Vector3(0, 4.31, 0))
-    FB("Floor2Ceiling", Vector3(24.5, 0.12, 16.5), mats.ceiling, Vector3(0, F2_TOP, 0), false)
-
-    -- 南立面（正门上方）
-    FB("F2SouthBandLow", Vector3(24.6, 1.0, 0.26), mats.wallWhite, Vector3(0, F2_BASE + 0.5, HALF_Z))
-    FB("F2SouthBandTop", Vector3(24.6, 0.7, 0.26), mats.wallWhite, Vector3(0, F2_TOP - 0.35, HALF_Z))
-    ---@type { x: number, w: number }[]
-    local southPiers = {
-        { x = -11.78, w = 1.0 }, { x = -6.975, w = 0.75 }, { x = -2.325, w = 0.75 },
-        { x = 2.325, w = 0.75 }, { x = 6.975, w = 0.75 }, { x = 11.78, w = 1.0 },
-    }
-    for i, pier in ipairs(southPiers) do
-        FB("F2SouthPier" .. i, Vector3(pier.w, F2_H, 0.26), mats.wallWhite, Vector3(pier.x, midY, HALF_Z))
-    end
+    -- 二层木格窗（暖光窗带），南面 5 扇 / 侧面各 4 扇
     for i, x in ipairs({ -9.3, -4.65, 0.0, 4.65, 9.3 }) do
-        WindowWithGlow("F2SouthWin" .. i, 3.9, winH, Vector3(x, winY, HALF_Z + 0.02), nil,
-            Vector3(3.4, winH - 0.5, 0.02), Vector3(x, winY, HALF_Z - 0.16))
-    end
-
-    -- 东立面（厨房外墙一侧）
-    FB("F2EastBandLow", Vector3(0.26, 1.0, 16.6), mats.wallWhite, Vector3(HALF_X, F2_BASE + 0.5, 0))
-    FB("F2EastBandTop", Vector3(0.26, 0.7, 16.6), mats.wallWhite, Vector3(HALF_X, F2_TOP - 0.35, 0))
-    ---@type { z: number, w: number }[]
-    local sidePiers = {
-        { z = -7.75, w = 1.1 }, { z = -3.5, w = 0.6 }, { z = 0.0, w = 0.6 },
-        { z = 3.5, w = 0.6 }, { z = 7.75, w = 1.1 },
-    }
-    for i, pier in ipairs(sidePiers) do
-        FB("F2EastPier" .. i, Vector3(0.26, F2_H, pier.w), mats.wallWhite, Vector3(HALF_X, midY, pier.z))
+        local w = Room.Window(group, "F2SouthWin" .. i, 3.3, 1.95,
+            Vector3(x, F2_BASE + 1.75, HALF_Z + 0.20), nil, mats)
+        w:AddTag("NoStaticMerge")
+        FB("F2SouthWinGlow" .. i, Vector3(3.05, 1.72, 0.02), mats.windowGlow,
+            Vector3(x, F2_BASE + 1.75, HALF_Z + 0.12), false)
     end
     for i, z in ipairs({ -5.25, -1.75, 1.75, 5.25 }) do
-        WindowWithGlow("F2EastWin" .. i, 2.9, winH, Vector3(HALF_X + 0.02, winY, z), Quaternion(90, Vector3.UP),
-            Vector3(0.02, winH - 0.4, 2.5), Vector3(HALF_X - 0.12, winY, z))
+        local w = Room.Window(group, "F2WestWin" .. i, 2.7, 1.95,
+            Vector3(-HALF_X - 0.20, F2_BASE + 1.75, z), Quaternion(90, Vector3.UP), mats)
+        w:AddTag("NoStaticMerge")
+        local e = Room.Window(group, "F2EastWin" .. i, 2.7, 1.95,
+            Vector3(HALF_X + 0.20, F2_BASE + 1.75, z), Quaternion(90, Vector3.UP), mats)
+        e:AddTag("NoStaticMerge")
     end
 
-    -- 西立面
-    FB("F2WestBandLow", Vector3(0.26, 1.0, 16.6), mats.wallWhite, Vector3(-HALF_X, F2_BASE + 0.5, 0))
-    FB("F2WestBandTop", Vector3(0.26, 0.7, 16.6), mats.wallWhite, Vector3(-HALF_X, F2_TOP - 0.35, 0))
-    for i, pier in ipairs(sidePiers) do
-        FB("F2WestPier" .. i, Vector3(0.26, F2_H, pier.w), mats.wallWhite, Vector3(-HALF_X, midY, pier.z))
+    -- 外挑铁栏杆阳台（参考图招牌后的二层栏杆）
+    FB("F2BalconySlab", Vector3(24.0, 0.14, 0.9), mats.timberDark, Vector3(0, F2_BASE + 0.02, HALF_Z + 0.52))
+    for i = 0, 24 do
+        local x = -11.7 + i * 0.975
+        FB("F2Baluster" .. i, Vector3(0.045, 0.86, 0.045), mats.darkSteel,
+            Vector3(x, F2_BASE + 0.52, HALF_Z + 0.92), false)
     end
-    for i, z in ipairs({ -5.25, -1.75, 1.75, 5.25 }) do
-        WindowWithGlow("F2WestWin" .. i, 2.9, winH, Vector3(-HALF_X - 0.02, winY, z), Quaternion(90, Vector3.UP),
-            Vector3(0.02, winH - 0.4, 2.5), Vector3(-HALF_X + 0.12, winY, z))
-    end
+    FB("F2BalconyRail", Vector3(24.0, 0.07, 0.09), mats.brass,
+        Vector3(0, F2_BASE + 0.95, HALF_Z + 0.92), false)
+end
 
-    -- 北立面
-    FB("F2NorthBandLow", Vector3(24.6, 1.0, 0.26), mats.wallWhite, Vector3(0, F2_BASE + 0.5, -HALF_Z))
-    FB("F2NorthBandTop", Vector3(24.6, 0.7, 0.26), mats.wallWhite, Vector3(0, F2_TOP - 0.35, -HALF_Z))
-    for i, pier in ipairs(southPiers) do
-        FB("F2NorthPier" .. i, Vector3(pier.w, F2_H, 0.26), mats.wallWhite, Vector3(pier.x, midY, -HALF_Z))
-    end
-    for i, x in ipairs({ -9.3, -4.65, 0.0, 4.65, 9.3 }) do
-        WindowWithGlow("F2NorthWin" .. i, 3.9, winH, Vector3(x, winY, -HALF_Z - 0.02), nil,
-            Vector3(3.5, winH - 0.4, 0.02), Vector3(x, winY, -HALF_Z + 0.12))
-    end
+--- 灰瓦坡顶：双坡屋面（用两排斜板阶梯近似瓦楞）+ 屋脊 + 檐沟
+---@param root Node
+---@param mats GameMaterials
+local function BuildGableRoof(root, mats)
+    local roof = U.Pivot(root, "GableRoof", Vector3(0, 0, 0))
+    roof:AddTag("NoStaticMerge")
 
-    -- 二层屋顶
-    FB("F2RoofSlab", Vector3(25.4, 0.3, 17.4), mats.roofSlab, Vector3(0, F2_TOP + 0.27, 0))
-    local parY = F2_TOP + 0.55
-    FB("F2ParapetS", Vector3(25.4, 0.55, 0.3), mats.wallGrey, Vector3(0, parY, 8.55))
-    FB("F2ParapetN", Vector3(25.4, 0.55, 0.3), mats.wallGrey, Vector3(0, parY, -8.55))
-    FB("F2ParapetW", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(-12.55, parY, 0))
-    FB("F2ParapetE", Vector3(0.3, 0.55, 17.4), mats.wallGrey, Vector3(12.55, parY, 0))
-
-    -- 屋顶空调外机：减震底座 + 机组箱体 + 正面百叶 + 顶部圆形风扇罩
-    local roofY = F2_TOP + 0.42
     ---@param name string
-    ---@param radius number
-    ---@param height number
+    ---@param size Vector3
     ---@param material Material
-    ---@param pos Vector3
-    ---@param castShadows boolean
+    ---@param position Vector3
+    ---@param rotation? Quaternion
+    ---@param castShadows? boolean
     ---@return Node
-    local function FCyl(name, radius, height, material, pos, castShadows)
-        local node = group:CreateChild(name)
+    local function RB(name, size, material, position, rotation, castShadows)
+        local node = U.Box(roof, name, size, material, position, rotation, castShadows)
         node:AddTag("NoStaticMerge")
-        node.position = pos
-        local model = node:CreateComponent("StaticModel")
-        model.model = CylinderGeometry(radius, radius, height, 20):ToModel()
-        model.material = material
-        model.castShadows = castShadows
+        roofCoverNodes_[#roofCoverNodes_ + 1] = node
         return node
     end
 
-    for _, p in ipairs({ Vector3(-6.0, 0, -2.0), Vector3(6.0, 0, 3.0) }) do
-        -- 减震底座
-        FB("F2ACBase", Vector3(1.72, 0.12, 1.32), mats.darkSteel, Vector3(p.x, roofY + 0.06, p.z))
-        -- 机组主体（外壳）与顶部压边
-        FB("F2ACUnit", Vector3(1.5, 0.82, 1.1), mats.wallGrey, Vector3(p.x, roofY + 0.12 + 0.41, p.z))
-        FB("F2ACTopRim", Vector3(1.6, 0.07, 1.2), mats.steelDark, Vector3(p.x, roofY + 0.97, p.z))
-        FB("F2ACBottomRim", Vector3(1.58, 0.06, 1.18), mats.steelDark, Vector3(p.x, roofY + 0.15, p.z))
-        -- 正面百叶格栅（朝 +Z 店外方向）
-        for i = 0, 4 do
-            FB("F2ACLouver" .. i, Vector3(1.28, 0.06, 0.04), mats.darkSteel,
-                Vector3(p.x, roofY + 0.27 + i * 0.135, p.z + 0.56), false)
-        end
-        -- 侧面检修板
-        FB("F2ACPanel", Vector3(0.04, 0.58, 0.78), mats.steelDark, Vector3(p.x + 0.77, roofY + 0.53, p.z), false)
-        -- 顶部圆形风扇罩：外圈圆盘（带深色扇叶内芯）+ 中心轴帽
-        FCyl("F2ACFanDisc", 0.36, 0.05, mats.steelDark, Vector3(p.x - 0.2, roofY + 1.02, p.z), false)
-        FCyl("F2ACFanBlades", 0.28, 0.06, mats.darkSteel, Vector3(p.x - 0.2, roofY + 1.05, p.z), false)
-        FCyl("F2ACFanHub", 0.08, 0.09, mats.steel, Vector3(p.x - 0.2, roofY + 1.08, p.z), false)
-        -- 顶部格栅筋（三根横条）
-        for k = -1, 1 do
-            FB("F2ACFanBar" .. k, Vector3(0.62, 0.02, 0.04), mats.steelDark,
-                Vector3(p.x - 0.2, roofY + 1.06, p.z + k * 0.18), false)
+    -- 室内天花 / 二层地板
+    U.Box(root, "Ceiling", Vector3(24.5, 0.12, 16.5), mats.timberDark, Vector3(0, F2_TOP, 0))
+    U.Box(root, "UpperFloor", Vector3(24.5, 0.12, 16.5), mats.timberWarm, Vector3(0, F2_BASE, 0))
+
+    -- 双坡：沿 Z 方向各铺 9 条斜瓦带，形成坡面
+    local pitch = 21.0
+    local halfSpan = 9.3
+    local steps = 9
+    for side = -1, 1 do
+        for i = 1, steps do
+            local t = (i - 0.5) / steps
+            local z = side * (0.4 + t * halfSpan)
+            local y = F2_TOP + 0.28 + (1.0 - t) * 2.15
+            local slope = U.Box(roof, "RoofSlope" .. side .. "_" .. i,
+                Vector3(25.4, 0.14, halfSpan / steps + 0.12), mats.roofTile,
+                Vector3(0, y, z))
+            slope.rotation = Quaternion(side * pitch, Vector3.RIGHT)
+            slope:AddTag("NoStaticMerge")
+            roofCoverNodes_[#roofCoverNodes_ + 1] = slope
+            -- 瓦楞横脊
+            RB("RoofTileRow" .. side .. "_" .. i, Vector3(25.4, 0.05, 0.08), mats.timberDark,
+                Vector3(0, y + 0.09, z + side * halfSpan / (2 * steps)), nil, false)
         end
     end
+    RB("RoofRidge", Vector3(25.6, 0.20, 0.42), mats.timberDark, Vector3(0, F2_TOP + 2.55, 0))
+    -- 山墙三角（两侧砖砌）
+    for _, x in ipairs({ -HALF_X - 0.06, HALF_X + 0.06 }) do
+        for i = 1, 6 do
+            local w = 16.8 * (1.0 - (i - 1) / 6)
+            U.Box(roof, "GableBrick" .. tostring(math.floor(x)) .. "_" .. i,
+                Vector3(0.30, 0.36, w), mats.brickDark,
+                Vector3(x, F2_TOP + 0.18 + (i - 1) * 0.36, 0))
+        end
+    end
+    -- 檐沟与檐口灯带
+    for _, side in ipairs({ -1, 1 }) do
+        RB("RoofGutter" .. side, Vector3(25.4, 0.10, 0.20), mats.brass,
+            Vector3(0, F2_TOP + 0.32, side * 9.35), nil, false)
+        RB("EaveGlow" .. side, Vector3(24.8, 0.04, 0.06), mats.amberStrip,
+            Vector3(0, F2_TOP + 0.22, side * 9.20), nil, false)
+    end
+end
 
-    -- 默认隐藏，装修买下后由 Room.SetSecondFloor(true) 打开
+--- 二层露台雅座（装修「加建二层」买下后开启）：木桌椅 + 暖光灯串
+---@param root Node
+---@param mats GameMaterials
+local function BuildSecondFloorTerrace(root, mats)
+    local group = U.Pivot(root, "Floor2Group", Vector3(0, 0, 0))
+    group:AddTag("NoStaticMerge")
+    floor2Group_ = group
+
+    ---@param name string
+    ---@param size Vector3
+    ---@param material Material
+    ---@param position Vector3
+    ---@return Node
+    local function TB(name, size, material, position)
+        local node = U.Box(group, name, size, material, position, nil, false)
+        node:AddTag("NoStaticMerge")
+        return node
+    end
+
+    -- 露台木地板与栏杆（盖住原瓦顶一部分，故瓦顶装饰在启用时让位）
+    TB("TerraceDeck", Vector3(23.6, 0.12, 15.6), mats.barTop, Vector3(0, F2_TOP + 0.10, 0))
+    for _, side in ipairs({ -1, 1 }) do
+        for i = 0, 20 do
+            local x = -11.5 + i * 1.15
+            TB("TerraceBaluster" .. side .. "_" .. i, Vector3(0.05, 0.9, 0.05), mats.timberDark,
+                Vector3(x, F2_TOP + 0.60, side * 7.9))
+        end
+        TB("TerraceRail" .. side, Vector3(23.6, 0.08, 0.10), mats.brass,
+            Vector3(0, F2_TOP + 1.05, side * 7.9))
+    end
+    -- 两张圆桌与木凳
+    for i, x in ipairs({ -6.0, 6.0 }) do
+        TB("TerraceTableTop" .. i, Vector3(1.1, 0.07, 1.1), mats.barTop, Vector3(x, F2_TOP + 0.88, 0))
+        TB("TerraceTableLeg" .. i, Vector3(0.12, 0.72, 0.12), mats.timberDark, Vector3(x, F2_TOP + 0.48, 0))
+        for _, dz in ipairs({ -1.0, 1.0 }) do
+            TB("TerraceStool" .. i .. "_" .. tostring(dz), Vector3(0.42, 0.5, 0.42), mats.timberWarm,
+                Vector3(x, F2_TOP + 0.40, dz))
+        end
+    end
+    -- 暖光灯串
+    for i = 0, 11 do
+        local x = -11.0 + i * 2.0
+        TB("TerraceBulb" .. i, Vector3(0.10, 0.10, 0.10), mats.lampWarm,
+            Vector3(x, F2_TOP + 1.55, 7.6))
+    end
     group:SetDeepEnabled(false)
 end
 
---- 外墙与广场
+--- 店外街面：深色湿石板广场 + 砖砌勒脚（不再有故宫石桥 / 汉白玉栏杆）
 ---@param root Node
 ---@param mats GameMaterials
 local function BuildExterior(root, mats)
-    U.Box(root, "Plaza", Vector3(46, 0.5, 34), mats.plaza, Vector3(0, -0.29, 0))
-
-    -- 外墙底部深色勒脚（南面大门洞口处断开）
-    U.Box(root, "ExteriorBaseSL", Vector3(10.5, 0.5, 0.1), mats.wallGrey, Vector3(-7.25, 0.25, 8.26))
-    U.Box(root, "ExteriorBaseSR", Vector3(10.5, 0.5, 0.1), mats.wallGrey, Vector3(7.25, 0.25, 8.26))
-    U.Box(root, "ExteriorBaseW", Vector3(0.1, 0.5, 17.0), mats.wallGrey, Vector3(-12.24, 0.25, 0))
-    U.Box(root, "ExteriorBaseN", Vector3(25.0, 0.5, 0.1), mats.wallGrey, Vector3(0, 0.25, -8.26))
-    U.Box(root, "ExteriorBaseE", Vector3(0.1, 0.5, 17.0), mats.wallGrey, Vector3(12.24, 0.25, 0))
+    U.Box(root, "Street", Vector3(46, 0.5, 34), mats.plaza, Vector3(0, -0.29, 0))
+    -- 门前砖砌台阶与勒脚
+    U.Box(root, "DoorStep", Vector3(4.6, 0.16, 1.2), mats.brickWarm, Vector3(0, 0.02, 8.65))
+    U.Box(root, "StreetBaseS", Vector3(25.0, 0.5, 0.12), mats.brickDark, Vector3(0, 0.25, 8.26))
+    U.Box(root, "StreetBaseW", Vector3(0.12, 0.5, 17.0), mats.brickDark, Vector3(-12.24, 0.25, 0))
+    U.Box(root, "StreetBaseN", Vector3(25.0, 0.5, 0.12), mats.brickDark, Vector3(0, 0.25, -8.26))
+    U.Box(root, "StreetBaseE", Vector3(0.12, 0.5, 17.0), mats.brickDark, Vector3(12.24, 0.25, 0))
 end
 
 --- 搭建建筑主体
@@ -527,25 +434,26 @@ function Room.Build(root, mats, atlas, extAtlas)
     floor2Group_ = nil
     roofCoverNodes_ = {}
     secondFloorEnabled_ = false
-    U.Box(root, "Floor", Vector3(24.6, 0.2, 16.6), mats.floor, Vector3(0, -0.1, 0))
+    U.Box(root, "Floor", Vector3(24.6, 0.2, 16.6), mats.timberWarm, Vector3(0, -0.1, 0))
 
     BuildSouthWall(root, mats, atlas, extAtlas)
     BuildWestWall(root, mats)
     BuildNorthWall(root, mats, atlas)
-    U.Box(root, "KitchenBackWall", Vector3(0.24, WALL_H, 16.48), mats.tileWhite, Vector3(HALF_X + 0.12, WALL_H / 2, 0))
-
-    BuildRoof(root, mats)
-    BuildSecondFloor(root, mats, atlas)
+    U.Box(root, "KitchenBackWall", Vector3(0.28, WALL_H, 16.48), mats.brickDark,
+        Vector3(HALF_X + 0.12, WALL_H / 2, 0))
+    BuildSecondFloorBody(root, mats)
+    BuildGableRoof(root, mats)
+    BuildSecondFloorTerrace(root, mats)
     BuildExterior(root, mats)
 end
 
---- 注册随一层屋顶一起显隐的附加装饰节点（加建二层后一层屋顶让位时一起收起）
+--- 注册随瓦顶一起显隐的附加装饰节点
 ---@param node Node
 function Room.AddRoofCover(node)
     roofCoverNodes_[#roofCoverNodes_ + 1] = node
 end
 
---- 是否显示二层加建（装修买下「加建二层」后开启）
+--- 是否显示二层露台雅座（装修买下「加建二层」后开启）
 ---@param enabled boolean
 function Room.SetSecondFloor(enabled)
     secondFloorEnabled_ = enabled == true

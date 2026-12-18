@@ -1,17 +1,17 @@
--- 装饰与灯光（现代快餐）：黑色吊灯、混凝土花盆绿植、分类垃圾桶
+-- 装饰与灯光（砖木酒馆）：红色锥形吊灯、木盆绿植、分类垃圾桶
 local U = require("Game.Util")
 local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 
 local Decor = {}
 
---- 现代吊灯
+--- 红色锥形吊灯（黄铜吊杆 + 暖灯泡），参考图橱窗里的成排吊灯
 ---@return PropBuilderProp
 local function BuildPendantProp()
     local builder = PropBuilder.new()
-    builder:Add("shade", CylinderGeometry(0.26, 0.42, 0.3, 18):Translate(0, 0, 0))
-    builder:Add("shade", CylinderGeometry(0.43, 0.43, 0.02, 18):Translate(0, -0.16, 0))
-    builder:Add("glow", SphereGeometry(0.1, 12, 10):Translate(0, -0.15, 0))
-    builder:Add("cord", CylinderGeometry(0.007, 0.007, 1.1, 6):Translate(0, 0.69, 0))
+    builder:Add("shade", ConeGeometry(0.34, 0.34, 16):Translate(0, 0, 0))
+    builder:Add("rim", CylinderGeometry(0.34, 0.34, 0.025, 16):Translate(0, -0.17, 0))
+    builder:Add("glow", SphereGeometry(0.1, 12, 10):Translate(0, -0.21, 0))
+    builder:Add("cord", CylinderGeometry(0.012, 0.012, 1.1, 8):Translate(0, 0.69, 0))
     return builder:Build()
 end
 
@@ -55,9 +55,10 @@ end
 function Decor.Build(root, mats, atlas)
     local pendantProp = BuildPendantProp()
     local pendantMaterials = {
-        shade = mats.blackMetal,
-        glow = mats.warmGlow,
-        cord = mats.blackMetal,
+        shade = mats.lampShade,
+        rim = mats.brass,
+        glow = mats.neonWarm,
+        cord = mats.brass,
     }
 
     local pendantSpots = {

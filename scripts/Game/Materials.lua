@@ -67,6 +67,14 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field neonWarm Material
 ---@field signPanel Material
 ---@field posterWarm Material
+---@field brickDark Material
+---@field brickWarm Material
+---@field timberDark Material
+---@field timberWarm Material
+---@field roofTile Material
+---@field brass Material
+---@field barTop Material
+---@field lampShade Material
 
 local Materials = {}
 
@@ -228,6 +236,26 @@ function Materials.Create()
     -- 深红招牌底板与暖橙海报底
     m.signPanel = Solid(Color(0.22, 0.045, 0.055), 0.0, 0.62)
     m.posterWarm = Solid(Color(0.78, 0.30, 0.10), 0.0, 0.75)
+
+    -- 两层砖木街角酒馆：暗红砖墙 / 深木梁柱 / 灰瓦坡顶 / 黄铜五金
+    m.brickDark = TextureBaker.CreateMaterial("brick", {
+        color = Color(0.30, 0.13, 0.11), macro = false,
+    })
+    m.brickWarm = TextureBaker.CreateMaterial("brick", {
+        color = Color(0.46, 0.22, 0.15), macro = false,
+    })
+    m.timberDark = Solid(Color(0.20, 0.115, 0.085), 0.0, 0.78)
+    m.timberWarm = TextureBaker.CreateMaterial("wood_dark", {
+        color = Color(0.50, 0.28, 0.16), macro = false,
+    })
+    m.roofTile = TextureBaker.CreateMaterial("concrete", {
+        color = Color(0.16, 0.16, 0.20), macro = false,
+    })
+    m.brass = Solid(Color(0.62, 0.44, 0.16), 0.65, 0.36)
+    m.barTop = TextureBaker.CreateMaterial("wood_dark", {
+        color = Color(0.62, 0.34, 0.18), macro = false,
+    })
+    m.lampShade = Glow(Color(0.72, 0.13, 0.10), Color(1.4, 0.22, 0.12))
 
     return m
 end
