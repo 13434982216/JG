@@ -1,13 +1,13 @@
--- 房子自由俯视浏览：切到店铺上方俯视看整栋带屋顶的小楼与屋顶空调外机，可自由平移 / 旋转 / 缩放
+-- 店铺全景浏览：用斜向视角查看整栋店铺，可自由平移 / 旋转 / 缩放
 local UI = require("urhox-libs/UI")
 local PixelUI = require("Game.PixelUI")
 
 local P = PixelUI.COL
 local BrowseView = {}
 
--- 默认俯视视角：位于店铺正前上方（yaw=180 表示从 +Z 朝 -Z 看），俯角 64°
+-- 默认从店铺正前方以中低斜角观察，兼顾立面、屋顶和广场
 local DEFAULT_YAW = 180.0
-local DEFAULT_PITCH = 64.0
+local DEFAULT_PITCH = 36.0
 local DEFAULT_DIST = 34.0
 local DEFAULT_TX = 0.0
 local DEFAULT_TZ = 1.0
@@ -36,6 +36,8 @@ local PAN_KEY_SPEED = 0.55     -- WASD 平移速度（相对观察距离的比�
 ---@field lastY number
 ---@field touches table<integer, BrowseTouch>
 ---@field pinchDist number|nil
+---@field pinchX number|nil
+---@field pinchY number|nil
 ---@field savedPos Vector3|nil
 ---@field savedYaw number
 ---@field savedPitch number
@@ -53,6 +55,8 @@ local state_ = { --[[@as BrowseViewState]]
     lastY = 0,
     touches = {},
     pinchDist = nil,
+    pinchX = nil,
+    pinchY = nil,
     savedPos = nil,
     savedYaw = 0.0,
     savedPitch = 0.0,
@@ -75,13 +79,13 @@ local onModeChange_
 ---@type Node|nil
 local eventNode_   -- 独立接收者：监听 ESC，避免和全局 KeyDown 订阅互相覆盖
 
---- 当前是否处于俯视浏览模式
+--- 当前是否处于全景浏览模式
 ---@return boolean
 function BrowseView.IsActive()
     return state_.active
 end
 
---- 当前俯视视角状态（测试 / 外部读取用）
+--- 当前浏览视角状态（测试 / 外部读取用）
 ---@return number yaw
 ---@return number pitch
 ---@return number dist
@@ -123,7 +127,7 @@ local function ApplyCamera(cameraNode)
     cameraNode.rotation = Quaternion(state_.pitch, state_.yaw, 0)
 end
 
---- 重置为默认俯视视角
+--- 重置为浏览模式的默认斜视角
 local function ResetView()
     state_.yaw = DEFAULT_YAW
     state_.pitch = DEFAULT_PITCH
@@ -131,8 +135,12 @@ local function ResetView()
     state_.tx = DEFAULT_TX
     state_.tz = DEFAULT_TZ
     state_.dragMode = nil
+    state_.lastX = 0
+    state_.lastY = 0
     state_.touches = {}
     state_.pinchDist = nil
+    state_.pinchX = nil
+    state_.pinchY = nil
 end
 
 --- 刷新 UI 显隐
@@ -151,7 +159,7 @@ local function RefreshUI()
     end
 end
 
---- 进入 / 退出俯视浏览模式
+--- 进入 / 退出全景浏览模式
 ---@param active boolean
 function BrowseView.SetActive(active)
     active = active == true
@@ -164,6 +172,8 @@ function BrowseView.SetActive(active)
         state_.dragMode = nil
         state_.touches = {}
         state_.pinchDist = nil
+        state_.pinchX = nil
+        state_.pinchY = nil
     end
     state_.active = active
     RefreshUI()
@@ -172,7 +182,7 @@ function BrowseView.SetActive(active)
     end
 end
 
---- 进入俯视：保存原镜头位置/朝向，并开始用俯视相机
+--- 进入全景浏览：保存原镜头位置/朝向，并开始使用轨道相机
 ---@param cameraNode Node
 ---@param yaw number 进入前的水平角
 ---@param pitch number 进入前的俯仰角
@@ -187,7 +197,7 @@ function BrowseView.AttachCamera(cameraNode, yaw, pitch)
     ApplyCamera(cameraNode)
 end
 
---- 退出俯视：恢复进入前的镜头
+--- 退出浏览：恢复进入前的镜头
 ---@param cameraNode Node|nil
 ---@return Vector3|nil savedPos
 ---@return number savedYaw
@@ -266,14 +276,14 @@ local function HandleKeys(dt)
     end
 end
 
---- 每帧更新（仅俯视模式下调用）
+--- 每帧更新浏览相机（仅浏览模式下调用）
 ---@param dt number
 function BrowseView.Update(dt)
     if not state_.active then
         return
     end
     HandleKeys(dt)
-    -- ESC 可能在 HandleKeys 里退出俯视，退出后不再覆盖已恢复的镜头
+    -- ESC 可能在 HandleKeys 里退出浏览，退出后不再覆盖已恢复的镜头
     if not BrowseView.IsActive() then
         return
     end
@@ -282,7 +292,15 @@ function BrowseView.Update(dt)
     end
 end
 
---- 鼠标按下（外部已过滤点在 UI 上的情况）
+--- 旋转浏览相机
+---@param dx number 指针向右位移（像素）
+---@param dy number 指针向下位移（像素）
+local function DragOrbit(dx, dy)
+    state_.yaw = state_.yaw + dx * 0.25
+    state_.pitch = Clamp(state_.pitch + dy * 0.18, MIN_PITCH, MAX_PITCH)
+end
+
+--- 鼠标左键拖动平移目标，右键拖动绕目标旋转
 ---@param button integer MOUSEB_LEFT / MOUSEB_RIGHT
 ---@param x number 物理像素
 ---@param y number 物理像素
@@ -307,11 +325,8 @@ function BrowseView.OnPointerMove(x, y)
     state_.lastX = x
     state_.lastY = y
     if state_.dragMode == "orbit" then
-        -- 右键拖动：绕目标点旋转
-        state_.yaw = state_.yaw + dx * 0.25
-        state_.pitch = Clamp(state_.pitch + dy * 0.18, MIN_PITCH, MAX_PITCH)
+        DragOrbit(dx, dy)
     else
-        -- 左键拖动：平移
         DragPan(dx, dy)
     end
 end
@@ -322,6 +337,32 @@ function BrowseView.OnPointerUp()
 end
 
 -- ===== 触摸 =====
+---@class BrowseTouch
+---@field x number
+---@field y number
+
+--- 取双指距离和中心点（少于两指时返回 nil）
+---@param touches table<integer, BrowseTouch>
+---@return number|nil distance
+---@return number|nil centerX
+---@return number|nil centerY
+local function TouchGestureState(touches)
+    ---@type BrowseTouch|nil
+    local first = nil
+    for _, raw in pairs(touches) do
+        local touch = raw --[[@as BrowseTouch]]
+        if first == nil then
+            first = touch
+        else
+            local dx = touch.x - first.x
+            local dy = touch.y - first.y
+            return math.sqrt(dx * dx + dy * dy),
+                (touch.x + first.x) * 0.5, (touch.y + first.y) * 0.5
+        end
+    end
+    return nil, nil, nil
+end
+
 ---@param id integer
 ---@param x number
 ---@param y number
@@ -330,28 +371,7 @@ function BrowseView.OnTouchBegin(id, x, y)
         return
     end
     state_.touches[id] = { x = x, y = y }
-    state_.pinchDist = nil
-end
-
----@class BrowseTouch
----@field x number
----@field y number
-
---- 取当前两指距离（不足两指返回 nil）
----@param touches table<integer, BrowseTouch>
----@return number|nil
-local function TouchPinchDistance(touches)
-    ---@type BrowseTouch|nil
-    local first = nil
-    for _, raw in pairs(touches) do
-        local t = raw --[[@as BrowseTouch]]
-        if first == nil then
-            first = t
-        else
-            return math.sqrt((t.x - first.x) ^ 2 + (t.y - first.y) ^ 2)
-        end
-    end
-    return nil
+    state_.pinchDist, state_.pinchX, state_.pinchY = TouchGestureState(state_.touches)
 end
 
 ---@param id integer
@@ -369,31 +389,35 @@ function BrowseView.OnTouchMove(id, x, y)
     local dy = y - t.y
     t.x = x
     t.y = y
-    local count = 0
-    for _ in pairs(state_.touches) do
-        count = count + 1
-    end
-    if count >= 2 then
-        -- 双指捏合缩放
-        local d = TouchPinchDistance(state_.touches)
-        if d ~= nil and state_.pinchDist ~= nil and state_.pinchDist > 1.0 and d > 1.0 then
+    local d, cx, cy = TouchGestureState(state_.touches)
+    if d ~= nil then
+        if state_.pinchDist ~= nil and state_.pinchDist > 1.0 and d > 1.0 then
             state_.dist = Clamp(state_.dist * (state_.pinchDist / d), MIN_DIST, MAX_DIST)
         end
+        if state_.pinchX ~= nil and state_.pinchY ~= nil and cx ~= nil and cy ~= nil then
+            -- 双指中心平移浏览目标
+            DragPan(cx - state_.pinchX, cy - state_.pinchY)
+        end
         state_.pinchDist = d
+        state_.pinchX = cx
+        state_.pinchY = cy
         return
     end
-    -- 单指拖动平移
-    DragPan(dx, dy)
+    state_.pinchDist = nil
+    state_.pinchX = nil
+    state_.pinchY = nil
+    -- 单指拖动环绕店铺旋转
+    DragOrbit(dx, dy)
 end
 
 ---@param id integer
 function BrowseView.OnTouchEnd(id)
     state_.touches[id] = nil
-    state_.pinchDist = nil
+    state_.pinchDist, state_.pinchX, state_.pinchY = TouchGestureState(state_.touches)
 end
 
 -- ===== UI =====
---- 构建俯视入口按钮、退出按钮与操作提示
+--- 构建浏览入口、退出按钮与操作提示
 ---@param parentUI Widget
 ---@param onModeChange fun(active: boolean)
 function BrowseView.Build(parentUI, onModeChange)
@@ -410,10 +434,10 @@ function BrowseView.Build(parentUI, onModeChange)
     local saBottom = sa.bottom or 0
     local saLeft = sa.left or 0
 
-    -- 右上角快捷入口：账本、种树下方「俯视」按钮
+    -- 右上角快捷入口：账本、种树下方「浏览」按钮
     browseBtn_ = PixelUI.Button {
         id = "browseViewBtn",
-        text = "俯视",
+        text = "浏览",
         fontSize = compact and 12 or 14,
         width = compact and 58 or 76,
         height = compact and 30 or 36,
@@ -429,10 +453,10 @@ function BrowseView.Build(parentUI, onModeChange)
     }
     parentUI:AddChild(browseBtn_)
 
-    -- 俯视模式：右上角「退出俯视」按钮
+    -- 浏览模式：右上角退出按钮
     exitBtn_ = PixelUI.Button {
         id = "browseExitBtn",
-        text = "退出俯视",
+        text = "退出浏览",
         fontSize = compact and 12 or 14,
         width = compact and 78 or 96,
         height = compact and 30 or 36,
@@ -448,7 +472,7 @@ function BrowseView.Build(parentUI, onModeChange)
     exitBtn_:SetVisible(false)
     parentUI:AddChild(exitBtn_)
 
-    -- 俯视模式：左上角标题条
+    -- 浏览模式：左上角标题条
     titleBar_ = PixelUI.Panel(P.panel, {
         id = "browseTitleBar",
         position = "absolute",
@@ -461,7 +485,7 @@ function BrowseView.Build(parentUI, onModeChange)
         pointerEvents = "none",
         zIndex = 240,
         children = {
-            PixelUI.Label("店铺俯视浏览", compact and 12 or 14, P.amber, {
+            PixelUI.Label("店铺全景浏览", compact and 12 or 14, P.amber, {
                 whiteSpace = "nowrap",
                 pointerEvents = "none",
             }),
@@ -470,9 +494,9 @@ function BrowseView.Build(parentUI, onModeChange)
     titleBar_:SetVisible(false)
     parentUI:AddChild(titleBar_)
 
-    -- 俯视模式：底部操作提示条
+    -- 浏览模式：底部操作提示条
     local hintText = compact
-        and "单指拖动平移 · 双指缩放 · 右上角退出"
+        and "单指旋转 · 双指平移/缩放 · 右上角退出"
         or "左键拖动平移 · 右键拖动旋转 · 滚轮缩放 · WASD 平移 · Q/E 旋转 · ESC 退出"
     hintBar_ = UI.Panel {
         id = "browseHintBar",
@@ -505,7 +529,7 @@ function BrowseView.Build(parentUI, onModeChange)
 
     RefreshUI()
 
-    -- 独立接收者监听 ESC 退出俯视（全局 KeyDown 已被 HomePage 占用）
+    -- 独立接收者监听 ESC 退出浏览（全局 KeyDown 已被 HomePage 占用）
     eventNode_ = Node()
     local receiver = eventNode_:CreateScriptObject("LuaScriptObject")
     receiver:SubscribeToEvent("KeyDown", function(self, eventType, eventData)
@@ -514,7 +538,7 @@ function BrowseView.Build(parentUI, onModeChange)
         end
     end)
 
-    print("[清馨] 店铺俯视浏览已就绪")
+    print("[清馨] 店铺全景浏览已就绪")
 end
 
 return BrowseView

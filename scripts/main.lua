@@ -2178,11 +2178,11 @@ function CreateUI()
             end
         end
     end)
-    -- 店铺自由俯视浏览：右上角「俯视」按钮 + 俯视轨道相机
+    -- 店铺全景浏览：右上角「浏览」按钮 + 轨道相机
     local BrowseView = require("Game.BrowseView")
     BrowseView.Build(uiRoot, function(active)
         if active then
-            -- 进入俯视：先收起其他操作弹窗 / 列表 / 聚焦镜头 / 种树模式
+            -- 进入浏览：先收起其他操作弹窗 / 列表 / 聚焦镜头 / 种树模式
             CloseDishList()
             if sellPanelOpen_ then
                 CloseSellPanel()
@@ -2208,7 +2208,7 @@ function CreateUI()
                 leaveButton_:SetVisible(false)
                 leaveButtonShown_ = false
             end
-            -- 收起可能还留在屏幕上的烹饪 / 出餐面板；退出俯视后由 Update 循环按状态恢复
+            -- 收起可能还留在屏幕上的烹饪 / 出餐面板；退出浏览后由 Update 循环按状态恢复
             if chopPanel_ ~= nil then
                 chopPanel_:SetVisible(false)
                 chopPanelVisible_ = false
@@ -3020,7 +3020,7 @@ function HandleUpdate(eventType, eventData)
     if HomePage.IsBlocking() then
         return
     end
-    -- 俯视浏览模式：只推进俯视相机，店内玩法暂停
+    -- 店铺全景浏览模式：只推进浏览相机，店内玩法暂停
     local BrowseView = require("Game.BrowseView")
     if BrowseView.IsActive() then
         BrowseView.Update(dt)
