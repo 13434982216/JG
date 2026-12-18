@@ -592,7 +592,8 @@ function CreateScene()
         zone.depthFogEnd = 170.0
         zone.depthFogDensity = 1.0
         zone.ambientSource = AMBIENT_COLOR
-        zone.ambientColor = Color(0.18, 0.19, 0.22)
+        -- 暖橙店内光的托底环境光：略抬亮度并偏暖，避免室内灰暗
+        zone.ambientColor = Color(0.30, 0.25, 0.21)
         zone.envTextureSpecIntensity = 0.45
     end
 

@@ -61,6 +61,12 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 ---@field cardboard Material
 ---@field fabricCream Material
 ---@field plasticCrate Material
+---@field pavingDark Material
+---@field neonGold Material
+---@field neonRed Material
+---@field neonWarm Material
+---@field signPanel Material
+---@field posterWarm Material
 
 local Materials = {}
 
@@ -212,6 +218,16 @@ function Materials.Create()
         macro = false,
     })
     m.plasticCrate = TextureBaker.CreateMaterial("plastic_grey", { macro = false })
+    -- 店前广场正门引导步道 / 门口脚垫：深色石板
+    m.pavingDark = Solid(Color(0.16, 0.18, 0.21), 0.0, 0.72)
+
+    -- 444 霓虹门头：金黄发光字 / 红橙霓虹管 / 雨棚下暖白筒灯
+    m.neonGold = Glow(Color(1.0, 0.82, 0.32), Color(4.2, 2.9, 0.7))
+    m.neonRed = Glow(Color(1.0, 0.24, 0.12), Color(4.0, 0.55, 0.22))
+    m.neonWarm = Glow(Color(1.0, 0.92, 0.72), Color(2.6, 1.9, 1.1))
+    -- 深红招牌底板与暖橙海报底
+    m.signPanel = Solid(Color(0.22, 0.045, 0.055), 0.0, 0.62)
+    m.posterWarm = Solid(Color(0.78, 0.30, 0.10), 0.0, 0.75)
 
     return m
 end

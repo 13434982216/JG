@@ -138,21 +138,49 @@ local function BuildSouthWall(root, mats, atlas)
     -- 玻璃顶部的黑色檐口
     U.Box(root, "StoreFascia", Vector3(24.6, 0.5, 0.44), mats.blackMetal, Vector3(0, 4.0, z + 0.02))
 
-    -- 门头灯箱
+    -- 门头灯箱：深红宽招牌 + 金黄发光 444 + 汉堡图标（霓虹雨夜门面）
     -- 招牌立在女儿墙外侧，避开屋檐遮挡；加建二层后让位给二层屋顶招牌
-    U.Box(root, "SignBox", Vector3(7.0, 0.95, 0.2), mats.blackMetal, Vector3(0, 4.8, z + 0.78))
-    U.Box(root, "SignBracketL", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(-2.6, 4.55, z + 0.72))
-    U.Box(root, "SignBracketR", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(2.6, 4.55, z + 0.72))
-    Decals.Place(root, atlas, "sign", 0.78, Vector3(0, 4.8, z + 0.887), Vector3(0, 0, 1))
+    local signW = 12.0
+    U.Box(root, "SignBox", Vector3(signW, 1.35, 0.2), mats.signPanel, Vector3(0, 4.8, z + 0.78))
+    U.Box(root, "SignBracketL", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(-4.6, 4.55, z + 0.72))
+    U.Box(root, "SignBracketR", Vector3(0.12, 0.55, 0.14), mats.blackMetal, Vector3(4.6, 4.55, z + 0.72))
+    Decals.Place(root, atlas, "sign", 1.16, Vector3(0, 4.8, z + 0.887), Vector3(0, 0, 1))
+    -- 招牌下缘两道霓虹管：橙红主线 + 上方细金线
+    U.Box(root, "SignNeonRed", Vector3(signW + 0.45, 0.055, 0.06), mats.neonRed,
+        Vector3(0, 4.08, z + 0.895), nil, false)
+    U.Box(root, "SignNeonGold", Vector3(signW + 0.2, 0.022, 0.05), mats.neonGold,
+        Vector3(0, 4.16, z + 0.895), nil, false)
+    -- 招牌下的射灯，把红底招牌照亮
+    for _, x in ipairs({ -3.6, 0.0, 3.6 }) do
+        local lampNode = root:CreateChild("SignSpot" .. tostring(math.floor(x * 10)))
+        lampNode.position = Vector3(x, 4.95, z + 1.15)
+        local lamp = lampNode:CreateComponent("Light")
+        lamp.lightType = LIGHT_POINT
+        lamp.color = Color(1.0, 0.72, 0.42)
+        lamp.brightness = 5.0
+        lamp.range = 6.0
+        lamp.castShadows = false
+    end
 
-    -- 雨棚 + 支撑柱 + 灯带
-    U.Box(root, "Canopy", Vector3(7.6, 0.12, 2.0), mats.blackMetal, Vector3(0, 3.5, 9.0))
-    U.Box(root, "CanopyPostL", Vector3(0.09, 3.5, 0.09), mats.blackMetal, Vector3(-3.6, 1.75, 9.6))
-    U.Box(root, "CanopyPostR", Vector3(0.09, 3.5, 0.09), mats.blackMetal, Vector3(3.6, 1.75, 9.6))
-    U.Box(root, "CanopyLight", Vector3(7.2, 0.03, 0.1), mats.whiteGlow, Vector3(0, 3.43, 9.15), nil, false)
+    -- 红色坡檐雨棚 + 支撑柱 + 下沿暖白筒灯
+    U.Box(root, "Canopy", Vector3(16.0, 0.14, 2.0), mats.signPanel, Vector3(0, 3.62, 9.0))
+    U.Box(root, "CanopyLip", Vector3(16.0, 0.1, 0.12), mats.neonRed, Vector3(0, 3.56, 9.95), nil, false)
+    U.Box(root, "CanopyPostL", Vector3(0.09, 3.5, 0.09), mats.blackMetal, Vector3(-7.4, 1.75, 9.6))
+    U.Box(root, "CanopyPostR", Vector3(0.09, 3.5, 0.09), mats.blackMetal, Vector3(7.4, 1.75, 9.6))
+    for _, x in ipairs({ -6.0, -3.0, 0.0, 3.0, 6.0 }) do
+        U.Box(root, "CanopyDownlight" .. tostring(math.floor(x * 10)), Vector3(0.34, 0.03, 0.34),
+            mats.neonWarm, Vector3(x, 3.53, 9.1), nil, false)
+    end
+    U.Box(root, "CanopyLight", Vector3(15.6, 0.03, 0.1), mats.neonWarm,
+        Vector3(0, 3.53, 9.15), nil, false)
 
-    -- 玻璃上的营业霓虹
-    Decals.Place(root, atlas, "open", 0.32, Vector3(-6.0, 2.15, z - 0.015), Vector3(0, 0, -1))
+    -- 玻璃橱窗上的暖橙食物海报 + 营业中霓虹（贴在幕墙外侧）
+    for _, x in ipairs({ -9.2, -6.2, 6.2, 9.2 }) do
+        Decals.Place(root, atlas, "poster", 1.28, Vector3(x, 2.05, z + 0.115), Vector3(0, 0, 1))
+    end
+    Decals.Place(root, atlas, "open", 0.44, Vector3(8.9, 2.9, z + 0.115), Vector3(0, 0, 1))
+    -- 从店内往外看的 OPEN 霓虹（背面）
+    Decals.Place(root, atlas, "open_neon", 0.32, Vector3(-6.0, 2.15, z - 0.015), Vector3(0, 0, -1))
 end
 
 --- 西墙：两扇现代玻璃窗

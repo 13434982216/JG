@@ -42,8 +42,8 @@ local function AddPendant(root, prop, materials, position, withLight)
     if withLight then
         local light = node:CreateComponent("Light")
         light.lightType = LIGHT_POINT
-        light.color = Color(1.0, 0.84, 0.62)
-        light.brightness = 12.0
+        light.color = Color(1.0, 0.62, 0.34)
+        light.brightness = 20.0
         light.range = 14.0
         light.castShadows = false
     end
@@ -78,8 +78,8 @@ function Decor.Build(root, mats, atlas)
         node.position = pos
         local light = node:CreateComponent("Light")
         light.lightType = LIGHT_POINT
-        light.color = Color(1.0, 0.97, 0.92)
-        light.brightness = 10.0
+        light.color = Color(1.0, 0.84, 0.62)
+        light.brightness = 16.0
         light.range = 11.0
         light.castShadows = false
     end
@@ -118,9 +118,9 @@ function Decor.Build(root, mats, atlas)
         signLightNode.position = Vector3(x, 4.95, 10.6)
         local signLight = signLightNode:CreateComponent("Light")
         signLight.lightType = LIGHT_POINT
-        signLight.color = Color(1.0, 0.95, 0.86)
-        signLight.brightness = 2.5
-        signLight.range = 5.5
+        signLight.color = Color(1.0, 0.72, 0.42)
+        signLight.brightness = 4.0
+        signLight.range = 6.5
         signLight.castShadows = false
     end
 
