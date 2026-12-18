@@ -17,14 +17,15 @@ local Restaurant = {}
 function Restaurant.Build(scene)
     local mats = Materials.Create()
     local atlas = Decals.Create()
+    local extAtlas = Decals.CreateExterior()
 
     local root = scene:CreateChild("Restaurant")
 
-    Room.Build(root, mats, atlas)
+    Room.Build(root, mats, atlas, extAtlas)
     Furniture.Build(root, mats, atlas)
     Kitchen.Build(root, mats, atlas)
     Decor.Build(root, mats, atlas)
-    Exterior.Build(root, mats)
+    Exterior.Build(root, mats, extAtlas)
     -- 猫暂时不加入场景（Cat.lua 保留，需要时去掉注释即可）
     -- Cat.Build(root)
 

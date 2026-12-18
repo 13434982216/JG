@@ -137,55 +137,8 @@ function Decals.Create()
         })
     end)
 
-    -- 橱窗暖橙食物海报：深红底 + 汉堡剪影 + 菜品名
-    atlas:Add("poster", 420, 560, function(vg, w, h)
-        nvgBeginPath(vg)
-        nvgRect(vg, 0, 0, w, h)
-        nvgFillColor(vg, nvgRGBA(150, 42, 26, 255))
-        nvgFill(vg)
-        nvgBeginPath(vg)
-        nvgRect(vg, 20, 20, w - 40, h - 40)
-        nvgFillColor(vg, nvgRGBA(232, 118, 42, 255))
-        nvgFill(vg)
-        -- 汉堡
-        local cx = w / 2
-        nvgBeginPath(vg)
-        nvgRoundedRect(vg, cx - 130, 190, 260, 90, 45)
-        nvgFillColor(vg, nvgRGBA(242, 186, 88, 255))
-        nvgFill(vg)
-        nvgBeginPath(vg)
-        nvgRect(vg, cx - 126, 280, 252, 26)
-        nvgFillColor(vg, nvgRGBA(96, 158, 64, 255))
-        nvgFill(vg)
-        nvgBeginPath(vg)
-        nvgRect(vg, cx - 126, 306, 252, 46)
-        nvgFillColor(vg, nvgRGBA(108, 52, 28, 255))
-        nvgFill(vg)
-        nvgBeginPath(vg)
-        nvgRoundedRect(vg, cx - 130, 352, 260, 44, 18)
-        nvgFillColor(vg, nvgRGBA(226, 150, 62, 255))
-        nvgFill(vg)
-        DecalAtlas.Text(vg, "招牌汉堡", cx, 106, {
-            size = 62, spacing = 6, color = nvgRGBA(255, 240, 210, 255),
-        })
-        DecalAtlas.Text(vg, "现 点 现 做", cx, 472, {
-            size = 36, spacing = 4, color = nvgRGBA(255, 226, 176, 255),
-        })
-    end)
-
-    -- 小红底金字「营业中」霓虹
+    -- 霓虹 OPEN
     atlas:Add("open", 420, 140, function(vg, w, h)
-        nvgBeginPath(vg)
-        nvgRoundedRect(vg, 8, 8, w - 16, h - 16, 16)
-        nvgFillColor(vg, nvgRGBA(168, 32, 30, 255))
-        nvgFill(vg)
-        DecalAtlas.Text(vg, "营业中", w / 2, h / 2 + 2, {
-            size = 76, spacing = 8, color = nvgRGBA(255, 214, 120, 255),
-        })
-    end)
-
-    -- 保留旧的 OPEN 霓虹绘制为独立条目，供其他地方引用
-    atlas:Add("open_neon", 420, 140, function(vg, w, h)
         local function neonText(size, alpha)
             DecalAtlas.Text(vg, "OPEN", w / 2, h / 2 + 2, {
                 size = size, spacing = 12, color = nvgRGBA(236, 40, 60, alpha),
@@ -500,7 +453,53 @@ end
 --- 店外专用小图集：外墙彩绘 LOGO、门口菜单立牌、员工通道门牌、营业霓虹
 ---@return DecalAtlas
 function Decals.CreateExterior()
-    local atlas = DecalAtlas.new({ size = 1024 })
+    local atlas = DecalAtlas.new({ size = 2048 })
+
+    -- 橱窗暖橙食物海报：深红底 + 汉堡剪影 + 菜品名
+    atlas:Add("poster", 420, 560, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(150, 42, 26, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, 20, 20, w - 40, h - 40)
+        nvgFillColor(vg, nvgRGBA(232, 118, 42, 255))
+        nvgFill(vg)
+        local cx = w / 2
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, cx - 130, 190, 260, 90, 45)
+        nvgFillColor(vg, nvgRGBA(242, 186, 88, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, cx - 126, 280, 252, 26)
+        nvgFillColor(vg, nvgRGBA(96, 158, 64, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, cx - 126, 306, 252, 46)
+        nvgFillColor(vg, nvgRGBA(108, 52, 28, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, cx - 130, 352, 260, 44, 18)
+        nvgFillColor(vg, nvgRGBA(226, 150, 62, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "招牌汉堡", cx, 106, {
+            size = 62, spacing = 6, color = nvgRGBA(255, 240, 210, 255),
+        })
+        DecalAtlas.Text(vg, "现 点 现 做", cx, 472, {
+            size = 36, spacing = 4, color = nvgRGBA(255, 226, 176, 255),
+        })
+    end)
+
+    -- 小红底金字「营业中」霓虹
+    atlas:Add("business", 420, 140, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 8, 8, w - 16, h - 16, 16)
+        nvgFillColor(vg, nvgRGBA(168, 32, 30, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "营业中", w / 2, h / 2 + 2, {
+            size = 76, spacing = 8, color = nvgRGBA(255, 214, 120, 255),
+        })
+    end)
 
     -- 东墙彩绘 LOGO（透明底，贴在白墙上）
     atlas:Add("ext_logo", 720, 260, function(vg, w, h)

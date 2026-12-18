@@ -93,7 +93,8 @@ end
 ---@param root Node
 ---@param mats GameMaterials
 ---@param atlas DecalAtlas
-local function BuildSouthWall(root, mats, atlas)
+---@param extAtlas DecalAtlas 店外专用图集（橱窗海报 / 营业中霓虹）
+local function BuildSouthWall(root, mats, atlas, extAtlas)
     local z = HALF_Z
 
     -- 落地黑色踢脚（门洞处断开）
@@ -176,11 +177,11 @@ local function BuildSouthWall(root, mats, atlas)
 
     -- 玻璃橱窗上的暖橙食物海报 + 营业中霓虹（贴在幕墙外侧）
     for _, x in ipairs({ -9.2, -6.2, 6.2, 9.2 }) do
-        Decals.Place(root, atlas, "poster", 1.28, Vector3(x, 2.05, z + 0.115), Vector3(0, 0, 1))
+        Decals.Place(root, extAtlas, "poster", 1.28, Vector3(x, 2.05, z + 0.115), Vector3(0, 0, 1))
     end
-    Decals.Place(root, atlas, "open", 0.44, Vector3(8.9, 2.9, z + 0.115), Vector3(0, 0, 1))
+    Decals.Place(root, extAtlas, "business", 0.44, Vector3(8.9, 2.9, z + 0.115), Vector3(0, 0, 1))
     -- 从店内往外看的 OPEN 霓虹（背面）
-    Decals.Place(root, atlas, "open_neon", 0.32, Vector3(-6.0, 2.15, z - 0.015), Vector3(0, 0, -1))
+    Decals.Place(root, atlas, "open", 0.32, Vector3(-6.0, 2.15, z - 0.015), Vector3(0, 0, -1))
 end
 
 --- 西墙：两扇现代玻璃窗
@@ -520,14 +521,15 @@ end
 ---@param root Node
 ---@param mats GameMaterials
 ---@param atlas DecalAtlas
-function Room.Build(root, mats, atlas)
+---@param extAtlas DecalAtlas
+function Room.Build(root, mats, atlas, extAtlas)
     autoDoors_ = {}
     floor2Group_ = nil
     roofCoverNodes_ = {}
     secondFloorEnabled_ = false
     U.Box(root, "Floor", Vector3(24.6, 0.2, 16.6), mats.floor, Vector3(0, -0.1, 0))
 
-    BuildSouthWall(root, mats, atlas)
+    BuildSouthWall(root, mats, atlas, extAtlas)
     BuildWestWall(root, mats)
     BuildNorthWall(root, mats, atlas)
     U.Box(root, "KitchenBackWall", Vector3(0.24, WALL_H, 16.48), mats.tileWhite, Vector3(HALF_X + 0.12, WALL_H / 2, 0))

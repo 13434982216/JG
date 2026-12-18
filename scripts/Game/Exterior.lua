@@ -702,8 +702,9 @@ end
 --- 搭建店外场景
 ---@param root Node
 ---@param mats GameMaterials
-function Exterior.Build(root, mats)
-    local extAtlas = Decals.CreateExterior()
+---@param extAtlas? DecalAtlas 由 Restaurant.Build 统一创建并复用
+function Exterior.Build(root, mats, extAtlas)
+    extAtlas = extAtlas or Decals.CreateExterior()
 
     local group = U.Pivot(root, "ExteriorGroup", Vector3(0, 0, 0))
     BuildGround(group, mats)
