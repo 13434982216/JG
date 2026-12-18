@@ -3142,13 +3142,7 @@ function HandleCamera(dt)
     -- 平面移动：锁定视高，用扫掠方式处理墙体与家具阻挡
     local pos = Collision.SweepMove(lastPos_, Vector3(cameraNode_.position.x, EYE_HEIGHT, cameraNode_.position.z))
 
-    -- 店外广场边界：只允许在门面正前方活动，防止绕过墙垛到建筑背面
-    if pos.z > 8.2 then
-        if pos.x < -11.3 then pos.x = -11.3 end
-        if pos.x > 11.3 then pos.x = 11.3 end
-        if pos.z > 13.8 then pos.z = 13.8 end
-    end
-
+    -- 走到室外后不再做人工范围夹取，路线由场景中的实体碰撞决定
     pos.y = EYE_HEIGHT
     pos = Collision.Resolve(pos)
     pos.y = EYE_HEIGHT

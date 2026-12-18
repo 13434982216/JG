@@ -64,16 +64,8 @@ end
 local function BuildGround(root, mats)
     local ground = U.Pivot(root, "GroundGroup", Vector3(0, 0, 0))
 
-    -- 远景暗色地面（兜底，不再出现城市楼群）
-    U.Box(ground, "FarGround", Vector3(150, 0.3, 150), mats.terraceStone, Vector3(0, -0.95, 0), nil, false)
-
-    -- 广场外侧的台地（东 / 西 / 北 / 远岸），顶面与广场齐平
-    local bankH = 0.9
-    local bankY = PLAZA_TOP - bankH * 0.5
-    U.Box(ground, "TerraceWest", Vector3(37, bankH, 76), mats.terraceStone, Vector3(-41.5, bankY, 2), nil, false)
-    U.Box(ground, "TerraceEast", Vector3(37, bankH, 76), mats.terraceStone, Vector3(41.5, bankY, 2), nil, false)
-    U.Box(ground, "TerraceNorth", Vector3(46, bankH, 44), mats.terraceStone, Vector3(0, bankY, -39), nil, false)
-    U.Box(ground, "TerraceSouth", Vector3(46, bankH, 26), mats.terraceStone, Vector3(0, bankY, 42.5), nil, false)
+    -- 控制背景地坪范围：覆盖店铺、广场与水池，并留少量边缘余量
+    U.Box(ground, "FarGround", Vector3(50, 0.3, 52), mats.terraceStone, Vector3(0, -0.95, 6), nil, false)
 
     -- 前池：广场正门前的水面
     local poolZ0 = 17.0
