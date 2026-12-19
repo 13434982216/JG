@@ -41,7 +41,7 @@ local BAR_Z = REAR_Z + 1.65
 local STOOL_Z = BAR_Z + 1.10
 local GUEST_ROW_A_Z = REAR_Z + 7.20
 local GUEST_ROW_B_Z = ROOM_FRONT_Z - 1.60
-local GRILL_XS = { -2.40, -0.80, 0.80, 2.40 }
+local GRILL_XS = { -1.60, 1.60 }
 
 local COLORS = {
     mortar = Color(0.075, 0.055, 0.082, 1.0),
@@ -423,53 +423,48 @@ local function AddRoundTableSetting(builder, x, z)
         0.30, 0.022, 0.022, nil, false)
 end
 
--- 嵌入吧台的炭火烤位：钢槽 + 炭床 + 烤网 + 串，上方小排烟罩。
+-- 吧台上的小型烧烤凹槽：钢槽沿 + 炭床 + 烤网 + 三串，只占一小段台面。
 local function AddCounterGrill(builder, gx, z)
-    local topY = FLOOR_Y + 0.98
-    AddChamferBox(builder, "bkSteel", gx, FLOOR_Y + 0.92, z, 1.06, 0.12, 0.74, 0.015)
-    AddBox(builder, "grillEmber", gx, topY - 0.045, z, 0.88, 0.07, 0.56)
-    for i = 0, 4 do
-        AddGeometry(builder, "grillBody", SphereGeometry(1.0, 8, 6)
-            :Scale(0.055, 0.04, 0.05)
-            :Translate(gx - 0.32 + i * 0.16, topY - 0.005, z + ((i % 2) - 0.5) * 0.18))
-    end
-    for i = -4, 4 do
-        AddBox(builder, "frame", gx + i * 0.095, topY + 0.012, z,
-            0.022, 0.022, 0.62, nil, false)
-    end
-    AddChamferBox(builder, "bkSteel", gx, topY + 0.01, z - 0.335,
-        1.02, 0.05, 0.05, 0.01)
-    AddChamferBox(builder, "bkSteel", gx, topY + 0.01, z + 0.335,
-        1.02, 0.05, 0.05, 0.01)
+    local topY = FLOOR_Y + 0.955
+    AddChamferBox(builder, "bkSteel", gx, topY + 0.008, z, 0.94, 0.05, 0.72, 0.008)
+    AddBox(builder, "grillEmber", gx, topY - 0.045, z, 0.72, 0.06, 0.50)
     for i = 0, 3 do
-        local sx = gx - 0.30 + i * 0.20
-        AddBox(builder, "foodSkewer", sx, topY + 0.045, z, 0.024, 0.024, 0.66, nil, false)
+        AddGeometry(builder, "grillBody", SphereGeometry(1.0, 8, 6)
+            :Scale(0.05, 0.035, 0.045)
+            :Translate(gx - 0.24 + i * 0.16, topY - 0.008, z + ((i % 2) - 0.5) * 0.16))
+    end
+    for i = -3, 3 do
+        AddBox(builder, "frame", gx + i * 0.095, topY - 0.002, z,
+            0.02, 0.025, 0.54, nil, false)
+    end
+    for i = 0, 2 do
+        local sx = gx - 0.20 + i * 0.20
+        AddBox(builder, "foodSkewer", sx, topY + 0.03, z, 0.024, 0.024, 0.56, nil, false)
         for j = -1, 1 do
             AddGeometry(builder, "foodMeat", SphereGeometry(1.0, 10, 8)
-                :Scale(0.115, 0.075, 0.095)
-                :Translate(sx, topY + 0.075, z + j * 0.185), nil, false)
+                :Scale(0.10, 0.07, 0.085)
+                :Translate(sx, topY + 0.06, z + j * 0.16), nil, false)
         end
     end
 end
 
+-- 烤位上方只立一根细排烟管，不打断吧台视线。
 local function AddCounterHood(builder, gx, z)
-    AddChamferBox(builder, "bkSteel", gx, 2.04, z, 1.22, 0.10, 0.88, 0.02)
-    AddChamferBox(builder, "bkSteel", gx, 2.24, z, 0.96, 0.30, 0.64, 0.03)
-    AddBox(builder, "grillBody", gx, (2.39 + ROOM_CEILING) * 0.5, z,
-        0.42, ROOM_CEILING - 2.39, 0.42)
-    AddBox(builder, "grillBody", gx, ROOM_CEILING - 0.09, z, 0.58, 0.10, 0.58)
-    AddBox(builder, "warmGlow", gx, 1.97, z, 0.86, 0.035, 0.56, nil, false)
+    AddChamferBox(builder, "bkSteel", gx, 2.42, z, 0.72, 0.07, 0.56, 0.012)
+    AddGeometry(builder, "grillBody", CylinderGeometry(0.14, 0.14, 3.54, 14)
+        :Translate(gx, 4.23, z))
+    AddGeometry(builder, "warmGlow", SphereGeometry(0.05, 10, 8)
+        :Translate(gx, 2.36, z), nil, false)
 end
 
--- 长吧台：木柜身 + 分段台面，四组烤位嵌在台面正中，顾客坐吧凳正对烤炉看师傅烤串。
+-- 酒吧式前台：整条木台面 + 黄铜脚杆，台面只开两个小烧烤凹槽。
 local function AddBBQCounter(builder)
     local z = BAR_Z
     AddBox(builder, "barBase", 0.0, FLOOR_Y + 0.07, z, 8.60, 0.14, 0.64)
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.47, z,
         8.88, 0.78, 0.76, 0.02)
     local slabSpans = {
-        { -4.44, -2.93 }, { -1.87, -1.33 }, { -0.27, 0.27 },
-        { 1.33, 1.87 }, { 2.93, 4.44 },
+        { -4.44, -2.06 }, { -1.14, 1.14 }, { 2.06, 4.44 },
     }
     for _, span in ipairs(slabSpans) do
         local cx = (span[1] + span[2]) * 0.5
@@ -480,6 +475,17 @@ local function AddBBQCounter(builder)
     AddGeometry(builder, "frame", CylinderGeometry(0.03, 0.03, 8.8, 12)
         :ApplyQuaternion(Quaternion(90.0, Vector3.FORWARD))
         :Translate(0.0, FLOOR_Y + 0.22, z + 0.44))
+    -- 台面上的酒吧物件：倒扣杯、调酒器、酒瓶。
+    for i = 0, 4 do
+        AddWoodCylinder(builder, "glass", 0.042, 0.048, 0.10, 10,
+            -0.52 + i * 0.13, FLOOR_Y + 1.01, z - 0.26)
+    end
+    AddWoodCylinder(builder, "counterTop", 0.055, 0.06, 0.20, 12,
+        0.62, FLOOR_Y + 1.055, z - 0.26)
+    AddWoodCylinder(builder, "bottleGreen", 0.05, 0.06, 0.24, 10,
+        -3.55, FLOOR_Y + 1.08, z - 0.28)
+    AddWoodCylinder(builder, "bottleAmber", 0.05, 0.06, 0.24, 10,
+        3.30, FLOOR_Y + 1.08, z - 0.28)
     -- 师傅侧：底层搁板放酒箱，台面后沿放串笼。
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.30, z - 0.26,
         8.60, 0.05, 0.30, 0.01)
@@ -562,14 +568,12 @@ local function CreateInterior()
         AddPendantLamp(interior, x, 3.10, BAR_Z + 0.10)
     end
 
-    -- 两排圆桌客席；前排让开双开门通道。
-    for _, x in ipairs({ -4.20, 0.0, 4.20 }) do
-        AddRoundTableSetting(interior, x, GUEST_ROW_A_Z)
-        AddPendantLamp(interior, x, 3.30, GUEST_ROW_A_Z)
-    end
-    for _, x in ipairs({ -4.20, 4.20 }) do
-        AddRoundTableSetting(interior, x, GUEST_ROW_B_Z)
-        AddPendantLamp(interior, x, 3.30, GUEST_ROW_B_Z)
+    -- 圆桌靠窗摆两排，店面中央整片留空给玩家走动站位，双开门通道畅通。
+    for _, z in ipairs({ GUEST_ROW_A_Z, GUEST_ROW_B_Z }) do
+        for _, x in ipairs({ -4.20, 4.20 }) do
+            AddRoundTableSetting(interior, x, z)
+            AddPendantLamp(interior, x, 3.30, z)
+        end
     end
 
     AttachBuilder("WarmInterior", interior)
@@ -631,10 +635,10 @@ local function CreateLightingAndSky()
         light.castShadows = false
     end
 
-    -- 每个烤位一盏炭火暖光，烤串与对面吧凳都被照亮。
+    -- 两个小烤位各一盏炭火暖光，照亮烤串与吧台。
     for i, gx in ipairs(GRILL_XS) do
-        AddPointLight("HoodGlow" .. tostring(i),
-            Vector3(gx, 1.92, BAR_Z), Color(1.0, 0.42, 0.13, 1.0), 3.6, 2.4)
+        AddPointLight("GrillGlow" .. tostring(i),
+            Vector3(gx, 1.95, BAR_Z), Color(1.0, 0.42, 0.13, 1.0), 3.2, 2.2)
     end
     AddPointLight("BarGlow", Vector3(0.0, 2.90, BAR_Z - 0.4),
         Color(1.0, 0.50, 0.18, 1.0), 3.4, 3.4)
@@ -642,8 +646,7 @@ local function CreateLightingAndSky()
         Color(1.0, 0.55, 0.22, 1.0), 2.8, 2.8)
     local tableIndex = 0
     for _, z in ipairs({ GUEST_ROW_A_Z, GUEST_ROW_B_Z }) do
-        local xs = (z == GUEST_ROW_A_Z) and { -4.2, 0.0, 4.2 } or { -4.2, 4.2 }
-        for _, x in ipairs(xs) do
+        for _, x in ipairs({ -4.2, 4.2 }) do
             tableIndex = tableIndex + 1
             AddPointLight("TablePendant" .. tostring(tableIndex),
                 Vector3(x, 3.05, z), Color(1.0, 0.50, 0.19, 1.0), 3.8, 3.0)
@@ -753,7 +756,7 @@ function HouseScene.Start()
     SubscribeToEvent("TouchBegin", HandleTouchBegin)
     SubscribeToEvent("TouchMove", HandleTouchMove)
     SubscribeToEvent("TouchEnd", HandleTouchEnd)
-    print("[HouseScene] 烧烤酒吧场景已创建：吧台嵌四组炭烤位+排烟罩，圆桌客席；"
+    print("[HouseScene] 烧烤酒吧场景已创建：酒吧前台嵌两组小烤位，圆桌靠窗、中央留空站位；"
         .. "PC 移动鼠标、手机单指拖动旋转视角。")
 end
 
