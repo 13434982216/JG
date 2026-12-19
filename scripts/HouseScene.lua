@@ -343,21 +343,22 @@ local function TexturedMaterial(texturePath, roughness)
 end
 
 -- 侧墙海报画框:深木背板 + 黑色框条四边 + 贴图海报面(薄盒,凹进框条防 z-fighting)。
+-- 竖长方形:框高 1.32 m × 宽 0.92 m,海报 1.20 × 0.80(竖版 2:3 美食特写)。
 ---@param sideDir number -1 = 右墙(面朝店内 -x),1 = 左墙(面朝 +x)
 ---@param matName string materials_ 中的贴图材质名
 local function AddWallPoster(builder, sideDir, y, z, matName)
     AddChamferBox(builder, "barBase", sideDir * 5.725, y, z,
-        0.05, 0.92, 1.32, 0.008)
-    AddChamferBox(builder, "frame", sideDir * 5.717, y + 0.43, z,
-        0.05, 0.06, 1.32, 0.004)
-    AddChamferBox(builder, "frame", sideDir * 5.717, y - 0.43, z,
-        0.05, 0.06, 1.32, 0.004)
-    AddChamferBox(builder, "frame", sideDir * 5.717, y, z + 0.63,
+        0.05, 1.32, 0.92, 0.008)
+    AddChamferBox(builder, "frame", sideDir * 5.717, y + 0.63, z,
+        0.05, 0.06, 0.92, 0.004)
+    AddChamferBox(builder, "frame", sideDir * 5.717, y - 0.63, z,
+        0.05, 0.06, 0.92, 0.004)
+    AddChamferBox(builder, "frame", sideDir * 5.717, y, z + 0.43,
         0.05, 0.80, 0.06, 0.004)
-    AddChamferBox(builder, "frame", sideDir * 5.717, y, z - 0.63,
+    AddChamferBox(builder, "frame", sideDir * 5.717, y, z - 0.43,
         0.05, 0.80, 0.06, 0.004)
     AddGeometry(builder, matName,
-        BoxGeometry(0.002, 0.80, 1.20):Translate(sideDir * 5.696, y, z), nil, false)
+        BoxGeometry(0.002, 1.20, 0.80):Translate(sideDir * 5.696, y, z), nil, false)
 end
 
 -- 啤酒瓶:绿玻璃长颈瓶(330 ml,总高 0.245)+ 金色瓶盖。
@@ -1024,13 +1025,13 @@ local function CreateInterior()
         11.80, 0.12, 0.17, 0.01)
 
     AddBackBar(interior)
-    -- 侧墙海报画框:写实烧烤海报(炭火烤串特写 / 夜市大排档),左右墙各两张交替。
-    materials_["posterFire"] = TexturedMaterial("image/bbq_poster_fire.jpg", 0.65)
-    materials_["posterNight"] = TexturedMaterial("image/bbq_poster_night.jpg", 0.65)
-    AddWallPoster(interior, 1, FLOOR_Y + 1.78, -1.90, "posterFire")
-    AddWallPoster(interior, 1, FLOOR_Y + 1.78, -5.10, "posterNight")
-    AddWallPoster(interior, -1, FLOOR_Y + 1.78, -1.90, "posterNight")
-    AddWallPoster(interior, -1, FLOOR_Y + 1.78, -5.10, "posterFire")
+    -- 侧墙海报画框:竖版美食特写海报(炭火烤串 / 蜜汁烤串拼盘),左右墙各两张交替。
+    materials_["posterFood1"] = TexturedMaterial("image/bbq_poster_food1.jpg", 0.65)
+    materials_["posterFood2"] = TexturedMaterial("image/bbq_poster_food2.jpg", 0.65)
+    AddWallPoster(interior, 1, FLOOR_Y + 1.78, -1.90, "posterFood1")
+    AddWallPoster(interior, 1, FLOOR_Y + 1.78, -5.10, "posterFood2")
+    AddWallPoster(interior, -1, FLOOR_Y + 1.78, -1.90, "posterFood2")
+    AddWallPoster(interior, -1, FLOOR_Y + 1.78, -5.10, "posterFood1")
     -- 后部工作台台面一排冰镇啤酒。
     for i = 0, 3 do
         AddBeerBottle(interior, 0.45 + i * 0.30, FLOOR_Y + 0.95, BACKCOUNTER_Z)
