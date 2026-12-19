@@ -97,8 +97,8 @@ function Player.Start(camNode)
     playerX_ = SPAWN_X
     playerZ_ = SPAWN_Z
 
-    -- 吧台 + 内侧矮台阶 + 烤炉:整体一块,块边=台面外飘前缘与台阶后缘,两端留真实通道。
-    AddBlock(-4.44, REAR_Z + 2.30 - 0.42, 4.44, REAR_Z + 2.88 + 0.47)
+    -- 吧台 + 内侧矮台阶 + 烤炉:整体一块,块边=台阶后缘与吧台台面外飘前缘,两端留真实通道。
+    AddBlock(-4.44, REAR_Z + 1.95, 4.44, REAR_Z + 2.88 + 0.47)
     -- 后部工作台(水池台)。
     AddBlock(-4.50, REAR_Z + 0.34 - 0.14, 4.50, REAR_Z + 0.34 + 0.14)
     -- 四张圆桌(含四把椅子,椅背外缘距桌心约 1.35 m)。
@@ -107,10 +107,26 @@ function Player.Start(camNode)
             AddBlock(x - 1.35, z - 1.35, x + 1.35, z + 1.35)
         end
     end
-    -- 八只吧凳(底盘半径 0.30,凳间缝 0.4 m 不可穿行,可贴凳绕行)。
+    -- 八只吧凳(底盘半径 0.30;凳心 z = REAR_Z+3.98,凳间缝 0.4 m 不可穿行,可贴凳绕行)。
     for i = 0, 7 do
         local x = -3.50 + i * 1.0
-        AddBlock(x - 0.30, REAR_Z + 3.02, x + 0.30, REAR_Z + 3.62)
+        AddBlock(x - 0.30, REAR_Z + 3.98 - 0.30, x + 0.30, REAR_Z + 3.98 + 0.30)
+    end
+
+    -- 调试:VALIDATE_BLOCKS=1 时把每个禁入块画成红色半透明盒,核对块与家具对齐。
+    if os.getenv("VALIDATE_BLOCKS") then
+        local mat = Material:new()
+        mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
+        mat:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.05, 0.05, 0.45)))
+        mat:SetShaderParameter("Roughness", Variant(0.5))
+        for i, b in ipairs(blocks_) do
+            local node = cameraNode_.scene:CreateChild("DebugBlock" .. i)
+            node.position = Vector3((b.minX + b.maxX) * 0.5,
+                FLOOR_Y + 0.6, (b.minZ + b.maxZ) * 0.5)
+            local sm = node:CreateComponent("StaticModel")
+            sm.model = BoxGeometry(b.maxX - b.minX, 1.2, b.maxZ - b.minZ):ToModel()
+            sm.material = mat
+        end
     end
 
     -- 虚拟摇杆:手机上显示,桌面端隐藏但 WASD 键盘绑定照常生效。
@@ -151,6 +167,10 @@ end
 ---@param dt number
 function Player.Update(dt)
     if cameraNode_ == nil then
+        return
+    end
+    -- 碰撞块调试模式下冻结相机跟随,由 HouseScene 的验证钩子控制机位。
+    if os.getenv("VALIDATE_BLOCKS") then
         return
     end
 
