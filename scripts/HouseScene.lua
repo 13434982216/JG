@@ -997,10 +997,8 @@ local function CreateInterior()
     -- 侧墙海报画框:竖版美食特写海报(炭火烤串 / 蜜汁烤串拼盘),左右墙各两张交替。
     materials_["posterFood1"] = TexturedMaterial("image/bbq_poster_food1.jpg", 0.65)
     materials_["posterFood2"] = TexturedMaterial("image/bbq_poster_food2.jpg", 0.65)
-    -- 炭槽贴图:燃烧木炭横条(暗红炭火色调,自发光微弱补亮度)。
+    -- 炭槽贴图:燃烧木炭横条原样显示(无自发光、无调色,靠场景光照)。
     local emberBedMat = TexturedMaterial("image/tex_grill_bed.jpg", 0.70)
-    emberBedMat:SetShaderParameter("MatDiffColor", Variant(Color(0.60, 0.40, 0.32, 1.0)))
-    emberBedMat:SetShaderParameter("MatEmissiveColor", Variant(Color(0.34, 0.10, 0.025, 1.0)))
     materials_["emberBed"] = emberBedMat
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -1.90, "posterFood1")
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -5.10, "posterFood2")
