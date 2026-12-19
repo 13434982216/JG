@@ -686,37 +686,17 @@ local function AddBBQCounter(builder)
     AddChamferBox(builder, "bkSteel", gx + 1.47, base + 0.07, gz,
         0.06, 0.14, 0.48, 0.006)
     AddBox(builder, "grillBody", gx, base + 0.055, gz, 2.94, 0.03, 0.28)
-    -- 炭床:整槽烧红炭贴图打底(自发光),黑炭块密铺盖上,缝隙里透出红光。
-    AddBox(builder, "emberBed", gx, base + 0.058, gz, 2.90, 0.025, 0.26)
+    -- 炭床:一张符合炭槽比例的燃烧木炭贴图(横条 11:1)平贴槽底,自发光。
+    AddBox(builder, "emberBed", gx, base + 0.07, gz, 2.90, 0.03, 0.26)
 
-    -- 黑炭块两列错落密铺,盖住大部分红炭床(固定种子随机,画面稳定)
+    -- 火苗位置用的小随机(固定种子,画面稳定)
     local rng = 77031
     local function Rnd()
         rng = rng * 48271 % 2147483647
         return rng / 2147483647
     end
-    local cx = gx - 1.38
-    local row = 0
-    while cx < gx + 1.38 do
-        row = row + 1
-        local s = 0.082 + Rnd() * 0.028
-        local colZ = (row % 2 == 0 and -0.062 or 0.062) + (Rnd() - 0.5) * 0.04
-        AddChamferBox(builder, "charcoal", cx, base + 0.088, gz + colZ,
-            s, 0.062 + Rnd() * 0.026, s, 0.016)
-        cx = cx + 0.054 + Rnd() * 0.016
-    end
-    -- 左段引燃金字塔堆(现实点炭摆法),炭面少量白灰
-    for i = 0, 6 do
-        local s = 0.05 + Rnd() * 0.02
-        AddChamferBox(builder, "charcoal", gx - 1.18 + (i % 4) * 0.085,
-            base + 0.135, gz + (Rnd() - 0.5) * 0.12, s, 0.05, s, 0.014)
-    end
-    for i = 0, 2 do
-        local s = 0.05 + Rnd() * 0.02
-        AddChamferBox(builder, "ash", gx - 0.30 + i * 0.30 + (Rnd() - 0.5) * 0.08,
-            base + 0.145, gz + (Rnd() - 0.5) * 0.10, s, 0.022, s, 0.008)
-    end
-    -- 燃烧区火苗:三簇半透明自发光橙锥,大小不一,底部埋进炭块。
+
+    -- 燃烧区火苗:三簇半透明自发光橙锥,大小不一,底部埋进炭床。
     for i = 0, 2 do
         local fr = 0.055 + Rnd() * 0.03
         local fh = 0.20 + Rnd() * 0.09
@@ -1035,14 +1015,10 @@ local function CreateInterior()
     -- 侧墙海报画框:竖版美食特写海报(炭火烤串 / 蜜汁烤串拼盘),左右墙各两张交替。
     materials_["posterFood1"] = TexturedMaterial("image/bbq_poster_food1.jpg", 0.65)
     materials_["posterFood2"] = TexturedMaterial("image/bbq_poster_food2.jpg", 0.65)
-    -- 炭块贴图:黑焦壳带暗红热斑(微弱自发光,热斑隐约透光);炭床底:暗红为主的燃烧炭床。
-    local charcoalMat = TexturedMaterial("image/tex_charcoal_red.jpg", 0.85)
-    charcoalMat:SetShaderParameter("MatDiffColor", Variant(Color(0.62, 0.58, 0.55, 1.0)))
-    charcoalMat:SetShaderParameter("MatEmissiveColor", Variant(Color(0.30, 0.07, 0.02, 1.0)))
-    materials_["charcoal"] = charcoalMat
-    local emberBedMat = TexturedMaterial("image/tex_emberbed2.jpg", 0.75)
-    emberBedMat:SetShaderParameter("MatDiffColor", Variant(Color(0.70, 0.65, 0.62, 1.0)))
-    emberBedMat:SetShaderParameter("MatEmissiveColor", Variant(Color(0.85, 0.24, 0.04, 1.0)))
+    -- 炭槽贴图:燃烧木炭横条(自发光,亮度即炭火视觉)。
+    local emberBedMat = TexturedMaterial("image/tex_grill_bed.jpg", 0.70)
+    emberBedMat:SetShaderParameter("MatDiffColor", Variant(Color(0.85, 0.80, 0.78, 1.0)))
+    emberBedMat:SetShaderParameter("MatEmissiveColor", Variant(Color(0.55, 0.16, 0.03, 1.0)))
     materials_["emberBed"] = emberBedMat
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -1.90, "posterFood1")
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -5.10, "posterFood2")
