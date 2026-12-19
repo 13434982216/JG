@@ -36,14 +36,15 @@ local DOOR_SILL_Y = FLOOR_Y
 local DOOR_CENTER_Y = DOOR_SILL_Y + DOOR_HEIGHT * 0.5
 local WINDOW_SILL_Y = 1.02
 local WINDOW_HEAD_Y = 3.02
--- 店内布局（按原型俯视图，由后至前）：酒柜、后部工作台、烤架矮台阶、吧台、吧凳、靠窗圆桌。
-local SHELF_Z = REAR_Z + 0.42
-local BACKCOUNTER_Z = REAR_Z + 0.70
-local TIER_Z = REAR_Z + 1.08
-local BAR_Z = REAR_Z + 1.65
+-- 店内布局（由后至前）：贴墙酒柜与后部工作台 → 玩家操作通道（约 1.2 m）→
+-- 烤架矮台阶 → 前吧台 → 吧凳 → 靠窗圆桌；吧台不贴墙，给玩家留足做菜活动空间。
+local SHELF_Z = REAR_Z + 0.28
+local BACKCOUNTER_Z = REAR_Z + 0.44
+local TIER_Z = REAR_Z + 2.00
+local BAR_Z = REAR_Z + 2.58
 local STOOL_Z = BAR_Z + 1.10
-local GUEST_ROW_A_Z = REAR_Z + 5.20
-local GUEST_ROW_B_Z = REAR_Z + 8.70
+local GUEST_ROW_A_Z = REAR_Z + 5.80
+local GUEST_ROW_B_Z = REAR_Z + 9.20
 local GRILL_X = -0.50
 
 local COLORS = {
@@ -599,7 +600,7 @@ local function CreateLightingAndSky()
     -- 烤架矮台一盏柔和暖光，照亮烤架与后部工作台。
     AddPointLight("BackGlow", Vector3(GRILL_X, 1.85, TIER_Z),
         Color(1.0, 0.52, 0.22, 1.0), 2.6, 2.6)
-    AddPointLight("BarGlow", Vector3(0.0, 2.90, BAR_Z - 0.4),
+    AddPointLight("BarGlow", Vector3(0.0, 2.90, BAR_Z),
         Color(1.0, 0.50, 0.18, 1.0), 3.4, 3.4)
     AddPointLight("ShelfGlow", Vector3(0.0, FLOOR_Y + 2.0, SHELF_Z + 0.55),
         Color(1.0, 0.55, 0.22, 1.0), 2.8, 2.8)
@@ -716,7 +717,7 @@ function HouseScene.Start()
     SubscribeToEvent("TouchMove", HandleTouchMove)
     SubscribeToEvent("TouchEnd", HandleTouchEnd)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、8 吧凳、"
-        .. "吧台内侧矮台阶放空烧烤架、后部工作台（水池/杯架/绿植）、墙上酒柜；无食材。")
+        .. "吧台离墙留 1.2 m 玩家操作通道（内侧矮台阶放空烧烤架）、后部水池工作台、墙上酒柜；无食材。")
 end
 
 return HouseScene
