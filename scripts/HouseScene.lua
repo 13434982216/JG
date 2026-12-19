@@ -125,6 +125,8 @@ local function CreateMaterials()
     CreateMaterial("foilWine", Color(0.20, 0.03, 0.04, 1.0), 0.40)
     CreateMaterial("foilGold", Color(0.72, 0.55, 0.22, 1.0), 0.30)
     CreateMaterial("foilSilver", Color(0.70, 0.72, 0.74, 1.0), 0.25)
+    -- 排烟罩:纯色拉丝不锈钢(无贴图,避免大平面上钢纹摩尔纹闪烁)
+    CreateMaterial("hoodSteel", Color(0.34, 0.37, 0.40, 1.0), 0.24, 0.15)
     -- 炭火:烧红炭块、炭缝透出的暗红光、表面白灰
     CreateMaterial("ember", Color(0.10, 0.045, 0.03, 1.0), 0.70, 0.0,
         Color(2.6, 0.55, 0.08, 1.0))
@@ -689,18 +691,18 @@ local function AddBBQCounter(builder)
     AddChamferBox(builder, "frame", gx - 0.85, rimY + 0.015, gz - 0.26,
         0.40, 0.014, 0.02, 0.004)
 
-    -- 不锈钢排烟罩:罩底高 ≈2.05 m,明显高于玩家视线(≈1.7 m),平视不挡店内景,
-    -- 罩宽比炉每边多 0.25 m,方直罩体 + 深色下沿裙边 + 双层油网 + 收颈 + 排烟管。
-    local hoodY = rimY + 1.29
-    AddChamferBox(builder, "bkSteel", gx, hoodY + 0.24, gz,
+    -- 不锈钢排烟罩:罩底高 ≈2.45 m 贴顶悬挂,远高于玩家视线,平视不进画面;
+    -- 纯色拉丝钢材质(无贴图防摩尔纹),裙边外扩错层避免与罩体底面共面 z-fighting。
+    local hoodY = rimY + 1.69
+    AddChamferBox(builder, "hoodSteel", gx, hoodY + 0.24, gz,
         3.50, 0.48, 0.80, 0.01)
-    AddChamferBox(builder, "grillBody", gx, hoodY + 0.025, gz,
-        3.38, 0.05, 0.68, 0.008)
-    AddBox(builder, "bkSteel", gx, hoodY + 0.09, gz, 3.30, 0.02, 0.58)
-    AddBox(builder, "bkSteel", gx, hoodY + 0.18, gz, 3.30, 0.02, 0.58)
-    AddChamferBox(builder, "bkSteel", gx, hoodY + 0.58, gz,
+    AddChamferBox(builder, "hoodSteel", gx, hoodY - 0.01, gz,
+        3.58, 0.06, 0.88, 0.008)
+    AddBox(builder, "hoodSteel", gx, hoodY + 0.10, gz, 3.30, 0.02, 0.58)
+    AddBox(builder, "hoodSteel", gx, hoodY + 0.20, gz, 3.30, 0.02, 0.58)
+    AddChamferBox(builder, "hoodSteel", gx, hoodY + 0.58, gz,
         1.10, 0.16, 0.42, 0.01)
-    AddWoodCylinder(builder, "bkSteel", 0.19, 0.20, 1.6, 14, gx, hoodY + 1.42, gz)
+    AddWoodCylinder(builder, "hoodSteel", 0.19, 0.20, 1.6, 14, gx, hoodY + 1.44, gz)
     -- 后部工作台：水池（左）、倒扣杯架（右）、小绿植。
     local bz = BACKCOUNTER_Z
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.45, bz,
