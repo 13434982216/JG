@@ -174,12 +174,6 @@ function Player.Start(camNode)
     })
     -- 桌面:按住左键拖动旋转视角(见 Update 里读 MouseMove 的 Buttons 位)。
     SubscribeToEvent("MouseMove", "PlayerHandleMouseMove")
-    -- 临时验证:VALIDATE_POSTER=1 朝东看右墙 / =2 朝西看左墙(验证后删除)
-    if HasEnv("VALIDATE_POSTER") then
-        local dir = tonumber(os.getenv("VALIDATE_POSTER")) or 1
-        targetYaw_ = -dir * math.pi / 2
-        camYaw_ = targetYaw_
-    end
 
     -- 相机直接摆到位:第一人称眼睛位置,平视前方(朝店内)。
     cameraNode_.position = Vector3(playerX_, FLOOR_Y + EYE_HEIGHT, playerZ_)
