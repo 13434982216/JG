@@ -13,8 +13,8 @@ local Player = {}
 local FLOOR_Y = 0.57
 local REAR_Z = -9.80
 
--- 玩家体型:肩宽约 0.5 m,行走速度按现实步速;出生在吧凳前的客人区。
-local RADIUS = 0.25
+-- 玩家体型:肩宽约 0.44 m,行走速度按现实步速;出生在吧凳前的客人区。
+local RADIUS = 0.22
 local WALK_SPEED = 2.6
 local SPAWN_X = 0.0
 local SPAWN_Z = -4.90
@@ -40,8 +40,8 @@ local function HasEnv(name)
     return ok and value ~= nil
 end
 
--- 碰撞块调试模式:启动时探测一次,运行时只读缓存(每帧调 os.getenv 也太浪费)。
-local debugBlocks_ = HasEnv("VALIDATE_BLOCKS")
+-- 碰撞块调试模式:临时置 true 在游戏里显示红色碰撞盒(用户排查挡路),确认后改回 false。
+local debugBlocks_ = true
 
 -- 店内可活动范围:贴墙留出玩家半径,不留多余空气墙
 local BOUNDS = {
@@ -134,9 +134,9 @@ function Player.Start(camNode)
         for i, b in ipairs(blocks_) do
             local node = cameraNode_.scene:CreateChild("DebugBlock" .. i)
             node.position = Vector3((b.minX + b.maxX) * 0.5,
-                FLOOR_Y + 0.6, (b.minZ + b.maxZ) * 0.5)
+                FLOOR_Y + 0.9, (b.minZ + b.maxZ) * 0.5)
             local sm = node:CreateComponent("StaticModel")
-            sm.model = BoxGeometry(b.maxX - b.minX, 1.2, b.maxZ - b.minZ):ToModel()
+            sm.model = BoxGeometry(b.maxX - b.minX, 1.8, b.maxZ - b.minZ):ToModel()
             sm.material = mat
         end
     end
@@ -179,10 +179,6 @@ end
 ---@param dt number
 function Player.Update(dt)
     if cameraNode_ == nil then
-        return
-    end
-    -- 碰撞块调试模式下冻结相机跟随,由 HouseScene 的验证钩子控制机位。
-    if debugBlocks_ then
         return
     end
 
