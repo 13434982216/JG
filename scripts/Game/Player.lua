@@ -17,10 +17,10 @@ local WALK_SPEED = 2.6
 local SPAWN_X = 0.0
 local SPAWN_Z = -4.90
 
--- 相机:固定俯角跟随(俯角约 41°),第三人称比例参考脚手架 normal 档。
-local CAM_OFFSET = Vector3(0.0, 4.4, 5.0)
+-- 相机:固定俯角跟随(俯角约 33°,距玩家约 4.5 m),第三人称比例参考脚手架 normal 档。
+local CAM_OFFSET = Vector3(0.0, 3.2, 3.5)
 local CAM_LOOK_Y = 0.9
-local CAM_LERP = 8.0
+local CAM_LERP = 10.0
 
 -- 店内可活动范围(内壁留出墙体厚度与贴墙家具)
 local BOUNDS = {
@@ -115,9 +115,10 @@ function Player.Update(dt)
     -- 先驱动 VirtualControls 的按键/触摸队列,再读摇杆值。
     VirtualControls.Update()
 
-    -- 摇杆/键盘输入:屏幕上推 my < 0 = 向店内(-z)走,直接映射世界方向。
+    -- 摇杆/键盘输入:屏幕上推 my < 0 = 向店内(-z)走。相机朝 -z 看,世界 +x
+    -- 在屏幕上是左边,所以 x 分量要取反,推右才向屏幕右走。
     local mx, my = joystick_:getMovement(false)
-    local vx = mx
+    local vx = -mx
     local vz = my
     local len = math.sqrt(vx * vx + vz * vz)
     if len > 1.0 then
