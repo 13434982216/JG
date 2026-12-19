@@ -14,6 +14,13 @@ local touchLookId_ = -1
 local MOVE_SPEED = 5.0
 local FAST_MOVE_SPEED = 10.0
 local MOUSE_SENSITIVITY = 0.11
+local HUMAN_REFERENCE_HEIGHT = 1.75
+local SHOP_FLOOR_HEIGHT = 0.57
+local DOOR_SILL_HEIGHT = SHOP_FLOOR_HEIGHT
+local DOOR_HEIGHT = HUMAN_REFERENCE_HEIGHT * 1.38
+local DOOR_FRAME_CENTER = DOOR_SILL_HEIGHT + DOOR_HEIGHT * 0.5
+local DOOR_GLASS_HEIGHT = DOOR_HEIGHT - 0.075
+local DOOR_GLASS_CENTER = DOOR_SILL_HEIGHT + DOOR_GLASS_HEIGHT * 0.5
 
 local COLORS = {
     mortar = Color(0.075, 0.055, 0.082, 1.0),
@@ -64,6 +71,12 @@ local function CreateMaterials()
     CreateMaterial("wood", COLORS.wood, 0.72)
     CreateMaterial("woodLight", COLORS.woodLight, 0.54)
     CreateMaterial("interior", COLORS.interior, 0.9)
+    CreateMaterial("barBase", Color(0.15, 0.075, 0.055, 1.0), 0.56)
+    CreateMaterial("counterTop", Color(0.19, 0.21, 0.24, 1.0), 0.29, 0.12)
+    CreateMaterial("barAccent", Color(0.78, 0.30, 0.075, 1.0), 0.38, 0.0,
+        Color(0.28, 0.045, 0.008, 1.0))
+    CreateMaterial("bottleGreen", Color(0.10, 0.28, 0.17, 1.0), 0.24, 0.04)
+    CreateMaterial("bottleAmber", Color(0.57, 0.25, 0.055, 1.0), 0.26, 0.04)
     CreateMaterial("pavement", COLORS.pavement, 0.27, 0.08)
     CreateMaterial("puddle", COLORS.puddle, 0.12, 0.16)
     CreateMaterial("warmGlow", COLORS.warmGlow, 0.32, 0.0, Color(2.6, 1.05, 0.23, 1.0))
@@ -159,11 +172,18 @@ end
 local function CreateArchitecture()
     local building = PropBuilder.new()
 
-    -- 路面、潮湿人行道與建筑厚实基座。
-    AddBox(building, "pavement", 0.0, -0.20, 0.0, 70.0, 0.36, 70.0)
-    AddBox(building, "base", 0.0, 0.23, 0.0, 13.55, 0.50, 6.85)
+    -- 路面、湿润人行道与建筑基座按房屋本身控制尺寸，保留周边约十余米空间。
+    AddBox(building, "pavement", 0.0, -0.20, 0.0, 32.0, 0.36, 32.0)
+    -- 人体参照高 1.75 m，室内完成地坪抬高 0.57 m，门洞净高约 2.42 m。
+    AddBox(building, "base", 0.0, SHOP_FLOOR_HEIGHT - 0.25, 0.0, 13.55, 0.50, 6.85)
     AddBox(building, "pavement", 0.0, 0.035, 5.68, 15.2, 0.12, 5.45)
-    AddBox(building, "base", 0.0, 0.12, 2.88, 13.68, 0.22, 0.38)
+    -- 入口踏步升至室内地坪，前三阶各约 16 cm，末级与门槛齐平。
+    AddBox(building, "base", 0.0, 0.06, 5.57, 2.60, 0.16, 0.82)
+    AddBox(building, "base", 0.0, 0.22, 4.75, 2.60, 0.16, 0.82)
+    AddBox(building, "base", 0.0, 0.38, 3.93, 2.60, 0.16, 0.82)
+    AddBox(building, "base", 0.0, DOOR_SILL_HEIGHT - 0.07, 3.23, 2.60, 0.14, 0.58)
+    AddBox(building, "base", 0.0, DOOR_SILL_HEIGHT - 0.12, 2.85, 11.80, 0.24, 0.72)
+    AddBox(building, "base", 0.0, 0.23, 2.88, 13.68, 0.22, 0.38)
 
     -- 真实的后墙、两侧墙与顶板；店面中间留出门窗开口。
     AddBox(building, "mortar", 0.0, 3.48, -2.93, 13.05, 6.10, 0.44)
@@ -171,12 +191,13 @@ local function CreateArchitecture()
     AddBox(building, "mortar", 6.34, 3.47, -0.02, 0.48, 6.08, 5.68)
     AddBox(building, "base", 0.0, 6.51, -0.02, 13.45, 0.34, 6.15)
 
-    -- 上部厚砖墙、店面两侧承重墙垛、玻璃窗上方的横梁。
-    AddBox(building, "mortar", 0.0, 5.37, 2.81, 12.92, 1.93, 0.62)
-    AddBox(building, "mortar", -6.01, 2.17, 2.83, 0.77, 3.42, 0.72)
-    AddBox(building, "mortar", 6.01, 2.17, 2.83, 0.77, 3.42, 0.72)
-    AddBox(building, "mortar", 0.0, 3.86, 2.83, 12.50, 0.38, 0.72)
-    AddBox(building, "base", 0.0, 0.55, 2.85, 11.80, 0.22, 0.72)
+    -- 店面玻璃入口与上方横梁按约 2.4 m 门高控制，适配约 1.7–1.8 m 的成人比例。
+    AddBox(building, "mortar", 0.0, 5.49, 2.81, 12.92, 1.69, 0.62)
+    AddBox(building, "mortar", -6.01, 2.04, 2.83, 0.77, 2.98, 0.72)
+    AddBox(building, "mortar", 6.01, 2.04, 2.83, 0.77, 2.98, 0.72)
+    AddBox(building, "mortar", 0.0, DOOR_SILL_HEIGHT + DOOR_HEIGHT + 0.21,
+        2.83, 12.50, 0.34, 0.72)
+    AddBox(building, "base", 0.0, SHOP_FLOOR_HEIGHT + 0.04, 2.85, 11.80, 0.08, 0.72)
     AddBrickFacade(building)
 
     -- 大块无字招牌、压边和一条细长暖红色灯带。
@@ -186,17 +207,20 @@ local function CreateArchitecture()
     AddBox(building, "redGlow", 0.0, 4.46, 3.53, 13.15, 0.075, 0.10)
     AddBurgerEmblem(building)
 
-    -- 金属窗框与双开玻璃门：前后墙相距数米，能看见室内家具纵深。
+    -- 金属窗框、约 2.4 m 高玻璃入口与双开门。
     for _, x in ipairs({ -5.67, -3.37, -1.55, 0.0, 1.55, 3.37, 5.67 }) do
-        AddBox(building, "frame", x, 2.14, 3.25, 0.105, 2.91, 0.18)
+        AddBox(building, "frame", x, DOOR_FRAME_CENTER, 3.25, 0.105, DOOR_HEIGHT, 0.18)
     end
-    AddBox(building, "frame", 0.0, 2.14, 3.27, 0.07, 2.87, 0.20)
-    AddBox(building, "frame", 0.0, 0.68, 3.27, 11.65, 0.10, 0.18)
-    AddBox(building, "frame", 0.0, 3.58, 3.25, 11.65, 0.105, 0.18)
+    AddBox(building, "frame", 0.0, DOOR_FRAME_CENTER, 3.27, 0.07, DOOR_HEIGHT - 0.04, 0.20)
+    AddBox(building, "frame", 0.0, DOOR_SILL_HEIGHT + 0.035, 3.27, 11.65, 0.07, 0.18)
+    AddBox(building, "frame", 0.0, DOOR_SILL_HEIGHT + DOOR_HEIGHT + 0.015,
+        3.25, 11.65, 0.105, 0.18)
 
-    -- 门把手做成有金属反光的实体竖条。
-    AddBox(building, "woodLight", -0.18, 1.84, 3.39, 0.055, 0.62, 0.065)
-    AddBox(building, "woodLight", 0.18, 1.84, 3.39, 0.055, 0.62, 0.065)
+    -- 门把手位于普通成年人顺手高度，使用实体金属竖条。
+    local handleHeight = 0.48
+    local handleY = DOOR_SILL_HEIGHT + 0.98
+    AddBox(building, "woodLight", -0.18, handleY, 3.39, 0.055, handleHeight, 0.065)
+    AddBox(building, "woodLight", 0.18, handleY, 3.39, 0.055, handleHeight, 0.065)
 
     -- 红色布质雨棚具有斜度、厚度、分色布幅和立起的前沿。
     building:Push(Vector3(0.0, 3.91, 4.02), Quaternion(15.0, Vector3.RIGHT))
@@ -238,77 +262,118 @@ local function CreateArchitecture()
 
     local glass = PropBuilder.new()
     local panes = {
-        { -4.52, 2.17 }, { -2.46, 1.68 }, { -0.78, 1.44 },
-        { 0.78, 1.44 }, { 2.46, 1.68 }, { 4.52, 2.17 },
+        { -4.52, 1.95 }, { -2.46, 1.50 }, { -0.78, 1.38 },
+        { 0.78, 1.38 }, { 2.46, 1.50 }, { 4.52, 1.95 },
     }
     for _, pane in ipairs(panes) do
-        AddBox(glass, "glass", pane[1], 2.13, 3.285, pane[2], 2.76, 0.035, nil, false)
+        AddBox(glass, "glass", pane[1], DOOR_GLASS_CENTER, 3.285,
+            pane[2], DOOR_GLASS_HEIGHT, 0.035, nil, false)
     end
     AttachBuilder("StorefrontGlass", glass, scene_)
 end
 
 local function AddTable(builder, x, z)
-    AddBox(builder, "wood", x, 0.99, z, 1.28, 0.12, 0.82)
-    AddBox(builder, "woodLight", x, 1.075, z, 1.34, 0.07, 0.87)
-    for _, dx in ipairs({ -0.53, 0.53 }) do
-        for _, dz in ipairs({ -0.31, 0.31 }) do
-            AddBox(builder, "frame", x + dx, 0.76, z + dz, 0.075, 0.43, 0.075)
+    -- 桌面离室内地坪约 0.75 m，四条桌腿完整落地。
+    AddBox(builder, "wood", x, 1.2725, z, 1.00, 0.095, 0.64)
+    AddBox(builder, "woodLight", x, 1.33, z, 1.05, 0.035, 0.68)
+    for _, dx in ipairs({ -0.40, 0.40 }) do
+        for _, dz in ipairs({ -0.24, 0.24 }) do
+            AddBox(builder, "frame", x + dx, 0.94, z + dz, 0.055, 0.74, 0.055)
         end
     end
 end
 
-local function AddChair(builder, x, z, rotationSign)
-    AddBox(builder, "wood", x, 0.66, z, 0.72, 0.10, 0.68)
-    AddBox(builder, "woodLight", x, 1.01, z - rotationSign * 0.25, 0.70, 0.66, 0.09)
-    for _, dx in ipairs({ -0.27, 0.27 }) do
-        for _, dz in ipairs({ -0.23, 0.23 }) do
-            AddBox(builder, "wood", x + dx, 0.38, z + dz, 0.065, 0.55, 0.065)
+local function AddDiningChair(builder, x, z, backDirection)
+    local seatY = SHOP_FLOOR_HEIGHT + 0.45
+    AddBox(builder, "wood", x, seatY, z, 0.43, 0.09, 0.43)
+    for _, dx in ipairs({ -0.16, 0.16 }) do
+        for _, dz in ipairs({ -0.15, 0.15 }) do
+            AddBox(builder, "frame", x + dx, SHOP_FLOOR_HEIGHT + 0.19, z + dz,
+                0.045, 0.38, 0.045)
         end
     end
+    local backZ = z + backDirection * 0.19
+    AddBox(builder, "woodLight", x, seatY + 0.38, backZ, 0.43, 0.67, 0.075)
+end
+
+local function AddBarStool(builder, x, z)
+    -- 坐面离室内地坪约 0.75 m，底座和脚踏圈都落在地面上。
+    AddGeometry(builder, "frame", CylinderGeometry(0.30, 0.30, 0.075, 16)
+        :Translate(x, SHOP_FLOOR_HEIGHT + 0.0375, z))
+    AddGeometry(builder, "frame", CylinderGeometry(0.055, 0.055, 0.6125, 12)
+        :Translate(x, SHOP_FLOOR_HEIGHT + 0.30625, z))
+    AddGeometry(builder, "frame", CylinderGeometry(0.20, 0.20, 0.035, 16)
+        :Translate(x, SHOP_FLOOR_HEIGHT + 0.31, z))
+    AddGeometry(builder, "frame", CylinderGeometry(0.23, 0.23, 0.10, 16)
+        :Translate(x, SHOP_FLOOR_HEIGHT + 0.6625, z))
+    AddGeometry(builder, "woodLight", CylinderGeometry(0.21, 0.21, 0.045, 16)
+        :Translate(x, SHOP_FLOOR_HEIGHT + 0.73, z))
+    -- 靠背位于客人外侧，朝向与吧台相反。
+    AddBox(builder, "wood", x, SHOP_FLOOR_HEIGHT + 0.98, z + 0.235, 0.48, 0.43, 0.075)
+    AddBox(builder, "woodLight", x, SHOP_FLOOR_HEIGHT + 1.20, z + 0.235, 0.44, 0.045, 0.09)
 end
 
 local function CreateInterior()
     local interior = PropBuilder.new()
 
-    -- 店内有独立的地板、顶棚和后墙，不是贴在外墙上的平面布景。
-    AddBox(interior, "wood", 0.0, 0.515, -0.05, 11.85, 0.11, 5.55)
-    AddBox(interior, "interior", 0.0, 2.83, -2.66, 11.88, 4.55, 0.25)
-    AddBox(interior, "interior", 0.0, 3.99, -0.03, 11.85, 0.20, 5.35)
+    -- 店内完成地坪与建筑整体地台一致，顶板下净高约 3.3 m。
+    AddBox(interior, "wood", 0.0, SHOP_FLOOR_HEIGHT - 0.055, -0.05, 11.85, 0.11, 5.55)
+    AddBox(interior, "interior", 0.0, (SHOP_FLOOR_HEIGHT + 3.89) * 0.5, -2.66,
+        11.88, 3.89 - SHOP_FLOOR_HEIGHT, 0.25)
+    AddBox(interior, "interior", 0.0, 3.82, -0.03, 11.85, 0.20, 5.35)
     AddBox(interior, "wood", 0.0, 3.48, -2.49, 11.80, 0.12, 0.17)
 
-    -- 点餐柜台与独立台面，桌椅位于柜台前后的不同深度。
-    AddBox(interior, "wood", 0.0, 1.03, 1.28, 5.52, 0.94, 0.78)
-    AddBox(interior, "woodLight", 0.0, 1.54, 1.25, 5.78, 0.14, 0.96)
-    AddBox(interior, "frame", 0.0, 0.88, 1.685, 5.17, 0.20, 0.035)
-    AddBox(interior, "interior", 0.0, 1.24, 1.69, 4.90, 0.18, 0.04)
+    -- 酒吧式前台横向靠后墙，台面高约 1.0 m；柜台后留 1.2 m 操作通道。
+    AddBox(interior, "barBase", 0.0, 1.015, -0.65, 9.10, 0.89, 0.72)
+    AddBox(interior, "counterTop", 0.0, 1.51, -0.65, 9.38, 0.10, 0.91)
+    AddBox(interior, "barAccent", 0.0, 1.00, -0.275, 8.68, 0.055, 0.035, nil, false)
+    AddBox(interior, "woodLight", 0.0, SHOP_FLOOR_HEIGHT + 0.0275, -0.65,
+        9.10, 0.055, 0.76)
 
-    AddTable(interior, -3.55, -0.73)
-    AddChair(interior, -4.25, -0.73, 1.0)
-    AddChair(interior, -2.86, -0.73, -1.0)
-    AddTable(interior, 3.65, -0.82)
-    AddChair(interior, 2.95, -0.82, 1.0)
-    AddChair(interior, 4.35, -0.82, -1.0)
-    AddTable(interior, -0.15, -1.68)
-    AddChair(interior, -0.88, -1.68, 1.0)
-    AddChair(interior, 0.58, -1.68, -1.0)
+    -- 后吧底柜贴地，层板逐层抬高至 2.7 m，保留顶部空间。
+    AddBox(interior, "barBase", 0.0, 1.16, -2.43, 9.40, 1.18, 0.22)
+    AddBox(interior, "wood", 0.0, 1.82, -2.26, 9.62, 0.10, 0.42)
+    AddBox(interior, "woodLight", 0.0, 1.885, -2.24, 9.68, 0.035, 0.44)
+    AddBox(interior, "frame", 0.0, 2.54, -2.43, 9.70, 0.055, 0.32)
+    AddBox(interior, "wood", 0.0, 2.57, -2.27, 9.82, 0.075, 0.48)
+    AddBox(interior, "frame", 0.0, 3.20, -2.43, 9.70, 0.055, 0.32)
+    AddBox(interior, "wood", 0.0, 3.23, -2.27, 9.82, 0.075, 0.48)
 
-    -- 桌面上的小型调味料、后墙高柜和水平层板。
-    AddBox(interior, "frame", -3.55, 1.18, -0.73, 0.12, 0.24, 0.12)
-    AddBox(interior, "frame", 3.65, 1.18, -0.82, 0.12, 0.24, 0.12)
-    AddBox(interior, "wood", -4.70, 2.05, -2.39, 0.80, 1.82, 0.28)
-    AddBox(interior, "woodLight", -4.70, 2.05, -2.20, 0.90, 0.075, 0.42)
-    AddBox(interior, "woodLight", -4.70, 2.58, -2.20, 0.90, 0.075, 0.42)
-    AddBox(interior, "woodLight", -4.70, 1.52, -2.20, 0.90, 0.075, 0.42)
+    -- 后吧的垂直分格、暖光层板和瓶罐陈列。
+    for _, x in ipairs({ -4.40, -2.20, 0.0, 2.20, 4.40 }) do
+        AddBox(interior, "woodLight", x, 2.51, -2.32, 0.045, 1.42, 0.035)
+        AddBox(interior, "warmGlow", x, 1.91, -2.04, 0.40, 0.035, 0.035, nil, false)
+        for j = 0, 2 do
+            local bottleZ = -2.02 + (j % 2) * 0.11
+            AddGeometry(interior, j % 2 == 0 and "bottleGreen" or "bottleAmber",
+                CylinderGeometry(0.065, 0.075, 0.26 + (j % 2) * 0.06, 10)
+                    :Translate(x - 0.56 + j * 0.23, 2.12 + (j % 2) * 0.03, bottleZ), nil, false)
+        end
+    end
 
-    -- 悬挂灯具：吊线、锥形灯罩与琥珀色发光灯芯。
-    for _, x in ipairs({ -3.25, 0.0, 3.25 }) do
-        AddBox(interior, "frame", x, 3.60, 0.30, 0.035, 0.62, 0.035)
-        AddGeometry(interior, "woodLight", ConeGeometry(0.38, 0.28, 20):Translate(x, 3.27, 0.30))
-        AddBox(interior, "warmGlow", x, 3.10, 0.30, 0.30, 0.07, 0.30, nil, false)
+    -- 吧凳坐面约 0.78 m 高，沿顾客侧等距排列。
+    for _, x in ipairs({ -3.60, -1.80, 0.0, 1.80, 3.60 }) do
+        AddBarStool(interior, x, -0.78)
+    end
+
+    -- 靠两侧窗设置小型双人桌，桌面高约 0.75 m；中央入口通道保持畅通。
+    for _, x in ipairs({ -4.58, 4.58 }) do
+        AddTable(interior, x, 0.82)
+        AddDiningChair(interior, x - 0.12, 1.42, 1.0)
+        AddDiningChair(interior, x + 0.12, 0.22, -1.0)
+    end
+
+    -- 后吧正上方三盏吊灯照亮工作台，吊灯中心离地约 2.6 m。
+    for _, x in ipairs({ -3.20, 0.0, 3.20 }) do
+        AddBox(interior, "frame", x, 3.30, -0.65, 0.035, 0.46, 0.035)
+        AddGeometry(interior, "woodLight", ConeGeometry(0.34, 0.25, 20)
+            :Translate(x, 3.05, -0.65))
+        AddBox(interior, "warmGlow", x, 2.89, -0.65, 0.25, 0.06, 0.25, nil, false)
     end
 
     AttachBuilder("WarmInterior", interior, scene_)
 end
+
 
 local function CreateLightingAndSky()
     local zoneNode = scene_:CreateChild("NightEnvironment")
@@ -352,7 +417,7 @@ local function CreateLightingAndSky()
 
     for i, x in ipairs({ -3.25, 0.0, 3.25 }) do
         local pendant = scene_:CreateChild("PendantLight" .. tostring(i))
-        pendant.position = Vector3(x, 3.04, 0.30)
+        pendant.position = Vector3(x, 2.84, -0.65)
         local light = pendant:CreateComponent("Light")
         light.lightType = LIGHT_POINT
         light.color = Color(1.0, 0.47, 0.16, 1.0)
