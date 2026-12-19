@@ -111,9 +111,11 @@ local function CreateMaterials()
     CreateMaterial("signSkewer", Color(0.81, 0.37, 0.10, 1.0), 0.40, 0.0,
         Color(0.65, 0.13, 0.02, 1.0))
     CreateMaterial("signMeat", Color(0.22, 0.055, 0.028, 1.0), 0.52)
-    CreateMaterial("bottleGreen", Color(0.10, 0.28, 0.17, 1.0), 0.18, 0.08)
-    CreateMaterial("bottleAmber", Color(0.57, 0.25, 0.055, 1.0), 0.18, 0.08)
-    CreateMaterial("bottleBrown", Color(0.30, 0.13, 0.035, 1.0), 0.16, 0.08)
+    -- 酒瓶玻璃:深色低粗糙度才有锐利镜面高光;roughness 一高就成塑料瓶。
+    CreateMaterial("bottleGreen", Color(0.05, 0.13, 0.08, 1.0), 0.07)
+    CreateMaterial("bottleAmber", Color(0.26, 0.10, 0.02, 1.0), 0.07)
+    CreateMaterial("bottleBrown", Color(0.14, 0.055, 0.016, 1.0), 0.07)
+    CreateMaterial("bottleDark", Color(0.014, 0.022, 0.018, 1.0), 0.06)
     CreateMaterial("leafGreen", Color(0.14, 0.30, 0.12, 1.0), 0.72)
     CreateMaterial("glass", Color(0.52, 0.72, 0.82, 0.16), 0.13, 0.14, nil, true)
     CreateMaterial("puddle", COLORS.puddle, 0.12, 0.16)
@@ -561,61 +563,95 @@ local function AddBBQCounter(builder)
     AddPottedPlant(builder, 4.15, FLOOR_Y + 0.95, bz)
 end
 
--- 烈酒瓶：按真实尺寸建模（750ml 瓶总高 0.30–0.32 m，矮圆瓶 0.24 m），瓶身包酒标贴花。
----@param kind string "whiskey"|"wine"|"gin"
+-- 酒瓶造型定义:LatheGeometry 剖面点(x=半径, y=高度,自瓶底到瓶口)绕 Y 轴旋转成型,
+-- 一次旋出瓶底、直身、溜肩、细颈、口缘,按 750ml 真实尺寸建模(总高 0.24–0.32 m)。
+---@class BottleDef
+---@field points Vector2[]
+---@field mat string       -- 瓶身材质(深色玻璃)
+---@field cap string       -- 颈顶锡箔帽/瓶盖材质
+---@field capR number      -- 锡帽半径
+---@field capTop number    -- 锡帽顶面高度
+---@field label string     -- 酒标贴花名
+---@field labelRadius number -- 酒标包瓶半径(瓶身半径 + 3 mm)
+---@field labelHeight number
+---@field labelY number    -- 酒标中心高度
+---@type table<string, BottleDef>
+local BOTTLE_KINDS = {
+    -- 红酒波尔多黑瓶:近黑墨绿玻璃,直身突溜肩,红锡帽
+    red = {
+        points = {
+            Vector2(0, 0), Vector2(0.030, 0), Vector2(0.037, 0.005),
+            Vector2(0.038, 0.014), Vector2(0.038, 0.19),
+            Vector2(0.037, 0.208), Vector2(0.033, 0.228), Vector2(0.026, 0.246),
+            Vector2(0.018, 0.26), Vector2(0.014, 0.272), Vector2(0.0135, 0.282),
+            Vector2(0.0135, 0.296),
+            Vector2(0.017, 0.301), Vector2(0.017, 0.317), Vector2(0.015, 0.323),
+            Vector2(0, 0.323),
+        },
+        mat = "bottleDark", cap = "red", capR = 0.0185, capTop = 0.323,
+        label = "labelWine", labelRadius = 0.041, labelHeight = 0.10, labelY = 0.10,
+    },
+    -- 修长绿瓶(勃艮第式):比波尔多肩更缓
+    wine = {
+        points = {
+            Vector2(0, 0), Vector2(0.030, 0), Vector2(0.036, 0.005),
+            Vector2(0.0375, 0.014), Vector2(0.0375, 0.185),
+            Vector2(0.036, 0.205), Vector2(0.031, 0.226), Vector2(0.024, 0.244),
+            Vector2(0.016, 0.258), Vector2(0.013, 0.27), Vector2(0.0125, 0.28),
+            Vector2(0.0125, 0.296),
+            Vector2(0.0155, 0.301), Vector2(0.0155, 0.317), Vector2(0.0135, 0.323),
+            Vector2(0, 0.323),
+        },
+        mat = "bottleGreen", cap = "frame", capR = 0.017, capTop = 0.323,
+        label = "labelWine", labelRadius = 0.0405, labelHeight = 0.09, labelY = 0.10,
+    },
+    -- 威士忌圆肩瓶:矮壮琥珀棕,黑盖
+    whiskey = {
+        points = {
+            Vector2(0, 0), Vector2(0.033, 0), Vector2(0.043, 0.006),
+            Vector2(0.046, 0.02), Vector2(0.046, 0.155),
+            Vector2(0.044, 0.18), Vector2(0.038, 0.205), Vector2(0.028, 0.225),
+            Vector2(0.019, 0.238), Vector2(0.0155, 0.25), Vector2(0.0155, 0.272),
+            Vector2(0.0185, 0.277), Vector2(0.0185, 0.294), Vector2(0, 0.30),
+        },
+        mat = "bottleBrown", cap = "grillBody", capR = 0.02, capTop = 0.30,
+        label = "labelWhiskey", labelRadius = 0.049, labelHeight = 0.10, labelY = 0.10,
+    },
+    -- 金酒矮圆瓶:球形瓶身
+    gin = {
+        points = {
+            Vector2(0, 0), Vector2(0.034, 0), Vector2(0.046, 0.012),
+            Vector2(0.048, 0.045), Vector2(0.047, 0.09), Vector2(0.042, 0.115),
+            Vector2(0.03, 0.135), Vector2(0.017, 0.148), Vector2(0.013, 0.158),
+            Vector2(0.013, 0.19),
+            Vector2(0.016, 0.195), Vector2(0.016, 0.216), Vector2(0, 0.22),
+        },
+        mat = "bottleAmber", cap = "frame", capR = 0.0175, capTop = 0.22,
+        label = "labelGin", labelRadius = 0.051, labelHeight = 0.07, labelY = 0.065,
+    },
+}
+
+-- 酒瓶:剖面旋转成型 + 锡帽 + 环绕酒标贴花。
+---@param kind string BOTTLE_KINDS 的键:red|wine|whiskey|gin
 local function AddLiquorBottle(builder, x, baseY, z, kind)
-    local labelName
-    if kind == "wine" then
-        -- 修长绿瓶：总高 0.323 m，瓶身直径 8 cm
-        AddWoodCylinder(builder, "bottleGreen", 0.038, 0.040, 0.19, 12,
-            x, baseY + 0.095, z)
-        AddWoodCylinder(builder, "bottleGreen", 0.013, 0.038, 0.04, 12,
-            x, baseY + 0.21, z)
-        AddWoodCylinder(builder, "bottleGreen", 0.013, 0.013, 0.065, 10,
-            x, baseY + 0.2625, z)
-        AddWoodCylinder(builder, "frame", 0.016, 0.016, 0.028, 10,
-            x, baseY + 0.309, z)
-        labelName = "labelWine"
-    elseif kind == "gin" then
-        -- 矮圆瓶：总高 0.238 m，球形瓶身直径 9.6 cm
-        AddGeometry(builder, "bottleAmber", SphereGeometry(1.0, 12, 10)
-            :Scale(0.048, 0.062, 0.048):Translate(x, baseY + 0.062, z))
-        AddWoodCylinder(builder, "bottleAmber", 0.013, 0.032, 0.04, 10,
-            x, baseY + 0.144, z)
-        AddWoodCylinder(builder, "bottleAmber", 0.013, 0.013, 0.05, 10,
-            x, baseY + 0.189, z)
-        AddWoodCylinder(builder, "frame", 0.016, 0.016, 0.024, 10,
-            x, baseY + 0.226, z)
-        labelName = "labelGin"
-    else
-        -- 威士忌方肩瓶：总高 0.30 m，瓶身直径 9.2 cm
-        AddWoodCylinder(builder, "bottleBrown", 0.044, 0.046, 0.185, 12,
-            x, baseY + 0.0925, z)
-        AddWoodCylinder(builder, "bottleBrown", 0.018, 0.044, 0.04, 12,
-            x, baseY + 0.205, z)
-        AddWoodCylinder(builder, "bottleBrown", 0.017, 0.017, 0.05, 10,
-            x, baseY + 0.25, z)
-        AddWoodCylinder(builder, "frame", 0.02, 0.02, 0.025, 10,
-            x, baseY + 0.2875, z)
-        labelName = "labelWhiskey"
-    end
-    -- 瓶身环绕酒标：Wrap 半径比瓶身大 3 mm 防深度冲突，正面转向店内。
+    local def = BOTTLE_KINDS[kind] or BOTTLE_KINDS.whiskey
+    AddGeometry(builder, def.mat,
+        LatheGeometry(def.points, 24):Translate(x, baseY, z))
+    AddWoodCylinder(builder, def.cap, def.capR, def.capR, 0.034, 12,
+        x, baseY + def.capTop - 0.017, z)
+    -- 瓶身环绕酒标:Wrap 半径比瓶身大 3 mm 防深度冲突,正面转向店内。满排时隔一瓶贴。
     if atlas_ ~= nil then
         local decalAtlas = atlas_ --[[@as any]]
-        local radius = (kind == "wine" and 0.043)
-            or (kind == "gin" and 0.051) or 0.049
-        local labelHeight = (kind == "wine" and 0.09)
-            or (kind == "gin" and 0.07) or 0.10
-        local labelY = (kind == "gin" and baseY + 0.062) or (baseY + 0.10)
         AddGeometry(builder, "decal",
-            decalAtlas:MapUV(decalAtlas:Wrap(labelName, radius, labelHeight)
+            decalAtlas:MapUV(decalAtlas:Wrap(def.label, def.labelRadius, def.labelHeight)
                 :ApplyQuaternion(Quaternion(180.0, Vector3.UP))
-                :Translate(x, labelY, z), labelName),
+                :Translate(x, baseY + def.labelY, z), def.label),
             nil, false)
     end
 end
 
--- 墙上酒柜：三层壁挂层板 + 暖光条，层板摆造型各异的烈酒瓶与倒扣杯。
+-- 墙上酒柜：三层壁挂层板 + 暖光条。底层与中层整排满摆酒瓶（前后双排错落），
+-- 顶层倒扣杯横排，竖隔板分出酒格。
 local function AddBackBar(builder)
     local z = SHELF_Z
     local rows = { FLOOR_Y + 1.45, FLOOR_Y + 2.10, FLOOR_Y + 2.75 }
@@ -623,18 +659,27 @@ local function AddBackBar(builder)
         AddChamferBox(builder, "bkWoodFurn", 0.0, ry, z + 0.10, 9.90, 0.07, 0.34, 0.008)
         AddBox(builder, "warmGlow", 0.0, ry - 0.075, z + 0.25, 9.40, 0.03, 0.03, nil, false)
     end
-    local kinds = { "whiskey", "wine", "gin" }
-    for i, x in ipairs({ -4.40, -2.20, 0.0, 2.20, 4.40 }) do
-        AddBox(builder, "woodLight", x, FLOOR_Y + 2.10, z + 0.06, 0.045, 1.42, 0.035)
-        for j = 0, 2 do
-            local bx = x - 0.46 + j * 0.23
-            AddLiquorBottle(builder, bx, FLOOR_Y + 1.485,
-                z + 0.10 + (j % 2) * 0.10, kinds[(i + j) % 3 + 1])
-            AddLiquorBottle(builder, bx + 0.06, FLOOR_Y + 2.135,
-                z + 0.10 + (j % 2) * 0.10, kinds[(i + j + 1) % 3 + 1])
-            AddWoodCylinder(builder, "glass", 0.045, 0.05, 0.11, 10,
-                bx - 0.05, FLOOR_Y + 2.84, z + 0.12)
+
+    -- 竖隔板把整面酒柜分成 10 格
+    for i = 0, 8 do
+        AddBox(builder, "woodLight", -4.40 + i * 1.10, FLOOR_Y + 2.10, z + 0.06,
+            0.045, 1.42, 0.035)
+    end
+
+    -- 底层、中层满排酒瓶：间距 11 cm,前后排错落,四种瓶型循环
+    local kinds = { "whiskey", "red", "wine", "gin" }
+    for row = 1, 2 do
+        local baseY = rows[row] + 0.035
+        for i = 0, 79 do
+            AddLiquorBottle(builder, -4.50 + i * 0.112, baseY,
+                z + 0.08 + (i % 2) * 0.10, kinds[(i + row * 2) % 4 + 1])
         end
+    end
+
+    -- 顶层满排倒扣杯
+    for i = 0, 39 do
+        AddWoodCylinder(builder, "glass", 0.045, 0.05, 0.11, 10,
+            -4.50 + i * 0.22, FLOOR_Y + 2.84, z + 0.12)
     end
 end
 
