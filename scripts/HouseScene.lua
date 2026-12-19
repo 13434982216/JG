@@ -127,6 +127,9 @@ local function CreateMaterials()
     CreateMaterial("emberDim", Color(0.05, 0.02, 0.015, 1.0), 0.80, 0.0,
         Color(0.85, 0.13, 0.02, 1.0))
     CreateMaterial("ash", Color(0.44, 0.43, 0.42, 1.0), 0.85)
+    -- 火苗:半透明自发光橙锥,叠在炭床上方。
+    CreateMaterial("flame", Color(1.0, 0.42, 0.08, 0.55), 0.5, 0.0,
+        Color(2.4, 0.9, 0.18, 1.0), true)
     CreateMaterial("leafGreen", Color(0.14, 0.30, 0.12, 1.0), 0.72)
     CreateMaterial("glass", Color(0.52, 0.72, 0.82, 0.16), 0.13, 0.14, nil, true)
     CreateMaterial("puddle", COLORS.puddle, 0.12, 0.16)
@@ -713,6 +716,16 @@ local function AddBBQCounter(builder)
         AddChamferBox(builder, "ash", gx - 0.30 + i * 0.30 + (Rnd() - 0.5) * 0.08,
             base + 0.145, gz + (Rnd() - 0.5) * 0.10, s, 0.022, s, 0.008)
     end
+    -- 燃烧区火苗:三簇半透明自发光橙锥,大小不一,底部埋进炭块。
+    for i = 0, 2 do
+        local fr = 0.055 + Rnd() * 0.03
+        local fh = 0.20 + Rnd() * 0.09
+        AddGeometry(builder, "flame",
+            ConeGeometry(fr, fh, 8):Translate(
+                gx - 0.55 + i * 0.55 + (Rnd() - 0.5) * 0.10,
+                base + 0.12 + fh * 0.5,
+                gz + (Rnd() - 0.5) * 0.08), nil, false)
+    end
 
     -- 烤网:细钢条横跨炭槽架在沿上,间距 3.5 cm(现实烤网密度),两根纵条固定。
     for i = -40, 40 do
@@ -1022,13 +1035,14 @@ local function CreateInterior()
     -- 侧墙海报画框:竖版美食特写海报(炭火烤串 / 蜜汁烤串拼盘),左右墙各两张交替。
     materials_["posterFood1"] = TexturedMaterial("image/bbq_poster_food1.jpg", 0.65)
     materials_["posterFood2"] = TexturedMaterial("image/bbq_poster_food2.jpg", 0.65)
-    -- 炭块贴图:黑炭壳(哑光粗糙,DiffColor 压暗防止近距点光照成灰白)与整槽烧红炭床。
-    local charcoalMat = TexturedMaterial("image/tex_charcoal_black.jpg", 0.85)
-    charcoalMat:SetShaderParameter("MatDiffColor", Variant(Color(0.28, 0.27, 0.26, 1.0)))
+    -- 炭块贴图:黑焦壳带暗红热斑(微弱自发光,热斑隐约透光);炭床底:暗红为主的燃烧炭床。
+    local charcoalMat = TexturedMaterial("image/tex_charcoal_red.jpg", 0.85)
+    charcoalMat:SetShaderParameter("MatDiffColor", Variant(Color(0.62, 0.58, 0.55, 1.0)))
+    charcoalMat:SetShaderParameter("MatEmissiveColor", Variant(Color(0.30, 0.07, 0.02, 1.0)))
     materials_["charcoal"] = charcoalMat
-    local emberBedMat = TexturedMaterial("image/tex_charcoal_ember.jpg", 0.75)
-    emberBedMat:SetShaderParameter("MatDiffColor", Variant(Color(0.45, 0.42, 0.40, 1.0)))
-    emberBedMat:SetShaderParameter("MatEmissiveColor", Variant(Color(0.80, 0.22, 0.04, 1.0)))
+    local emberBedMat = TexturedMaterial("image/tex_emberbed2.jpg", 0.75)
+    emberBedMat:SetShaderParameter("MatDiffColor", Variant(Color(0.70, 0.65, 0.62, 1.0)))
+    emberBedMat:SetShaderParameter("MatEmissiveColor", Variant(Color(0.85, 0.24, 0.04, 1.0)))
     materials_["emberBed"] = emberBedMat
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -1.90, "posterFood1")
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -5.10, "posterFood2")
