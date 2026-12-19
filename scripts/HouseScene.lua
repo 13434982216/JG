@@ -553,8 +553,15 @@ local function CreateLightingAndSky()
     zone.depthFogEnd = 100.0
     zone.bloomMode = BLOOM_MODE_UE
     zone.bloomUEIntensity = 0.58
-    zone.bloomUEThreshold = 1.05
+    zone.bloomUEThreshold = 1.15
     zone.bloomUESizeScale = 3.2
+    -- 锁死曝光：目标 EV 固定为 0，视角在亮室内与暗夜街之间切换时亮度不"呼吸"。
+    zone.autoExposureEnabled = true
+    zone.autoExposurePlusEnabled = true
+    zone.autoExposureMinBrightness = 0.0
+    zone.autoExposureMaxBrightness = 0.0
+    zone.autoExposureBias = 0.0
+    zone.autoExposureForceTarget = true
 
     local sky = scene_:CreateChild("RainyNightSky"):CreateComponent("ProceduralSky")
     sky.skyTopColor = Color(0.025, 0.04, 0.12, 1.0)
@@ -602,8 +609,6 @@ local function CreateLightingAndSky()
         Color(1.0, 0.52, 0.22, 1.0), 2.6, 2.6)
     AddPointLight("BarGlow", Vector3(0.0, 2.90, BAR_Z),
         Color(1.0, 0.50, 0.18, 1.0), 3.4, 3.4)
-    AddPointLight("ShelfGlow", Vector3(0.0, FLOOR_Y + 2.0, SHELF_Z + 0.55),
-        Color(1.0, 0.55, 0.22, 1.0), 2.8, 2.8)
     local tableIndex = 0
     for _, z in ipairs({ GUEST_ROW_A_Z, GUEST_ROW_B_Z }) do
         for _, x in ipairs({ -4.2, 4.2 }) do
@@ -612,13 +617,10 @@ local function CreateLightingAndSky()
                 Vector3(x, 3.05, z), Color(1.0, 0.50, 0.19, 1.0), 3.8, 3.0)
         end
     end
-    for i, x in ipairs({ -4.8, -1.7, 1.7, 4.8 }) do
+    -- 雨棚檐灯两盏（比四盏更少的重叠光源，避免视角移动时灯光组合切换产生闪烁）。
+    for i, x in ipairs({ -3.3, 3.3 }) do
         AddPointLight("AwningLamp" .. tostring(i),
-            Vector3(x, 3.48, FACADE_Z + 1.10), Color(1.0, 0.50, 0.18, 1.0), 3.3, 3.0)
-    end
-    for i, x in ipairs({ -6.0, 6.0 }) do
-        AddPointLight("FacadeSconce" .. tostring(i),
-            Vector3(x, 3.28, FACADE_Z + 0.61), Color(1.0, 0.35, 0.10, 1.0), 2.8, 2.8)
+            Vector3(x, 3.48, FACADE_Z + 1.10), Color(1.0, 0.50, 0.18, 1.0), 3.6, 3.6)
     end
 end
 
