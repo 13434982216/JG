@@ -36,15 +36,15 @@ local DOOR_SILL_Y = FLOOR_Y
 local DOOR_CENTER_Y = DOOR_SILL_Y + DOOR_HEIGHT * 0.5
 local WINDOW_SILL_Y = 1.02
 local WINDOW_HEAD_Y = 3.02
--- 店内布局（由后至前）：贴墙酒柜与后部工作台 → 玩家操作通道（约 1.2 m）→
--- 烤架矮台阶 → 前吧台 → 吧凳 → 靠窗圆桌；吧台不贴墙，给玩家留足做菜活动空间。
+-- 店内布局（由后至前）：贴墙酒柜与后部工作台 → 玩家操作通道（约 1.5 m）→
+-- 烤架矮台阶 → 前吧台 → 吧凳 → 靠窗圆桌；吧台不贴墙，吧凳与圆桌间留出过人空隙。
 local SHELF_Z = REAR_Z + 0.28
 local BACKCOUNTER_Z = REAR_Z + 0.44
-local TIER_Z = REAR_Z + 2.00
-local BAR_Z = REAR_Z + 2.58
+local TIER_Z = REAR_Z + 2.30
+local BAR_Z = REAR_Z + 2.88
 local STOOL_Z = BAR_Z + 1.10
-local GUEST_ROW_A_Z = REAR_Z + 5.80
-local GUEST_ROW_B_Z = REAR_Z + 9.20
+local GUEST_ROW_A_Z = REAR_Z + 6.20
+local GUEST_ROW_B_Z = REAR_Z + 9.60
 local GRILL_X = -0.50
 
 local COLORS = {
@@ -717,7 +717,7 @@ function HouseScene.Start()
     SubscribeToEvent("TouchMove", HandleTouchMove)
     SubscribeToEvent("TouchEnd", HandleTouchEnd)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、8 吧凳、"
-        .. "吧台离墙留 1.2 m 玩家操作通道（内侧矮台阶放空烧烤架）、后部水池工作台、墙上酒柜；无食材。")
+        .. "吧台离墙留 1.5 m 玩家操作通道（内侧矮台阶放空烧烤架）、后部水池工作台、墙上酒柜；无食材。")
 end
 
 return HouseScene
