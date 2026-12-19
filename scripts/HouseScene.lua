@@ -699,19 +699,19 @@ local function AddBBQCounter(builder)
         row = row + 1
         local s = 0.075 + Rnd() * 0.03
         local colZ = (row % 2 == 0 and -0.07 or 0.07) + (Rnd() - 0.5) * 0.06
-        AddChamferBox(builder, "grillBody", cx, base + 0.105, gz + colZ,
+        AddChamferBox(builder, "charcoal", cx, base + 0.105, gz + colZ,
             s, 0.055 + Rnd() * 0.03, s, 0.016)
         cx = cx + 0.065 + Rnd() * 0.03
     end
     -- 左段引燃金字塔堆(现实点炭摆法),中段平铺燃烧区放烧红炭,炭面少量白灰
     for i = 0, 6 do
         local s = 0.05 + Rnd() * 0.02
-        AddChamferBox(builder, "grillBody", gx - 1.18 + (i % 4) * 0.085,
+        AddChamferBox(builder, "charcoal", gx - 1.18 + (i % 4) * 0.085,
             base + 0.145, gz + (Rnd() - 0.5) * 0.12, s, 0.05, s, 0.014)
     end
     for i = 0, 6 do
         local s = 0.06 + Rnd() * 0.02
-        AddChamferBox(builder, "ember", gx - 0.85 + i * 0.25 + (Rnd() - 0.5) * 0.08,
+        AddChamferBox(builder, "emberTex", gx - 0.85 + i * 0.25 + (Rnd() - 0.5) * 0.08,
             base + 0.125, gz + (Rnd() - 0.5) * 0.14, s, 0.04, s, 0.014)
     end
     for i = 0, 2 do
@@ -720,13 +720,13 @@ local function AddBBQCounter(builder)
             base + 0.145, gz + (Rnd() - 0.5) * 0.10, s, 0.022, s, 0.008)
     end
 
-    -- 烤网:细钢条横跨炭槽架在沿上,两根纵条固定
-    for i = -12, 12 do
-        AddBox(builder, "frame", gx + i * 0.115, rimY + 0.04, gz,
-            0.016, 0.018, 0.36, nil, false)
+    -- 烤网:细钢条横跨炭槽架在沿上,间距 3.5 cm(现实烤网密度),两根纵条固定。
+    for i = -40, 40 do
+        AddBox(builder, "frame", gx + i * 0.035, rimY + 0.04, gz,
+            0.008, 0.012, 0.36, nil, false)
     end
-    AddBox(builder, "frame", gx, rimY + 0.04, gz - 0.15, 2.80, 0.016, 0.02, nil, false)
-    AddBox(builder, "frame", gx, rimY + 0.04, gz + 0.15, 2.80, 0.016, 0.02, nil, false)
+    AddBox(builder, "frame", gx, rimY + 0.04, gz - 0.15, 2.80, 0.012, 0.016, nil, false)
+    AddBox(builder, "frame", gx, rimY + 0.04, gz + 0.15, 2.80, 0.012, 0.016, nil, false)
 
     -- 炉底进风口:前后沿板下部一排风孔;两端横置手柄(两侧各留 15 cm)
     for i = -5, 5 do
@@ -1028,6 +1028,11 @@ local function CreateInterior()
     -- 侧墙海报画框:竖版美食特写海报(炭火烤串 / 蜜汁烤串拼盘),左右墙各两张交替。
     materials_["posterFood1"] = TexturedMaterial("image/bbq_poster_food1.jpg", 0.65)
     materials_["posterFood2"] = TexturedMaterial("image/bbq_poster_food2.jpg", 0.65)
+    -- 炭块贴图:黑炭壳(哑光粗糙)与烧红裂缝炭(带橙红自发光)。
+    materials_["charcoal"] = TexturedMaterial("image/tex_charcoal_black.jpg", 0.85)
+    local emberMat = TexturedMaterial("image/tex_charcoal_ember.jpg", 0.70)
+    emberMat:SetShaderParameter("MatEmissiveColor", Variant(Color(1.6, 0.45, 0.06, 1.0)))
+    materials_["emberTex"] = emberMat
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -1.90, "posterFood1")
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -5.10, "posterFood2")
     AddWallPoster(interior, -1, FLOOR_Y + 1.78, -1.90, "posterFood2")
