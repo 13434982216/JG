@@ -109,8 +109,9 @@ local function CreateMaterials()
     CreateMaterial("signSkewer", Color(0.81, 0.37, 0.10, 1.0), 0.40, 0.0,
         Color(0.65, 0.13, 0.02, 1.0))
     CreateMaterial("signMeat", Color(0.22, 0.055, 0.028, 1.0), 0.52)
-    CreateMaterial("bottleGreen", Color(0.10, 0.28, 0.17, 1.0), 0.24, 0.04)
-    CreateMaterial("bottleAmber", Color(0.57, 0.25, 0.055, 1.0), 0.26, 0.04)
+    CreateMaterial("bottleGreen", Color(0.10, 0.28, 0.17, 1.0), 0.18, 0.08)
+    CreateMaterial("bottleAmber", Color(0.57, 0.25, 0.055, 1.0), 0.18, 0.08)
+    CreateMaterial("bottleBrown", Color(0.30, 0.13, 0.035, 1.0), 0.16, 0.08)
     CreateMaterial("leafGreen", Color(0.14, 0.30, 0.12, 1.0), 0.72)
     CreateMaterial("glass", Color(0.52, 0.72, 0.82, 0.16), 0.13, 0.14, nil, true)
     CreateMaterial("puddle", COLORS.puddle, 0.12, 0.16)
@@ -501,7 +502,43 @@ local function AddBBQCounter(builder)
     AddPottedPlant(builder, 4.15, FLOOR_Y + 0.95, bz)
 end
 
--- 墙上酒柜：三层壁挂层板 + 暖光条，摆酒瓶与倒扣杯（底部由后部工作台替代）。
+-- 烈酒瓶：瓶身 + 斜肩 + 细长颈 + 深色瓶盖，三种造型循环摆放（参考图后吧风格）。
+---@param kind string "whiskey"|"wine"|"gin"
+local function AddLiquorBottle(builder, x, baseY, z, kind)
+    if kind == "wine" then
+        -- 修长绿瓶：圆柱瓶身 + 收肩 + 长颈 + 胶帽
+        AddWoodCylinder(builder, "bottleGreen", 0.042, 0.046, 0.20, 12,
+            x, baseY + 0.10, z)
+        AddWoodCylinder(builder, "bottleGreen", 0.014, 0.042, 0.05, 12,
+            x, baseY + 0.225, z)
+        AddWoodCylinder(builder, "bottleGreen", 0.014, 0.014, 0.08, 10,
+            x, baseY + 0.29, z)
+        AddWoodCylinder(builder, "frame", 0.017, 0.017, 0.035, 10,
+            x, baseY + 0.3475, z)
+    elseif kind == "gin" then
+        -- 矮圆瓶：球形瓶身 + 短颈
+        AddGeometry(builder, "bottleAmber", SphereGeometry(1.0, 12, 10)
+            :Scale(0.052, 0.068, 0.052):Translate(x, baseY + 0.068, z))
+        AddWoodCylinder(builder, "bottleAmber", 0.014, 0.03, 0.045, 10,
+            x, baseY + 0.155, z)
+        AddWoodCylinder(builder, "bottleAmber", 0.014, 0.014, 0.05, 10,
+            x, baseY + 0.2025, z)
+        AddWoodCylinder(builder, "frame", 0.017, 0.017, 0.026, 10,
+            x, baseY + 0.2405, z)
+    else
+        -- 威士忌方肩瓶：宽瓶身 + 斜肩 + 短颈，深棕玻璃
+        AddWoodCylinder(builder, "bottleBrown", 0.055, 0.058, 0.17, 12,
+            x, baseY + 0.085, z)
+        AddWoodCylinder(builder, "bottleBrown", 0.018, 0.055, 0.05, 12,
+            x, baseY + 0.195, z)
+        AddWoodCylinder(builder, "bottleBrown", 0.017, 0.017, 0.055, 10,
+            x, baseY + 0.2475, z)
+        AddWoodCylinder(builder, "frame", 0.02, 0.02, 0.03, 10,
+            x, baseY + 0.29, z)
+    end
+end
+
+-- 墙上酒柜：三层壁挂层板 + 暖光条，层板摆造型各异的烈酒瓶与倒扣杯。
 local function AddBackBar(builder)
     local z = SHELF_Z
     local rows = { FLOOR_Y + 1.45, FLOOR_Y + 2.10, FLOOR_Y + 2.75 }
@@ -509,16 +546,15 @@ local function AddBackBar(builder)
         AddChamferBox(builder, "bkWoodFurn", 0.0, ry, z + 0.10, 9.90, 0.07, 0.34, 0.008)
         AddBox(builder, "warmGlow", 0.0, ry - 0.075, z + 0.25, 9.40, 0.03, 0.03, nil, false)
     end
-    for _, x in ipairs({ -4.40, -2.20, 0.0, 2.20, 4.40 }) do
+    local kinds = { "whiskey", "wine", "gin" }
+    for i, x in ipairs({ -4.40, -2.20, 0.0, 2.20, 4.40 }) do
         AddBox(builder, "woodLight", x, FLOOR_Y + 2.10, z + 0.06, 0.045, 1.42, 0.035)
         for j = 0, 2 do
-            local bx = x - 0.46 + j * 0.22
-            AddWoodCylinder(builder, j % 2 == 0 and "bottleGreen" or "bottleAmber",
-                0.065, 0.075, 0.26 + (j % 2) * 0.06, 10,
-                bx, FLOOR_Y + 1.615 + (j % 2) * 0.03, z + 0.10 + (j % 2) * 0.10)
-            AddWoodCylinder(builder, j % 2 == 0 and "bottleAmber" or "bottleGreen",
-                0.06, 0.07, 0.24, 10,
-                bx + 0.06, FLOOR_Y + 2.255, z + 0.10 + (j % 2) * 0.10)
+            local bx = x - 0.46 + j * 0.23
+            AddLiquorBottle(builder, bx, FLOOR_Y + 1.485,
+                z + 0.10 + (j % 2) * 0.10, kinds[(i + j) % 3 + 1])
+            AddLiquorBottle(builder, bx + 0.06, FLOOR_Y + 2.135,
+                z + 0.10 + (j % 2) * 0.10, kinds[(i + j + 1) % 3 + 1])
             AddWoodCylinder(builder, "glass", 0.045, 0.05, 0.11, 10,
                 bx - 0.05, FLOOR_Y + 2.84, z + 0.12)
         end
