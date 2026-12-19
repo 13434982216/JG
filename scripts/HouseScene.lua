@@ -351,9 +351,9 @@ local function CreateInterior()
         end
     end
 
-    -- 吧凳坐面约 0.78 m 高，沿顾客侧等距排列。
+    -- 吧凳位于顾客侧，坐面约 0.75 m 高，沿吧台等距排列并面向前台。
     for _, x in ipairs({ -3.60, -1.80, 0.0, 1.80, 3.60 }) do
-        AddBarStool(interior, x, -0.78)
+        AddBarStool(interior, x, 0.24)
     end
 
     -- 靠两侧窗设置小型双人桌，桌面高约 0.75 m；中央入口通道保持畅通。
