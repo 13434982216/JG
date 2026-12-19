@@ -125,8 +125,8 @@ local function CreateMaterials()
     CreateMaterial("ember", Color(0.10, 0.045, 0.03, 1.0), 0.70, 0.0,
         Color(2.6, 0.55, 0.08, 1.0))
     CreateMaterial("emberDim", Color(0.05, 0.02, 0.015, 1.0), 0.80, 0.0,
-        Color(1.2, 0.18, 0.02, 1.0))
-    CreateMaterial("ash", Color(0.58, 0.56, 0.54, 1.0), 0.85)
+        Color(0.85, 0.13, 0.02, 1.0))
+    CreateMaterial("ash", Color(0.44, 0.43, 0.42, 1.0), 0.85)
     CreateMaterial("leafGreen", Color(0.14, 0.30, 0.12, 1.0), 0.72)
     CreateMaterial("glass", Color(0.52, 0.72, 0.82, 0.16), 0.13, 0.14, nil, true)
     CreateMaterial("puddle", COLORS.puddle, 0.12, 0.16)
@@ -683,11 +683,10 @@ local function AddBBQCounter(builder)
     AddChamferBox(builder, "bkSteel", gx + 1.47, base + 0.07, gz,
         0.06, 0.14, 0.48, 0.006)
     AddBox(builder, "grillBody", gx, base + 0.055, gz, 2.94, 0.03, 0.28)
-    -- 炭缝透出的暗红底光:只在燃烧区两段,炭块盖住大部分,火从缝里零星透出
-    AddBox(builder, "emberDim", gx - 0.45, base + 0.075, gz, 0.95, 0.015, 0.14)
-    AddBox(builder, "emberDim", gx + 0.45, base + 0.075, gz, 0.95, 0.015, 0.14)
+    -- 炭床:整槽烧红炭贴图打底(自发光),黑炭块密铺盖上,缝隙里透出红光。
+    AddBox(builder, "emberBed", gx, base + 0.058, gz, 2.90, 0.025, 0.26)
 
-    -- 炭床:黑炭两列错落密铺,几乎填满炭槽(固定种子随机,画面稳定)
+    -- 黑炭块两列错落密铺,盖住大部分红炭床(固定种子随机,画面稳定)
     local rng = 77031
     local function Rnd()
         rng = rng * 48271 % 2147483647
@@ -697,22 +696,17 @@ local function AddBBQCounter(builder)
     local row = 0
     while cx < gx + 1.38 do
         row = row + 1
-        local s = 0.075 + Rnd() * 0.03
-        local colZ = (row % 2 == 0 and -0.07 or 0.07) + (Rnd() - 0.5) * 0.06
-        AddChamferBox(builder, "charcoal", cx, base + 0.105, gz + colZ,
-            s, 0.055 + Rnd() * 0.03, s, 0.016)
-        cx = cx + 0.065 + Rnd() * 0.03
+        local s = 0.082 + Rnd() * 0.028
+        local colZ = (row % 2 == 0 and -0.062 or 0.062) + (Rnd() - 0.5) * 0.04
+        AddChamferBox(builder, "charcoal", cx, base + 0.088, gz + colZ,
+            s, 0.062 + Rnd() * 0.026, s, 0.016)
+        cx = cx + 0.054 + Rnd() * 0.016
     end
-    -- 左段引燃金字塔堆(现实点炭摆法),中段平铺燃烧区放烧红炭,炭面少量白灰
+    -- 左段引燃金字塔堆(现实点炭摆法),炭面少量白灰
     for i = 0, 6 do
         local s = 0.05 + Rnd() * 0.02
         AddChamferBox(builder, "charcoal", gx - 1.18 + (i % 4) * 0.085,
-            base + 0.145, gz + (Rnd() - 0.5) * 0.12, s, 0.05, s, 0.014)
-    end
-    for i = 0, 6 do
-        local s = 0.06 + Rnd() * 0.02
-        AddChamferBox(builder, "emberTex", gx - 0.85 + i * 0.25 + (Rnd() - 0.5) * 0.08,
-            base + 0.125, gz + (Rnd() - 0.5) * 0.14, s, 0.04, s, 0.014)
+            base + 0.135, gz + (Rnd() - 0.5) * 0.12, s, 0.05, s, 0.014)
     end
     for i = 0, 2 do
         local s = 0.05 + Rnd() * 0.02
@@ -1028,11 +1022,14 @@ local function CreateInterior()
     -- 侧墙海报画框:竖版美食特写海报(炭火烤串 / 蜜汁烤串拼盘),左右墙各两张交替。
     materials_["posterFood1"] = TexturedMaterial("image/bbq_poster_food1.jpg", 0.65)
     materials_["posterFood2"] = TexturedMaterial("image/bbq_poster_food2.jpg", 0.65)
-    -- 炭块贴图:黑炭壳(哑光粗糙)与烧红裂缝炭(带橙红自发光)。
-    materials_["charcoal"] = TexturedMaterial("image/tex_charcoal_black.jpg", 0.85)
-    local emberMat = TexturedMaterial("image/tex_charcoal_ember.jpg", 0.70)
-    emberMat:SetShaderParameter("MatEmissiveColor", Variant(Color(1.6, 0.45, 0.06, 1.0)))
-    materials_["emberTex"] = emberMat
+    -- 炭块贴图:黑炭壳(哑光粗糙,DiffColor 压暗防止近距点光照成灰白)与整槽烧红炭床。
+    local charcoalMat = TexturedMaterial("image/tex_charcoal_black.jpg", 0.85)
+    charcoalMat:SetShaderParameter("MatDiffColor", Variant(Color(0.28, 0.27, 0.26, 1.0)))
+    materials_["charcoal"] = charcoalMat
+    local emberBedMat = TexturedMaterial("image/tex_charcoal_ember.jpg", 0.75)
+    emberBedMat:SetShaderParameter("MatDiffColor", Variant(Color(0.45, 0.42, 0.40, 1.0)))
+    emberBedMat:SetShaderParameter("MatEmissiveColor", Variant(Color(0.80, 0.22, 0.04, 1.0)))
+    materials_["emberBed"] = emberBedMat
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -1.90, "posterFood1")
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -5.10, "posterFood2")
     AddWallPoster(interior, -1, FLOOR_Y + 1.78, -1.90, "posterFood2")
@@ -1135,9 +1132,9 @@ local function CreateLightingAndSky()
     -- 烤架矮台一盏柔和暖光，照亮烤架与后部工作台。
     AddPointLight("BackGlow", Vector3(GRILL_X, 1.85, TIER_Z),
         Color(1.0, 0.52, 0.22, 1.0), 3.0, 3.2)
-    -- 炭火红光:贴近炭床,让炉口、烤网与玩家手边都泛出红橙暖光。
+    -- 炭火红光:贴近炭床,让炉口、烤网与玩家手边都泛出红橙暖光(弱,避免烤灰炭块)。
     AddPointLight("GrillEmber", Vector3(GRILL_X, FLOOR_Y + 0.95, TIER_Z),
-        Color(1.0, 0.32, 0.07, 1.0), 1.6, 2.0)
+        Color(1.0, 0.32, 0.07, 1.0), 0.9, 1.6)
     AddPointLight("BarGlow", Vector3(0.0, 2.90, BAR_Z),
         Color(1.0, 0.50, 0.18, 1.0), 3.8, 4.2)
     local tableIndex = 0

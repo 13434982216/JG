@@ -125,13 +125,6 @@ function Player.Start(camNode)
     AddBlock(-4.44, REAR_Z + 1.95, 4.44, REAR_Z + 2.88 + 0.47)
     -- 墙上酒柜:三层满排酒瓶,瓶身最前缘约 z=-9.18,块挡在瓶前,玩家贴着看但不穿层板。
     AddBlock(-4.95, REAR_Z - 0.05, 4.95, REAR_Z + 0.75)
-    -- 临时验证:站走道低头看烤炉炭床(验证后删除)
-    if HasEnv("VALIDATE_GRILL") then
-        playerX_ = 0.3
-        playerZ_ = REAR_Z + 1.60
-        targetPitch_ = -0.55
-        camPitch_ = targetPitch_
-    end
 
     -- 调试:碰撞块调试模式画红色半透明盒(家具禁入区)+ 青绿色圆柱(玩家碰撞体)。
     if debugBlocks_ then
