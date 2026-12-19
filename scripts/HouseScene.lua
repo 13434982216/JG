@@ -322,6 +322,67 @@ local function AddFlatTorus(builder, materialName, radius, tube, x, y, z)
             :Translate(x, y, z))
 end
 
+-- 贴图材质(海报等装饰面):PBR 漫反射贴图,按路径缓存。
+---@type table<string, Material>
+local texturedMats_ = {}
+local function TexturedMaterial(texturePath, roughness)
+    local key = texturePath .. "|" .. string.format("%.2f", roughness)
+    local cached = texturedMats_[key]
+    if cached ~= nil then
+        return cached
+    end
+    local m = Material:new()
+    m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRDiff.xml"))
+    m:SetTexture(TU_DIFFUSE, cache:GetResource("Texture2D", texturePath))
+    m:SetShaderParameter("MatDiffColor", Variant(Color(1, 1, 1, 1)))
+    m:SetShaderParameter("MatSpecColor", Variant(Color(0.3, 0.3, 0.3, 1.0)))
+    m:SetShaderParameter("Metallic", Variant(0.0))
+    m:SetShaderParameter("Roughness", Variant(roughness))
+    texturedMats_[key] = m
+    return m
+end
+
+-- 侧墙海报画框:深木背板 + 黑色框条四边 + 贴图海报面(薄盒,凹进框条防 z-fighting)。
+---@param sideDir number -1 = 右墙(面朝店内 -x),1 = 左墙(面朝 +x)
+---@param matName string materials_ 中的贴图材质名
+local function AddWallPoster(builder, sideDir, y, z, matName)
+    AddChamferBox(builder, "barBase", sideDir * 5.725, y, z,
+        0.05, 0.92, 1.32, 0.008)
+    AddChamferBox(builder, "frame", sideDir * 5.717, y + 0.43, z,
+        0.05, 0.06, 1.32, 0.004)
+    AddChamferBox(builder, "frame", sideDir * 5.717, y - 0.43, z,
+        0.05, 0.06, 1.32, 0.004)
+    AddChamferBox(builder, "frame", sideDir * 5.717, y, z + 0.63,
+        0.05, 0.80, 0.06, 0.004)
+    AddChamferBox(builder, "frame", sideDir * 5.717, y, z - 0.63,
+        0.05, 0.80, 0.06, 0.004)
+    AddGeometry(builder, matName,
+        BoxGeometry(0.002, 0.80, 1.20):Translate(sideDir * 5.696, y, z), nil, false)
+end
+
+-- 啤酒瓶:绿玻璃长颈瓶(330 ml,总高 0.245)+ 金色瓶盖。
+local function AddBeerBottle(builder, x, baseY, z)
+    AddGeometry(builder, "bottleGreen",
+        LatheGeometry({
+            Vector2(0, 0), Vector2(0.028, 0), Vector2(0.0335, 0.008),
+            Vector2(0.0335, 0.15), Vector2(0.030, 0.17), Vector2(0.019, 0.19),
+            Vector2(0.0135, 0.205), Vector2(0.013, 0.222), Vector2(0.0155, 0.228),
+            Vector2(0.0155, 0.242), Vector2(0, 0.247),
+        }, 16):Translate(x, baseY, z))
+    AddWoodCylinder(builder, "foilGold", 0.017, 0.017, 0.018, 10,
+        x, baseY + 0.242, z)
+end
+
+-- 扎啤杯:透明玻璃杯 + 琥珀酒液 + 白色泡沫顶。
+local function AddBeerGlass(builder, x, baseY, z)
+    AddGeometry(builder, "glass",
+        CylinderGeometry(0.038, 0.033, 0.14, 14):Translate(x, baseY + 0.07, z))
+    AddGeometry(builder, "bottleAmber",
+        CylinderGeometry(0.034, 0.034, 0.085, 14):Translate(x, baseY + 0.045, z))
+    AddGeometry(builder, "porcelainW",
+        SphereGeometry(1.0, 12, 8):Scale(0.036, 0.02, 0.036):Translate(x, baseY + 0.095, z))
+end
+
 local function AttachBuilder(name, builder)
     local node = scene_:CreateChild(name)
     PropBuilder.Attach(node, builder:Build(), materials_)
@@ -577,8 +638,11 @@ local function AddRoundTableSetting(builder, x, z)
     AddRoundChair(builder, x + d, z, -1.0, 0.0)
     AddRoundChair(builder, x, z - d, 0.0, 1.0)
     AddRoundChair(builder, x, z + d, 0.0, -1.0)
-    -- 桌面只放一小盆绿植（按原型图），先不放任何食材餐具。
+    -- 桌面只放一小盆绿植(按原型图)加啤酒:两瓶绿瓶啤酒 + 一杯扎啤,避开桌心绿植。
     AddPottedPlant(builder, x, FLOOR_Y + 0.785, z)
+    AddBeerBottle(builder, x + 0.30, FLOOR_Y + 0.78, z + 0.12)
+    AddBeerBottle(builder, x - 0.27, FLOOR_Y + 0.78, z + 0.20)
+    AddBeerGlass(builder, x + 0.10, FLOOR_Y + 0.78, z - 0.27)
 end
 
 -- 酒吧式前台（按原型图）：外侧台面干净无烤炉；内侧矮台阶放空烧烤架；后部工作台带水池、杯架、绿植。
@@ -960,6 +1024,17 @@ local function CreateInterior()
         11.80, 0.12, 0.17, 0.01)
 
     AddBackBar(interior)
+    -- 侧墙海报画框:写实烧烤海报(炭火烤串特写 / 夜市大排档),左右墙各两张交替。
+    materials_["posterFire"] = TexturedMaterial("image/bbq_poster_fire.jpg", 0.65)
+    materials_["posterNight"] = TexturedMaterial("image/bbq_poster_night.jpg", 0.65)
+    AddWallPoster(interior, 1, FLOOR_Y + 1.78, -1.90, "posterFire")
+    AddWallPoster(interior, 1, FLOOR_Y + 1.78, -5.10, "posterNight")
+    AddWallPoster(interior, -1, FLOOR_Y + 1.78, -1.90, "posterNight")
+    AddWallPoster(interior, -1, FLOOR_Y + 1.78, -5.10, "posterFire")
+    -- 后部工作台台面一排冰镇啤酒。
+    for i = 0, 3 do
+        AddBeerBottle(interior, 0.45 + i * 0.30, FLOOR_Y + 0.95, BACKCOUNTER_Z)
+    end
     AddBBQCounter(interior)
     for _, x in ipairs({ -3.50, -2.50, -1.50, -0.50, 0.50, 1.50, 2.50, 3.50 }) do
         AddBarStool(interior, x, STOOL_Z)
