@@ -31,6 +31,18 @@ local MOUSE_SENSITIVITY = 0.15 -- 度/物理像素,桌面左键拖动
 local camYaw_ = 0.0   -- 弧度,0 = 相机在玩家南侧(+z),朝店内看
 local camPitch_ = 0.46
 
+--- 安全读环境变量:真机 WASM 沙箱里 os.getenv 不存在,不能直接调用。
+local function HasEnv(name)
+    if os == nil or os.getenv == nil then
+        return false
+    end
+    local ok, value = pcall(os.getenv, name)
+    return ok and value ~= nil
+end
+
+-- 碰撞块调试模式:启动时探测一次,运行时只读缓存(每帧调 os.getenv 也太浪费)。
+local debugBlocks_ = HasEnv("VALIDATE_BLOCKS")
+
 -- 店内可活动范围:贴墙留出玩家半径,不留多余空气墙
 local BOUNDS = {
     minX = -5.60, maxX = 5.60,
@@ -113,8 +125,8 @@ function Player.Start(camNode)
         AddBlock(x - 0.30, REAR_Z + 3.98 - 0.30, x + 0.30, REAR_Z + 3.98 + 0.30)
     end
 
-    -- 调试:VALIDATE_BLOCKS=1 时把每个禁入块画成红色半透明盒,核对块与家具对齐。
-    if os.getenv("VALIDATE_BLOCKS") then
+    -- 调试:碰撞块调试模式画红色半透明盒,核对块与家具对齐。
+    if debugBlocks_ then
         local mat = Material:new()
         mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
         mat:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.05, 0.05, 0.45)))
@@ -170,7 +182,7 @@ function Player.Update(dt)
         return
     end
     -- 碰撞块调试模式下冻结相机跟随,由 HouseScene 的验证钩子控制机位。
-    if os.getenv("VALIDATE_BLOCKS") then
+    if debugBlocks_ then
         return
     end
 
