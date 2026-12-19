@@ -1,9 +1,8 @@
 -- Game/Player.lua
--- 不可见玩家控制器:虚拟摇杆/键盘移动 + 可旋转第三人称跟随相机 + AABB 软碰撞。
--- 场景是 PropBuilder 静态网格(无物理碰撞体),家具按真实轮廓用包围盒禁入区表示,
--- 玩家圆被平滑推出,不引入物理。
--- 视角:手机右半屏拖动(VirtualControls TouchLookArea),桌面按住左键拖动;
--- 相机绕玩家球坐标环绕(yaw 水平角 + pitch 俯角),移动方向跟随相机朝向。
+-- 不可见玩家控制器:虚拟摇杆/键盘移动 + 第一人称相机(眼睛高度,视角可拖动)。
+-- 场景是 PropBuilder 静态网格(无物理碰撞体),碰撞规则:只有前台(吧台+台阶+
+-- 烤炉)和围墙阻挡玩家,其余家具可穿过。移动方向跟随视线水平朝向。
+-- 视角:手机右半屏拖动(VirtualControls TouchLookArea),桌面按住左键拖动。
 
 require "urhox-libs.UI.VirtualControls" -- 设置全局 VirtualControls
 
@@ -19,17 +18,15 @@ local WALK_SPEED = 2.6
 local SPAWN_X = 0.0
 local SPAWN_Z = -4.90
 
--- 相机:绕玩家球坐标环绕。距玩家 3.4 m,默认俯角 26°(相机绝对高约 2.9 m,
--- 与吧台 1.0 m、吊灯罩底 3.1 m 对比符合真人比例),pitch 可在 12°–60° 间拖动。
-local CAM_DIST = 3.4
-local CAM_LOOK_Y = 0.9
-local PITCH_MIN = 0.20
-local PITCH_MAX = 1.05
-local CAM_LERP = 12.0
+-- 相机:第一人称,位于玩家眼睛高度(1.62 m),朝向由拖动控制。
+-- camYaw_ 0 = 朝店内(-z);camPitch_ 是视线仰角(弧度,正 = 抬头),可上下拖动。
+local EYE_HEIGHT = 1.62
+local PITCH_MIN = -1.2
+local PITCH_MAX = 1.2
 local MOUSE_SENSITIVITY = 0.15 -- 度/物理像素,桌面左键拖动
 
-local camYaw_ = 0.0   -- 弧度,0 = 相机在玩家南侧(+z),朝店内看
-local camPitch_ = 0.46
+local camYaw_ = 0.0
+local camPitch_ = 0.0
 
 --- 安全读环境变量:真机 WASM 沙箱里 os.getenv 不存在,不能直接调用。
 local function HasEnv(name)
@@ -40,8 +37,9 @@ local function HasEnv(name)
     return ok and value ~= nil
 end
 
--- 碰撞块调试模式:临时置 true 在游戏里显示红色碰撞盒(用户排查挡路),确认后改回 false。
-local debugBlocks_ = true
+-- 碰撞块调试显示:置 true 在游戏里显示红色碰撞盒(家具禁入区)与青绿色圆柱
+-- (玩家碰撞体);平时保持 false。
+local debugBlocks_ = false
 
 -- 店内可活动范围:贴墙留出玩家半径,不留多余空气墙
 local BOUNDS = {
@@ -102,9 +100,10 @@ local function ResolveBlock(px, pz, b)
 end
 
 --- 视角回调:TouchLookArea/鼠标拖动统一入口,delta 单位是度。
+--- 第一人称语义:拖上(deltaPitch<0)= 视线上抬,拖右(deltaYaw>0)= 视线向右转。
 local function OnLook(deltaYaw, deltaPitch)
     camYaw_ = camYaw_ + math.rad(deltaYaw)
-    camPitch_ = math.min(math.max(camPitch_ + math.rad(deltaPitch), PITCH_MIN), PITCH_MAX)
+    camPitch_ = math.min(math.max(camPitch_ - math.rad(deltaPitch), PITCH_MIN), PITCH_MAX)
 end
 
 ---@param camNode Node 场景相机节点(由 HouseScene 创建)
@@ -161,13 +160,9 @@ function Player.Start(camNode)
     -- 桌面:按住左键拖动旋转视角(见 Update 里读 MouseMove 的 Buttons 位)。
     SubscribeToEvent("MouseMove", "PlayerHandleMouseMove")
 
-    -- 相机直接摆到位,首帧不滑动。
-    local horizontal = CAM_DIST * math.cos(camPitch_)
-    cameraNode_.position = Vector3(
-        playerX_ + math.sin(camYaw_) * horizontal,
-        FLOOR_Y + CAM_LOOK_Y + CAM_DIST * math.sin(camPitch_),
-        playerZ_ + math.cos(camYaw_) * horizontal)
-    cameraNode_:LookAt(Vector3(playerX_, FLOOR_Y + CAM_LOOK_Y, playerZ_))
+    -- 相机直接摆到位:第一人称眼睛位置,平视前方(朝店内)。
+    cameraNode_.position = Vector3(playerX_, FLOOR_Y + EYE_HEIGHT, playerZ_)
+    cameraNode_:LookAt(Vector3(playerX_, FLOOR_Y + EYE_HEIGHT, playerZ_ - 1.0))
 end
 
 --- 桌面鼠标拖拽(全局回调,由 Player.Start 订阅):按住左键拖动旋转视角。
@@ -221,35 +216,14 @@ function Player.Update(dt)
         debugPlayerNode_.position = Vector3(playerX_, FLOOR_Y + 0.875, playerZ_)
     end
 
-    -- 相机绕玩家球坐标环绕,平滑跟随,LookAt 玩家胸口高度。
-    local horizontal = CAM_DIST * math.cos(camPitch_)
-    local desired = Vector3(
-        playerX_ + math.sin(camYaw_) * horizontal,
-        FLOOR_Y + CAM_LOOK_Y + CAM_DIST * math.sin(camPitch_),
-        playerZ_ + math.cos(camYaw_) * horizontal)
-    -- 防穿墙:从玩家胸口向理想机位做射线检测,命中墙体/家具时把相机拉近到命中点前,
-    -- 避免玩家贴墙旋转视角时相机钻出建筑看到店外。调试模式开着碰撞盒时不启用
-    -- (碰撞盒本身在玩家与相机之间,会误判)。
-    if not debugBlocks_ and octree_ ~= nil then
-        local eye = Vector3(playerX_, FLOOR_Y + CAM_LOOK_Y, playerZ_)
-        local toCam = desired - eye
-        local dist = toCam:Length()
-        if dist > 0.01 then
-            local hit = octree_:RaycastSingle(Ray(eye, toCam / dist),
-                RAY_TRIANGLE, dist, DRAWABLE_GEOMETRY)
-            if hit.drawable ~= nil then
-                local d = math.max(0.6, hit.distance - 0.25)
-                desired = eye + toCam / dist * d
-            end
-        end
-    end
-    local pos = cameraNode_.position
-    local k = math.min(1.0, CAM_LERP * dt)
-    cameraNode_.position = Vector3(
-        pos.x + (desired.x - pos.x) * k,
-        pos.y + (desired.y - pos.y) * k,
-        pos.z + (desired.z - pos.z) * k)
-    cameraNode_:LookAt(Vector3(playerX_, FLOOR_Y + CAM_LOOK_Y, playerZ_))
+    -- 第一人称:相机放在玩家眼睛位置,朝向 = 视线方向(拖动已更新 camYaw_/camPitch_)。
+    cameraNode_.position = Vector3(playerX_, FLOOR_Y + EYE_HEIGHT, playerZ_)
+    local cosPitch = math.cos(camPitch_)
+    local viewDir = Vector3(
+        -math.sin(camYaw_) * cosPitch,
+        math.sin(camPitch_),
+        -math.cos(camYaw_) * cosPitch)
+    cameraNode_:LookAt(cameraNode_.position + viewDir)
 end
 
 return Player
