@@ -459,16 +459,37 @@ local function AddBBQCounter(builder)
     local bz = BACKCOUNTER_Z
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.45, bz,
         8.88, 0.90, 0.30, 0.012)
-    AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.915, bz,
-        8.88, 0.07, 0.36, 0.008)
-    AddChamferBox(builder, "counterTop", -3.60, FLOOR_Y + 0.93, bz,
-        0.56, 0.05, 0.40, 0.01)
-    AddBox(builder, "barBase", -3.60, FLOOR_Y + 0.90, bz, 0.44, 0.05, 0.30)
-    AddGeometry(builder, "frame", CylinderGeometry(0.022, 0.022, 0.30, 10)
-        :Translate(-3.60, FLOOR_Y + 1.05, bz - 0.12))
-    AddGeometry(builder, "frame", CylinderGeometry(0.018, 0.018, 0.22, 10)
+    -- 水池：台面开缺口露出下凹盆体，四边凸沿 + 盆心下水口。
+    AddChamferBox(builder, "bkWoodFurn", -4.18, FLOOR_Y + 0.915, bz,
+        0.52, 0.07, 0.36, 0.008)
+    AddChamferBox(builder, "bkWoodFurn", 0.58, FLOOR_Y + 0.915, bz,
+        7.72, 0.07, 0.36, 0.008)
+    AddBox(builder, "barBase", -3.60, FLOOR_Y + 0.86, bz, 0.60, 0.12, 0.40)
+    AddChamferBox(builder, "counterTop", -3.60, FLOOR_Y + 0.955, bz - 0.205,
+        0.68, 0.05, 0.05, 0.008)
+    AddChamferBox(builder, "counterTop", -3.60, FLOOR_Y + 0.955, bz + 0.205,
+        0.68, 0.05, 0.05, 0.008)
+    AddChamferBox(builder, "counterTop", -3.94, FLOOR_Y + 0.955, bz,
+        0.05, 0.05, 0.46, 0.008)
+    AddChamferBox(builder, "counterTop", -3.26, FLOOR_Y + 0.955, bz,
+        0.05, 0.05, 0.46, 0.008)
+    AddGeometry(builder, "frame", CylinderGeometry(0.028, 0.028, 0.012, 12)
+        :Translate(-3.60, FLOOR_Y + 0.925, bz))
+    -- 高抛水龙头：底座法兰 + 立管 + 45° 弯头 + 横管 + 下垂出水嘴 + 侧把手。
+    AddGeometry(builder, "counterTop", CylinderGeometry(0.042, 0.048, 0.025, 12)
+        :Translate(-3.60, FLOOR_Y + 0.9625, bz - 0.14))
+    AddGeometry(builder, "counterTop", CylinderGeometry(0.022, 0.022, 0.25, 10)
+        :Translate(-3.60, FLOOR_Y + 1.09, bz - 0.14))
+    AddGeometry(builder, "counterTop", CylinderGeometry(0.021, 0.021, 0.12, 10)
+        :ApplyQuaternion(Quaternion(45.0, Vector3.RIGHT))
+        :Translate(-3.60, FLOOR_Y + 1.25, bz - 0.10))
+    AddGeometry(builder, "counterTop", CylinderGeometry(0.02, 0.02, 0.15, 10)
         :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
-        :Translate(-3.60, FLOOR_Y + 1.19, bz - 0.01))
+        :Translate(-3.60, FLOOR_Y + 1.29, bz - 0.025))
+    AddGeometry(builder, "counterTop", CylinderGeometry(0.024, 0.024, 0.07, 10)
+        :Translate(-3.60, FLOOR_Y + 1.255, bz + 0.05))
+    AddBox(builder, "counterTop", -3.555, FLOOR_Y + 1.03, bz - 0.14,
+        0.09, 0.02, 0.03)
     AddChamferBox(builder, "counterTop", 3.50, FLOOR_Y + 0.935, bz,
         0.55, 0.04, 0.34, 0.008)
     for i = 0, 2 do
