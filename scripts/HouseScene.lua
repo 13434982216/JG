@@ -2,9 +2,11 @@
 -- 以 1.75 m 成人尺度建模；布局按用户提供的原型俯视图：中央大站立区、靠窗圆桌、
 -- 酒吧前台（外侧台面干净无烤炉），内侧矮台阶放空烧烤架，后部工作台与墙上酒柜。
 -- 家具使用 TextureBaker 程序化贴图（木纹、钢板、沥青、波纹屋面）提升质感。
+-- 玩家不可见,用虚拟摇杆/键盘在店内移动,固定俯视角跟随相机(Game/Player.lua)。
 local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 local DecalAtlas = require("urhox-libs/Rendering/DecalAtlas")
+local Player = require("Game.Player")
 
 ---@type Scene
 local scene_
@@ -13,12 +15,6 @@ local cameraNode_
 ---@type table<string, Material>
 local materials_ = {}
 local atlas_ -- 酒标贴花图集（DecalAtlas）
-local yaw_ = 0.0
-local pitch_ = 0.0
-local touchLookId_ = -1
-local MOVE_SPEED = 5.0
-local FAST_MOVE_SPEED = 10.0
-local LOOK_SENSITIVITY = 0.11
 
 local HUMAN_HEIGHT = 1.75
 local FLOOR_Y = 0.57
@@ -1078,77 +1074,20 @@ end
 
 local function SetupCamera()
     cameraNode_ = scene_:CreateChild("Camera")
-    cameraNode_.position = Vector3(-1.60, 5.60, 15.50)
-    cameraNode_:LookAt(Vector3(0.0, 2.70, ROOM_CENTER_Z + 1.55))
-    yaw_ = cameraNode_.rotation:YawAngle()
-    pitch_ = cameraNode_.rotation:PitchAngle()
-    input.mouseMode = MM_RELATIVE
-
+    -- 位置与朝向由 Player.Start 按玩家出生点摆好,这里只配相机参数。
     local camera = cameraNode_:CreateComponent("Camera")
     camera.nearClip = 0.1
     camera.farClip = 180.0
-    camera.fov = 48.0
+    camera.fov = 45.0
     renderer:SetViewport(0, Viewport:new(scene_, camera))
-end
-
----@param eventType string
----@param eventData TouchBeginEventData
-local function HandleTouchBegin(eventType, eventData)
-    -- 只跟踪第一个触点，避免双指误触造成视角跳变。
-    if touchLookId_ < 0 then
-        touchLookId_ = eventData["TouchID"]:GetInt()
-    end
-end
-
----@param eventType string
----@param eventData TouchMoveEventData
-local function HandleTouchMove(eventType, eventData)
-    if eventData["TouchID"]:GetInt() ~= touchLookId_ then
-        return
-    end
-    yaw_ = yaw_ + eventData["DX"]:GetInt() * LOOK_SENSITIVITY
-    pitch_ = Clamp(pitch_ + eventData["DY"]:GetInt() * LOOK_SENSITIVITY, -72.0, 50.0)
-    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0.0)
-end
-
----@param eventType string
----@param eventData TouchEndEventData
-local function HandleTouchEnd(eventType, eventData)
-    if eventData["TouchID"]:GetInt() == touchLookId_ then
-        touchLookId_ = -1
-    end
+    Player.Start(cameraNode_)
 end
 
 ---@param eventType string
 ---@param eventData UpdateEventData
 local function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
-
-    if input.mouseMode == MM_RELATIVE then
-        yaw_ = yaw_ + input.mouseMoveX * LOOK_SENSITIVITY
-        pitch_ = Clamp(pitch_ + input.mouseMoveY * LOOK_SENSITIVITY, -72.0, 50.0)
-        cameraNode_.rotation = Quaternion(pitch_, yaw_, 0.0)
-    end
-
-    local speed = input:GetKeyDown(KEY_SHIFT) and FAST_MOVE_SPEED or MOVE_SPEED
-    if input:GetKeyDown(KEY_W) then
-        cameraNode_:Translate(Vector3(0.0, 0.0, 1.0) * speed * dt)
-    end
-    if input:GetKeyDown(KEY_S) then
-        cameraNode_:Translate(Vector3(0.0, 0.0, -1.0) * speed * dt)
-    end
-    if input:GetKeyDown(KEY_A) then
-        cameraNode_:Translate(Vector3(-1.0, 0.0, 0.0) * speed * dt)
-    end
-    if input:GetKeyDown(KEY_D) then
-        cameraNode_:Translate(Vector3(1.0, 0.0, 0.0) * speed * dt)
-    end
-    if input:GetKeyDown(KEY_E) then
-        cameraNode_:Translate(Vector3(0.0, 1.0, 0.0) * speed * dt, TS_WORLD)
-    end
-    if input:GetKeyDown(KEY_Q) then
-        cameraNode_:Translate(Vector3(0.0, -1.0, 0.0) * speed * dt, TS_WORLD)
-    end
+    Player.Update(dt)
 end
 
 local HouseScene = {}
@@ -1168,11 +1107,9 @@ function HouseScene.Start()
     SetupCamera()
 
     SubscribeToEvent("Update", HandleUpdate)
-    SubscribeToEvent("TouchBegin", HandleTouchBegin)
-    SubscribeToEvent("TouchMove", HandleTouchMove)
-    SubscribeToEvent("TouchEnd", HandleTouchEnd)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、8 吧凳、"
-        .. "吧台离墙留 1.5 m 玩家操作通道（内侧矮台阶放空烧烤架）、后部水池工作台、墙上酒柜；无食材。")
+        .. "吧台离墙留 1.5 m 玩家操作通道（内侧矮台阶放空烧烤架）、后部水池工作台、墙上酒柜；无食材。"
+        .. "玩家移动：手机虚拟摇杆 / 桌面 WASD。")
 end
 
 return HouseScene
