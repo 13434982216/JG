@@ -41,9 +41,9 @@ local WINDOW_HEAD_Y = 3.02
 -- 店内布局（由后至前）：贴墙酒柜与后部工作台 → 玩家操作通道（约 1.5 m）→
 -- 烤架矮台阶 → 前吧台 → 吧凳 → 靠窗圆桌；吧台不贴墙，吧凳与圆桌间留出过人空隙。
 local SHELF_Z = REAR_Z + 0.28
-local BACKCOUNTER_Z = REAR_Z + 0.44
--- 矮台阶前移:加深烤炉操作区后,台阶后缘到后部工作台前缘仍留 1.5 m 玩家走道。
-local TIER_Z = REAR_Z + 2.37
+local BACKCOUNTER_Z = REAR_Z + 0.34
+-- 矮台阶加深做宽烤炉操作台,后部工作台贴墙回移,台阶后缘到工作台前缘仍留 1.5 m 玩家走道。
+local TIER_Z = REAR_Z + 2.30
 local BAR_Z = REAR_Z + 2.88
 local STOOL_Z = BAR_Z + 1.10
 local GUEST_ROW_A_Z = REAR_Z + 6.20
@@ -594,9 +594,10 @@ local function AddBBQCounter(builder)
     AddGeometry(builder, "frame", CylinderGeometry(0.03, 0.03, 8.8, 12)
         :ApplyQuaternion(Quaternion(90.0, Vector3.FORWARD))
         :Translate(0.0, FLOOR_Y + 0.22, z + 0.42))
-    -- 内侧矮台阶:比台面低一层,玩家站台阶与后工作台之间操作烤炉(走道 1.5 m)。
+    -- 内侧矮台阶:比台面低一层,台面加深给烤炉与备料留足空间,
+    -- 玩家站台阶与后工作台之间操作(走道 1.5 m)。
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.31, TIER_Z,
-        8.88, 0.62, 0.56, 0.015)
+        8.88, 0.62, 0.70, 0.015)
 
     -- 商用水排炭烤炉(按现实烧烤店尺寸):炉长 3.0 m,炭槽内宽 0.30 m、槽深约
     -- 0.10 m,炉沿高 ≈0.76 m(站立操作高度),底部进风口,上方不锈钢排烟罩。
@@ -688,9 +689,9 @@ local function AddBBQCounter(builder)
     AddChamferBox(builder, "frame", gx - 0.85, rimY + 0.015, gz - 0.26,
         0.40, 0.014, 0.02, 0.004)
 
-    -- 不锈钢排烟罩:罩底距炉沿约 0.69 m,罩宽比炉每边多 0.25 m,
-    -- 方直罩体 + 深色下沿裙边 + 双层油网 + 收颈 + 排烟管。
-    local hoodY = rimY + 0.69
+    -- 不锈钢排烟罩:罩底高 ≈2.05 m,明显高于玩家视线(≈1.7 m),平视不挡店内景,
+    -- 罩宽比炉每边多 0.25 m,方直罩体 + 深色下沿裙边 + 双层油网 + 收颈 + 排烟管。
+    local hoodY = rimY + 1.29
     AddChamferBox(builder, "bkSteel", gx, hoodY + 0.24, gz,
         3.50, 0.48, 0.80, 0.01)
     AddChamferBox(builder, "grillBody", gx, hoodY + 0.025, gz,
@@ -699,11 +700,11 @@ local function AddBBQCounter(builder)
     AddBox(builder, "bkSteel", gx, hoodY + 0.18, gz, 3.30, 0.02, 0.58)
     AddChamferBox(builder, "bkSteel", gx, hoodY + 0.58, gz,
         1.10, 0.16, 0.42, 0.01)
-    AddWoodCylinder(builder, "bkSteel", 0.19, 0.20, 1.6, 14, gx, hoodY + 1.36, gz)
+    AddWoodCylinder(builder, "bkSteel", 0.19, 0.20, 1.6, 14, gx, hoodY + 1.42, gz)
     -- 后部工作台：水池（左）、倒扣杯架（右）、小绿植。
     local bz = BACKCOUNTER_Z
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.45, bz,
-        8.88, 0.90, 0.30, 0.012)
+        8.88, 0.90, 0.28, 0.012)
     -- 水池：台面开缺口露出下凹盆体，四边凸沿 + 盆心下水口。
     AddChamferBox(builder, "bkWoodFurn", -4.18, FLOOR_Y + 0.915, bz,
         0.52, 0.07, 0.36, 0.008)
