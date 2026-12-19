@@ -969,8 +969,10 @@ local function CreateInterior()
     end
 
     -- 圆桌靠窗摆两排，店面中央整片留空给玩家走动站位，双开门通道畅通。
+    -- 圆桌两排:内移到 ±3.55,给吧台两端与侧墙之间留出约 0.9 m 真实绕行通道
+    -- (桌椅原本贴墙只留 0.3 m,玩家过不去),桌仍靠侧窗一侧。
     for _, z in ipairs({ GUEST_ROW_A_Z, GUEST_ROW_B_Z }) do
-        for _, x in ipairs({ -4.20, 4.20 }) do
+        for _, x in ipairs({ -3.55, 3.55 }) do
             AddRoundTableSetting(interior, x, z)
             AddPendantLamp(interior, x, 3.30, z)
         end
@@ -1059,7 +1061,7 @@ local function CreateLightingAndSky()
         Color(1.0, 0.50, 0.18, 1.0), 3.8, 4.2)
     local tableIndex = 0
     for _, z in ipairs({ GUEST_ROW_A_Z, GUEST_ROW_B_Z }) do
-        for _, x in ipairs({ -4.2, 4.2 }) do
+        for _, x in ipairs({ -3.55, 3.55 }) do
             tableIndex = tableIndex + 1
             AddPointLight("TablePendant" .. tostring(tableIndex),
                 Vector3(x, 3.05, z), Color(1.0, 0.50, 0.19, 1.0), 4.2, 3.8)

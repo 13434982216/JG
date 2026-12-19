@@ -113,9 +113,9 @@ function Player.Start(camNode)
     AddBlock(-4.44, REAR_Z + 1.95, 4.44, REAR_Z + 2.88 + 0.47)
     -- 后部工作台(水池台)。
     AddBlock(-4.50, REAR_Z + 0.34 - 0.14, 4.50, REAR_Z + 0.34 + 0.14)
-    -- 四张圆桌(含四把椅子,椅背外缘距桌心约 1.35 m)。
+    -- 四张圆桌(含四把椅子,椅背外缘距桌心约 1.35 m;桌心 ±3.55 与场景同步)。
     for _, z in ipairs({ REAR_Z + 6.20, REAR_Z + 9.60 }) do
-        for _, x in ipairs({ -4.20, 4.20 }) do
+        for _, x in ipairs({ -3.55, 3.55 }) do
             AddBlock(x - 1.35, z - 1.35, x + 1.35, z + 1.35)
         end
     end
