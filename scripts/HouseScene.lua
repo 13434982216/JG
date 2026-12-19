@@ -686,10 +686,10 @@ local function AddBBQCounter(builder)
     AddChamferBox(builder, "bkSteel", gx + 1.47, base + 0.07, gz,
         0.06, 0.14, 0.48, 0.006)
     AddBox(builder, "grillBody", gx, base + 0.055, gz, 2.94, 0.03, 0.28)
-    -- 炭床:PlaneGeometry 精确 UV(宽对 U、高对 V,无拉伸),单片朝上(勿再叠第二片,z-fighting 会闪)。
+    -- 炭床:PlaneGeometry 精确 UV(宽对 U、高对 V,无拉伸),单片朝上(+90° 法线朝上;勿叠第二片)。
     AddGeometry(builder, "emberBed",
         PlaneGeometry(2.90, 0.26)
-            :ApplyQuaternion(Quaternion(-90.0, Vector3.RIGHT))
+            :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
             :Translate(gx, base + 0.07, gz), nil, false)
 
     -- 烤网:细钢条横跨炭槽架在沿上,间距 3.5 cm(现实烤网密度),两根纵条固定。
