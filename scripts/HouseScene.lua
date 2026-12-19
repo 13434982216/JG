@@ -232,7 +232,7 @@ local function CreateArchitecture()
 
     -- 室内约 12.5 m 深、11.8 m 宽；墙、地台和屋面共享同一进深边界。
     AddBox(shell, "bkAsphalt", 0.0, -0.20, 0.0, 24.0, 0.36, 30.0)
-    AddBox(shell, "bkConcrete", 0.0, FLOOR_Y - 0.25, BUILDING_CENTER_Z,
+    AddBox(shell, "bkConcrete", 0.0, FLOOR_Y - 0.27, BUILDING_CENTER_Z,
         13.55, 0.50, BUILDING_DEPTH)
     AddBox(shell, "mortar", 0.0, ROOM_CEILING * 0.5, REAR_WALL_Z,
         13.05, ROOM_CEILING, 0.44)
@@ -252,7 +252,7 @@ local function CreateArchitecture()
         end
         AddBox(shell, "base", x, FLOOR_Y - 0.07, 3.23, 4.15, 0.14, 0.58)
     end
-    AddBox(shell, "base", 0.0, FLOOR_Y - 0.12, ROOM_FRONT_Z - 0.35,
+    AddBox(shell, "base", 0.0, FLOOR_Y - 0.14, ROOM_FRONT_Z - 0.35,
         11.8, 0.24, 0.72)
 
     -- 前立面开玻璃窗与双开门洞，厚砖墙分别落在窗下、门侧和门楣。
