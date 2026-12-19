@@ -4,6 +4,7 @@
 -- 家具使用 TextureBaker 程序化贴图（木纹、钢板、沥青、波纹屋面）提升质感。
 local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
+local DecalAtlas = require("urhox-libs/Rendering/DecalAtlas")
 
 ---@type Scene
 local scene_
@@ -11,6 +12,7 @@ local scene_
 local cameraNode_
 ---@type table<string, Material>
 local materials_ = {}
+local atlas_ -- 酒标贴花图集（DecalAtlas）
 local yaw_ = 0.0
 local pitch_ = 0.0
 local touchLookId_ = -1
@@ -131,6 +133,63 @@ local function CreateMaterials()
     BakeMaterial("bkWoodFurn", "wood_dark", { color = Color(0.52, 0.31, 0.16, 1.0) })
     BakeMaterial("bkWoodLight", "wood_pallet", { color = Color(0.66, 0.44, 0.24, 1.0) })
     BakeMaterial("bkSteel", "steel_dark", {})
+end
+
+-- 酒标贴花图集：用 NanoVG 画三款酒标（文字 + 图案），包在瓶身上。
+local function CreateLabelAtlas()
+    atlas_ = DecalAtlas.new({ size = 1024 })
+    atlas_:Add("labelWhiskey", 448, 320, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(238, 226, 200, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, 10, 10, w - 20, h - 20)
+        nvgStrokeColor(vg, nvgRGBA(96, 48, 18, 255))
+        nvgStrokeWidth(vg, 6)
+        nvgStroke(vg)
+        DecalAtlas.Text(vg, "WHISKY", w / 2, h * 0.32,
+            { size = 84, color = nvgRGBA(72, 34, 12, 255) })
+        DecalAtlas.Text(vg, "SCOTCH  750ml", w / 2, h * 0.60,
+            { size = 44, color = nvgRGBA(120, 74, 30, 255) })
+        DecalAtlas.Text(vg, "EST. 1962", w / 2, h * 0.82,
+            { size = 34, spacing = 6, color = nvgRGBA(120, 74, 30, 255) })
+    end)
+    atlas_:Add("labelWine", 384, 320, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(24, 42, 30, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "RESERVE", w / 2, h * 0.28,
+            { size = 66, spacing = 8, color = nvgRGBA(212, 176, 106, 255) })
+        nvgBeginPath(vg)
+        nvgRect(vg, w * 0.2, h * 0.50, w * 0.6, 4)
+        nvgFillColor(vg, nvgRGBA(212, 176, 106, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "干红葡萄酒", w / 2, h * 0.68,
+            { size = 52, color = nvgRGBA(226, 198, 132, 255) })
+        DecalAtlas.Text(vg, "2018", w / 2, h * 0.87,
+            { size = 40, color = nvgRGBA(212, 176, 106, 255) })
+    end)
+    atlas_:Add("labelGin", 448, 320, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(232, 238, 240, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, w / 2, h * 0.34, 62)
+        nvgStrokeColor(vg, nvgRGBA(38, 84, 124, 255))
+        nvgStrokeWidth(vg, 8)
+        nvgStroke(vg)
+        DecalAtlas.Text(vg, "G", w / 2, h * 0.34,
+            { size = 76, color = nvgRGBA(38, 84, 124, 255) })
+        DecalAtlas.Text(vg, "DRY GIN", w / 2, h * 0.66,
+            { size = 62, spacing = 10, color = nvgRGBA(38, 84, 124, 255) })
+        DecalAtlas.Text(vg, "LONDON DRY", w / 2, h * 0.85,
+            { size = 36, spacing = 4, color = nvgRGBA(84, 110, 130, 255) })
+    end)
+    atlas_:Bake()
+    materials_["decal"] = atlas_:CreateSharedMaterial()
 end
 
 local function AddBox(builder, materialName, x, y, z, width, height, depth, color, castShadows)
@@ -502,39 +561,57 @@ local function AddBBQCounter(builder)
     AddPottedPlant(builder, 4.15, FLOOR_Y + 0.95, bz)
 end
 
--- 烈酒瓶：瓶身 + 斜肩 + 细长颈 + 深色瓶盖，三种造型循环摆放（参考图后吧风格）。
+-- 烈酒瓶：按真实尺寸建模（750ml 瓶总高 0.30–0.32 m，矮圆瓶 0.24 m），瓶身包酒标贴花。
 ---@param kind string "whiskey"|"wine"|"gin"
 local function AddLiquorBottle(builder, x, baseY, z, kind)
+    local labelName
     if kind == "wine" then
-        -- 修长绿瓶：圆柱瓶身 + 收肩 + 长颈 + 胶帽
-        AddWoodCylinder(builder, "bottleGreen", 0.042, 0.046, 0.20, 12,
-            x, baseY + 0.10, z)
-        AddWoodCylinder(builder, "bottleGreen", 0.014, 0.042, 0.05, 12,
-            x, baseY + 0.225, z)
-        AddWoodCylinder(builder, "bottleGreen", 0.014, 0.014, 0.08, 10,
-            x, baseY + 0.29, z)
-        AddWoodCylinder(builder, "frame", 0.017, 0.017, 0.035, 10,
-            x, baseY + 0.3475, z)
+        -- 修长绿瓶：总高 0.323 m，瓶身直径 8 cm
+        AddWoodCylinder(builder, "bottleGreen", 0.038, 0.040, 0.19, 12,
+            x, baseY + 0.095, z)
+        AddWoodCylinder(builder, "bottleGreen", 0.013, 0.038, 0.04, 12,
+            x, baseY + 0.21, z)
+        AddWoodCylinder(builder, "bottleGreen", 0.013, 0.013, 0.065, 10,
+            x, baseY + 0.2625, z)
+        AddWoodCylinder(builder, "frame", 0.016, 0.016, 0.028, 10,
+            x, baseY + 0.309, z)
+        labelName = "labelWine"
     elseif kind == "gin" then
-        -- 矮圆瓶：球形瓶身 + 短颈
+        -- 矮圆瓶：总高 0.238 m，球形瓶身直径 9.6 cm
         AddGeometry(builder, "bottleAmber", SphereGeometry(1.0, 12, 10)
-            :Scale(0.052, 0.068, 0.052):Translate(x, baseY + 0.068, z))
-        AddWoodCylinder(builder, "bottleAmber", 0.014, 0.03, 0.045, 10,
-            x, baseY + 0.155, z)
-        AddWoodCylinder(builder, "bottleAmber", 0.014, 0.014, 0.05, 10,
-            x, baseY + 0.2025, z)
-        AddWoodCylinder(builder, "frame", 0.017, 0.017, 0.026, 10,
-            x, baseY + 0.2405, z)
+            :Scale(0.048, 0.062, 0.048):Translate(x, baseY + 0.062, z))
+        AddWoodCylinder(builder, "bottleAmber", 0.013, 0.032, 0.04, 10,
+            x, baseY + 0.144, z)
+        AddWoodCylinder(builder, "bottleAmber", 0.013, 0.013, 0.05, 10,
+            x, baseY + 0.189, z)
+        AddWoodCylinder(builder, "frame", 0.016, 0.016, 0.024, 10,
+            x, baseY + 0.226, z)
+        labelName = "labelGin"
     else
-        -- 威士忌方肩瓶：宽瓶身 + 斜肩 + 短颈，深棕玻璃
-        AddWoodCylinder(builder, "bottleBrown", 0.055, 0.058, 0.17, 12,
-            x, baseY + 0.085, z)
-        AddWoodCylinder(builder, "bottleBrown", 0.018, 0.055, 0.05, 12,
-            x, baseY + 0.195, z)
-        AddWoodCylinder(builder, "bottleBrown", 0.017, 0.017, 0.055, 10,
-            x, baseY + 0.2475, z)
-        AddWoodCylinder(builder, "frame", 0.02, 0.02, 0.03, 10,
-            x, baseY + 0.29, z)
+        -- 威士忌方肩瓶：总高 0.30 m，瓶身直径 9.2 cm
+        AddWoodCylinder(builder, "bottleBrown", 0.044, 0.046, 0.185, 12,
+            x, baseY + 0.0925, z)
+        AddWoodCylinder(builder, "bottleBrown", 0.018, 0.044, 0.04, 12,
+            x, baseY + 0.205, z)
+        AddWoodCylinder(builder, "bottleBrown", 0.017, 0.017, 0.05, 10,
+            x, baseY + 0.25, z)
+        AddWoodCylinder(builder, "frame", 0.02, 0.02, 0.025, 10,
+            x, baseY + 0.2875, z)
+        labelName = "labelWhiskey"
+    end
+    -- 瓶身环绕酒标：Wrap 半径比瓶身大 3 mm 防深度冲突，正面转向店内。
+    if atlas_ ~= nil then
+        local decalAtlas = atlas_ --[[@as any]]
+        local radius = (kind == "wine" and 0.043)
+            or (kind == "gin" and 0.051) or 0.049
+        local labelHeight = (kind == "wine" and 0.09)
+            or (kind == "gin" and 0.07) or 0.10
+        local labelY = (kind == "gin" and baseY + 0.062) or (baseY + 0.10)
+        AddGeometry(builder, "decal",
+            decalAtlas:MapUV(decalAtlas:Wrap(labelName, radius, labelHeight)
+                :ApplyQuaternion(Quaternion(180.0, Vector3.UP))
+                :Translate(x, labelY, z), labelName),
+            nil, false)
     end
 end
 
@@ -766,6 +843,7 @@ function HouseScene.Start()
     scene_:CreateComponent("Octree")
 
     CreateMaterials()
+    CreateLabelAtlas()
     CreateArchitecture()
     CreateInterior()
     CreateLightingAndSky()
