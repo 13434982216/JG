@@ -173,7 +173,7 @@ local function CreateArchitecture()
     local building = PropBuilder.new()
 
     -- 路面、湿润人行道与建筑基座按房屋本身控制尺寸，保留周边约十余米空间。
-    AddBox(building, "pavement", 0.0, -0.20, 0.0, 32.0, 0.36, 32.0)
+    AddBox(building, "pavement", 0.0, -0.20, 0.0, 24.0, 0.36, 24.0)
     -- 人体参照高 1.75 m，室内完成地坪抬高 0.57 m，门洞净高约 2.42 m。
     AddBox(building, "base", 0.0, SHOP_FLOOR_HEIGHT - 0.25, 0.0, 13.55, 0.50, 6.85)
     AddBox(building, "pavement", 0.0, 0.035, 5.68, 15.2, 0.12, 5.45)
