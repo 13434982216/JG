@@ -390,6 +390,7 @@ local function SetupCamera()
     cameraNode_:LookAt(Vector3(0.0, 3.13, 0.35))
     yaw_ = cameraNode_.rotation:YawAngle()
     pitch_ = cameraNode_.rotation:PitchAngle()
+    input.mouseMode = MM_RELATIVE
 
     local camera = cameraNode_:CreateComponent("Camera")
     camera.nearClip = 0.1
@@ -432,7 +433,7 @@ end
 local function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
 
-    if input:GetMouseButtonDown(MOUSEB_RIGHT) then
+    if input.mouseMode == MM_RELATIVE then
         yaw_ = yaw_ + input.mouseMoveX * MOUSE_SENSITIVITY
         pitch_ = Clamp(pitch_ + input.mouseMoveY * MOUSE_SENSITIVITY, -72.0, 50.0)
         cameraNode_.rotation = Quaternion(pitch_, yaw_, 0.0)
@@ -478,7 +479,7 @@ function HouseScene.Start()
     SubscribeToEvent("TouchBegin", HandleTouchBegin)
     SubscribeToEvent("TouchMove", HandleTouchMove)
     SubscribeToEvent("TouchEnd", HandleTouchEnd)
-    print("[HouseScene] 独立夜景房屋已创建；PC 右键拖动、手机单指拖动可旋转视角。")
+    print("[HouseScene] 独立夜景房屋已创建；PC 移动鼠标、手机单指拖动可旋转视角。")
 end
 
 return HouseScene
