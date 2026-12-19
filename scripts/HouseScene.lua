@@ -125,8 +125,6 @@ local function CreateMaterials()
     CreateMaterial("foilWine", Color(0.20, 0.03, 0.04, 1.0), 0.40)
     CreateMaterial("foilGold", Color(0.72, 0.55, 0.22, 1.0), 0.30)
     CreateMaterial("foilSilver", Color(0.70, 0.72, 0.74, 1.0), 0.25)
-    -- 排烟罩:纯色拉丝不锈钢(无贴图,避免大平面上钢纹摩尔纹闪烁)
-    CreateMaterial("hoodSteel", Color(0.34, 0.37, 0.40, 1.0), 0.24, 0.15)
     -- 炭火:烧红炭块、炭缝透出的暗红光、表面白灰
     CreateMaterial("ember", Color(0.10, 0.045, 0.03, 1.0), 0.70, 0.0,
         Color(2.6, 0.55, 0.08, 1.0))
@@ -488,7 +486,11 @@ end
 -- === 家具 ===
 
 local function AddPendantLamp(builder, x, y, z)
-    AddBox(builder, "frame", x, y + 0.36, z, 0.03, 0.55, 0.03)
+    -- 吊杆从灯罩顶一直伸到天花板顶板,顶端法兰盘收口固定,不悬空。
+    local rodTop = ROOM_CEILING - 0.17
+    AddBox(builder, "frame", x, (y + 0.10 + rodTop) * 0.5, z,
+        0.03, rodTop - y - 0.10, 0.03)
+    AddWoodCylinder(builder, "frame", 0.055, 0.065, 0.05, 10, x, rodTop - 0.02, z)
     AddGeometry(builder, "woodLight", ConeGeometry(0.36, 0.28, 20):Translate(x, y, z))
     AddFlatTorus(builder, "wood", 0.345, 0.018, x, y - 0.13, z)
     AddGeometry(builder, "warmGlow", SphereGeometry(0.07, 12, 8)
@@ -691,18 +693,20 @@ local function AddBBQCounter(builder)
     AddChamferBox(builder, "frame", gx - 0.85, rimY + 0.015, gz - 0.26,
         0.40, 0.014, 0.02, 0.004)
 
-    -- 不锈钢排烟罩:罩底高 ≈2.45 m 贴顶悬挂,远高于玩家视线,平视不进画面;
-    -- 纯色拉丝钢材质(无贴图防摩尔纹),裙边外扩错层避免与罩体底面共面 z-fighting。
+    -- 不锈钢排烟罩:罩底高 ≈2.45 m 贴顶悬挂,远高于玩家视线;钢纹贴图,
+    -- 裙边外扩错层避免与罩体底面共面 z-fighting(之前的闪烁根源)。
     local hoodY = rimY + 1.69
-    AddChamferBox(builder, "hoodSteel", gx, hoodY + 0.24, gz,
+    AddChamferBox(builder, "bkSteel", gx, hoodY + 0.24, gz,
         3.50, 0.48, 0.80, 0.01)
-    AddChamferBox(builder, "hoodSteel", gx, hoodY - 0.01, gz,
+    AddChamferBox(builder, "bkSteel", gx, hoodY - 0.01, gz,
         3.58, 0.06, 0.88, 0.008)
-    AddBox(builder, "hoodSteel", gx, hoodY + 0.10, gz, 3.30, 0.02, 0.58)
-    AddBox(builder, "hoodSteel", gx, hoodY + 0.20, gz, 3.30, 0.02, 0.58)
-    AddChamferBox(builder, "hoodSteel", gx, hoodY + 0.58, gz,
+    AddBox(builder, "bkSteel", gx, hoodY + 0.10, gz, 3.30, 0.02, 0.58)
+    AddBox(builder, "bkSteel", gx, hoodY + 0.20, gz, 3.30, 0.02, 0.58)
+    AddChamferBox(builder, "bkSteel", gx, hoodY + 0.58, gz,
         1.10, 0.16, 0.42, 0.01)
-    AddWoodCylinder(builder, "hoodSteel", 0.19, 0.20, 1.6, 14, gx, hoodY + 1.44, gz)
+    -- 排烟管一直伸到天花板顶板,顶端法兰盘收口固定。
+    AddWoodCylinder(builder, "bkSteel", 0.19, 0.20, 3.0, 14, gx, 4.50, gz)
+    AddWoodCylinder(builder, "bkSteel", 0.26, 0.24, 0.06, 14, gx, 5.97, gz)
     -- 后部工作台：水池（左）、倒扣杯架（右）、小绿植。
     local bz = BACKCOUNTER_Z
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.45, bz,
@@ -976,6 +980,12 @@ local function CreateInterior()
         end
     end
 
+    -- 天花暖光灯带:两条纵贯自发光灯槽,视觉上把整间店包进暖光,不增加实际光源。
+    for _, lx in ipairs({ -2.60, 2.60 }) do
+        AddBox(interior, "warmGlow", lx, ROOM_CEILING - 0.26, ROOM_CENTER_Z,
+            0.07, 0.05, ROOM_DEPTH - 1.6, nil, false)
+    end
+
     AttachBuilder("WarmInterior", interior)
 end
 
@@ -984,8 +994,9 @@ local function CreateLightingAndSky()
     local zone = zoneNode:CreateComponent("Zone")
     zone.boundingBox = BoundingBox(-1000.0, 1000.0)
     zone.ambientSource = AMBIENT_COLOR
-    zone.ambientColor = Color(0.40, 0.32, 0.25, 1.0)
-    zone.ambientIntensity = 0.85
+    -- 环境光整体提暖提亮,让整间店都被暖光均匀包裹(不加光源,不触发灯光切换闪烁)。
+    zone.ambientColor = Color(0.55, 0.42, 0.30, 1.0)
+    zone.ambientIntensity = 1.0
     zone.fogColor = Color(0.07, 0.09, 0.17, 1.0)
     zone.depthFogStart = 40.0
     zone.depthFogEnd = 100.0
@@ -1044,18 +1055,18 @@ local function CreateLightingAndSky()
 
     -- 烤架矮台一盏柔和暖光，照亮烤架与后部工作台。
     AddPointLight("BackGlow", Vector3(GRILL_X, 1.85, TIER_Z),
-        Color(1.0, 0.52, 0.22, 1.0), 2.6, 2.6)
+        Color(1.0, 0.52, 0.22, 1.0), 3.0, 3.2)
     -- 炭火红光:贴近炭床,让炉口、烤网与玩家手边都泛出红橙暖光。
     AddPointLight("GrillEmber", Vector3(GRILL_X, FLOOR_Y + 0.95, TIER_Z),
         Color(1.0, 0.32, 0.07, 1.0), 1.6, 2.0)
     AddPointLight("BarGlow", Vector3(0.0, 2.90, BAR_Z),
-        Color(1.0, 0.50, 0.18, 1.0), 3.4, 3.4)
+        Color(1.0, 0.50, 0.18, 1.0), 3.8, 4.2)
     local tableIndex = 0
     for _, z in ipairs({ GUEST_ROW_A_Z, GUEST_ROW_B_Z }) do
         for _, x in ipairs({ -4.2, 4.2 }) do
             tableIndex = tableIndex + 1
             AddPointLight("TablePendant" .. tostring(tableIndex),
-                Vector3(x, 3.05, z), Color(1.0, 0.50, 0.19, 1.0), 3.8, 3.0)
+                Vector3(x, 3.05, z), Color(1.0, 0.50, 0.19, 1.0), 4.2, 3.8)
         end
     end
     -- 雨棚檐灯两盏（比四盏更少的重叠光源，避免视角移动时灯光组合切换产生闪烁）。
