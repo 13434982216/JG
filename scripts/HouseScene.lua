@@ -42,12 +42,13 @@ local WINDOW_HEAD_Y = 3.02
 -- 烤架矮台阶 → 前吧台 → 吧凳 → 靠窗圆桌；吧台不贴墙，吧凳与圆桌间留出过人空隙。
 local SHELF_Z = REAR_Z + 0.28
 local BACKCOUNTER_Z = REAR_Z + 0.44
-local TIER_Z = REAR_Z + 2.30
+-- 矮台阶前移:加深烤炉操作区后,台阶后缘到后部工作台前缘仍留 1.5 m 玩家走道。
+local TIER_Z = REAR_Z + 2.37
 local BAR_Z = REAR_Z + 2.88
 local STOOL_Z = BAR_Z + 1.10
 local GUEST_ROW_A_Z = REAR_Z + 6.20
 local GUEST_ROW_B_Z = REAR_Z + 9.60
-local GRILL_X = -0.50
+local GRILL_X = 0.0
 
 local COLORS = {
     mortar = Color(0.075, 0.055, 0.082, 1.0),
@@ -124,6 +125,12 @@ local function CreateMaterials()
     CreateMaterial("foilWine", Color(0.20, 0.03, 0.04, 1.0), 0.40)
     CreateMaterial("foilGold", Color(0.72, 0.55, 0.22, 1.0), 0.30)
     CreateMaterial("foilSilver", Color(0.70, 0.72, 0.74, 1.0), 0.25)
+    -- 炭火:烧红炭块、炭缝透出的暗红光、表面白灰
+    CreateMaterial("ember", Color(0.10, 0.045, 0.03, 1.0), 0.70, 0.0,
+        Color(2.6, 0.55, 0.08, 1.0))
+    CreateMaterial("emberDim", Color(0.05, 0.02, 0.015, 1.0), 0.80, 0.0,
+        Color(1.2, 0.18, 0.02, 1.0))
+    CreateMaterial("ash", Color(0.58, 0.56, 0.54, 1.0), 0.85)
     CreateMaterial("leafGreen", Color(0.14, 0.30, 0.12, 1.0), 0.72)
     CreateMaterial("glass", Color(0.52, 0.72, 0.82, 0.16), 0.13, 0.14, nil, true)
     CreateMaterial("puddle", COLORS.puddle, 0.12, 0.16)
@@ -578,33 +585,121 @@ end
 local function AddBBQCounter(builder)
     local z = BAR_Z
     -- 前吧台：柜身 + 整条木台面 + 黄铜脚踏杆，台面上不放任何东西。
-    AddBox(builder, "barBase", 0.0, FLOOR_Y + 0.07, z, 8.60, 0.14, 0.60)
+    -- 柜身收浅,给内侧加深的烤炉矮台阶让位(台阶前缘不穿柜身)。
+    AddBox(builder, "barBase", 0.0, FLOOR_Y + 0.07, z, 8.60, 0.14, 0.44)
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.47, z,
-        8.88, 0.78, 0.70, 0.02)
+        8.88, 0.78, 0.52, 0.02)
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.955, z,
         8.88, 0.10, 0.94, 0.015)
     AddGeometry(builder, "frame", CylinderGeometry(0.03, 0.03, 8.8, 12)
         :ApplyQuaternion(Quaternion(90.0, Vector3.FORWARD))
         :Translate(0.0, FLOOR_Y + 0.22, z + 0.42))
-    -- 内侧矮台阶：比台面低一层，玩家站在这边放烧烤架。
+    -- 内侧矮台阶:比台面低一层,玩家站台阶与后工作台之间操作烤炉(走道 1.5 m)。
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.31, TIER_Z,
-        8.88, 0.62, 0.45, 0.015)
-    -- 空的长方形炭烧烤架：四边钢框 + 冷炭底槽 + 烤网，不放食材、不发红光。
+        8.88, 0.62, 0.56, 0.015)
+
+    -- 商用水排炭烤炉(按现实烧烤店尺寸):炉长 3.0 m,炭槽内宽 0.30 m、槽深约
+    -- 0.10 m,炉沿高 ≈0.76 m(站立操作高度),底部进风口,上方不锈钢排烟罩。
     local gx = GRILL_X
-    AddChamferBox(builder, "bkSteel", gx, FLOOR_Y + 0.70, TIER_Z - 0.19,
-        2.20, 0.14, 0.06, 0.008)
-    AddChamferBox(builder, "bkSteel", gx, FLOOR_Y + 0.70, TIER_Z + 0.19,
-        2.20, 0.14, 0.06, 0.008)
-    AddChamferBox(builder, "bkSteel", gx - 1.07, FLOOR_Y + 0.70, TIER_Z,
-        0.06, 0.14, 0.44, 0.008)
-    AddChamferBox(builder, "bkSteel", gx + 1.07, FLOOR_Y + 0.70, TIER_Z,
-        0.06, 0.14, 0.44, 0.008)
-    AddBox(builder, "grillBody", gx, FLOOR_Y + 0.645, TIER_Z, 2.08, 0.05, 0.32)
-    AddBox(builder, "barBase", gx, FLOOR_Y + 0.675, TIER_Z, 1.95, 0.05, 0.26)
-    for i = -10, 10 do
-        AddBox(builder, "frame", gx + i * 0.095, FLOOR_Y + 0.775, TIER_Z,
-            0.018, 0.02, 0.40, nil, false)
+    local gz = TIER_Z
+    local base = FLOOR_Y + 0.62            -- 台阶顶面
+    local rimY = base + 0.14               -- 炉沿顶 ≈0.76 m
+
+    -- 炉体:底箱 + 前后搁串沿板 + 两端头板 + 炭槽底板
+    AddChamferBox(builder, "bkSteel", gx, base + 0.03, gz,
+        2.96, 0.06, 0.44, 0.006)
+    AddChamferBox(builder, "bkSteel", gx, base + 0.07, gz - 0.19,
+        3.00, 0.14, 0.10, 0.006)
+    AddChamferBox(builder, "bkSteel", gx, base + 0.07, gz + 0.19,
+        3.00, 0.14, 0.10, 0.006)
+    AddChamferBox(builder, "bkSteel", gx - 1.47, base + 0.07, gz,
+        0.06, 0.14, 0.48, 0.006)
+    AddChamferBox(builder, "bkSteel", gx + 1.47, base + 0.07, gz,
+        0.06, 0.14, 0.48, 0.006)
+    AddBox(builder, "grillBody", gx, base + 0.055, gz, 2.94, 0.03, 0.28)
+    -- 炭缝透出的暗红底光:只在燃烧区两段,炭块盖住大部分,火从缝里零星透出
+    AddBox(builder, "emberDim", gx - 0.45, base + 0.075, gz, 0.95, 0.015, 0.14)
+    AddBox(builder, "emberDim", gx + 0.45, base + 0.075, gz, 0.95, 0.015, 0.14)
+
+    -- 炭床:黑炭两列错落密铺,几乎填满炭槽(固定种子随机,画面稳定)
+    local rng = 77031
+    local function Rnd()
+        rng = rng * 48271 % 2147483647
+        return rng / 2147483647
     end
+    local cx = gx - 1.38
+    local row = 0
+    while cx < gx + 1.38 do
+        row = row + 1
+        local s = 0.075 + Rnd() * 0.03
+        local colZ = (row % 2 == 0 and -0.07 or 0.07) + (Rnd() - 0.5) * 0.06
+        AddChamferBox(builder, "grillBody", cx, base + 0.105, gz + colZ,
+            s, 0.055 + Rnd() * 0.03, s, 0.016)
+        cx = cx + 0.065 + Rnd() * 0.03
+    end
+    -- 左段引燃金字塔堆(现实点炭摆法),中段平铺燃烧区放烧红炭,炭面少量白灰
+    for i = 0, 6 do
+        local s = 0.05 + Rnd() * 0.02
+        AddChamferBox(builder, "grillBody", gx - 1.18 + (i % 4) * 0.085,
+            base + 0.145, gz + (Rnd() - 0.5) * 0.12, s, 0.05, s, 0.014)
+    end
+    for i = 0, 6 do
+        local s = 0.06 + Rnd() * 0.02
+        AddChamferBox(builder, "ember", gx - 0.85 + i * 0.25 + (Rnd() - 0.5) * 0.08,
+            base + 0.125, gz + (Rnd() - 0.5) * 0.14, s, 0.04, s, 0.014)
+    end
+    for i = 0, 2 do
+        local s = 0.05 + Rnd() * 0.02
+        AddChamferBox(builder, "ash", gx - 0.30 + i * 0.30 + (Rnd() - 0.5) * 0.08,
+            base + 0.145, gz + (Rnd() - 0.5) * 0.10, s, 0.022, s, 0.008)
+    end
+
+    -- 烤网:细钢条横跨炭槽架在沿上,两根纵条固定
+    for i = -12, 12 do
+        AddBox(builder, "frame", gx + i * 0.115, rimY + 0.04, gz,
+            0.016, 0.018, 0.36, nil, false)
+    end
+    AddBox(builder, "frame", gx, rimY + 0.04, gz - 0.15, 2.80, 0.016, 0.02, nil, false)
+    AddBox(builder, "frame", gx, rimY + 0.04, gz + 0.15, 2.80, 0.016, 0.02, nil, false)
+
+    -- 炉底进风口:前后沿板下部一排风孔;两端横置手柄(两侧各留 15 cm)
+    for i = -5, 5 do
+        for _, side in ipairs({ -1.0, 1.0 }) do
+            AddGeometry(builder, "frame",
+                CylinderGeometry(0.017, 0.017, 0.014, 10)
+                    :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+                    :Translate(gx + i * 0.25, base + 0.02, gz + side * 0.244))
+        end
+    end
+    for _, side in ipairs({ -1.0, 1.0 }) do
+        AddGeometry(builder, "frame", CylinderGeometry(0.014, 0.014, 0.16, 8)
+            :ApplyQuaternion(Quaternion(90.0, Vector3.FORWARD))
+            :Translate(gx + side * 1.57, rimY - 0.02, gz))
+        AddChamferBox(builder, "frame", gx + side * 1.52, rimY - 0.02, gz,
+            0.06, 0.02, 0.03, 0.005)
+    end
+
+    -- 点炭桶(竖直圆筒)+ 一对火钳,摆在炉右端/炉沿上
+    AddWoodCylinder(builder, "bkSteel", 0.145, 0.15, 0.34, 16,
+        gx + 1.90, base + 0.17, gz + 0.02)
+    AddFlatTorus(builder, "frame", 0.145, 0.012, gx + 1.90, base + 0.34, gz + 0.02)
+    AddChamferBox(builder, "frame", gx - 0.85, rimY + 0.015, gz - 0.23,
+        0.40, 0.014, 0.02, 0.004)
+    AddChamferBox(builder, "frame", gx - 0.85, rimY + 0.015, gz - 0.26,
+        0.40, 0.014, 0.02, 0.004)
+
+    -- 不锈钢排烟罩:罩底距炉沿约 0.69 m,罩宽比炉每边多 0.25 m,
+    -- 方直罩体 + 深色下沿裙边 + 双层油网 + 收颈 + 排烟管。
+    local hoodY = rimY + 0.69
+    AddChamferBox(builder, "bkSteel", gx, hoodY + 0.24, gz,
+        3.50, 0.48, 0.80, 0.01)
+    AddChamferBox(builder, "grillBody", gx, hoodY + 0.025, gz,
+        3.38, 0.05, 0.68, 0.008)
+    AddBox(builder, "bkSteel", gx, hoodY + 0.09, gz, 3.30, 0.02, 0.58)
+    AddBox(builder, "bkSteel", gx, hoodY + 0.18, gz, 3.30, 0.02, 0.58)
+    AddChamferBox(builder, "bkSteel", gx, hoodY + 0.58, gz,
+        1.10, 0.16, 0.42, 0.01)
+    AddWoodCylinder(builder, "bkSteel", 0.19, 0.20, 1.6, 14, gx, hoodY + 1.36, gz)
     -- 后部工作台：水池（左）、倒扣杯架（右）、小绿植。
     local bz = BACKCOUNTER_Z
     AddChamferBox(builder, "bkWoodFurn", 0.0, FLOOR_Y + 0.45, bz,
@@ -947,6 +1042,9 @@ local function CreateLightingAndSky()
     -- 烤架矮台一盏柔和暖光，照亮烤架与后部工作台。
     AddPointLight("BackGlow", Vector3(GRILL_X, 1.85, TIER_Z),
         Color(1.0, 0.52, 0.22, 1.0), 2.6, 2.6)
+    -- 炭火红光:贴近炭床,让炉口、烤网与玩家手边都泛出红橙暖光。
+    AddPointLight("GrillEmber", Vector3(GRILL_X, FLOOR_Y + 0.95, TIER_Z),
+        Color(1.0, 0.32, 0.07, 1.0), 1.6, 2.0)
     AddPointLight("BarGlow", Vector3(0.0, 2.90, BAR_Z),
         Color(1.0, 0.50, 0.18, 1.0), 3.4, 3.4)
     local tableIndex = 0
