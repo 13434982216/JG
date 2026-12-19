@@ -55,6 +55,8 @@ local playerZ_ = SPAWN_Z
 local cameraNode_
 ---@type Node 玩家碰撞体可视化节点(仅调试模式)
 local debugPlayerNode_
+---@type Octree 场景八叉树(相机遮挡拉近用)
+local octree_
 local joystick_
 
 --- 家具禁入区列表(真实轮廓,块外缘=家具外缘,无额外留白)
@@ -110,6 +112,8 @@ function Player.Start(camNode)
     cameraNode_ = camNode
     playerX_ = SPAWN_X
     playerZ_ = SPAWN_Z
+    ---@type Octree
+    octree_ = cameraNode_.scene:GetComponent("Octree")
 
     -- 碰撞规则(用户要求):只有前台(吧台+内侧台阶+烤炉)和围墙阻挡玩家,
     -- 吧凳、圆桌、后部工作台等家具一律可穿过,不设禁入块。
@@ -187,10 +191,11 @@ function Player.Update(dt)
 
     -- 摇杆/键盘输入:屏幕上推 my < 0 = 向相机前方走。
     local mx, my = joystick_:getMovement(false)
-    -- 相机前向/右向的水平投影:相机在玩家 offset=(sin(yaw), cos(yaw)) 方向,朝玩家看,
-    -- 前向 = -(sin, cos),右向 = (-cos, -sin)。推右即向屏幕右走。
+    -- 相机朝向玩家:前向 = -(sin(yaw), cos(yaw))。屏幕"右"方向由相机朝向决定,
+    -- 通式 right = (forward_z, -forward_x) → 右 = (-cos(yaw), sin(yaw)),
+    -- 推右即向屏幕右走(前版把右向 z 分量符号写反,视角一转左右就颠倒)。
     local fx, fz = -math.sin(camYaw_), -math.cos(camYaw_)
-    local rx, rz = -math.cos(camYaw_), -math.sin(camYaw_)
+    local rx, rz = -math.cos(camYaw_), math.sin(camYaw_)
     local vx = fx * (-my) + rx * mx
     local vz = fz * (-my) + rz * mx
     local len = math.sqrt(vx * vx + vz * vz)
@@ -222,6 +227,22 @@ function Player.Update(dt)
         playerX_ + math.sin(camYaw_) * horizontal,
         FLOOR_Y + CAM_LOOK_Y + CAM_DIST * math.sin(camPitch_),
         playerZ_ + math.cos(camYaw_) * horizontal)
+    -- 防穿墙:从玩家胸口向理想机位做射线检测,命中墙体/家具时把相机拉近到命中点前,
+    -- 避免玩家贴墙旋转视角时相机钻出建筑看到店外。调试模式开着碰撞盒时不启用
+    -- (碰撞盒本身在玩家与相机之间,会误判)。
+    if not debugBlocks_ and octree_ ~= nil then
+        local eye = Vector3(playerX_, FLOOR_Y + CAM_LOOK_Y, playerZ_)
+        local toCam = desired - eye
+        local dist = toCam:Length()
+        if dist > 0.01 then
+            local hit = octree_:RaycastSingle(Ray(eye, toCam / dist),
+                RAY_TRIANGLE, dist, DRAWABLE_GEOMETRY)
+            if hit.drawable ~= nil then
+                local d = math.max(0.6, hit.distance - 0.25)
+                desired = eye + toCam / dist * d
+            end
+        end
+    end
     local pos = cameraNode_.position
     local k = math.min(1.0, CAM_LERP * dt)
     cameraNode_.position = Vector3(
