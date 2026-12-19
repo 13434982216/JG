@@ -23,10 +23,14 @@ local SPAWN_Z = -4.90
 local EYE_HEIGHT = 1.62
 local PITCH_MIN = -1.2
 local PITCH_MAX = 1.2
-local MOUSE_SENSITIVITY = 0.15 -- 度/物理像素,桌面左键拖动
+local MOUSE_SENSITIVITY = 0.12 -- 度/物理像素,桌面左键拖动(与触摸灵敏度一致)
 
 local camYaw_ = 0.0
 local camPitch_ = 0.0
+-- 视角平滑:拖动先累积到目标角,相机每帧向目标插值,消除触摸拖动的抖动(防晕)。
+local targetYaw_ = 0.0
+local targetPitch_ = 0.0
+local LOOK_SMOOTH = 18.0
 
 --- 安全读环境变量:真机 WASM 沙箱里 os.getenv 不存在,不能直接调用。
 local function HasEnv(name)
@@ -101,9 +105,10 @@ end
 
 --- 视角回调:TouchLookArea/鼠标拖动统一入口,delta 单位是度。
 --- 第一人称语义:拖上(deltaPitch<0)= 视线上抬,拖右(deltaYaw>0)= 视线向右转。
+--- 只累积目标角,实际朝向由 Update 平滑逼近。
 local function OnLook(deltaYaw, deltaPitch)
-    camYaw_ = camYaw_ + math.rad(deltaYaw)
-    camPitch_ = math.min(math.max(camPitch_ - math.rad(deltaPitch), PITCH_MIN), PITCH_MAX)
+    targetYaw_ = targetYaw_ + math.rad(deltaYaw)
+    targetPitch_ = math.min(math.max(targetPitch_ - math.rad(deltaPitch), PITCH_MIN), PITCH_MAX)
 end
 
 ---@param camNode Node 场景相机节点(由 HouseScene 创建)
@@ -149,17 +154,22 @@ function Player.Start(camNode)
 
     -- 虚拟摇杆:TapTap 手机预览是 WASM(Web)平台,不在库的 Android/iOS/HarmonyOS
     -- 移动端名单里,带键绑定的摇杆会被当桌面控件隐藏;alwaysShow 强制全平台显示。
+    -- 尺寸按拇指操作加大(默认底座 80/帽 30 在手机上不到 1.5 cm,太小)。
     VirtualControls.Initialize(1920, 1080)
     joystick_ = VirtualControls.CreateJoystick({
-        position = Vector2(220, -220),
+        position = Vector2(270, -270),
         alignment = { HA_LEFT, VA_BOTTOM },
+        baseRadius = 135,
+        knobRadius = 62,
+        moveRadius = 100,
+        pressRegionRadius = 220,
         keyBinding = "WASD",
         alwaysShow = true,
     })
-    -- 视角:手机右半屏拖动。
+    -- 视角:手机右半屏拖动;灵敏度 0.12 度/设计像素(FPS 常规值,过高会晕)。
     VirtualControls.CreateTouchLookArea({
         regionPreset = "right_half",
-        sensitivity = 0.30, -- 度/设计像素
+        sensitivity = 0.12,
         on_look = OnLook,
     })
     -- 桌面:按住左键拖动旋转视角(见 Update 里读 MouseMove 的 Buttons 位)。
@@ -188,6 +198,11 @@ function Player.Update(dt)
 
     -- 先驱动 VirtualControls 的按键/触摸队列,再读摇杆值。
     VirtualControls.Update()
+
+    -- 视线朝向向拖动目标平滑逼近(指数插值,帧率无关),拖动不抖、转头不晕。
+    local lookK = math.min(1.0, LOOK_SMOOTH * dt)
+    camYaw_ = camYaw_ + (targetYaw_ - camYaw_) * lookK
+    camPitch_ = camPitch_ + (targetPitch_ - camPitch_) * lookK
 
     -- 摇杆/键盘输入:屏幕上推 my < 0 = 向相机前方走。
     local mx, my = joystick_:getMovement(false)
