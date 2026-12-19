@@ -116,6 +116,14 @@ local function CreateMaterials()
     CreateMaterial("bottleAmber", Color(0.26, 0.10, 0.02, 1.0), 0.07)
     CreateMaterial("bottleBrown", Color(0.14, 0.055, 0.016, 1.0), 0.07)
     CreateMaterial("bottleDark", Color(0.014, 0.022, 0.018, 1.0), 0.06)
+    CreateMaterial("bottlePale", Color(0.42, 0.55, 0.60, 1.0), 0.08)
+    CreateMaterial("bottleNavy", Color(0.04, 0.08, 0.18, 1.0), 0.08)
+    CreateMaterial("bottleClear", Color(0.72, 0.80, 0.76, 0.30), 0.06, 0.0, nil, true)
+    CreateMaterial("porcelainW", Color(0.88, 0.86, 0.80, 1.0), 0.35)
+    -- 锡帽/瓶盖:红酒用暗酒红(亮红配深瓶就是农药瓶配色),干邑金、伏特加银
+    CreateMaterial("foilWine", Color(0.20, 0.03, 0.04, 1.0), 0.40)
+    CreateMaterial("foilGold", Color(0.72, 0.55, 0.22, 1.0), 0.30)
+    CreateMaterial("foilSilver", Color(0.70, 0.72, 0.74, 1.0), 0.25)
     CreateMaterial("leafGreen", Color(0.14, 0.30, 0.12, 1.0), 0.72)
     CreateMaterial("glass", Color(0.52, 0.72, 0.82, 0.16), 0.13, 0.14, nil, true)
     CreateMaterial("puddle", COLORS.puddle, 0.12, 0.16)
@@ -139,7 +147,7 @@ end
 
 -- 酒标贴花图集：用 NanoVG 画三款酒标（文字 + 图案），包在瓶身上。
 local function CreateLabelAtlas()
-    atlas_ = DecalAtlas.new({ size = 1024 })
+    atlas_ = DecalAtlas.new({ size = 2048 })
     atlas_:Add("labelWhiskey", 448, 320, function(vg, w, h)
         nvgBeginPath(vg)
         nvgRect(vg, 0, 0, w, h)
@@ -189,6 +197,86 @@ local function CreateLabelAtlas()
             { size = 62, spacing = 10, color = nvgRGBA(38, 84, 124, 255) })
         DecalAtlas.Text(vg, "LONDON DRY", w / 2, h * 0.85,
             { size = 36, spacing = 4, color = nvgRGBA(84, 110, 130, 255) })
+    end)
+    -- 红酒标:米白底酒红框,经典酒庄风
+    atlas_:Add("labelRed", 384, 320, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(244, 238, 224, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, 12, 12, w - 24, h - 24)
+        nvgStrokeColor(vg, nvgRGBA(110, 22, 30, 255))
+        nvgStrokeWidth(vg, 7)
+        nvgStroke(vg)
+        -- 中央纹章:菱形 + 内嵌年份
+        nvgBeginPath(vg)
+        nvgMoveTo(vg, w / 2, h * 0.16)
+        nvgLineTo(vg, w * 0.68, h * 0.36)
+        nvgLineTo(vg, w / 2, h * 0.56)
+        nvgLineTo(vg, w * 0.32, h * 0.36)
+        nvgClosePath(vg)
+        nvgFillColor(vg, nvgRGBA(110, 22, 30, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "16", w / 2, h * 0.335,
+            { size = 44, color = nvgRGBA(244, 238, 224, 255) })
+        DecalAtlas.Text(vg, "GRAND VIN", w / 2, h * 0.70,
+            { size = 56, spacing = 8, color = nvgRGBA(60, 30, 22, 255) })
+        DecalAtlas.Text(vg, "BORDEAUX", w / 2, h * 0.87,
+            { size = 38, spacing = 6, color = nvgRGBA(110, 22, 30, 255) })
+    end)
+    -- 干邑标:深棕底金框金字
+    atlas_:Add("labelBrandy", 448, 320, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(56, 33, 16, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, 12, 12, w - 24, h - 24)
+        nvgStrokeColor(vg, nvgRGBA(206, 162, 84, 255))
+        nvgStrokeWidth(vg, 6)
+        nvgStroke(vg)
+        DecalAtlas.Text(vg, "COGNAC", w / 2, h * 0.30,
+            { size = 68, spacing = 8, color = nvgRGBA(226, 186, 112, 255) })
+        DecalAtlas.Text(vg, "V · S · O · P", w / 2, h * 0.58,
+            { size = 48, spacing = 6, color = nvgRGBA(206, 162, 84, 255) })
+        DecalAtlas.Text(vg, "GRANDE CHAMPAGNE", w / 2, h * 0.82,
+            { size = 30, spacing = 4, color = nvgRGBA(168, 130, 70, 255) })
+    end)
+    -- 伏特加标:纯白极简,黑字蓝条
+    atlas_:Add("labelVodka", 384, 320, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(248, 248, 246, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, h * 0.72, w, 26)
+        nvgFillColor(vg, nvgRGBA(36, 62, 110, 255))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "VODKA", w / 2, h * 0.34,
+            { size = 82, spacing = 12, color = nvgRGBA(28, 28, 30, 255) })
+        DecalAtlas.Text(vg, "TRIPLE DISTILLED", w / 2, h * 0.56,
+            { size = 34, spacing = 6, color = nvgRGBA(96, 96, 102, 255) })
+        DecalAtlas.Text(vg, "40% VOL", w / 2, h * 0.90,
+            { size = 40, color = nvgRGBA(248, 248, 246, 255) })
+    end)
+    -- 白酒标:白底红字红框
+    atlas_:Add("labelBaijiu", 384, 320, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(250, 246, 238, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, 12, 12, w - 24, h - 24)
+        nvgStrokeColor(vg, nvgRGBA(186, 32, 28, 255))
+        nvgStrokeWidth(vg, 8)
+        nvgStroke(vg)
+        DecalAtlas.Text(vg, "二锅头", w / 2, h * 0.34,
+            { size = 88, color = nvgRGBA(186, 32, 28, 255) })
+        DecalAtlas.Text(vg, "清香型白酒", w / 2, h * 0.60,
+            { size = 44, color = nvgRGBA(60, 44, 34, 255) })
+        DecalAtlas.Text(vg, "56%vol  500ml", w / 2, h * 0.84,
+            { size = 36, color = nvgRGBA(120, 40, 36, 255) })
     end)
     atlas_:Bake()
     materials_["decal"] = atlas_:CreateSharedMaterial()
@@ -567,6 +655,7 @@ end
 -- 一次旋出瓶底、直身、溜肩、细颈、口缘,按 750ml 真实尺寸建模(总高 0.24–0.32 m)。
 ---@class BottleDef
 ---@field points Vector2[]
+---@field bodyR number    -- 最大瓶身半径(排瓶间距用)
 ---@field mat string       -- 瓶身材质(深色玻璃)
 ---@field cap string       -- 颈顶锡箔帽/瓶盖材质
 ---@field capR number      -- 锡帽半径
@@ -577,7 +666,7 @@ end
 ---@field labelY number    -- 酒标中心高度
 ---@type table<string, BottleDef>
 local BOTTLE_KINDS = {
-    -- 红酒波尔多黑瓶:近黑墨绿玻璃,直身突溜肩,红锡帽
+    -- 红酒波尔多黑瓶:近黑墨绿玻璃,直身突溜肩,暗酒红锡帽
     red = {
         points = {
             Vector2(0, 0), Vector2(0.030, 0), Vector2(0.037, 0.005),
@@ -588,10 +677,11 @@ local BOTTLE_KINDS = {
             Vector2(0.017, 0.301), Vector2(0.017, 0.317), Vector2(0.015, 0.323),
             Vector2(0, 0.323),
         },
-        mat = "bottleDark", cap = "red", capR = 0.0185, capTop = 0.323,
-        label = "labelWine", labelRadius = 0.041, labelHeight = 0.10, labelY = 0.10,
+        bodyR = 0.038,
+        mat = "bottleDark", cap = "foilWine", capR = 0.0185, capTop = 0.323,
+        label = "labelRed", labelRadius = 0.041, labelHeight = 0.10, labelY = 0.10,
     },
-    -- 修长绿瓶(勃艮第式):比波尔多肩更缓
+    -- 勃艮第绿瓶:缓溜肩,深色锡帽
     wine = {
         points = {
             Vector2(0, 0), Vector2(0.030, 0), Vector2(0.036, 0.005),
@@ -602,10 +692,11 @@ local BOTTLE_KINDS = {
             Vector2(0.0155, 0.301), Vector2(0.0155, 0.317), Vector2(0.0135, 0.323),
             Vector2(0, 0.323),
         },
+        bodyR = 0.0375,
         mat = "bottleGreen", cap = "frame", capR = 0.017, capTop = 0.323,
         label = "labelWine", labelRadius = 0.0405, labelHeight = 0.09, labelY = 0.10,
     },
-    -- 威士忌圆肩瓶:矮壮琥珀棕,黑盖
+    -- 威士忌:矮壮琥珀棕圆肩瓶,黑盖
     whiskey = {
         points = {
             Vector2(0, 0), Vector2(0.033, 0), Vector2(0.043, 0.006),
@@ -614,10 +705,11 @@ local BOTTLE_KINDS = {
             Vector2(0.019, 0.238), Vector2(0.0155, 0.25), Vector2(0.0155, 0.272),
             Vector2(0.0185, 0.277), Vector2(0.0185, 0.294), Vector2(0, 0.30),
         },
+        bodyR = 0.046,
         mat = "bottleBrown", cap = "grillBody", capR = 0.02, capTop = 0.30,
         label = "labelWhiskey", labelRadius = 0.049, labelHeight = 0.10, labelY = 0.10,
     },
-    -- 金酒矮圆瓶:球形瓶身
+    -- 金酒:矮圆瓶,淡青磨砂玻璃(Bombay 式矮圆瓶)
     gin = {
         points = {
             Vector2(0, 0), Vector2(0.034, 0), Vector2(0.046, 0.012),
@@ -626,15 +718,55 @@ local BOTTLE_KINDS = {
             Vector2(0.013, 0.19),
             Vector2(0.016, 0.195), Vector2(0.016, 0.216), Vector2(0, 0.22),
         },
-        mat = "bottleAmber", cap = "frame", capR = 0.0175, capTop = 0.22,
+        bodyR = 0.048,
+        mat = "bottlePale", cap = "frame", capR = 0.0175, capTop = 0.22,
         label = "labelGin", labelRadius = 0.051, labelHeight = 0.07, labelY = 0.065,
+    },
+    -- 干邑/白兰地:宽肚圆肩瓶,琥珀色,金锡帽
+    brandy = {
+        points = {
+            Vector2(0, 0), Vector2(0.032, 0), Vector2(0.046, 0.008),
+            Vector2(0.052, 0.03), Vector2(0.052, 0.075), Vector2(0.048, 0.105),
+            Vector2(0.038, 0.13), Vector2(0.024, 0.15), Vector2(0.016, 0.163),
+            Vector2(0.014, 0.175), Vector2(0.014, 0.21),
+            Vector2(0.017, 0.215), Vector2(0.017, 0.238), Vector2(0, 0.243),
+        },
+        bodyR = 0.052,
+        mat = "bottleAmber", cap = "foilGold", capR = 0.019, capTop = 0.243,
+        label = "labelBrandy", labelRadius = 0.055, labelHeight = 0.08, labelY = 0.075,
+    },
+    -- 伏特加:高瘦直肩瓶,深蓝玻璃,银盖
+    vodka = {
+        points = {
+            Vector2(0, 0), Vector2(0.026, 0), Vector2(0.034, 0.004),
+            Vector2(0.036, 0.014), Vector2(0.036, 0.21),
+            Vector2(0.033, 0.225), Vector2(0.026, 0.24), Vector2(0.017, 0.252),
+            Vector2(0.013, 0.262), Vector2(0.0125, 0.282),
+            Vector2(0.0155, 0.287), Vector2(0.0155, 0.298), Vector2(0.012, 0.30),
+            Vector2(0, 0.30),
+        },
+        bodyR = 0.036,
+        mat = "bottleNavy", cap = "foilSilver", capR = 0.017, capTop = 0.30,
+        label = "labelVodka", labelRadius = 0.039, labelHeight = 0.09, labelY = 0.11,
+    },
+    -- 白酒:透明玻璃瓶微鼓肚,金盖,红标
+    baijiu = {
+        points = {
+            Vector2(0, 0), Vector2(0.028, 0), Vector2(0.037, 0.006),
+            Vector2(0.039, 0.025), Vector2(0.038, 0.06), Vector2(0.036, 0.10),
+            Vector2(0.032, 0.14), Vector2(0.024, 0.17), Vector2(0.015, 0.195),
+            Vector2(0.013, 0.21), Vector2(0.013, 0.235),
+            Vector2(0.016, 0.24), Vector2(0.016, 0.255), Vector2(0, 0.26),
+        },
+        bodyR = 0.039,
+        mat = "bottleClear", cap = "foilGold", capR = 0.018, capTop = 0.26,
+        label = "labelBaijiu", labelRadius = 0.042, labelHeight = 0.08, labelY = 0.085,
     },
 }
 
 -- 酒瓶:剖面旋转成型 + 锡帽 + 环绕酒标贴花。
----@param kind string BOTTLE_KINDS 的键:red|wine|whiskey|gin
-local function AddLiquorBottle(builder, x, baseY, z, kind)
-    local def = BOTTLE_KINDS[kind] or BOTTLE_KINDS.whiskey
+---@param def BottleDef BOTTLE_KINDS 中的一款
+local function AddLiquorBottle(builder, x, baseY, z, def)
     AddGeometry(builder, def.mat,
         LatheGeometry(def.points, 24):Translate(x, baseY, z))
     AddWoodCylinder(builder, def.cap, def.capR, def.capR, 0.034, 12,
@@ -650,8 +782,9 @@ local function AddLiquorBottle(builder, x, baseY, z, kind)
     end
 end
 
--- 墙上酒柜：三层壁挂层板 + 暖光条。底层与中层整排满摆酒瓶（前后双排错落），
--- 顶层倒扣杯横排，竖隔板分出酒格。
+-- 墙上酒柜：三层壁挂层板 + 暖光条。底层与中层按"品牌格"摆酒——每格一款酒连排
+-- 挤满到隔板为止,瓶距、前后错落与格宽都带随机,像真实酒馆的格子酒架;
+-- 顶层倒扣杯,间距与深浅随机。
 local function AddBackBar(builder)
     local z = SHELF_Z
     local rows = { FLOOR_Y + 1.45, FLOOR_Y + 2.10, FLOOR_Y + 2.75 }
@@ -660,26 +793,54 @@ local function AddBackBar(builder)
         AddBox(builder, "warmGlow", 0.0, ry - 0.075, z + 0.25, 9.40, 0.03, 0.03, nil, false)
     end
 
-    -- 竖隔板把整面酒柜分成 10 格
-    for i = 0, 8 do
-        AddBox(builder, "woodLight", -4.40 + i * 1.10, FLOOR_Y + 2.10, z + 0.06,
-            0.045, 1.42, 0.035)
+    -- 确定性小随机:固定种子的 Lehmer 生成器,构建可复现,也不干扰全局 math.random
+    local rng = 20260119
+    local function Rand()
+        rng = rng * 48271 % 2147483647
+        return rng / 2147483647
     end
 
-    -- 底层、中层满排酒瓶：间距 11 cm,前后排错落,四种瓶型循环
-    local kinds = { "whiskey", "red", "wine", "gin" }
+    -- 底层、中层:每格一款酒(与左邻格不同),连排 6~8 瓶自然挤满
+    local kinds = { BOTTLE_KINDS.red, BOTTLE_KINDS.wine, BOTTLE_KINDS.whiskey,
+        BOTTLE_KINDS.gin, BOTTLE_KINDS.brandy, BOTTLE_KINDS.vodka, BOTTLE_KINDS.baijiu }
     for row = 1, 2 do
         local baseY = rows[row] + 0.035
-        for i = 0, 79 do
-            AddLiquorBottle(builder, -4.50 + i * 0.112, baseY,
-                z + 0.08 + (i % 2) * 0.10, kinds[(i + row * 2) % 4 + 1])
+        local x = -4.78
+        ---@type BottleDef
+        local lastKind
+        while x < 4.50 do
+            local divider = x + 0.86 + Rand() * 0.16
+            -- 竖隔板:薄条贴墙,只分隔本层
+            AddBox(builder, "woodLight", divider, rows[row] + 0.325, z + 0.015,
+                0.04, 0.58, 0.025)
+            ---@type BottleDef
+            local k = kinds[math.floor(Rand() * #kinds) + 1]
+            while k == lastKind do
+                k = kinds[math.floor(Rand() * #kinds) + 1] --[[@as BottleDef]]
+            end
+            lastKind = k
+            -- 格内连排:按格宽算瓶数,剩余空隙均分进瓶距,挤满到隔板为止
+            local bx0 = x + 0.045 + k.bodyR
+            local span = divider - 0.03 - k.bodyR - bx0
+            local step = k.bodyR * 2 + 0.02 + Rand() * 0.03
+            local n = math.floor(span / step) + 1
+            if n >= 2 then
+                local actual = span / (n - 1)
+                for i = 0, n - 1 do
+                    AddLiquorBottle(builder, bx0 + actual * i, baseY,
+                        z + 0.09 + Rand() * 0.10, k)
+                end
+            end
+            x = divider + 0.02
         end
     end
 
-    -- 顶层满排倒扣杯
-    for i = 0, 39 do
-        AddWoodCylinder(builder, "glass", 0.045, 0.05, 0.11, 10,
-            -4.50 + i * 0.22, FLOOR_Y + 2.84, z + 0.12)
+    -- 顶层倒扣杯:间距、杯径、深浅随机,少数后排错落
+    local cx = -4.55
+    while cx < 4.50 do
+        AddWoodCylinder(builder, "glass", 0.043 + Rand() * 0.006, 0.048 + Rand() * 0.006,
+            0.11, 10, cx, FLOOR_Y + 2.84, z + 0.10 + (Rand() < 0.3 and 0.10 or 0))
+        cx = cx + 0.13 + Rand() * 0.06
     end
 end
 
