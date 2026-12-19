@@ -10,6 +10,7 @@ local cameraNode_
 local ownedMaterials_ = {}
 local yaw_ = 0.0
 local pitch_ = 0.0
+local touchLookId_ = -1
 local MOVE_SPEED = 5.0
 local FAST_MOVE_SPEED = 10.0
 local MOUSE_SENSITIVITY = 0.11
@@ -398,6 +399,35 @@ local function SetupCamera()
 end
 
 ---@param eventType string
+---@param eventData TouchBeginEventData
+local function HandleTouchBegin(eventType, eventData)
+    -- 相机漫游不叠加触摸按钮；只跟踪第一个触点，避免双指误触造成视角跳变。
+    if touchLookId_ < 0 then
+        touchLookId_ = eventData["TouchID"]:GetInt()
+    end
+end
+
+---@param eventType string
+---@param eventData TouchMoveEventData
+local function HandleTouchMove(eventType, eventData)
+    if eventData["TouchID"]:GetInt() ~= touchLookId_ then
+        return
+    end
+
+    yaw_ = yaw_ + eventData["DX"]:GetInt() * MOUSE_SENSITIVITY
+    pitch_ = Clamp(pitch_ + eventData["DY"]:GetInt() * MOUSE_SENSITIVITY, -72.0, 50.0)
+    cameraNode_.rotation = Quaternion(pitch_, yaw_, 0.0)
+end
+
+---@param eventType string
+---@param eventData TouchEndEventData
+local function HandleTouchEnd(eventType, eventData)
+    if eventData["TouchID"]:GetInt() == touchLookId_ then
+        touchLookId_ = -1
+    end
+end
+
+---@param eventType string
 ---@param eventData UpdateEventData
 local function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
@@ -445,7 +475,10 @@ function HouseScene.Start()
     SetupCamera()
 
     SubscribeToEvent("Update", HandleUpdate)
-    print("[HouseScene] 独立夜景房屋已创建；结构、玻璃、室内和灯光初始化完成。")
+    SubscribeToEvent("TouchBegin", HandleTouchBegin)
+    SubscribeToEvent("TouchMove", HandleTouchMove)
+    SubscribeToEvent("TouchEnd", HandleTouchEnd)
+    print("[HouseScene] 独立夜景房屋已创建；PC 右键拖动、手机单指拖动可旋转视角。")
 end
 
 return HouseScene
