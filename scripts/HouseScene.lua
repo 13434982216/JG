@@ -274,22 +274,22 @@ end
 
 local function AddTable(builder, x, z)
     -- 桌面离室内地坪约 0.75 m，四条桌腿完整落地。
-    AddBox(builder, "wood", x, 1.2725, z, 1.00, 0.095, 0.64)
-    AddBox(builder, "woodLight", x, 1.33, z, 1.05, 0.035, 0.68)
+    AddBox(builder, "wood", x, 1.245, z, 1.00, 0.095, 0.64)
+    AddBox(builder, "woodLight", x, 1.3025, z, 1.05, 0.035, 0.68)
     for _, dx in ipairs({ -0.40, 0.40 }) do
         for _, dz in ipairs({ -0.24, 0.24 }) do
-            AddBox(builder, "frame", x + dx, 0.94, z + dz, 0.055, 0.74, 0.055)
+            AddBox(builder, "frame", x + dx, 0.88375, z + dz, 0.055, 0.6275, 0.055)
         end
     end
 end
 
 local function AddDiningChair(builder, x, z, backDirection)
-    local seatY = SHOP_FLOOR_HEIGHT + 0.45
+    local seatY = SHOP_FLOOR_HEIGHT + 0.42
     AddBox(builder, "wood", x, seatY, z, 0.43, 0.09, 0.43)
     for _, dx in ipairs({ -0.16, 0.16 }) do
         for _, dz in ipairs({ -0.15, 0.15 }) do
-            AddBox(builder, "frame", x + dx, SHOP_FLOOR_HEIGHT + 0.19, z + dz,
-                0.045, 0.38, 0.045)
+            AddBox(builder, "frame", x + dx, SHOP_FLOOR_HEIGHT + 0.185, z + dz,
+                0.045, 0.37, 0.045)
         end
     end
     local backZ = z + backDirection * 0.19
