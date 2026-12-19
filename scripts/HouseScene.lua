@@ -686,26 +686,8 @@ local function AddBBQCounter(builder)
     AddChamferBox(builder, "bkSteel", gx + 1.47, base + 0.07, gz,
         0.06, 0.14, 0.48, 0.006)
     AddBox(builder, "grillBody", gx, base + 0.055, gz, 2.94, 0.03, 0.28)
-    -- 炭床:一张符合炭槽比例的燃烧木炭贴图(横条 11:1)平贴槽底,自发光。
+    -- 炭床:一张符合炭槽比例的燃烧木炭贴图(横条 11:1)平贴槽底,微弱自发光。
     AddBox(builder, "emberBed", gx, base + 0.07, gz, 2.90, 0.03, 0.26)
-
-    -- 火苗位置用的小随机(固定种子,画面稳定)
-    local rng = 77031
-    local function Rnd()
-        rng = rng * 48271 % 2147483647
-        return rng / 2147483647
-    end
-
-    -- 燃烧区火苗:三簇半透明自发光橙锥,大小不一,底部埋进炭床。
-    for i = 0, 2 do
-        local fr = 0.055 + Rnd() * 0.03
-        local fh = 0.20 + Rnd() * 0.09
-        AddGeometry(builder, "flame",
-            ConeGeometry(fr, fh, 8):Translate(
-                gx - 0.55 + i * 0.55 + (Rnd() - 0.5) * 0.10,
-                base + 0.12 + fh * 0.5,
-                gz + (Rnd() - 0.5) * 0.08), nil, false)
-    end
 
     -- 烤网:细钢条横跨炭槽架在沿上,间距 3.5 cm(现实烤网密度),两根纵条固定。
     for i = -40, 40 do
@@ -1015,10 +997,10 @@ local function CreateInterior()
     -- 侧墙海报画框:竖版美食特写海报(炭火烤串 / 蜜汁烤串拼盘),左右墙各两张交替。
     materials_["posterFood1"] = TexturedMaterial("image/bbq_poster_food1.jpg", 0.65)
     materials_["posterFood2"] = TexturedMaterial("image/bbq_poster_food2.jpg", 0.65)
-    -- 炭槽贴图:燃烧木炭横条(自发光,亮度即炭火视觉)。
+    -- 炭槽贴图:燃烧木炭横条(暗红炭火色调,自发光微弱补亮度)。
     local emberBedMat = TexturedMaterial("image/tex_grill_bed.jpg", 0.70)
-    emberBedMat:SetShaderParameter("MatDiffColor", Variant(Color(0.85, 0.80, 0.78, 1.0)))
-    emberBedMat:SetShaderParameter("MatEmissiveColor", Variant(Color(0.55, 0.16, 0.03, 1.0)))
+    emberBedMat:SetShaderParameter("MatDiffColor", Variant(Color(0.60, 0.40, 0.32, 1.0)))
+    emberBedMat:SetShaderParameter("MatEmissiveColor", Variant(Color(0.34, 0.10, 0.025, 1.0)))
     materials_["emberBed"] = emberBedMat
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -1.90, "posterFood1")
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -5.10, "posterFood2")
@@ -1122,9 +1104,6 @@ local function CreateLightingAndSky()
     -- 烤架矮台一盏柔和暖光，照亮烤架与后部工作台。
     AddPointLight("BackGlow", Vector3(GRILL_X, 1.85, TIER_Z),
         Color(1.0, 0.52, 0.22, 1.0), 3.0, 3.2)
-    -- 炭火红光:贴近炭床,让炉口、烤网与玩家手边都泛出红橙暖光(弱,避免烤灰炭块)。
-    AddPointLight("GrillEmber", Vector3(GRILL_X, FLOOR_Y + 0.95, TIER_Z),
-        Color(1.0, 0.32, 0.07, 1.0), 0.9, 1.6)
     AddPointLight("BarGlow", Vector3(0.0, 2.90, BAR_Z),
         Color(1.0, 0.50, 0.18, 1.0), 3.8, 4.2)
     local tableIndex = 0
