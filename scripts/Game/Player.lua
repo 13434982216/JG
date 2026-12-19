@@ -144,12 +144,14 @@ function Player.Start(camNode)
         psm.material = playerMat
     end
 
-    -- 虚拟摇杆:手机上显示,桌面端隐藏但 WASD 键盘绑定照常生效。
+    -- 虚拟摇杆:TapTap 手机预览是 WASM(Web)平台,不在库的 Android/iOS/HarmonyOS
+    -- 移动端名单里,带键绑定的摇杆会被当桌面控件隐藏;alwaysShow 强制全平台显示。
     VirtualControls.Initialize(1920, 1080)
     joystick_ = VirtualControls.CreateJoystick({
         position = Vector2(220, -220),
         alignment = { HA_LEFT, VA_BOTTOM },
         keyBinding = "WASD",
+        alwaysShow = true,
     })
     -- 视角:手机右半屏拖动。
     VirtualControls.CreateTouchLookArea({
