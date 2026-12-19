@@ -53,6 +53,8 @@ local playerX_ = SPAWN_X
 local playerZ_ = SPAWN_Z
 ---@type Node
 local cameraNode_
+---@type Node 玩家碰撞体可视化节点(仅调试模式)
+local debugPlayerNode_
 local joystick_
 
 --- 家具禁入区列表(真实轮廓,块外缘=家具外缘,无额外留白)
@@ -109,23 +111,11 @@ function Player.Start(camNode)
     playerX_ = SPAWN_X
     playerZ_ = SPAWN_Z
 
-    -- 吧台 + 内侧矮台阶 + 烤炉:整体一块,块边=台阶后缘与吧台台面外飘前缘,两端留真实通道。
+    -- 碰撞规则(用户要求):只有前台(吧台+内侧台阶+烤炉)和围墙阻挡玩家,
+    -- 吧凳、圆桌、后部工作台等家具一律可穿过,不设禁入块。
     AddBlock(-4.44, REAR_Z + 1.95, 4.44, REAR_Z + 2.88 + 0.47)
-    -- 后部工作台(水池台)。
-    AddBlock(-4.50, REAR_Z + 0.34 - 0.14, 4.50, REAR_Z + 0.34 + 0.14)
-    -- 四张圆桌(含四把椅子,椅背外缘距桌心约 1.35 m;桌心 ±3.55 与场景同步)。
-    for _, z in ipairs({ REAR_Z + 6.20, REAR_Z + 9.60 }) do
-        for _, x in ipairs({ -3.55, 3.55 }) do
-            AddBlock(x - 1.35, z - 1.35, x + 1.35, z + 1.35)
-        end
-    end
-    -- 八只吧凳(底盘半径 0.30;凳心 z = REAR_Z+3.98,凳间缝 0.4 m 不可穿行,可贴凳绕行)。
-    for i = 0, 7 do
-        local x = -3.50 + i * 1.0
-        AddBlock(x - 0.30, REAR_Z + 3.98 - 0.30, x + 0.30, REAR_Z + 3.98 + 0.30)
-    end
 
-    -- 调试:碰撞块调试模式画红色半透明盒,核对块与家具对齐。
+    -- 调试:碰撞块调试模式画红色半透明盒(家具禁入区)+ 青绿色圆柱(玩家碰撞体)。
     if debugBlocks_ then
         local mat = Material:new()
         mat:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
@@ -139,6 +129,16 @@ function Player.Start(camNode)
             sm.model = BoxGeometry(b.maxX - b.minX, 1.8, b.maxZ - b.minZ):ToModel()
             sm.material = mat
         end
+        -- 玩家碰撞体:圆柱半径 = 实际碰撞半径 RADIUS,随玩家每帧移动。
+        local playerMat = Material:new()
+        playerMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
+        playerMat:SetShaderParameter("MatDiffColor", Variant(Color(0.1, 0.85, 0.35, 0.5)))
+        playerMat:SetShaderParameter("Roughness", Variant(0.5))
+        debugPlayerNode_ = cameraNode_.scene:CreateChild("DebugPlayerBody")
+        debugPlayerNode_.position = Vector3(playerX_, FLOOR_Y + 0.875, playerZ_)
+        local psm = debugPlayerNode_:CreateComponent("StaticModel")
+        psm.model = CylinderGeometry(RADIUS, RADIUS, 1.75, 16):ToModel()
+        psm.material = playerMat
     end
 
     -- 虚拟摇杆:手机上显示,桌面端隐藏但 WASD 键盘绑定照常生效。
@@ -209,6 +209,11 @@ function Player.Update(dt)
         for i = 1, #blocks_ do
             playerX_, playerZ_ = ResolveBlock(playerX_, playerZ_, blocks_[i])
         end
+    end
+
+    -- 玩家碰撞体可视化跟随实际位置(被推出后的最终位置)。
+    if debugPlayerNode_ ~= nil then
+        debugPlayerNode_.position = Vector3(playerX_, FLOOR_Y + 0.875, playerZ_)
     end
 
     -- 相机绕玩家球坐标环绕,平滑跟随,LookAt 玩家胸口高度。
