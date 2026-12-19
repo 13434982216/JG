@@ -5,7 +5,7 @@
     "id": "1052919190"
   },
   "entry": "main.lua",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "taptap_publish": {
     "title": "444号快餐店",
     "category": "casual",
@@ -42,18 +42,18 @@
     "baseGameplayDemoVideoId": 0
   },
   "metadata": {
-    "updated_at": "2026-12-19T12:19:54.476Z"
+    "updated_at": "2026-12-19T12:23:15.534Z"
   },
   "test_qrcode": {
-    "url": "https://img-tc.tapimg.com/market/images/Fpn5otndKx9U5pK57CPd1FeUdjbG.png",
-    "generated_at": "2026-12-19T12:19:54.476Z",
+    "url": "https://img-tc.tapimg.com/market/images/Frq6n3RAYFuMDTS63Ey_HR2QU-sU.png",
+    "generated_at": "2026-12-19T12:23:15.534Z",
     "pending_upload": null,
-    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcrb4d3g2i0wz7m&type=develop&version_id=890832",
+    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcrb4d3g2i0wz7m&type=develop&version_id=890869",
     "mode": "develop",
-    "game_version": "1.0.2",
-    "map_version": "3",
-    "version_id": "890832",
+    "game_version": "1.0.3",
+    "map_version": "4",
+    "version_id": "890869",
     "miniapp_id": "tapmcrb4d3g2i0wz7m",
-    "operation_id": "01a28e3d-da84-7e87-adab-be1fdf0999af"
+    "operation_id": "01a28e40-e9d2-7d50-a7d7-b4001c0a4845"
   }
 }
