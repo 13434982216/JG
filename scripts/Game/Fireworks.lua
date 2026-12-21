@@ -14,12 +14,19 @@ local Fireworks = {}
 ---@field flashNode Node
 ---@field flashLight Light
 ---@field flashTimer number
+---@field launchSound Sound
+---@field boomSound Sound
+---@field launchSource SoundSource
+---@field boomSource SoundSource
 
 ---@type FireworkShow|nil
 local show_ = nil
 
 -- 每次绽放的间隔（秒），三个发射点轮转，形成连续但不拥挤的节奏
 local INTERVAL = 1.30
+-- 音效：升空啸叫与炸开爆响 + 噼啪余烬
+local LAUNCH_SOUND = "audio/sfx/firework_launch.wav"
+local BOOM_SOUND = "audio/sfx/firework_boom.wav"
 local TINTS = {
     Color(1.0, 0.62, 0.22, 1.0),   -- 琥珀金
     Color(1.0, 0.32, 0.30, 1.0),   -- 暖红
@@ -30,9 +37,9 @@ local TINTS = {
 }
 -- 烟花落点：店前马路对面上空，避开雨棚、电线杆与外摆区
 local SPOTS = {
-    { x = -4.6, z = 9.8 },
-    { x = 0.2, z = 11.2 },
-    { x = 4.8, z = 9.6 },
+    { x = -3.8, z = 11.6 },
+    { x = 0.0, z = 12.6 },
+    { x = 3.8, z = 11.4 },
 }
 
 --- 生成一朵烟花（带实例颜色参数；对象池自动回收播完的实例）
@@ -48,11 +55,21 @@ local function Launch(show, x, z, tint)
         print("[Fireworks] 生成实例失败")
         return
     end
+    -- 升空啸叫，音高按花朵略有变化
+    if show.launchSound ~= nil then
+        local pitch = 0.92 + 0.16 * ((show.index % 3) / 2)
+        show.launchSource:Play(show.launchSound, show.launchSound:GetFrequency() * pitch, 0.42)
+    end
     inst:SetColorParameter("Tint", tint)
     inst:Activate(true)
+    -- 炸开瞬间播放爆响（尾音自带噼啪余烬）
+    if show.boomSound ~= nil then
+        local pitch = 0.94 + 0.12 * ((show.index % 4) / 3)
+        show.boomSource:Play(show.boomSound, show.boomSound:GetFrequency() * pitch, 0.72)
+    end
     -- 绽放瞬间在店前上空给一次柔和补光
     -- 不移动闪光节点：固定在店前上空作为柔和的环境补光，避免把刚绽放的花烧成白团
-    show.flashNode.position = Vector3(0, 6.5, 8.0)
+    show.flashNode.position = Vector3(0, 5.6, 6.5)
     show.flashLight.color = tint
     show.flashTimer = 0.95
 end
@@ -70,6 +87,13 @@ function Fireworks.Build(scene)
         scene = scene, system = system, tints = TINTS, spots = SPOTS,
         timer = 0.0, next = 0.60, index = 0, flashTimer = 0.0,
     }
+    -- 用两个常驻 SoundSource 轮换播放（非定位音效，不需要 SoundListener）
+    show.launchSound = cache:GetResource("Sound", LAUNCH_SOUND)
+    show.boomSound = cache:GetResource("Sound", BOOM_SOUND)
+    local launchNode = scene:CreateChild("FireworkLaunchAudio")
+    local boomNode = scene:CreateChild("FireworkBoomAudio")
+    show.launchSource = launchNode:CreateComponent("SoundSource")
+    show.boomSource = boomNode:CreateComponent("SoundSource")
     -- 用强引用挂在场景模块变量里，避免实例节点与闪光节点被 GC
     show.flashNode = scene:CreateChild("FireworkFlash")
     show.flashNode.position = Vector3(0, 8.7, 14.4)
@@ -77,11 +101,11 @@ function Fireworks.Build(scene)
     light.lightType = LIGHT_POINT
     light.color = Color(1.0, 0.62, 0.22, 1.0)
     light.brightness = 0.0
-    light.range = 26.0
+    light.range = 22.0
     light.castShadows = false
     show.flashLight = light
     show_ = show
-    print("[Fireworks] 店前烟花已布置：3 个发射点、6 色轮转")
+    print("[Fireworks] 店前烟花已布置：3 个发射点、6 色轮转、升空与爆响音效")
 end
 
 --- 每帧推进绽放节奏与闪光亮度。

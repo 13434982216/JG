@@ -7,7 +7,7 @@
     <!-- 主花：在 10.2 m 高处球面均匀炸开，重力与阻力把星火拉成下垂的花冠 -->
     <Emitter emitterName="Bloom">
         <Required material="Effects/Fireworks/Firework.material"
-                  emitterOrigin="0 12.5 0"
+                  emitterOrigin="0 6.8 0"
                   emitterDuration="0.06" emitterLoops="1"
                   maxDrawCount="600"/>
         <Spawn>
@@ -68,7 +68,7 @@
     <!-- 金色余烬：稍慢一步炸开，靠透明度曲线做细碎闪烁 -->
     <Emitter emitterName="Glitter">
         <Required material="Effects/Fireworks/Firework.material"
-                  emitterOrigin="0 12.5 0"
+                  emitterOrigin="0 6.8 0"
                   emitterDuration="0.06" emitterLoops="1" emitterDelay="0.14"
                   maxDrawCount="400"/>
         <Spawn>
