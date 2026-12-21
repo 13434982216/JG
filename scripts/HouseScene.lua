@@ -7,6 +7,8 @@ local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 local DecalAtlas = require("urhox-libs/Rendering/DecalAtlas")
 local Player = require("Game.Player")
+local Patio = require("Game.ExteriorPatio")
+local ExteriorDecals = require("Game.Decals")
 
 ---@type Scene
 local scene_
@@ -15,6 +17,8 @@ local cameraNode_
 ---@type table<string, Material>
 local materials_ = {}
 local atlas_ -- 酒标贴花图集（DecalAtlas）
+---@type DecalAtlas|nil
+local extAtlas_ -- 店外菜单牌贴花图集（强引用，防止被 GC 后贴花消失）
 
 local HUMAN_HEIGHT = 1.75
 local FLOOR_Y = 0.57
@@ -1154,6 +1158,8 @@ function HouseScene.Start()
     CreateArchitecture()
     CreateInterior()
     CreateLightingAndSky()
+    extAtlas_ = ExteriorDecals.CreateExterior()
+    Patio.Build(scene_, extAtlas_ --[[@as DecalAtlas]])
     SetupCamera()
 
     SubscribeToEvent("Update", HandleUpdate)
