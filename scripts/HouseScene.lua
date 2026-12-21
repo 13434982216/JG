@@ -9,6 +9,7 @@ local DecalAtlas = require("urhox-libs/Rendering/DecalAtlas")
 local Player = require("Game.Player")
 local Patio = require("Game.ExteriorPatio")
 local ExteriorDecals = require("Game.Decals")
+local AutoDoor = require("Game.AutoDoor")
 
 ---@type Scene
 local scene_
@@ -467,20 +468,28 @@ local function CreateArchitecture()
     AddSideBrickwork(shell, 6.555)
     AddSideBrickwork(shell, -6.555)
 
-    for _, x in ipairs({ -4.70, 4.70 }) do
-        for i = 0, 2 do
-            AddBox(shell, "base", x, 0.06 + i * 0.16, 5.57 - i * 0.82,
-                4.15, 0.16, 0.82)
-        end
-        AddBox(shell, "base", x, FLOOR_Y - 0.07, 3.23, 4.15, 0.14, 0.58)
+    -- 两侧台阶（原来 ±4.70 与门垛/立柱重叠，改为贴窗下布置，且不超出玻璃）：
+    -- 室内地坪 0.57 降到人行道 0.05，三级台阶分别 0.46 / 0.30 / 0.14。
+    local STEP_W = 4.00
+    for _, x in ipairs({ -4.14, 4.14 }) do
+        AddBox(shell, "base", x, FLOOR_Y * 0.5, 3.73, STEP_W, FLOOR_Y, 0.52)
+        AddBox(shell, "base", x, 0.46 * 0.5, 4.31, STEP_W, 0.46, 0.66)
+        AddBox(shell, "base", x, 0.30 * 0.5, 5.04, STEP_W, 0.30, 0.80)
+        AddBox(shell, "base", x, 0.14 * 0.5, 5.84, STEP_W, 0.14, 0.80)
     end
+    -- 中央门槛下平台 + 入口居中三级台阶（高度与两侧一致，z 边界对齐）
+    AddBox(shell, "base", 0.0, FLOOR_Y * 0.5, 3.73, 2.16, FLOOR_Y, 0.52)
     AddBox(shell, "base", 0.0, FLOOR_Y - 0.14, ROOM_FRONT_Z - 0.35,
         11.8, 0.24, 0.72)
+    AddBox(shell, "base", 0.0, 0.46 * 0.5, 4.31, 2.20, 0.46, 0.66)
+    AddBox(shell, "base", 0.0, 0.30 * 0.5, 5.04, 2.20, 0.30, 0.80)
+    AddBox(shell, "base", 0.0, 0.14 * 0.5, 5.84, 2.20, 0.14, 0.80)
 
     -- 前立面开玻璃窗与双开门洞，厚砖墙分别落在窗下、门侧和门楣。
-    for _, x in ipairs({ -4.55, 4.55 }) do
+    -- 窗下矮墙覆盖整段 |x| 1.48..6.10（原 3.55 宽只盖到 2.775，门垛与窗之间漏空）。
+    for _, x in ipairs({ -3.79, 3.79 }) do
         AddBox(facade, "mortar", x, (FLOOR_Y + WINDOW_SILL_Y) * 0.5,
-            FACADE_Z + 0.30, 3.55, WINDOW_SILL_Y - FLOOR_Y, 0.72)
+            FACADE_Z + 0.30, 4.62, WINDOW_SILL_Y - FLOOR_Y, 0.72)
     end
     for _, x in ipairs({ -1.28, 1.28 }) do
         AddBox(facade, "mortar", x, DOOR_CENTER_Y, FACADE_Z + 0.30,
@@ -490,26 +499,29 @@ local function CreateArchitecture()
         FACADE_Z + 0.30, 12.45, ROOM_CEILING - DOOR_SILL_Y - DOOR_HEIGHT, 0.72)
     AddFrontBrickwork(facade, FACADE_Z + 0.30, 4.50)
 
-    for _, x in ipairs({ -5.75, -3.35, -1.28, 0.0, 1.28, 3.35, 5.75 }) do
-        AddBox(facade, "frame", x, DOOR_CENTER_Y, FACADE_Z + 0.39,
-            0.09, DOOR_HEIGHT, 0.16)
+    -- 竖向窗框：门垛两侧、窗中挺、外侧收口（左右镜像）。
+    for _, sx in ipairs({ -1, 1 }) do
+        for _, px in ipairs({ 1.505, 3.79, 6.06 }) do
+            AddBox(facade, "frame", sx * px, DOOR_CENTER_Y, FACADE_Z + 0.39,
+                px == 6.06 and 0.08 or 0.07, DOOR_HEIGHT, 0.16)
+        end
     end
-    AddBox(facade, "frame", 0.0, FLOOR_Y + 0.035, FACADE_Z + 0.39,
-        11.5, 0.07, 0.16)
+    -- 窗下横框 + 门楣横框（不再横跨门洞，门槛保持平整）
+    for _, sx in ipairs({ -1, 1 }) do
+        AddBox(facade, "frame", sx * 3.79, WINDOW_SILL_Y + 0.03, FACADE_Z + 0.39,
+            4.50, 0.06, 0.16)
+    end
     AddBox(facade, "frame", 0.0, DOOR_SILL_Y + DOOR_HEIGHT + 0.03,
-        FACADE_Z + 0.39, 11.5, 0.08, 0.16)
-    for _, x in ipairs({ -0.18, 0.18 }) do
-        AddBox(facade, "woodLight", x, FLOOR_Y + 0.98, FACADE_Z + 0.49,
-            0.055, 0.48, 0.06)
+        FACADE_Z + 0.39, 12.24, 0.08, 0.16)
+    -- 门框上槛与地轨收边（门槛与室内地面齐平）
+    AddBox(facade, "frame", 0.0, FLOOR_Y + 0.012, FACADE_Z + 0.39,
+        2.24, 0.024, 0.18)
+    -- 固定玻璃：覆盖整段窗洞 |x| 1.48..6.10，上下顶到窗台与过梁，不留缺口
+    for _, sx in ipairs({ -1, 1 }) do
+        AddBox(glass, "glass", sx * 3.79, (WINDOW_SILL_Y + WINDOW_HEAD_Y) * 0.5,
+            FACADE_Z + 0.405, 4.50, WINDOW_HEAD_Y - WINDOW_SILL_Y, 0.035, nil, false)
     end
-    AddBox(glass, "glass", -4.55, (WINDOW_SILL_Y + WINDOW_HEAD_Y) * 0.5,
-        FACADE_Z + 0.405, 3.42, WINDOW_HEAD_Y - WINDOW_SILL_Y, 0.035, nil, false)
-    AddBox(glass, "glass", 4.55, (WINDOW_SILL_Y + WINDOW_HEAD_Y) * 0.5,
-        FACADE_Z + 0.405, 3.42, WINDOW_HEAD_Y - WINDOW_SILL_Y, 0.035, nil, false)
-    for _, x in ipairs({ -0.56, 0.56 }) do
-        AddBox(glass, "glass", x, DOOR_CENTER_Y, FACADE_Z + 0.405,
-            1.05, DOOR_HEIGHT - 0.06, 0.035, nil, false)
-    end
+    -- 双开门改为独立可滑动门扇（CreateAutoDoor 创建），不再并入静态玻璃合批。
 
     -- 无字红灯箱右侧放肉串徽记，不添加数字。
     AddBox(facade, "frame", -1.32, 5.38, FACADE_Z + 0.64, 8.58, 1.47, 0.22)
@@ -1142,6 +1154,8 @@ end
 local function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     Player.Update(dt)
+    local px, pz = Player.GetPosition()
+    AutoDoor.Update(dt, px, pz)
 end
 
 local HouseScene = {}
@@ -1160,6 +1174,15 @@ function HouseScene.Start()
     CreateLightingAndSky()
     extAtlas_ = ExteriorDecals.CreateExterior()
     Patio.Build(scene_, extAtlas_ --[[@as DecalAtlas]])
+    -- 自动平移玻璃门：门扇独立节点，玩家靠近时滑开
+    AutoDoor.Build(scene_, {
+        frame = materials_["frame"],
+        glass = materials_["glass"],
+        woodLight = materials_["woodLight"],
+    }, {
+        x = 0.0, floorY = FLOOR_Y, z = FACADE_Z + 0.69,
+        width = 1.07, height = DOOR_HEIGHT - 0.01,
+    })
     SetupCamera()
 
     SubscribeToEvent("Update", HandleUpdate)

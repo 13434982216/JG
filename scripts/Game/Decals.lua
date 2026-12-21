@@ -610,6 +610,34 @@ function Decals.CreateExterior()
         nvgStroke(vg)
     end)
 
+    -- 日本路面字「止まれ」：透明底白色粗字，用共享材质贴在沥青路面上（alpha scissor）
+    atlas:Add("tomare", 1024, 280, function(vg, w, h)
+        nvgFontFace(vg, "bold")
+        nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+        nvgFontSize(vg, 220)
+        nvgFillColor(vg, nvgRGBA(244, 244, 240, 255))
+        nvgText(vg, w / 2, h / 2 - 6, "止まれ", nil)
+    end, { distress = 0.12, roughness = 0.55, metallic = 0.0, seed = 3 })
+
+    -- 日式街道路牌「さくら通り」：蓝底白字
+    atlas:Add("streetSign", 512, 340, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 0, 0, w, h, 18)
+        nvgFillColor(vg, nvgRGBA(22, 74, 158, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, 12, 12, w - 24, h - 24, 12)
+        nvgStrokeColor(vg, nvgRGBA(238, 242, 248, 255))
+        nvgStrokeWidth(vg, 6)
+        nvgStroke(vg)
+        DecalAtlas.Text(vg, "さくら通り", w / 2, h * 0.42, {
+            size = 84, spacing = 2, color = nvgRGBA(244, 246, 250, 255),
+        })
+        DecalAtlas.Text(vg, "SAKURA DORI", w / 2, h * 0.78, {
+            size = 34, spacing = 6, color = nvgRGBA(214, 224, 240, 255),
+        })
+    end)
+
     atlas:Bake()
     return atlas
 end

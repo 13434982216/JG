@@ -335,35 +335,139 @@ local function StringLights(b)
     end
 end
 
--- ===== 地面：湿石板人行道 + 路沿 + 沥青马路 + 水洼 =====
+-- ===== 地面：环屋人行道 + 日式窄马路（围绕房子一圈）+ 路面标线 + 水洼 =====
+-- 建材：人行道 concrete_dirty 提亮 + 浅灰路缘石；马路用深色湿沥青（低粗糙度吃 SSR 倒影）。
+-- 尺寸：建筑外沿 x∈[-6.6,6.6]、z∈[-10.3,3.7]；人行道外沿 x∈[-8.6,8.6]、z∈[-11.4,10.6]；
+-- 马路右/左/后三侧宽 5 m，正面（门前）在 z∈[10.6,12.7] 为机动车道，对面人行道 z∈[12.7,13.9]。
 ---@param b PropBuilder
-local function WetPavement(b)
-    -- 门前人行道（比现有沥青略高，压掉原有水洼的边界感）
-    Box(b, "paving", 0, GY + 0.035, 8.55, 22.0, 0.07, 8.1, 0.004)
-    -- 石板缝：细窄深色条（横纵交错，避免大面平铺感）
+---@param atlas DecalAtlas
+local function WetPavement(b, atlas)
+    local SW_MID_X = 3.9
+    local SW_MID_Z = 3.9
+    -- 人行道板：正面 + 背面 + 左右两侧，拼成完整环（每块 0.14 厚，顶面 0.05）
+    Box(b, "paving", 0, 0.05 - 0.07, 7.30, 17.2, 0.14, 6.6, 0.006)    -- 正面 z 4.0..10.6
+    Box(b, "paving", 0, 0.05 - 0.07, -7.70, 17.2, 0.14, 7.4, 0.006)   -- 背面 z -11.4..-4.0
+    Box(b, "paving", -7.60, 0.05 - 0.07, -0.10, 2.0, 0.14, 8.0, 0.006) -- 左侧 x -8.6..-6.6
+    Box(b, "paving", 7.60, 0.05 - 0.07, -0.10, 2.0, 0.14, 8.0, 0.006)  -- 右侧 x 6.6..8.6
+    -- 地面找平填充（建筑下方及人行道内侧，避免拼接处漏底）
+    Box(b, "paving", 0, 0.05 - 0.075, 0.0, 13.2, 0.14, 8.0, 0.004)
+    -- 路缘石：沿人行道外缘一圈（每段比人行道外扩 0.12，顶面高 0.09）
+    local CURB_Y = 0.045
+    Box(b, "curb", 0, CURB_Y, 10.66, 17.4, 0.11, 0.16, 0.012)
+    Box(b, "curb", 0, CURB_Y, -11.46, 17.4, 0.11, 0.16, 0.012)
+    Box(b, "curb", -8.66, CURB_Y, 0.0, 0.16, 0.11, 11.2, 0.012)
+    Box(b, "curb", 8.66, CURB_Y, 0.0, 0.16, 0.11, 11.2, 0.012)
+    -- 路缘分段缝
     for i = -8, 8 do
-        Box(b, "grout", i * 1.3, GY + 0.072, 8.55, 0.016, 0.006, 8.05, 0.002)
+        Box(b, "grout", i * 1.05, CURB_Y + 0.058, 10.66, 0.014, 0.006, 0.16, 0.002)
+        Box(b, "grout", i * 1.05, CURB_Y + 0.058, -11.46, 0.014, 0.006, 0.16, 0.002)
     end
-    for j = 0, 6 do
-        local z = 4.65 + j * 1.3
-        Box(b, "grout", (j % 2 == 0) and 0 or 0.65, GY + 0.072, z,
-            21.9, 0.006, 0.016, 0.002)
+    for j = -5, 5 do
+        Box(b, "grout", -8.66, CURB_Y + 0.058, j * 1.05, 0.16, 0.006, 0.014, 0.002)
+        Box(b, "grout", 8.66, CURB_Y + 0.058, j * 1.05, 0.16, 0.006, 0.014, 0.002)
     end
-    -- 路沿石：一整条 + 分段缝
-    Box(b, "curb", 0, GY + 0.10, 12.62, 23.0, 0.20, 0.22, 0.012)
-    for i = -10, 10 do
-        Box(b, "grout", i * 1.1, GY + 0.20, 12.62, 0.012, 0.006, 0.22, 0.002)
+    -- 人行道石板缝
+    for i = -6, 6 do
+        Box(b, "grout", i * 1.35, 0.054, 7.30, 0.014, 0.004, 6.4, 0.002)
+        Box(b, "grout", i * 1.35, 0.054, -7.70, 0.014, 0.004, 6.8, 0.002)
     end
+    for j = 0, 4 do
+        Box(b, "grout", 0, 0.054, 4.6 + j * 1.3, 16.8, 0.004, 0.014, 0.002)
+        Box(b, "grout", 0, 0.054, -10.0 + j * 1.3, 16.8, 0.004, 0.014, 0.002)
+    end
+
+    -- 沥青路面：环绕建筑一周（正面/背面/左右两侧贯通接角，略高于原地基防 z-fighting）
+    local ROAD_TOP = GY + 0.006
+    -- 正面主路 z 10.7..16.1、背面 z -17.5..-11.4、左右两侧贯通 z -11.4..10.7
+    Box(b, "road", 0, ROAD_TOP - 0.015, 13.40, 30.0, 0.03, 5.4, 0.004)
+    Box(b, "road", 0, ROAD_TOP - 0.015, -14.45, 30.0, 0.03, 6.1, 0.004)
+    Box(b, "road", -11.65, ROAD_TOP - 0.015, -0.35, 6.7, 0.03, 22.1, 0.004)
+    Box(b, "road", 11.65, ROAD_TOP - 0.015, -0.35, 6.7, 0.03, 22.1, 0.004)
+    -- 对面人行道（正面路南侧，远景缓冲）
+    Box(b, "paving", 0, 0.05 - 0.07, 17.15, 30.0, 0.14, 2.3, 0.006)
+    Box(b, "curb", 0, CURB_Y, 16.02, 30.0, 0.11, 0.16, 0.012)
+
+    -- 路面标线（白色薄片，略高于路面防 z-fighting）
+    local MARK_Y = ROAD_TOP + 0.004
+    -- 路肩白实线：沿四段马路的内侧与外侧
+    Box(b, "roadPaint", 0, MARK_Y, 11.66, 29.6, 0.004, 0.14, 0.001)
+    Box(b, "roadPaint", 0, MARK_Y, 15.10, 29.6, 0.004, 0.14, 0.001)
+    Box(b, "roadPaint", 0, MARK_Y, -12.30, 29.6, 0.004, 0.14, 0.001)
+    Box(b, "roadPaint", 0, MARK_Y, -16.00, 29.6, 0.004, 0.14, 0.001)
+    for _, sx in ipairs({ -9.02, -14.10, 9.02, 14.10 }) do
+        Box(b, "roadPaint", sx, MARK_Y, -0.25, 0.14, 0.004, 11.8, 0.001)
+    end
+    -- 正面主路中央虚线
+    for i = -9, 9 do
+        Box(b, "roadPaint", i * 1.55, MARK_Y, 13.38, 0.85, 0.004, 0.13, 0.001)
+    end
+    -- 侧面与背面中央虚线
+    for j = -5, 5 do
+        Box(b, "roadPaint", -11.56, MARK_Y, j * 1.25, 0.13, 0.004, 0.70, 0.001)
+        Box(b, "roadPaint", 11.56, MARK_Y, j * 1.25, 0.13, 0.004, 0.70, 0.001)
+    end
+    for i = -7, 7 do
+        Box(b, "roadPaint", i * 1.65, MARK_Y, -14.15, 0.80, 0.004, 0.13, 0.001)
+    end
+
+    -- 斑马线：门前横向过街（x∈[-1.6,1.6]）+ 左右支路路口
+    for _, zc in ipairs({ 11.55, 12.35, 13.15, 13.95, 14.75 }) do
+        Box(b, "roadPaint", 0.0, MARK_Y + 0.001, zc, 3.2, 0.004, 0.50, 0.001)
+    end
+    for _, xc in ipairs({ -10.2, -11.0, -11.8, -12.6, -13.4 }) do
+        Box(b, "roadPaint", xc, MARK_Y + 0.001, 11.45, 0.50, 0.004, 1.6, 0.001)
+        Box(b, "roadPaint", xc, MARK_Y + 0.001, -12.35, 0.50, 0.004, 1.6, 0.001)
+    end
+    for _, xc in ipairs({ 10.2, 11.0, 11.8, 12.6, 13.4 }) do
+        Box(b, "roadPaint", xc, MARK_Y + 0.001, 11.45, 0.50, 0.004, 1.6, 0.001)
+        Box(b, "roadPaint", xc, MARK_Y + 0.001, -12.35, 0.50, 0.004, 1.6, 0.001)
+    end
+
+    -- 菱形人行横道预告标线（日语“◇”样式，斜放的长条叠成空心菱形）
+    ---@param cx number
+    ---@param cz number
+    local function Diamond(cx, cz)
+        for _, a in ipairs({ 35, -35 }) do
+            for _, off in ipairs({ -0.42, 0.42 }) do
+                local rad = math.rad(a)
+                local ox = -math.sin(rad) * off
+                local oz = math.cos(rad) * off
+                Box(b, "roadPaint", cx + ox, MARK_Y + 0.001, cz + oz,
+                    0.10, 0.004, 0.95, 0.001)
+            end
+        end
+    end
+    Diamond(5.2, 12.0)
+    Diamond(-5.2, 12.0)
+    Diamond(5.2, 14.75)
+    Diamond(-5.2, 14.75)
+
+    -- “止まれ”(Tomare) 路面字：门前右侧车道（日本左侧通行，车头朝 -z 读到）
+    -- PlaneGeometry 默认朝 -Z：绕 X 转 +90° 朝上后文字顶端朝 +z，再绕 Y 转 180° 让字顶朝 -z
+    -- （站在街对面 +z 往店看时能正向读到「止まれ」）
+    local function RoadText(cx, cz, height, yaw)
+        return atlas:MapUV(atlas:Plane("tomare", height), "tomare")
+            :ApplyQuaternion(Quaternion(90, Vector3.RIGHT))
+            :ApplyQuaternion(Quaternion(180 + (yaw or 0), Vector3.UP))
+            :Translate(cx, MARK_Y + 0.002, cz)
+    end
+    b:Add("roadText", RoadText(2.75, 12.55, 1.42, 0), { castShadows = false })
+    b:Add("roadText", RoadText(-11.56, 8.2, 1.10, 90), { castShadows = false })
+    -- 直行/转向箭头禁区白线（门前）
+    Box(b, "roadPaint", 0, MARK_Y, 15.35, 29.4, 0.004, 0.16, 0.001)
+
     -- 水洼：极薄的镜面感椭圆（低粗糙度），沿灯光方向拉长
     for i, p in ipairs({
-        { -3.2, 6.6, 1.15, 0.42 }, { 2.6, 7.0, 0.95, 0.38 },
-        { -6.4, 9.7, 1.35, 0.50 }, { 5.4, 9.4, 1.20, 0.44 },
-        { 0.4, 10.9, 1.60, 0.52 }, { -1.9, 13.4, 1.30, 0.46 },
+        { -3.2, 7.2, 1.15, 0.42 }, { 2.6, 7.7, 0.95, 0.38 },
+        { -6.4, 9.6, 1.35, 0.50 }, { 5.4, 9.3, 1.20, 0.44 },
+        { 0.4, 11.0, 1.60, 0.52 }, { -1.9, 13.4, 1.30, 0.46 },
         { 7.8, 12.8, 1.45, 0.48 }, { -8.6, 12.1, 1.10, 0.40 },
+        { -11.6, 2.2, 1.10, 0.48 }, { 12.4, -4.6, 1.20, 0.46 },
+        { 4.6, -13.6, 1.40, 0.50 }, { -3.8, -13.9, 1.05, 0.40 },
     }) do
         Geo(b, "puddle", SphereGeometry(1.0, 32, 16)
             :Scale(p[3], 0.006, p[4])
-            :Translate(p[1], GY + 0.075, p[2]), false)
+            :Translate(p[1], GY + 0.035, p[2]), false)
     end
 end
 
@@ -392,6 +496,236 @@ local function AwningAndFacade(b)
     end
 end
 
+-- ===== 日式街道元素：白色管护栏 / 木电线杆 + 变压器 + 架空线 / 圆形反光镜 / 自动售货机 / 街道标牌 =====
+
+--- 日本常见白色管式护栏（ガードパイプ）：立柱 + 两道横管 + 中竖条
+---@param b PropBuilder
+---@param x1 number
+---@param z1 number
+---@param x2 number
+---@param z2 number
+---@param posts? integer
+local function GuardPipe(b, x1, z1, x2, z2, posts)
+    local dx, dz = x2 - x1, z2 - z1
+    local len = math.sqrt(dx * dx + dz * dz)
+    if len < 0.2 then
+        return
+    end
+    local ux, uz = dx / len, dz / len
+    local n = posts or (math.max(1, math.floor(len / 1.6)) + 1)
+    local h = 0.86
+    for i = 0, n - 1 do
+        local t = i / math.max(1, n - 1)
+        local px, pz = x1 + dx * t, z1 + dz * t
+        Geo(b, "pipeWhite", CylinderGeometry(0.035, 0.035, h, 14)
+            :Translate(px, GY + h * 0.5, pz))
+        Geo(b, "pipeWhite", SphereGeometry(0.048, 14, 10)
+            :Translate(px, GY + h + 0.02, pz))
+    end
+    -- 上下两道横管
+    for _, ry in ipairs({ 0.80, 0.48 }) do
+        Tube(b, "pipeWhite", Vector3(x1, GY + ry, z1), Vector3(x2, GY + ry, z2), 0.028, 12)
+    end
+    -- 反射片（淡黄小圆片，间隔立柱）
+    for i = 0, n - 1 do
+        local t = (i + 0.5) / n
+        local px, pz = x1 + dx * t, z1 + dz * t
+        Geo(b, "reflector", CylinderGeometry(0.036, 0.036, 0.02, 12)
+            :ApplyQuaternion(Quaternion(90, Vector3.FORWARD))
+            :Translate(px, GY + 0.66, pz), false)
+    end
+end
+
+--- 木质电线杆：锥形杆身 + 横担 + 瓷瓶 + 变压器 + 脚钉
+---@param b PropBuilder
+local function UtilityPole(b, x, z, yaw, withTransformer)
+    b:Push(Vector3(x, GY, z), Quaternion(yaw, Vector3.UP))
+    -- 混凝土/木杆身（下粗上细）
+    Geo(b, "poleWood", CylinderGeometry(0.10, 0.16, 8.4, 20):Translate(0, 4.2, 0))
+    Geo(b, "poleWood", CylinderGeometry(0.17, 0.17, 0.10, 20):Translate(0, 0.05, 0))
+    -- 顶部横担（两层）
+    for _, cy in ipairs({ 7.75, 8.10 }) do
+        Box(b, "iron", 0, cy, 0, 0.08, 0.08, 1.65, 0.008)
+        for _, sz in ipairs({ -0.70, -0.35, 0.0, 0.35, 0.70 }) do
+            Geo(b, "porcelainW", CylinderGeometry(0.035, 0.045, 0.10, 12)
+                :Translate(0, cy + 0.10, sz))
+            Geo(b, "iron", CylinderGeometry(0.015, 0.015, 0.08, 8)
+                :Translate(0, cy + 0.19, sz))
+        end
+    end
+    -- 杆身脚钉（攀杆用）
+    for i = 0, 7 do
+        local y = 2.0 + i * 0.42
+        local side = (i % 2 == 0) and 1 or -1
+        Geo(b, "iron", CylinderGeometry(0.012, 0.012, 0.16, 8)
+            :ApplyQuaternion(Quaternion(90, Vector3.FORWARD))
+            :Translate(side * 0.17, y, 0))
+    end
+    -- 柱上变压器（灰色圆桶 + 散热片 + 支架）
+    if withTransformer then
+        local tx, ty, tz = 0.34, 6.0, 0.0
+        Box(b, "iron", 0, ty, 0, 0.06, 0.06, 0.50, 0.006)
+        Box(b, "iron", 0.20, ty - 0.35, 0, 0.05, 0.90, 0.05, 0.006)
+        Geo(b, "steel", CylinderGeometry(0.22, 0.22, 0.72, 20)
+            :Translate(tx, ty, tz))
+        Geo(b, "steel", CylinderGeometry(0.24, 0.24, 0.06, 20)
+            :Translate(tx, ty + 0.38, tz))
+        for i = 0, 1 do
+            Geo(b, "steel", CylinderGeometry(0.235, 0.235, 0.035, 20)
+                :Translate(tx, ty - 0.18 + i * 0.20, tz))
+        end
+        Geo(b, "iron", CylinderGeometry(0.05, 0.05, 0.10, 12)
+            :Translate(tx, ty + 0.46, tz))
+    end
+    -- 杆上广告牌（白底竖牌）
+    Box(b, "signWhite", -0.16, 2.25, 0.0, 0.02, 0.78, 0.26, 0.004)
+    Box(b, "signRed", -0.172, 2.48, 0.0, 0.012, 0.26, 0.22, 0.002)
+    b:Pop()
+end
+
+--- 架空电线：两点之间带垂度的细线
+---@param b PropBuilder
+---@param x1 number
+---@param y1 number
+---@param z1 number
+---@param x2 number
+---@param y2 number
+---@param z2 number
+---@param sag number
+---@param radius? number
+local function OverheadWire(b, x1, y1, z1, x2, y2, z2, sag, radius)
+    local pts = {}
+    local n = 10
+    for i = 0, n do
+        local t = i / n
+        pts[#pts + 1] = Vector3(
+            x1 + (x2 - x1) * t,
+            y1 + (y2 - y1) * t - sag * 4 * t * (1 - t),
+            z1 + (z2 - z1) * t)
+    end
+    Geo(b, "cable", TubeGeometry(pts, n * 5, radius or 0.014, 6, false), false)
+end
+
+--- 道路圆形反光镜（カーブミラー）：橙柱 + 橙色圆框 + 镜面
+---@param b PropBuilder
+local function ConvexMirror(b, x, z, yaw)
+    b:Push(Vector3(x, GY, z), Quaternion(yaw, Vector3.UP))
+    Geo(b, "mirrorOrange", CylinderGeometry(0.045, 0.055, 2.75, 16):Translate(0, 1.375, 0))
+    Geo(b, "mirrorOrange", CylinderGeometry(0.075, 0.075, 0.04, 16):Translate(0, 2.78, 0))
+    -- 圆镜框 + 镜面（朝 yaw 方向）
+    b:Push(Vector3(0, 2.78, 0), Quaternion(90, Vector3.RIGHT))
+    Geo(b, "mirrorOrange", CylinderGeometry(0.42, 0.42, 0.045, 28))
+    Geo(b, "mirrorBack", CylinderGeometry(0.36, 0.36, 0.02, 28):Translate(0, 0.03, 0), false)
+    Geo(b, "mirrorGlass", SphereGeometry(1.0, 24, 12):Scale(0.36, 0.36, 0.05)
+        :Translate(0, 0.045, 0), false)
+    b:Pop()
+    -- 背面斜撑
+    Tube(b, "mirrorOrange", Vector3(0, 2.35, -0.02), Vector3(0, 2.72, -0.18), 0.022, 8)
+    b:Pop()
+end
+
+--- 自动售货机：红白机身 + 饮料展示窗 + 投币口 + 取物口 + 顶部灯箱
+---@param b PropBuilder
+local function VendingMachine(b, x, z, yaw)
+    b:Push(Vector3(x, GY, z), Quaternion(yaw, Vector3.UP))
+    -- 底座 + 机身
+    Box(b, "iron", 0, 0.06, 0, 1.02, 0.12, 0.72, 0.01)
+    Box(b, "vendBody", 0, 0.98, 0, 0.98, 1.76, 0.70, 0.018)
+    -- 顶部灯箱（白色发光）
+    Box(b, "vendGlow", 0, 1.74, 0.355, 0.86, 0.22, 0.02, 0.004, false)
+    -- 展示窗（正面）：深色底 + 三排饮料罐（彩色小圆柱）
+    Box(b, "vendWindow", 0, 1.12, 0.356, 0.84, 0.86, 0.02, 0.004, false)
+    for row = 0, 2 do
+        local ry = 0.80 + row * 0.27
+        for col = 0, 5 do
+            local cx = -0.34 + col * 0.136
+            local mat = (row + col) % 4 == 0 and "vendDrinkRed"
+                or ((row + col) % 4 == 1 and "vendDrinkBlue"
+                    or ((row + col) % 4 == 2 and "vendDrinkGreen" or "vendDrinkYellow"))
+            Geo(b, mat, CylinderGeometry(0.042, 0.042, 0.16, 12):Translate(cx, ry, 0.372), false)
+            Geo(b, "porcelainW", CylinderGeometry(0.03, 0.03, 0.02, 10):Translate(cx, ry + 0.09, 0.372), false)
+        end
+        Box(b, "vendWindow", 0, 0.685 + row * 0.27, 0.36, 0.84, 0.02, 0.03, 0.002, false)
+    end
+    -- 价格按钮条
+    for col = 0, 5 do
+        Box(b, "vendGlow", -0.34 + col * 0.136, 0.61 + 0.02, 0.36, 0.075, 0.022, 0.02, 0.002, false)
+    end
+    -- 投币/纸币面板（右侧）
+    Box(b, "iron", 0.30, 0.42, 0.36, 0.20, 0.36, 0.03, 0.006)
+    Box(b, "vendGlow", 0.30, 0.50, 0.376, 0.12, 0.05, 0.01, 0.002, false)
+    Box(b, "vendGlow", 0.30, 0.36, 0.376, 0.12, 0.07, 0.01, 0.002, false)
+    -- 取物口
+    Box(b, "iron", -0.14, 0.24, 0.36, 0.46, 0.20, 0.04, 0.008)
+    Box(b, "vendBody", -0.14, 0.24, 0.382, 0.38, 0.13, 0.01, 0.002, false)
+    -- 侧面蓝色品牌条
+    Box(b, "vendDrinkBlue", 0.496, 1.30, 0, 0.012, 0.9, 0.42, 0.002)
+    Box(b, "vendDrinkBlue", -0.496, 1.30, 0, 0.012, 0.9, 0.42, 0.002)
+    b:Pop()
+end
+
+--- 街道限速/地址标牌（立柱 + 细牌 + 文字贴花）
+---@param b PropBuilder
+---@param x number
+---@param z number
+---@param yaw number
+---@param atlas DecalAtlas
+local function StreetSign(b, x, z, yaw, atlas)
+    b:Push(Vector3(x, GY, z), Quaternion(yaw, Vector3.UP))
+    Geo(b, "pipeWhite", CylinderGeometry(0.035, 0.035, 2.9, 14):Translate(0, 1.45, 0))
+    Box(b, "signBlue", 0, 2.55, 0.045, 0.78, 0.52, 0.03, 0.008)
+    b:Add("signText", atlas:MapUV(atlas:Plane("streetSign", 0.36), "streetSign")
+        :Translate(0, 2.55, 0.062), { castShadows = false })
+    b:Pop()
+end
+
+--- 远处楼群剪影（低面数暗色体块 + 少量暖窗），压暗背景
+---@param b PropBuilder
+local function Skyline(b)
+    local rng = 77021
+    local function Rand()
+        rng = rng * 48271 % 2147483647
+        return rng / 2147483647
+    end
+    -- 正面街对面一排
+    for i = 0, 11 do
+        local x = -26.0 + i * 4.9 + (Rand() - 0.5) * 1.2
+        local w = 3.4 + Rand() * 2.2
+        local d = 4.0 + Rand() * 3.0
+        local h = 6.5 + Rand() * 9.5
+        local z = 25.5 + Rand() * 6.0
+        Box(b, "skyline", x, h * 0.5 - 0.02, z, w, h, d, 0.05)
+        -- 暖窗小格（发光片）
+        local rows = math.floor(h / 1.7)
+        for r = 1, rows - 1 do
+            for c = 0, 2 do
+                if Rand() < 0.42 then
+                    local wx = x - w * 0.3 + c * w * 0.3
+                    Geo(b, (Rand() < 0.72) and "skyWindowWarm" or "skyWindowCool",
+                        BoxGeometry(0.55, 0.62, 0.06):Translate(wx, 1.1 + r * 1.7, z - d * 0.5 - 0.02), false)
+                end
+            end
+        end
+    end
+    -- 背面与左右侧远景体块
+    for i = 0, 7 do
+        local x = -24.0 + i * 6.5
+        local h = 7.0 + Rand() * 8.0
+        Box(b, "skyline", x, h * 0.5, -26.0 - Rand() * 5.0, 5.2, h, 5.0, 0.05)
+    end
+    for _, sx in ipairs({ -1, 1 }) do
+        for i = 0, 5 do
+            local z = -18.0 + i * 7.0
+            local h = 6.0 + Rand() * 8.0
+            Box(b, "skyline", sx * (22.0 + Rand() * 5.0), h * 0.5, z, 5.0, h, 5.5, 0.05)
+            if Rand() < 0.7 then
+                Geo(b, "skyWindowWarm", BoxGeometry(0.06, 0.6, 0.5)
+                    :Translate(sx * 19.4, 2.2 + Rand() * (h - 3), z), false)
+            end
+        end
+    end
+end
+
 -- ===== 组装 =====
 ---@param scene Scene
 ---@param extAtlas DecalAtlas 外部灯箱/菜单贴花图集（由调用方创建）
@@ -410,9 +744,19 @@ function Patio.Build(scene, extAtlas)
             { color = Color(0.36, 0.23, 0.14, 1.0) }),
         woodFrame = TextureBaker.CreateMaterial("wood_pallet",
             { color = Color(0.52, 0.34, 0.19, 1.0) }),
+        road = TextureBaker.CreateMaterial("asphalt",
+            { color = Color(0.42, 0.44, 0.52, 1.0), roughnessScale = 0.36, detile = true }),
+        roadPaint = TextureBaker.CreateMaterial("paint_white",
+            { color = Color(0.86, 0.87, 0.84, 1.0), roughnessScale = 0.55 }),
+        tactile = TextureBaker.CreateMaterial("plastic_red",
+            { color = Color(0.72, 0.52, 0.12, 1.0), roughnessScale = 0.80 }),
         steel = TextureBaker.CreateMaterial("steel_bare", { roughnessScale = 0.72 }),
         iron = TextureBaker.CreateMaterial("gunmetal", {}),
         brass = TextureBaker.CreateMaterial("brass", {}),
+        poleWood = TextureBaker.CreateMaterial("concrete_dirty",
+            { color = Color(0.26, 0.25, 0.24, 1.0), roughnessScale = 0.85 }),
+        pipeWhite = TextureBaker.CreateMaterial("paint_white",
+            { color = Color(0.82, 0.84, 0.86, 1.0), roughnessScale = 0.50 }),
     }
 
     ---@param name string
@@ -457,6 +801,24 @@ function Patio.Build(scene, extAtlas)
     Solid("foam", Color(0.96, 0.95, 0.88, 1.0), 0.80)
     Solid("chalk", Color(0.045, 0.055, 0.058, 1.0), 0.92)
     Solid("cable", Color(0.025, 0.025, 0.030, 1.0), 0.80)
+    Solid("reflector", Color(0.95, 0.72, 0.12, 1.0), 0.30, 0.0, Color(0.35, 0.22, 0.02, 1.0))
+    Solid("mirrorOrange", Color(0.86, 0.34, 0.06, 1.0), 0.42)
+    Solid("mirrorBack", Color(0.10, 0.10, 0.11, 1.0), 0.60)
+    Solid("mirrorGlass", Color(0.62, 0.70, 0.78, 1.0), 0.04, 0.95)
+    Solid("vendBody", Color(0.80, 0.10, 0.09, 1.0), 0.38, 0.0, Color(0.10, 0.012, 0.01, 1.0))
+    Solid("vendGlow", Color(0.96, 0.97, 1.0, 1.0), 0.25, 0.0, Color(1.6, 1.65, 1.75, 1.0))
+    Solid("vendWindow", Color(0.024, 0.034, 0.050, 1.0), 0.12, 0.2)
+    Solid("vendDrinkRed", Color(0.85, 0.16, 0.12, 1.0), 0.35, 0.0, Color(0.25, 0.03, 0.02, 1.0))
+    Solid("vendDrinkBlue", Color(0.10, 0.36, 0.78, 1.0), 0.35, 0.0, Color(0.03, 0.08, 0.22, 1.0))
+    Solid("vendDrinkGreen", Color(0.14, 0.62, 0.30, 1.0), 0.35, 0.0, Color(0.03, 0.15, 0.06, 1.0))
+    Solid("vendDrinkYellow", Color(0.90, 0.68, 0.14, 1.0), 0.35, 0.0, Color(0.22, 0.15, 0.02, 1.0))
+    Solid("signWhite", Color(0.86, 0.86, 0.84, 1.0), 0.55, 0.0, Color(0.12, 0.12, 0.12, 1.0))
+    Solid("signRed", Color(0.76, 0.12, 0.10, 1.0), 0.50, 0.0, Color(0.22, 0.02, 0.02, 1.0))
+    Solid("signBlue", Color(0.08, 0.26, 0.62, 1.0), 0.45, 0.0, Color(0.02, 0.05, 0.14, 1.0))
+    Solid("porcelainW", Color(0.86, 0.87, 0.84, 1.0), 0.38)
+    Solid("skyline", Color(0.026, 0.034, 0.062, 1.0), 0.92)
+    Solid("skyWindowWarm", Color(1.0, 0.72, 0.36, 1.0), 0.5, 0.0, Color(1.6, 0.85, 0.30, 1.0))
+    Solid("skyWindowCool", Color(0.50, 0.68, 1.0, 1.0), 0.5, 0.0, Color(0.55, 0.85, 1.6, 1.0))
 
     -- 发光贴花材质：与 DecalAtlas 共享图集与条目表，字/图案直接进 EMISSION
     local neon = Material:new()
@@ -471,9 +833,11 @@ function Patio.Build(scene, extAtlas)
     else
         materials["neonBoard"] = extAtlas:CreateMaterial("ext_board")
     end
+    materials["roadText"] = extAtlas:CreateSharedMaterial()
+    materials["signText"] = materials["roadText"]
 
     local b = PropBuilder.new()
-    WetPavement(b)
+    WetPavement(b, extAtlas)
     StringLights(b)
     AwningAndFacade(b)
 
@@ -502,9 +866,54 @@ function Patio.Build(scene, extAtlas)
     PatioHeater(b, 0.0, 6.30)
     FloorLamp(b, -5.05, 6.05)
     MenuBoard(b, 2.10, 4.55, -18, extAtlas, materials["neonBoard"])
-    -- 复古路灯（街面左右各一）
+    -- 白色管式护栏：正面路缘（留出人行横道口与店门口视线）、左右支路外侧
+    GuardPipe(b, -8.4, 10.70, -3.0, 10.70, 4)
+    GuardPipe(b, 3.0, 10.70, 8.4, 10.70, 4)
+    GuardPipe(b, -8.70, -11.4, -8.70, 10.2, 12)
+    GuardPipe(b, 8.70, -11.4, 8.70, 10.2, 12)
+    -- 正面街道对面人行道护栏
+    GuardPipe(b, -14.5, 16.05, -3.2, 16.05, 8)
+    GuardPipe(b, 3.2, 16.05, 14.5, 16.05, 8)
+
+    -- 木质电线杆（带变压器）+ 架空电线
+    UtilityPole(b, -9.3, 11.8, 0, true)
+    UtilityPole(b, 9.5, 11.8, 180, true)
+    UtilityPole(b, -9.3, -11.9, 90, false)
+    UtilityPole(b, 9.5, -11.9, 0, false)
+    UtilityPole(b, -12.2, 16.0, 0, false)
+    UtilityPole(b, 12.2, 16.0, 0, false)
+    -- 横跨的架空电线（多根，带垂度）
+    for _, wy in ipairs({ 7.95, 8.25, 8.55 }) do
+        OverheadWire(b, -9.3, wy, 11.8, 9.5, wy, 11.8, 0.45)
+        OverheadWire(b, -9.3, wy, 11.8, -9.3, wy, -11.9, 0.55)
+        OverheadWire(b, 9.5, wy, 11.8, 9.5, wy, -11.9, 0.55)
+        OverheadWire(b, -9.3, wy, -11.9, 9.5, wy, -11.9, 0.45)
+        OverheadWire(b, -9.3, wy, 11.8, -12.2, wy, 16.0, 0.20)
+        OverheadWire(b, 9.5, wy, 11.8, 12.2, wy, 16.0, 0.20)
+    end
+    -- 引入店面的入户线
+    OverheadWire(b, -9.3, 7.2, 11.8, -6.5, 6.05, 3.6, 0.35, 0.010)
+    OverheadWire(b, 9.5, 7.2, 11.8, 6.5, 6.05, 3.6, 0.35, 0.010)
+
+    -- 道路圆形反光镜（カーブミラー）
+    ConvexMirror(b, -9.9, 10.95, 25)
+    ConvexMirror(b, 9.9, 10.95, -25)
+
+    -- 自动售货机（正面人行道左侧，蓝白冷光）
+    VendingMachine(b, -10.15, 11.55, 0)
+
+    -- 街道标牌
+    StreetSign(b, 13.1, 16.1, 180, extAtlas)
+    StreetSign(b, -13.1, -12.0, 0, extAtlas)
+
+    -- 远景楼群剪影
+    Skyline(b)
+
+    -- 复古路灯（街面左右各一 + 对面人行道两盏）
     StreetLamp(b, -9.6, 12.9, 20, materials)
     StreetLamp(b, 9.8, 12.9, -20, materials)
+    StreetLamp(b, -13.4, 16.35, 20, materials)
+    StreetLamp(b, 13.6, 16.35, -20, materials)
 
     local root = scene:CreateChild("PatioExterior")
     PropBuilder.Attach(root, b:Build({ grime = { seed = 21 } }), materials)
@@ -537,6 +946,12 @@ function Patio.Build(scene, extAtlas)
         Color(1.0, 0.56, 0.22, 1.0), 2.6, 3.2)
     Light("PatioTableWarm2", Vector3(3.25, 1.05, 6.05),
         Color(1.0, 0.56, 0.22, 1.0), 2.6, 3.2)
+    Light("StreetLampFarW", Vector3(-12.45, 3.50, 16.35),
+        Color(1.0, 0.66, 0.32, 1.0), 6.5, 10.0)
+    Light("StreetLampFarE", Vector3(12.65, 3.50, 16.35),
+        Color(0.48, 0.66, 1.0, 1.0), 6.0, 10.0)
+    Light("VendingGlow", Vector3(-10.15, 1.45, 12.15),
+        Color(0.70, 0.82, 1.0, 1.0), 3.0, 4.2)
 
     print("[Patio] 店外 C 方案高精度外摆区已搭建")
     return root

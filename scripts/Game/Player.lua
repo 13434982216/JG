@@ -6,6 +6,8 @@
 
 require "urhox-libs.UI.VirtualControls" -- 设置全局 VirtualControls
 
+local AutoDoor = require("Game.AutoDoor")
+
 local Player = {}
 
 -- 与 HouseScene 的布局常量保持一致(不反向 require,避免循环依赖)。
@@ -45,14 +47,23 @@ end
 -- (玩家碰撞体);平时保持 false。
 local debugBlocks_ = false
 
--- 店内可活动范围:贴墙留出玩家半径,不留多余空气墙
+-- 可活动范围:店内 + 外摆区 + 环绕房屋的日式马路(外沿留玩家半径)
 local BOUNDS = {
-    minX = -5.60, maxX = 5.60,
-    minZ = REAR_Z + 0.35, maxZ = 2.40,
+    minX = -14.4, maxX = 14.4,
+    minZ = -17.4, maxZ = 16.0,
 }
+
+-- 室外地面高度:人行道顶面 / 沥青路面
+local SIDEWALK_Y = 0.05
+local ROAD_Y = -0.02
+local SIDEWALK = { minX = -8.6, maxX = 8.6, minZ = -11.4, maxZ = 10.6 }
+
+-- 门洞阻挡块(自动门未打开时生效),与 HouseScene 门洞坐标一致
+local DOOR_BLOCK = { minX = -1.08, minZ = 3.36, maxX = 1.08, maxZ = 3.76 }
 
 local playerX_ = SPAWN_X
 local playerZ_ = SPAWN_Z
+local feetY_ = FLOOR_Y
 ---@type Node
 local cameraNode_
 ---@type Node 玩家碰撞体可视化节点(仅调试模式)
@@ -103,6 +114,36 @@ local function ResolveBlock(px, pz, b)
     return px, b.maxZ + RADIUS
 end
 
+--- 当前位置的落脚地面高度:室内地坪 0.57、入口翘板与两侧台阶 0.46/0.30/0.14、人行道 0.05、马路 -0.02。
+---@param px number
+---@param pz number
+---@return number
+local function TargetFloorY(px, pz)
+    -- 室内与门内门槛(自动门打开后可从门洞走出)
+    if px > -6.10 and px < 6.10 and pz > -9.80 and pz <= 3.99 then
+        return FLOOR_Y
+    end
+    -- 入口居中台阶与两侧台阶(与 HouseScene 几何一致,仅在各自 x 范围内生效)
+    local ax = math.abs(px)
+    local onCenter = ax <= 1.12
+    local onSide = ax >= 2.14 and ax <= 6.14
+    if (onCenter or onSide) and pz > 3.99 then
+        if pz <= 4.64 then
+            return 0.46
+        elseif pz <= 5.44 then
+            return 0.30
+        elseif pz <= 6.24 then
+            return 0.14
+        end
+    end
+    -- 人行道环(房屋四周)
+    if px >= SIDEWALK.minX and px <= SIDEWALK.maxX
+        and pz >= SIDEWALK.minZ and pz <= SIDEWALK.maxZ then
+        return SIDEWALK_Y
+    end
+    return ROAD_Y
+end
+
 --- 视角回调:TouchLookArea/鼠标拖动统一入口,delta 单位是度。
 --- 第一人称语义:拖上(deltaPitch<0)= 视线上抬,拖右(deltaYaw>0)= 视线向右转。
 --- 只累积目标角,实际朝向由 Update 平滑逼近。
@@ -125,6 +166,19 @@ function Player.Start(camNode)
     AddBlock(-4.44, REAR_Z + 1.95, 4.44, REAR_Z + 2.88 + 0.47)
     -- 墙上酒柜:三层满排酒瓶,瓶身最前缘约 z=-9.18,块挡在瓶前,玩家贴着看但不穿层板。
     AddBlock(-4.95, REAR_Z - 0.05, 4.95, REAR_Z + 0.75)
+    -- 建筑外墙(门洞 x∈[-1.08,1.08] 留给自动门):前墙左右段、左右侧墙、后墙
+    AddBlock(-6.60, 2.99, -1.08, 3.74)
+    AddBlock(1.08, 2.99, 6.60, 3.74)
+    AddBlock(-6.60, -10.26, -6.08, 3.74)
+    AddBlock(6.08, -10.26, 6.60, 3.74)
+    AddBlock(-6.60, -10.26, 6.60, -9.78)
+    -- 店外:外摆区花箱围栏与取暖炉
+    AddBlock(-6.20, 8.02, -1.70, 8.68)
+    AddBlock(1.70, 8.02, 6.20, 8.68)
+    AddBlock(-6.58, 5.28, -5.92, 8.20)
+    AddBlock(5.92, 5.28, 6.58, 8.20)
+    AddBlock(-0.34, 5.96, 0.34, 6.64)
+    feetY_ = FLOOR_Y
     -- 临时验证:站走道朝南低头看烤炉炭床(验证后删除)
     if HasEnv("VALIDATE_GRILL") then
         playerX_ = 0.3
@@ -185,17 +239,20 @@ function Player.Start(camNode)
     SubscribeToEvent("MouseMove", "PlayerHandleMouseMove")
 
     -- 相机直接摆到位:第一人称眼睛位置,平视前方(朝店内)。
-    cameraNode_.position = Vector3(playerX_, FLOOR_Y + EYE_HEIGHT, playerZ_)
-    cameraNode_:LookAt(Vector3(playerX_, FLOOR_Y + EYE_HEIGHT, playerZ_ - 1.0))
+    cameraNode_.position = Vector3(playerX_, feetY_ + EYE_HEIGHT, playerZ_)
+    cameraNode_:LookAt(Vector3(playerX_, feetY_ + EYE_HEIGHT, playerZ_ - 1.0))
 end
 
 --- 桌面鼠标拖拽(全局回调,由 Player.Start 订阅):按住左键拖动旋转视角。
 ---@param eventType string
 ---@param eventData MouseMoveEventData
 function PlayerHandleMouseMove(eventType, eventData)
-    if eventData["Buttons"]:GetInt() % 2 >= 1 then -- 左键按住
-        OnLook(eventData["DX"]:GetInt() * MOUSE_SENSITIVITY,
-            eventData["DY"]:GetInt() * MOUSE_SENSITIVITY)
+    -- 触屏模拟器把 TouchMove 适配成 MouseMove 时可能不带 Buttons，缺省按 0 处理
+    local buttons = eventData["Buttons"] and eventData["Buttons"]:GetInt() or 0
+    local dx = eventData["DX"] and eventData["DX"]:GetInt() or 0
+    local dy = eventData["DY"] and eventData["DY"]:GetInt() or 0
+    if buttons % 2 >= 1 then -- 左键按住
+        OnLook(dx * MOUSE_SENSITIVITY, dy * MOUSE_SENSITIVITY)
     end
 end
 
@@ -240,19 +297,34 @@ function Player.Update(dt)
         end
     end
 
+    -- 自动门未打开时,门洞作为动态阻挡(靠近后门滑开即可通过)
+    if not AutoDoor.IsPassable() then
+        playerX_, playerZ_ = ResolveBlock(playerX_, playerZ_, DOOR_BLOCK)
+    end
+
+    -- 落脚高度随位置平滑变化(台阶/室内外高差)
+    local targetY = TargetFloorY(playerX_, playerZ_)
+    feetY_ = feetY_ + (targetY - feetY_) * math.min(1.0, dt * 10.0)
+
     -- 玩家碰撞体可视化跟随实际位置(被推出后的最终位置)。
     if debugPlayerNode_ ~= nil then
-        debugPlayerNode_.position = Vector3(playerX_, FLOOR_Y + 0.875, playerZ_)
+        debugPlayerNode_.position = Vector3(playerX_, feetY_ + 0.875, playerZ_)
     end
 
     -- 第一人称:相机放在玩家眼睛位置,朝向 = 视线方向(拖动已更新 camYaw_/camPitch_)。
-    cameraNode_.position = Vector3(playerX_, FLOOR_Y + EYE_HEIGHT, playerZ_)
+    cameraNode_.position = Vector3(playerX_, feetY_ + EYE_HEIGHT, playerZ_)
     local cosPitch = math.cos(camPitch_)
     local viewDir = Vector3(
         -math.sin(camYaw_) * cosPitch,
         math.sin(camPitch_),
         -math.cos(camYaw_) * cosPitch)
     cameraNode_:LookAt(cameraNode_.position + viewDir)
+end
+
+--- 玩家当前平面位置(供自动门感应、调试用)
+---@return number, number
+function Player.GetPosition()
+    return playerX_, playerZ_
 end
 
 return Player
