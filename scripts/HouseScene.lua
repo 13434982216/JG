@@ -21,6 +21,9 @@ local materials_ = {}
 local atlas_ -- 酒标贴花图集（DecalAtlas）
 ---@type DecalAtlas|nil
 local extAtlas_ -- 店外菜单牌贴花图集（强引用，防止被 GC 后贴花消失）
+---@type Material|nil
+local skyMaterial_ -- 夜空材质强引用，每帧推进星空闪烁与薄云
+local skyTime_ = 0.0
 
 local HUMAN_HEIGHT = 1.75
 local FLOOR_Y = 0.57
@@ -1078,13 +1081,30 @@ local function CreateLightingAndSky()
     zone.autoExposureBias = 0.0
     zone.autoExposureForceTarget = true
 
-    local sky = scene_:CreateChild("RainyNightSky"):CreateComponent("ProceduralSky")
-    sky.skyTopColor = Color(0.025, 0.04, 0.12, 1.0)
-    sky.skyHorizonColor = Color(0.115, 0.13, 0.24, 1.0)
-    sky.skyCurve = 0.42
-    sky.groundHorizonColor = Color(0.075, 0.09, 0.16, 1.0)
-    sky.groundBottomColor = Color(0.025, 0.035, 0.075, 1.0)
-    sky.groundCurve = 0.72
+    -- 夜空：自写 sky shader（渐变 + 星空闪烁 + 月亮 + 薄云），由 SkyLightCapture 提供环境光
+    local skyNode = scene_:CreateChild("RainyNightSky")
+    skyNode:SetScale(500)
+    local skybox = skyNode:CreateComponent("Skybox")
+    skybox.model = cache:GetResource("Model", "Models/Box.mdl")
+    local skyMaterial = Material:new()
+    if skyMaterial:SetSurfaceShader("Shaders/BLGL/NightSky.shader") then
+        skyMaterial:SetShaderParameter("zenith_color", Variant(Vector3(0.018, 0.030, 0.075)))
+        skyMaterial:SetShaderParameter("horizon_color", Variant(Vector3(0.085, 0.110, 0.200)))
+        skyMaterial:SetShaderParameter("moon_direction", Variant(Vector3(-0.42, 0.68, 0.60)))
+        skyMaterial:SetShaderParameter("star_strength", Variant(1.0))
+        skyMaterial:SetShaderParameter("cloud_cover", Variant(0.32))
+        skybox:SetMaterial(skyMaterial)
+        skyMaterial_ = skyMaterial
+    else
+        print("[HouseScene] NightSky.shader 加载失败，使用程序化渐变天空")
+        local sky = skyNode:CreateComponent("ProceduralSky")
+        sky.skyTopColor = Color(0.025, 0.04, 0.12, 1.0)
+        sky.skyHorizonColor = Color(0.115, 0.13, 0.24, 1.0)
+        sky.skyCurve = 0.42
+    end
+    local capture = zoneNode:CreateComponent("SkyLightCapture")
+    capture.timeSliced = true
+    capture.resolution = 128
 
     local moonNode = scene_:CreateChild("CoolNightFill")
     moonNode.direction = Vector3(-0.35, -1.0, 0.24)
@@ -1158,6 +1178,10 @@ local function HandleUpdate(eventType, eventData)
     local px, pz = Player.GetPosition()
     AutoDoor.Update(dt, px, pz)
     Fireworks.Update(dt)
+    if skyMaterial_ ~= nil then
+        skyTime_ = skyTime_ + dt
+        skyMaterial_:SetShaderParameter("sky_time", Variant(skyTime_))
+    end
 end
 
 local HouseScene = {}
@@ -1186,7 +1210,7 @@ function HouseScene.Start()
         width = 1.07, height = DOOR_HEIGHT - 0.01,
     })
     SetupCamera()
-    Fireworks.Build(scene_)
+    Fireworks.Build(scene_, cameraNode_)
 
     SubscribeToEvent("Update", HandleUpdate)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、8 吧凳、"
