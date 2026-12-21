@@ -679,53 +679,6 @@ local function StreetSign(b, x, z, yaw, atlas)
     b:Pop()
 end
 
---- 远处楼群剪影（低面数暗色体块 + 少量暖窗），压暗背景
----@param b PropBuilder
-local function Skyline(b)
-    local rng = 77021
-    local function Rand()
-        rng = rng * 48271 % 2147483647
-        return rng / 2147483647
-    end
-    -- 正面街对面一排
-    for i = 0, 11 do
-        local x = -26.0 + i * 4.9 + (Rand() - 0.5) * 1.2
-        local w = 3.4 + Rand() * 2.2
-        local d = 4.0 + Rand() * 3.0
-        local h = 6.5 + Rand() * 9.5
-        local z = 25.5 + Rand() * 6.0
-        Box(b, "skyline", x, h * 0.5 - 0.02, z, w, h, d, 0.05)
-        -- 暖窗小格（发光片）
-        local rows = math.floor(h / 1.7)
-        for r = 1, rows - 1 do
-            for c = 0, 2 do
-                if Rand() < 0.42 then
-                    local wx = x - w * 0.3 + c * w * 0.3
-                    Geo(b, (Rand() < 0.72) and "skyWindowWarm" or "skyWindowCool",
-                        BoxGeometry(0.55, 0.62, 0.06):Translate(wx, 1.1 + r * 1.7, z - d * 0.5 - 0.02), false)
-                end
-            end
-        end
-    end
-    -- 背面与左右侧远景体块
-    for i = 0, 7 do
-        local x = -24.0 + i * 6.5
-        local h = 7.0 + Rand() * 8.0
-        Box(b, "skyline", x, h * 0.5, -26.0 - Rand() * 5.0, 5.2, h, 5.0, 0.05)
-    end
-    for _, sx in ipairs({ -1, 1 }) do
-        for i = 0, 5 do
-            local z = -18.0 + i * 7.0
-            local h = 6.0 + Rand() * 8.0
-            Box(b, "skyline", sx * (22.0 + Rand() * 5.0), h * 0.5, z, 5.0, h, 5.5, 0.05)
-            if Rand() < 0.7 then
-                Geo(b, "skyWindowWarm", BoxGeometry(0.06, 0.6, 0.5)
-                    :Translate(sx * 19.4, 2.2 + Rand() * (h - 3), z), false)
-            end
-        end
-    end
-end
-
 -- ===== 组装 =====
 ---@param scene Scene
 ---@param extAtlas DecalAtlas 外部灯箱/菜单贴花图集（由调用方创建）
@@ -816,9 +769,6 @@ function Patio.Build(scene, extAtlas)
     Solid("signRed", Color(0.76, 0.12, 0.10, 1.0), 0.50, 0.0, Color(0.22, 0.02, 0.02, 1.0))
     Solid("signBlue", Color(0.08, 0.26, 0.62, 1.0), 0.45, 0.0, Color(0.02, 0.05, 0.14, 1.0))
     Solid("porcelainW", Color(0.86, 0.87, 0.84, 1.0), 0.38)
-    Solid("skyline", Color(0.026, 0.034, 0.062, 1.0), 0.92)
-    Solid("skyWindowWarm", Color(1.0, 0.72, 0.36, 1.0), 0.5, 0.0, Color(1.6, 0.85, 0.30, 1.0))
-    Solid("skyWindowCool", Color(0.50, 0.68, 1.0, 1.0), 0.5, 0.0, Color(0.55, 0.85, 1.6, 1.0))
 
     -- 发光贴花材质：与 DecalAtlas 共享图集与条目表，字/图案直接进 EMISSION
     local neon = Material:new()
@@ -905,9 +855,6 @@ function Patio.Build(scene, extAtlas)
     -- 街道标牌
     StreetSign(b, 13.1, 16.1, 180, extAtlas)
     StreetSign(b, -13.1, -12.0, 0, extAtlas)
-
-    -- 远景楼群剪影
-    Skyline(b)
 
     -- 复古路灯（街面左右各一 + 对面人行道两盏）
     StreetLamp(b, -9.6, 12.9, 20, materials)

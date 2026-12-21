@@ -1,0 +1,4 @@
+<material>
+    <surfaceshader name="Shaders/BLGL/ParticleAdd.shader"/>
+    <surfacetexture name="main_tex" texture="TextureBaker/star-spark.png"/>
+</material>

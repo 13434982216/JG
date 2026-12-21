@@ -10,6 +10,7 @@ local Player = require("Game.Player")
 local Patio = require("Game.ExteriorPatio")
 local ExteriorDecals = require("Game.Decals")
 local AutoDoor = require("Game.AutoDoor")
+local Fireworks = require("Game.Fireworks")
 
 ---@type Scene
 local scene_
@@ -1156,6 +1157,7 @@ local function HandleUpdate(eventType, eventData)
     Player.Update(dt)
     local px, pz = Player.GetPosition()
     AutoDoor.Update(dt, px, pz)
+    Fireworks.Update(dt)
 end
 
 local HouseScene = {}
@@ -1184,6 +1186,7 @@ function HouseScene.Start()
         width = 1.07, height = DOOR_HEIGHT - 0.01,
     })
     SetupCamera()
+    Fireworks.Build(scene_)
 
     SubscribeToEvent("Update", HandleUpdate)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、8 吧凳、"
