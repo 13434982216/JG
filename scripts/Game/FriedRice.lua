@@ -269,6 +269,10 @@ end
 
 -- ===== 材质 =====
 
+-- 保留程序化生成的贴图强引用，避免被 GC 回收后材质贴图丢失
+---@type table<string, Texture2D>
+local textureRefs_ = {}
+
 ---@param name string
 ---@param color Color
 ---@param roughness number
@@ -303,6 +307,7 @@ local function AddTexturedMaterial(name, texture, roughness, specColor, cullNone
     m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRDiff.xml"))
     if texture ~= nil then
         m:SetTexture(TU_DIFFUSE, texture)
+        textureRefs_[name] = texture
     end
     m:SetShaderParameter("MatDiffColor", Variant(diffColor or Color(1, 1, 1, 1)))
     m:SetShaderParameter("MatSpecColor", Variant(specColor or Color(0.35, 0.35, 0.35, 1.0)))
@@ -390,9 +395,9 @@ local function BakeFriedRiceTexture()
             local u, v = px / (size - 1), py / (size - 1)
             local n = 0.5 + 0.25 * math.sin(u * 21.0 + math.sin(v * 13.0) * 2.0)
                 + 0.25 * math.cos(v * 17.0 - u * 7.0)
-            local r = 0.80 + 0.06 * (n - 0.5)
-            local g = 0.63 + 0.06 * (n - 0.5)
-            local b = 0.34 + 0.05 * (n - 0.5)
+            local r = 0.62 + 0.10 * (n - 0.5)
+            local g = 0.42 + 0.09 * (n - 0.5)
+            local b = 0.16 + 0.05 * (n - 0.5)
             image:SetPixel(px, py, Color(Clamp(r, 0.0, 1.0), Clamp(g, 0.0, 1.0), Clamp(b, 0.0, 1.0), 1.0))
         end
     end
@@ -402,38 +407,38 @@ local function BakeFriedRiceTexture()
         rng = rng * 48271 % 2147483647
         return rng / 2147483647
     end
-    -- 米饭粒
-    for _ = 1, 520 do
+    -- 美术底色：酱色油亮米粒
+    for _ = 1, 900 do
         local cx = Rand() * size
         local cy = Rand() * size
         local ang = Rand() * math.pi
-        local hl = 3.6 + Rand() * 2.6
-        local hw = 1.3 + Rand() * 0.8
-        local t = 0.90 + Rand() * 0.10
-        DrawGrain(image, size, cx, cy, ang, hl, hw, Color(0.96 * t, 0.86 * t, 0.58 * t, 1.0))
+        local hl = 5.0 + Rand() * 3.4
+        local hw = 1.8 + Rand() * 1.0
+        local t = 0.82 + Rand() * 0.18
+        DrawGrain(image, size, cx, cy, ang, hl, hw, Color(0.97 * t, 0.86 * t, 0.58 * t, 1.0))
     end
-    -- 蛋碎（金黄小块）
-    for _ = 1, 80 do
+    -- 蛋碎（金黄大块）
+    for _ = 1, 110 do
         local cx = 8 + Rand() * (size - 16)
         local cy = 8 + Rand() * (size - 16)
-        local rad = 2.4 + Rand() * 2.6
-        local t = 0.92 + Rand() * 0.08
+        local rad = 3.2 + Rand() * 3.0
+        local t = 0.90 + Rand() * 0.10
         for py = math.floor(cy - rad), math.ceil(cy + rad) do
             for px = math.floor(cx - rad), math.ceil(cx + rad) do
                 if px >= 0 and px < size and py >= 0 and py < size then
                     local dx, dy = px - cx, py - cy
                     if dx * dx + dy * dy <= rad * rad then
-                        image:SetPixel(px, py, Color(1.0 * t, 0.82 * t, 0.24 * t, 1.0))
+                        image:SetPixel(px, py, Color(1.0 * t, 0.84 * t, 0.22 * t, 1.0))
                     end
                 end
             end
         end
     end
     -- 葱花
-    for _ = 1, 42 do
+    for _ = 1, 64 do
         local cx = 8 + Rand() * (size - 16)
         local cy = 8 + Rand() * (size - 16)
-        local rad = 2.2 + Rand() * 2.0
+        local rad = 3.0 + Rand() * 2.4
         local t = 0.85 + Rand() * 0.15
         for py = math.floor(cy - rad), math.ceil(cy + rad) do
             for px = math.floor(cx - rad), math.ceil(cx + rad) do
@@ -441,21 +446,21 @@ local function BakeFriedRiceTexture()
                     local dx, dy = px - cx, py - cy
                     local d = math.sqrt(dx * dx + dy * dy)
                     if d <= rad and d >= rad * 0.42 then
-                        image:SetPixel(px, py, Color(0.20 * t, 0.52 * t, 0.18 * t, 1.0))
+                        image:SetPixel(px, py, Color(0.18 * t, 0.52 * t, 0.16 * t, 1.0))
                     end
                 end
             end
         end
     end
     -- 胡萝卜丁
-    for _ = 1, 36 do
+    for _ = 1, 54 do
         local cx = math.floor(6 + Rand() * (size - 12))
         local cy = math.floor(6 + Rand() * (size - 12))
         local half = 2 + math.floor(Rand() * 2)
         for py = cy - half, cy + half do
             for px = cx - half, cx + half do
                 if px >= 0 and px < size and py >= 0 and py < size then
-                    image:SetPixel(px, py, Color(0.96, 0.48, 0.12, 1.0))
+                    image:SetPixel(px, py, Color(0.98, 0.46, 0.10, 1.0))
                 end
             end
         end
@@ -506,8 +511,8 @@ local function CreateCookingMaterials()
     local riceTex = BakeRiceTexture()
     local friedTex = BakeFriedRiceTexture()
 
-    AddTexturedMaterial("cookRiceRawTex", riceTex, 0.66)
-    AddTexturedMaterial("cookFriedRiceTex", friedTex, 0.40)
+    AddTexturedMaterial("cookRiceRawTex", riceTex, 0.66, nil, true)
+    AddTexturedMaterial("cookFriedRiceTex", friedTex, 0.40, nil, true)
     AddSolid("cookEggShell", Color(0.92, 0.87, 0.76, 1.0), 0.55)
     AddSolid("cookEggLiquid", Color(0.98, 0.74, 0.10, 1.0), 0.12)
     AddSolid("cookEggYolk", Color(0.99, 0.70, 0.10, 1.0), 0.26)
@@ -577,7 +582,7 @@ local function BuildPrepBoard()
         Vector2(0.088, 0.048), Vector2(0.052, 0.020), Vector2(0.0, 0.020),
     }, 24))
     PropBuilder.Attach(riceBowl, rb:Build(), materials_)
-    BuildRiceMound(riceBowl, "cookRiceRawTex", 0.084, 0.084, 0.030, Vector3(0, 0.036, 0), 0.020)
+    BuildRiceMound(riceBowl, "cookRiceRawTex", 0.082, 0.082, 0.040, Vector3(0, 0, 0), 0.030)
 
     -- 葱花小碟
     local dish = NewNode(root_, "CookScallionDish", SCALLION_DISH_POS)
@@ -618,8 +623,10 @@ BuildRiceMound = function(parent, materialName, rx, rz, height, pos, baseY)
     ---@return Vector3
     local function Point(rr, a)
         local r = rr
-        local h = baseY + height * (1.0 - r * r)
-        return Vector3(rx * r * math.cos(a), h, rz * r * math.sin(a))
+        local rim = 1.0 + 0.055 * math.sin(a * 4.0 + 0.7) + 0.025 * math.sin(a * 7.0)
+        local bump = 0.86 + 0.14 * math.sin(a * 3.0 + r * 5.0 + 0.4)
+        local h = baseY + height * (1.0 - r * r) * bump
+        return Vector3(rx * r * math.cos(a) * rim, h, rz * r * math.sin(a) * rim)
     end
     ---@param p Vector3
     local function Vertex(p)
@@ -660,22 +667,22 @@ local function BuildGriddle()
         0.30, 0.155, 0.050, Vector3(0, 0.006, 0), 0.010)
 
     -- 可抛起的配料粒
-    riceGrainModel_ = SphereGeometry(0.013, 8, 6):Scale(1.6, 0.55, 0.85):ToModel()
-    eggBitModel_ = BoxGeometry(0.026, 0.014, 0.020):ToModel()
-    scallionModel_ = BoxGeometry(0.018, 0.008, 0.012):ToModel()
-    carrotModel_ = BoxGeometry(0.015, 0.012, 0.015):ToModel()
+    riceGrainModel_ = SphereGeometry(0.009, 8, 6):Scale(1.8, 0.55, 0.85):ToModel()
+    eggBitModel_ = BoxGeometry(0.022, 0.011, 0.017):ToModel()
+    scallionModel_ = BoxGeometry(0.014, 0.006, 0.010):ToModel()
+    carrotModel_ = BoxGeometry(0.012, 0.009, 0.012):ToModel()
     pieces_ = {}
     local kinds = { "rice", "egg", "scallion", "carrot" }
     local models = { riceGrainModel_, eggBitModel_, scallionModel_, carrotModel_ }
     local mats = { "cookRiceGrain", "cookEggCooked", "ktScallion", "cookCarrot" }
-    for i = 1, 20 do
+    for i = 1, 32 do
         local idx = (i - 1) % 4 + 1
         local kind = kinds[idx] or "rice"
         local angle = i * 2.399
-        local rr = 0.30 + 0.55 * (((i * 37) % 10) / 9.0)
-        local x = math.cos(angle) * 0.25 * rr
-        local z = math.sin(angle) * 0.12 * rr
-        local base = Vector3(x, 0.026 + 0.028 * (1.0 - rr * rr), z)
+        local rr = 0.25 + 0.63 * (((i * 37) % 11) / 10.0)
+        local x = math.cos(angle) * 0.26 * rr
+        local z = math.sin(angle) * 0.13 * rr
+        local base = Vector3(x, 0.022 + 0.050 * (1.0 - rr * rr), z)
         local node = NewNode(griddleContent_, "CookGriddlePiece" .. i, base)
         local baseRot = Quaternion(i * 43.0, Vector3.UP)
         node.rotation = baseRot
@@ -1271,7 +1278,7 @@ end
 local function UpdateHud(inKitchen)
     local visible = inKitchen or recipe_ ~= "idle"
     CookingHUD.SetVisible(visible)
-    local stepText = "铁板炒饭"
+    local stepText = "准备开炒"
     local hint = "从左侧墙「厨房」门进入后厨"
     if recipe_ == "idle" then
         if not inKitchen then
