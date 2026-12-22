@@ -65,6 +65,9 @@ local DOOR_BLOCK = { minX = -1.08, minZ = 3.36, maxX = 1.08, maxZ = 3.76 }
 local playerX_ = SPAWN_X
 local playerZ_ = SPAWN_Z
 local feetY_ = FLOOR_Y
+-- 做菜聚焦目标（nil = 自由视角）：设置后相机会自动转向该点并暂时锁定拖动视角
+---@type Vector3|nil
+local focusTarget_ = nil
 ---@type Node
 local cameraNode_
 ---@type Node 玩家碰撞体可视化节点(仅调试模式)
@@ -153,8 +156,22 @@ end
 --- 第一人称语义:拖上(deltaPitch<0)= 视线上抬,拖右(deltaYaw>0)= 视线向右转。
 --- 只累积目标角,实际朝向由 Update 平滑逼近。
 local function OnLook(deltaYaw, deltaPitch)
+    if focusTarget_ ~= nil then
+        return -- 做菜聚焦期间锁定视角，离开操作台后自动恢复
+    end
     targetYaw_ = targetYaw_ + math.rad(deltaYaw)
     targetPitch_ = math.min(math.max(targetPitch_ - math.rad(deltaPitch), PITCH_MIN), PITCH_MAX)
+end
+
+--- 做菜聚焦：传入操作台上的观察目标点，相机自动转向并暂时锁定视角；传 nil 恢复自由视角。
+---@param target Vector3|nil
+function Player.SetFocus(target)
+    if target == nil and focusTarget_ ~= nil then
+        -- 退出聚焦：以当前朝向作为自由视角起点，避免跳变
+        targetYaw_ = camYaw_
+        targetPitch_ = camPitch_
+    end
+    focusTarget_ = target
 end
 
 ---@param camNode Node 场景相机节点(由 HouseScene 创建)
@@ -162,6 +179,7 @@ function Player.Start(camNode)
     cameraNode_ = camNode
     playerX_ = SPAWN_X
     playerZ_ = SPAWN_Z
+    focusTarget_ = nil
     ---@type Octree
     octree_ = cameraNode_.scene:GetComponent("Octree")
 
@@ -280,6 +298,29 @@ function Player.Update(dt)
 
     -- 先驱动 VirtualControls 的按键/触摸队列,再读摇杆值。
     VirtualControls.Update()
+
+    -- 做菜聚焦：自动把视线转向操作台目标点（平滑插值在下方统一处理）
+    if focusTarget_ ~= nil then
+        local eyeY = feetY_ + EYE_HEIGHT
+        local dx = focusTarget_.x - playerX_
+        local dz = focusTarget_.z - playerZ_
+        local dy = focusTarget_.y - eyeY
+        local h = math.sqrt(dx * dx + dz * dz)
+        if h > 0.05 then
+            local desiredYaw = math.atan2(-dx, -dz)
+            local diff = desiredYaw - camYaw_
+            while diff > math.pi do
+                desiredYaw = desiredYaw - math.pi * 2.0
+                diff = diff - math.pi * 2.0
+            end
+            while diff < -math.pi do
+                desiredYaw = desiredYaw + math.pi * 2.0
+                diff = diff + math.pi * 2.0
+            end
+            targetYaw_ = desiredYaw
+            targetPitch_ = math.min(math.max(math.atan2(dy, h), PITCH_MIN), PITCH_MAX)
+        end
+    end
 
     -- 视线朝向向拖动目标平滑逼近(指数插值,帧率无关),拖动不抖、转头不晕。
     local lookK = math.min(1.0, LOOK_SMOOTH * dt)
