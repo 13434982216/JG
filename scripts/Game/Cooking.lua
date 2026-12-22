@@ -1507,7 +1507,8 @@ end
 
 --- 地面站位光圈：标出当前/下一步要站的位置
 ---@param inKitchen boolean
-local function UpdateMarkers(inKitchen, dt)
+---@param pz number
+local function UpdateMarkers(inKitchen, pz, dt)
     markerTime_ = markerTime_ + dt
     local target1 = nil ---@type Vector3|nil
     local target2 = nil ---@type Vector3|nil
@@ -1517,7 +1518,8 @@ local function UpdateMarkers(inKitchen, dt)
         if st ~= nil then
             target1 = st.stand
         end
-    elseif inKitchen then
+    elseif inKitchen and pz < -7.25 then
+        -- 空闲时只在后厨操作台过道里显示两个起始站位光圈（在岛台前不显示）
         target1 = STATIONS.prep.stand
         target2 = STATIONS.pot.stand
     end
@@ -1601,7 +1603,7 @@ function Cooking.Update(dt, px, pz)
     end
 
     local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
-    UpdateMarkers(inKitchen, dt)
+    UpdateMarkers(inKitchen, pz, dt)
     UpdateHud(inKitchen)
     CookingHUD.Update(dt)
 end
