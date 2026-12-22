@@ -158,15 +158,15 @@ local function CreateKitchenMaterials(materials)
         materials[name] = m
     end
 
-    -- 厨房地坪：浅暖灰环氧地坪，比吧台木地板亮一档
+    -- 厨房地坪：环氧地坪（耐磨工业厨房地面）
     Bake("ktFloor", "floor_epoxy",
-        { color = Color(0.66, 0.61, 0.52, 1.0), uvMeters = Vector2(5.6, 5.8), roughnessScale = 0.85 })
-    -- 内墙：奶油色刷漆墙面（耐脏的暖米色）
-    Bake("ktWall", "concrete_painted",
-        { color = Color(0.86, 0.79, 0.64, 1.0), uvMeters = Vector2(5.6, 3.0), roughnessScale = 0.92 })
-    -- 不锈钢台面/设备：拉丝亮钢
+        { color = Color(0.92, 0.86, 0.74, 1.0), uvMeters = Vector2(5.6, 5.8),
+          roughnessScale = 0.90, macro = false })
+    -- 内墙：干净的奶油色刷漆墙面
+    Solid("ktWall", Color(0.80, 0.74, 0.60, 1.0), 0.88)
+    -- 不锈钢台面/设备：拉丝钢
     Bake("ktSteel", "steel_bare",
-        { color = Color(0.80, 0.82, 0.84, 1.0), roughnessScale = 0.85 })
+        { color = Color(0.66, 0.69, 0.72, 1.0), roughnessScale = 1.0 })
     -- 深色设备/踢脚/把手
     Bake("ktDark", "steel_dark", { color = Color(0.36, 0.38, 0.41, 1.0) })
     -- 纸箱（货架备货）
@@ -284,6 +284,14 @@ local function BuildShell(b)
     local lintelH = CEIL_Y - DOOR_TOP
     Box(b, "ktWall", westX, (DOOR_TOP + CEIL_Y) * 0.5, (DOOR_Z0 + DOOR_Z1) * 0.5,
         0.04, lintelH, DOOR_Z1 - DOOR_Z0)
+
+    -- 不锈钢踢脚线（贴墙 8 cm 高，收住墙地接缝）
+    local skY = FLOOR_Y + 0.04
+    Box(b, "ktSteel", IX1 - 0.015, skY, innerCZ, 0.03, 0.08, innerD)
+    Box(b, "ktSteel", innerCX, skY, IZ0 + 0.015, innerW, 0.08, 0.03)
+    Box(b, "ktSteel", innerCX, skY, IZ1 - 0.015, innerW, 0.08, 0.03)
+    Box(b, "ktSteel", IX0 + 0.015, skY, (IZ0 + DOOR_Z0) * 0.5, 0.03, 0.08, DOOR_Z0 - IZ0)
+    Box(b, "ktSteel", IX0 + 0.015, skY, (DOOR_Z1 + IZ1) * 0.5, 0.03, 0.08, IZ1 - DOOR_Z1)
 
     -- 吊顶 + 木梁
     Box(b, "ktWall", innerCX, CEIL_Y + 0.10, innerCZ, innerW, 0.20, innerD)
