@@ -2361,7 +2361,8 @@ local function UpdateMarkers(inKitchen, px, pz, dt)
         if dist >= 0.25 then
             local yaw = Player.GetYaw()
             local fx, fz = -math.sin(yaw), -math.cos(yaw)
-            local rx, rz = math.cos(yaw), -math.sin(yaw)
+            -- 与 Player.Update 的相机右向量保持一致（左手系朝 -Z 时屏幕右 = -X）
+            local rx, rz = -math.cos(yaw), math.sin(yaw)
             local fwdComp = dx * fx + dz * fz
             local rightComp = dx * rx + dz * rz
             local angle = math.atan2(rightComp, fwdComp)
