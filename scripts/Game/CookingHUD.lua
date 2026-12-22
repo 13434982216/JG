@@ -206,11 +206,11 @@ function CookingArrow:Render(nvg)
     local ay = l.y + self.v_ * l.h
     local bob = 0.0
     if self.anchored_ then
-        ay = ay - 92
+        ay = ay - 60
         bob = 4.0 * math.sin(self.pulse_ * 4.2)
     end
     ax = math.max(l.x + 64, math.min(l.x + l.w - 64, ax))
-    ay = math.max(l.y + 96, math.min(l.y + l.h - 90, ay))
+    ay = math.max(l.y + 78, math.min(l.y + l.h - 90, ay))
 
     -- 箭头（暖光发光 + 深色描边 + 琥珀渐变填充）
     local scale = 1.15 * (1.0 + 0.05 * pulse)

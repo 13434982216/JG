@@ -40,19 +40,19 @@ local STATIONS = {
         x = 7.50, z = -9.50, zoneHalf = 0.50,
         focus = Vector3(7.50, 1.56, -9.60),
         stand = Vector3(7.50, FLOOR_Y + 0.015, -8.95),
-        way = Vector3(7.50, 2.72, -9.55),
+        way = Vector3(7.50, 1.98, -9.55),
     },
     griddle = {
         x = 9.95, z = -9.55, zoneHalf = 0.46,
         focus = Vector3(9.95, 1.58, -9.64),
         stand = Vector3(9.95, FLOOR_Y + 0.015, -8.95),
-        way = Vector3(9.95, 2.72, -9.55),
+        way = Vector3(9.95, 1.98, -9.55),
     },
     pass = {
         x = 9.30, z = -6.60, radius = 1.60,
         focus = Vector3(9.30, 1.56, -6.75),
         stand = Vector3(9.30, FLOOR_Y + 0.015, -5.72),
-        way = Vector3(9.30, 2.22, -6.25),
+        way = Vector3(9.30, 1.92, -6.25),
     },
 }
 
@@ -60,7 +60,7 @@ local STATIONS = {
 local KITCHEN_DOOR = {
     x = 6.15, z = -8.30,
     stand = Vector3(5.70, FLOOR_Y + 0.015, -8.30),
-    way = Vector3(5.42, 2.62, -8.30),
+    way = Vector3(5.42, 1.98, -8.30),
     label = "厨房入口",
 }
 
