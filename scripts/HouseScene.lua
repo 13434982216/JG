@@ -1210,7 +1210,7 @@ function HouseScene.Start()
         width = 1.07, height = DOOR_HEIGHT - 0.01,
     })
     SetupCamera()
-    Fireworks.Build(scene_, cameraNode_)
+    Fireworks.Build(scene_)
 
     SubscribeToEvent("Update", HandleUpdate)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、8 吧凳、"
