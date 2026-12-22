@@ -1,7 +1,7 @@
 -- 后厨做菜玩法：铁板炒饭（单流程）
 --   案板打蛋 x2 → 端到铁板下饭 → 看准绿区翻炒 x5 → 岛台装盘出餐
 -- 体验要点：
---   · 走到操作台前相机自动聚焦到台面（Player.SetFocus）；
+--   · 按下操作按钮时相机才自动聚焦到当前操作台（Player.SetFocus），走进光圈不抢视角；
 --   · 地面发光圆环 + 目标上方的 3D 悬浮箭头标出下一步要站的位置；
 --   · 右下角琥珀色大按钮（触摸 / E / 空格）随步骤切换文字；
 --   · 打蛋、下铁板、翻炒、装盘有独立动态节点与动画，成品带热气。
@@ -106,6 +106,9 @@ local steamTime_ = 0.0
 local markerTime_ = 0.0
 local wasInKitchen_ = false
 local tutorialShown_ = false
+local focusActive_ = false      -- 只有按下操作按钮后才聚焦当前操作台
+local focusHoldStation_ = nil ---@type table|nil
+local focusHoldT_ = 0.0         -- 出餐后短暂聚焦岛台，展示成品装盘
 local lastPx_, lastPz_ = 0.0, 0.0
 local action_ = nil ---@type string|nil
 local actionLabel_ = nil ---@type string|nil
@@ -936,10 +939,13 @@ end
 ---@param pz number
 ---@return table|nil
 local function FocusStation(px, pz)
-    if recipe_ == "idle" then
-        if InStation(px, pz, STATIONS.prep) then
-            return STATIONS.prep
+    if focusHoldT_ > 0 and focusHoldStation_ ~= nil then
+        if InStation(px, pz, focusHoldStation_) then
+            return focusHoldStation_
         end
+        return nil
+    end
+    if not focusActive_ then
         return nil
     end
     local st = StepStation()
@@ -977,6 +983,7 @@ end
 local function ResetToIdle()
     recipe_ = "idle"
     step_ = ""
+    focusActive_ = false
     eggDone_ = 0
     stirDone_ = 0
     perfect_ = 0
@@ -1094,6 +1101,8 @@ local function ServeDish()
         CookingHUD.Toast(msg, 2.0)
     end
     ResetToIdle()
+    focusHoldStation_ = STATIONS.pass
+    focusHoldT_ = 1.6
 end
 
 local function Press()
@@ -1101,6 +1110,7 @@ local function Press()
     if act == nil then
         return
     end
+    focusActive_ = true
     if act == "startFriedRice" then
         recipe_ = "friedRice"
         step_ = "egg"
@@ -1618,11 +1628,19 @@ function FriedRice.Update(dt, px, pz)
         end
     end
 
+    if focusHoldT_ > 0 then
+        focusHoldT_ = focusHoldT_ - dt
+        if focusHoldT_ <= 0 then
+            focusHoldT_ = 0.0
+            focusHoldStation_ = nil
+        end
+    end
     local focusSt = FocusStation(px, pz)
     if focusSt ~= nil then
         Player.SetFocus(focusSt.focus)
     else
         Player.SetFocus(nil)
+        focusActive_ = false
     end
 
     local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
