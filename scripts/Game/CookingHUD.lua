@@ -121,24 +121,32 @@ function CookingGauge:Render(nvg)
     nvgStroke(nvg)
 end
 
--- ===== 屏幕方向箭头（指向下一个目标操作台 / 厨房入口） =====
+-- ===== 屏幕指引箭头 =====
+-- 目标在画面内：箭头直接悬在目标上方、朝下指向目标；
+-- 目标不在画面内：箭头贴屏幕边缘，指向要转向/前进的方位。
 local CookingArrow = Widget:Extend("CookingArrow")
 ---@class CookingArrowProps : WidgetProps
 
 ---@class CookingArrow : Widget
+---@field u_ number
+---@field v_ number
 ---@field angle_ number
+---@field anchored_ boolean
 ---@field label_ string
 ---@field distance_ number
 ---@field shown_ boolean
 ---@field pulse_ number
----@field SetArrow fun(self: CookingArrow, shown: boolean, angle: number, label: string, distance: number)
+---@field SetArrow fun(self: CookingArrow, shown: boolean, u: number, v: number, angle: number, anchored: boolean, label: string, distance: number)
 ---@field Advance fun(self: CookingArrow, dt: number)
 function CookingArrow:Init(props)
     props = props or {}
     props.width = props.width or "100%"
     props.height = props.height or "100%"
     Widget.Init(self, props)
+    self.u_ = 0.5
+    self.v_ = 0.5
     self.angle_ = 0.0
+    self.anchored_ = false
     self.label_ = ""
     self.distance_ = 0.0
     self.shown_ = false
@@ -146,12 +154,18 @@ function CookingArrow:Init(props)
 end
 
 ---@param shown boolean
----@param angle number 0 = 屏幕上方（正前方），顺时针为正
+---@param u number 屏幕横向归一化坐标 0..1（目标点或边缘点）
+---@param v number 屏幕纵向归一化坐标 0..1
+---@param angle number 箭头旋转角（0 = 朝上，顺时针为正；画面内锚定时传 pi 朝下）
+---@param anchored boolean true = 画面内锚定在目标上方
 ---@param label string
 ---@param distance number
-function CookingArrow:SetArrow(shown, angle, label, distance)
+function CookingArrow:SetArrow(shown, u, v, angle, anchored, label, distance)
     self.shown_ = shown
+    self.u_ = u
+    self.v_ = v
     self.angle_ = angle
+    self.anchored_ = anchored
     self.label_ = label
     self.distance_ = distance
     self:SetVisible(shown)
@@ -163,6 +177,22 @@ function CookingArrow:Advance(dt)
 end
 
 ---@param nvg NVGContextWrapper
+---@param sx number
+---@param sy number
+---@param scale number
+local function DrawGuideArrowShape(nvg, sx, sy, scale)
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, sx, sy - 30 * scale)
+    nvgLineTo(nvg, sx + 20 * scale, sy + 2 * scale)
+    nvgLineTo(nvg, sx + 8 * scale, sy + 2 * scale)
+    nvgLineTo(nvg, sx + 8 * scale, sy + 24 * scale)
+    nvgLineTo(nvg, sx - 8 * scale, sy + 24 * scale)
+    nvgLineTo(nvg, sx - 8 * scale, sy + 2 * scale)
+    nvgLineTo(nvg, sx - 20 * scale, sy + 2 * scale)
+    nvgClosePath(nvg)
+end
+
+---@param nvg NVGContextWrapper
 function CookingArrow:Render(nvg)
     if not self.shown_ then
         return
@@ -171,69 +201,67 @@ function CookingArrow:Render(nvg)
     if l.w <= 0 or l.h <= 0 then
         return
     end
-    local cx = l.x + l.w * 0.5
-    local cy = l.y + l.h - 170
-    local r = 42
     local pulse = 0.5 + 0.5 * math.sin(self.pulse_ * 4.2)
+    local ax = l.x + self.u_ * l.w
+    local ay = l.y + self.v_ * l.h
+    local bob = 0.0
+    if self.anchored_ then
+        ay = ay - 92
+        bob = 4.0 * math.sin(self.pulse_ * 4.2)
+    end
+    ax = math.max(l.x + 64, math.min(l.x + l.w - 64, ax))
+    ay = math.max(l.y + 96, math.min(l.y + l.h - 90, ay))
 
-    -- 外圈呼吸光晕
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, r + 8 + pulse * 5)
-    nvgFillColor(nvg, nvgRGBA(255, 190, 90, math.floor(26 + 20 * pulse)))
-    nvgFill(nvg)
-    -- 圆形底盘
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, r)
-    nvgFillColor(nvg, nvgRGBA(24, 16, 11, 220))
-    nvgFill(nvg)
-    -- 琥珀描边
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, r)
-    nvgStrokeColor(nvg, nvgRGBA(246, 192, 90, 235))
-    nvgStrokeWidth(nvg, 2.5)
-    nvgStroke(nvg)
-
-    -- 指向箭头：绕圆心旋转到目标相对玩家视线的方位
-    local s = 1.0 + 0.06 * pulse
+    -- 箭头（暖光发光 + 深色描边 + 琥珀渐变填充）
+    local scale = 1.15 * (1.0 + 0.05 * pulse)
     nvgSave(nvg)
-    nvgTranslate(nvg, cx, cy)
+    nvgTranslate(nvg, ax, ay + bob)
     nvgRotate(nvg, self.angle_)
-    nvgBeginPath(nvg)
-    nvgMoveTo(nvg, 0, -25 * s)
-    nvgLineTo(nvg, 17 * s, 2 * s)
-    nvgLineTo(nvg, 7 * s, 2 * s)
-    nvgLineTo(nvg, 7 * s, 23 * s)
-    nvgLineTo(nvg, -7 * s, 23 * s)
-    nvgLineTo(nvg, -7 * s, 2 * s)
-    nvgLineTo(nvg, -17 * s, 2 * s)
-    nvgClosePath(nvg)
-    nvgFillColor(nvg, nvgRGBA(255, 214, 120, 255))
+    -- 外发光轮廓
+    DrawGuideArrowShape(nvg, 0, 0, scale * (1.22 + 0.06 * pulse))
+    nvgFillColor(nvg, nvgRGBA(255, 188, 84, math.floor(34 + 26 * pulse)))
     nvgFill(nvg)
-    nvgStrokeColor(nvg, nvgRGBA(120, 74, 22, 230))
-    nvgStrokeWidth(nvg, 1.5)
+    -- 深色描边打底
+    DrawGuideArrowShape(nvg, 0, 0, scale)
+    nvgStrokeColor(nvg, nvgRGBA(24, 14, 8, 235))
+    nvgStrokeWidth(nvg, 7)
+    nvgStroke(nvg)
+    -- 主体渐变
+    local grad = nvgLinearGradient(nvg, 0, -30 * scale, 0, 24 * scale,
+        nvgRGBA(255, 236, 170, 255), nvgRGBA(238, 154, 48, 255))
+    DrawGuideArrowShape(nvg, 0, 0, scale)
+    nvgFillPaint(nvg, grad)
+    nvgFill(nvg)
+    -- 内高光
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, 0, -25 * scale)
+    nvgLineTo(nvg, 8 * scale, -2 * scale)
+    nvgStrokeColor(nvg, nvgRGBA(255, 250, 226, 170))
+    nvgStrokeWidth(nvg, 2)
     nvgStroke(nvg)
     nvgRestore(nvg)
 
-    -- 目标名称 + 距离胶囊
+    -- 目标名称 + 距离胶囊（贴在箭头下方）
     nvgFontFace(nvg, "sans")
-    nvgFontSize(nvg, 16)
-    local text = string.format("%s %d m", self.label_, math.floor(self.distance_ + 0.5))
+    nvgFontSize(nvg, 15)
+    local text = string.format("%s · %d m", self.label_, math.floor(self.distance_ + 0.5))
     local _, bounds = nvgTextBounds(nvg, 0, 0, text, nil)
     local tw = bounds and (bounds[3] - bounds[1]) or 0
-    local pw, ph = tw + 26, 28
-    local px, py = cx - pw * 0.5, cy + r + 10
+    local pw, ph = tw + 24, 27
+    local px = math.max(l.x + 6, math.min(l.x + l.w - pw - 6, ax - pw * 0.5))
+    local py = math.min(l.y + l.h - ph - 6, ay + 44)
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, px, py, pw, ph, 14)
-    nvgFillColor(nvg, nvgRGBA(24, 16, 11, 205))
+    nvgRoundedRect(nvg, px, py, pw, ph, 13)
+    nvgFillColor(nvg, nvgRGBA(24, 16, 11, 215))
     nvgFill(nvg)
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, px, py, pw, ph, 14)
-    nvgStrokeColor(nvg, nvgRGBA(206, 162, 84, 160))
+    nvgRoundedRect(nvg, px, py, pw, ph, 13)
+    nvgStrokeColor(nvg, nvgRGBA(206, 162, 84, 170))
     nvgStrokeWidth(nvg, 1)
     nvgStroke(nvg)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     nvgFillColor(nvg, nvgRGBA(250, 238, 214, 255))
-    nvgText(nvg, cx, py + ph * 0.5, text, nil)
+    nvgText(nvg, px + pw * 0.5, py + ph * 0.5, text, nil)
 end
 
 -- ===== HUD 引用 =====
@@ -547,14 +575,17 @@ function CookingHUD.Toast(text, duration)
     toastTimer_ = duration or 1.6
 end
 
---- 屏幕方向箭头：显示/隐藏、相对方位角、目标名称、距离（米）
+--- 屏幕指引箭头：显示/隐藏、归一化屏幕位置、旋转角、是否画面内锚定、目标名称、距离（米）
 ---@param visible boolean
+---@param u number
+---@param v number
 ---@param angle number
+---@param anchored boolean
 ---@param label string
 ---@param distance number
-function CookingHUD.SetArrow(visible, angle, label, distance)
+function CookingHUD.SetArrow(visible, u, v, angle, anchored, label, distance)
     if guideArrow_ ~= nil then
-        guideArrow_:SetArrow(visible, angle, label, distance)
+        guideArrow_:SetArrow(visible, u, v, angle, anchored, label, distance)
     end
 end
 

@@ -1,0 +1,1703 @@
+-- 后厨做菜玩法：铁板炒饭（单流程）
+--   案板打蛋 x2 → 端到铁板下饭 → 看准绿区翻炒 x5 → 岛台装盘出餐
+-- 体验要点：
+--   · 走到操作台前相机自动聚焦到台面（Player.SetFocus）；
+--   · 地面发光圆环 + 目标上方的 3D 悬浮箭头标出下一步要站的位置；
+--   · 右下角琥珀色大按钮（触摸 / E / 空格）随步骤切换文字；
+--   · 打蛋、下铁板、翻炒、装盘有独立动态节点与动画，成品带热气。
+local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
+local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
+local CookingHUD = require("Game.CookingHUD")
+local Player = require("Game.Player")
+require "urhox-libs.UI.VirtualControls"
+
+local FriedRice = {}
+
+-- ===== 与 BarKitchen 对齐的几何常量 =====
+local FLOOR_Y = 0.57
+local CT = 1.47                     -- 操作台面高度
+local BOARD_TOP = 1.5175            -- 案板上表面
+local STOVE_Z = -9.64
+local WOK_BASE = Vector3(8.34, 1.525, STOVE_Z)
+local POT_BASE = Vector3(9.06, 1.525, STOVE_Z)
+local GRIDDLE_X = 9.95
+local GRIDDLE_Y = CT + 0.018
+local GRIDDLE_Z = STOVE_Z
+local GRIDDLE_BASE = Vector3(GRIDDLE_X, GRIDDLE_Y, GRIDDLE_Z)
+local BOWL_POS = Vector3(7.54, BOARD_TOP, -9.52)
+local RICE_BOWL_POS = Vector3(7.60, BOARD_TOP, -9.74)
+local SCALLION_DISH_POS = Vector3(7.30, BOARD_TOP, -9.58)
+local EGG_A_REST = Vector3(7.79, 1.530, -9.47)
+local EGG_B_REST = Vector3(7.81, 1.530, -9.57)
+local PASS_SPOTS = {
+    Vector3(9.05, CT, -6.82),
+    Vector3(9.90, CT, -6.57),
+}
+
+-- 操作台：站位判定 + 相机聚焦点 + 地面光圈站位 + 悬浮箭头路标位置
+local STATIONS = {
+    prep = {
+        x = 7.50, z = -9.50, zoneHalf = 0.50,
+        focus = Vector3(7.50, 1.56, -9.60),
+        stand = Vector3(7.50, FLOOR_Y + 0.015, -8.95),
+        way = Vector3(7.50, 2.72, -9.55),
+    },
+    griddle = {
+        x = 9.95, z = -9.55, zoneHalf = 0.46,
+        focus = Vector3(9.95, 1.58, -9.64),
+        stand = Vector3(9.95, FLOOR_Y + 0.015, -8.95),
+        way = Vector3(9.95, 2.72, -9.55),
+    },
+    pass = {
+        x = 9.30, z = -6.60, radius = 1.60,
+        focus = Vector3(9.30, 1.56, -6.75),
+        stand = Vector3(9.30, FLOOR_Y + 0.015, -5.72),
+        way = Vector3(9.30, 2.22, -6.25),
+    },
+}
+
+-- 厨房入口（空闲且不在后厨时，引导箭头指向这里）
+local KITCHEN_DOOR = {
+    x = 6.15, z = -8.30,
+    stand = Vector3(5.70, FLOOR_Y + 0.015, -8.30),
+    way = Vector3(5.42, 2.62, -8.30),
+    label = "厨房入口",
+}
+
+local STATION_LABELS = {
+    prep = "案板",
+    griddle = "铁板",
+    pass = "岛台",
+}
+
+-- 玩法数值
+local EGG_NEED = 2
+local STIR_NEED = 5
+local TARGET_SERVED = 5
+local ZONE_HALF = 0.17              -- 绿区半宽（节奏条 0..1）
+local GAUGE_SPEED = 0.85            -- 指针往返频率（次/秒）
+local EGG_TIME = 0.55
+local EGG_CRACK_T = 0.42
+local LOAD_TIME = 0.65
+local TOSS_TIME = 0.45
+local GRIDDLE_STEAM_RISE = 0.46
+
+-- ===== 状态 =====
+---@type Scene|nil
+local scene_
+---@type Node|nil
+local root_
+---@type table<string, Material>|nil
+local materials_
+---@type VirtualButton|nil
+local button_
+
+---@type "idle"|"friedRice"
+local recipe_ = "idle"
+local step_ = ""
+local eggDone_ = 0
+local stirDone_ = 0
+local perfect_ = 0
+local servedCount_ = 0
+local coins_ = 0
+local nextSpot_ = 1
+local gaugeT_ = 0.0
+local steamTime_ = 0.0
+local markerTime_ = 0.0
+local wasInKitchen_ = false
+local tutorialShown_ = false
+local lastPx_, lastPz_ = 0.0, 0.0
+local action_ = nil ---@type string|nil
+local actionLabel_ = nil ---@type string|nil
+local actionStation_ = nil ---@type table|nil
+
+-- 动画计时（-1 = 未进行）
+local eggT_ = -1.0
+local eggCracked_ = false
+local loadT_ = -1.0
+local tossT_ = -1.0
+
+-- ===== 动态节点 =====
+---@type Node|nil
+local eggLiquidNode_
+---@type Node|nil
+local griddleContent_
+---@type Node|nil
+local riceMoundNode_
+---@type Node|nil
+local oilNode_
+---@type Node[]
+local eggNodes_ = {}
+---@type Node[]
+local markers_ = {}
+---@type Node[]
+local waypoints_ = {}
+
+---@class FryPiece
+---@field node Node
+---@field base Vector3
+---@field angle number
+---@field phase number
+---@field kind string
+---@field startLocal Vector3
+---@field endLocal Vector3
+---@field delay number
+---@field scale number
+---@field baseRot Quaternion
+---@type FryPiece[]
+local pieces_ = {}
+
+---@type Model|nil
+local eggModel_
+---@type Model|nil
+local riceGrainModel_
+---@type Model|nil
+local eggBitModel_
+---@type Model|nil
+local scallionModel_
+---@type Model|nil
+local carrotModel_
+
+---@class SteamPuff
+---@field node Node
+---@field base Vector3
+---@field phase number
+---@field dx number
+---@field dz number
+---@field speed number
+---@field rise number
+---@field active boolean
+---@type SteamPuff[]
+local griddleSteam_ = {}
+
+---@class ServedDish
+---@field node Node
+---@field spot integer
+---@field puffs SteamPuff[]
+---@field pop number
+---@type ServedDish[]
+local served_ = {}
+
+-- ===== 音效 =====
+---@type Sound|nil
+local chopSound_
+---@type Sound|nil
+local stirSound_
+---@type SoundSource[]
+local chopSources_ = {}
+---@type SoundSource|nil
+local stirSource_
+local chopSourceIndex_ = 0
+
+-- ===== 通用工具 =====
+
+---@param v number
+---@param lo number
+---@param hi number
+---@return number
+local function Clamp(v, lo, hi)
+    if v < lo then
+        return lo
+    elseif v > hi then
+        return hi
+    end
+    return v
+end
+
+---@param a Vector3
+---@param b Vector3
+---@param t number
+---@return Vector3
+local function LerpVec(a, b, t)
+    return Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+end
+
+---@param parent Node
+---@param name string
+---@param pos? Vector3
+---@return Node
+local function NewNode(parent, name, pos)
+    local node = parent:CreateChild(name)
+    if pos ~= nil then
+        node.position = pos
+    end
+    return node
+end
+
+---@param node Node
+---@param model Model
+---@param material Material
+---@param castShadows? boolean
+---@return StaticModel
+local function AddModel(node, model, material, castShadows)
+    local sm = node:CreateComponent("StaticModel")
+    sm.model = model
+    sm.material = material
+    sm.castShadows = castShadows ~= false
+    return sm
+end
+
+---@param b PropBuilder
+---@param mat string
+---@param from Vector3
+---@param to Vector3
+---@param radius number
+---@param sides integer
+local function PropTube(b, mat, from, to, radius, sides)
+    local dir = to - from
+    local len = dir:Length()
+    if len < 1e-4 then
+        return
+    end
+    local mid = (from + to) * 0.5
+    local rot = Quaternion(Vector3.UP, dir / len)
+    b:Add(mat, CylinderGeometry(radius, radius, len, sides):ApplyQuaternion(rot)
+        :Translate(mid.x, mid.y, mid.z))
+end
+
+---@param px number
+---@param pz number
+---@param st table
+---@return boolean
+local function InStation(px, pz, st)
+    if st.zoneHalf ~= nil then
+        return math.abs(px - st.x) <= st.zoneHalf and pz >= -9.45 and pz <= -8.30
+    end
+    local dx, dz = px - st.x, pz - st.z
+    return dx * dx + dz * dz <= st.radius * st.radius
+end
+
+-- ===== 材质 =====
+
+---@param name string
+---@param color Color
+---@param roughness number
+---@param metallic? number
+---@param emissive? Color
+---@param transparent? boolean
+---@return Material
+local function AddSolid(name, color, roughness, metallic, emissive, transparent)
+    local m = Material:new()
+    m:SetTechnique(0, cache:GetResource("Technique", transparent
+        and "Techniques/PBR/PBRNoTextureAlpha.xml" or "Techniques/PBR/PBRNoTexture.xml"))
+    m:SetShaderParameter("MatDiffColor", Variant(color))
+    m:SetShaderParameter("MatSpecColor", Variant(Color(0.42, 0.42, 0.48, 1.0)))
+    m:SetShaderParameter("Metallic", Variant(metallic or 0.0))
+    m:SetShaderParameter("Roughness", Variant(roughness))
+    if emissive ~= nil then
+        m:SetShaderParameter("MatEmissiveColor", Variant(emissive))
+    end
+    materials_[name] = m
+    return m
+end
+
+---@param name string
+---@param texture Texture2D|nil
+---@param roughness number
+---@param specColor? Color
+---@param cullNone? boolean
+---@param diffColor? Color
+---@return Material
+local function AddTexturedMaterial(name, texture, roughness, specColor, cullNone, diffColor)
+    local m = Material:new()
+    m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRDiff.xml"))
+    if texture ~= nil then
+        m:SetTexture(TU_DIFFUSE, texture)
+    end
+    m:SetShaderParameter("MatDiffColor", Variant(diffColor or Color(1, 1, 1, 1)))
+    m:SetShaderParameter("MatSpecColor", Variant(specColor or Color(0.35, 0.35, 0.35, 1.0)))
+    m:SetShaderParameter("Metallic", Variant(0.0))
+    m:SetShaderParameter("Roughness", Variant(roughness))
+    if cullNone then
+        m.cullMode = CULL_NONE
+    end
+    materials_[name] = m
+    return m
+end
+
+-- ===== 程序化贴图 =====
+
+---@param image Image
+---@param size integer
+---@param cx number
+---@param cy number
+---@param ang number
+---@param hl number
+---@param hw number
+---@param col Color
+local function DrawGrain(image, size, cx, cy, ang, hl, hw, col)
+    local ca, sa = math.cos(ang), math.sin(ang)
+    local x0 = math.floor(cx - hl - 1)
+    local x1 = math.ceil(cx + hl + 1)
+    local y0 = math.floor(cy - hl - 1)
+    local y1 = math.ceil(cy + hl + 1)
+    for py = y0, y1 do
+        for px = x0, x1 do
+            if px >= 0 and px < size and py >= 0 and py < size then
+                local dx, dy = px - cx, py - cy
+                local u = dx * ca + dy * sa
+                local v = -dx * sa + dy * ca
+                if (u * u) / (hl * hl) + (v * v) / (hw * hw) <= 1.0 then
+                    image:SetPixel(px, py, col)
+                end
+            end
+        end
+    end
+end
+
+--- 生米粒贴图：颗粒分明的白米（案板生米碗用）
+---@return Texture2D
+local function BakeRiceTexture()
+    local size = 128
+    local image = Image.new()
+    image:SetSize(size, size, 4)
+    local bg = Color(0.74, 0.70, 0.60, 1.0)
+    for py = 0, size - 1 do
+        for px = 0, size - 1 do
+            image:SetPixel(px, py, bg)
+        end
+    end
+    local rng = 20261222
+    ---@return number
+    local function Rand()
+        rng = rng * 48271 % 2147483647
+        return rng / 2147483647
+    end
+    for _ = 1, 260 do
+        local cx = Rand() * size
+        local cy = Rand() * size
+        local ang = Rand() * math.pi
+        local hl = 4.5 + Rand() * 3.5
+        local hw = 1.3 + Rand() * 0.9
+        local t = 0.92 + Rand() * 0.08
+        DrawGrain(image, size, cx, cy, ang, hl, hw, Color(0.96 * t, 0.94 * t, 0.87 * t, 1.0))
+    end
+    local tex = Texture2D:new()
+    tex:SetSRGB(true)
+    tex:SetNumLevels(1)
+    tex:SetData(image, true)
+    return tex
+end
+
+--- 铁板炒饭贴图：金黄油亮米饭粒 + 蛋碎 + 葱花 + 胡萝卜丁
+---@return Texture2D
+local function BakeFriedRiceTexture()
+    local size = 256
+    local image = Image.new()
+    image:SetSize(size, size, 4)
+    for py = 0, size - 1 do
+        for px = 0, size - 1 do
+            local u, v = px / (size - 1), py / (size - 1)
+            local n = 0.5 + 0.25 * math.sin(u * 21.0 + math.sin(v * 13.0) * 2.0)
+                + 0.25 * math.cos(v * 17.0 - u * 7.0)
+            local r = 0.80 + 0.06 * (n - 0.5)
+            local g = 0.63 + 0.06 * (n - 0.5)
+            local b = 0.34 + 0.05 * (n - 0.5)
+            image:SetPixel(px, py, Color(Clamp(r, 0.0, 1.0), Clamp(g, 0.0, 1.0), Clamp(b, 0.0, 1.0), 1.0))
+        end
+    end
+    local rng = 20261224
+    ---@return number
+    local function Rand()
+        rng = rng * 48271 % 2147483647
+        return rng / 2147483647
+    end
+    -- 米饭粒
+    for _ = 1, 520 do
+        local cx = Rand() * size
+        local cy = Rand() * size
+        local ang = Rand() * math.pi
+        local hl = 3.6 + Rand() * 2.6
+        local hw = 1.3 + Rand() * 0.8
+        local t = 0.90 + Rand() * 0.10
+        DrawGrain(image, size, cx, cy, ang, hl, hw, Color(0.96 * t, 0.86 * t, 0.58 * t, 1.0))
+    end
+    -- 蛋碎（金黄小块）
+    for _ = 1, 80 do
+        local cx = 8 + Rand() * (size - 16)
+        local cy = 8 + Rand() * (size - 16)
+        local rad = 2.4 + Rand() * 2.6
+        local t = 0.92 + Rand() * 0.08
+        for py = math.floor(cy - rad), math.ceil(cy + rad) do
+            for px = math.floor(cx - rad), math.ceil(cx + rad) do
+                if px >= 0 and px < size and py >= 0 and py < size then
+                    local dx, dy = px - cx, py - cy
+                    if dx * dx + dy * dy <= rad * rad then
+                        image:SetPixel(px, py, Color(1.0 * t, 0.82 * t, 0.24 * t, 1.0))
+                    end
+                end
+            end
+        end
+    end
+    -- 葱花
+    for _ = 1, 42 do
+        local cx = 8 + Rand() * (size - 16)
+        local cy = 8 + Rand() * (size - 16)
+        local rad = 2.2 + Rand() * 2.0
+        local t = 0.85 + Rand() * 0.15
+        for py = math.floor(cy - rad), math.ceil(cy + rad) do
+            for px = math.floor(cx - rad), math.ceil(cx + rad) do
+                if px >= 0 and px < size and py >= 0 and py < size then
+                    local dx, dy = px - cx, py - cy
+                    local d = math.sqrt(dx * dx + dy * dy)
+                    if d <= rad and d >= rad * 0.42 then
+                        image:SetPixel(px, py, Color(0.20 * t, 0.52 * t, 0.18 * t, 1.0))
+                    end
+                end
+            end
+        end
+    end
+    -- 胡萝卜丁
+    for _ = 1, 36 do
+        local cx = math.floor(6 + Rand() * (size - 12))
+        local cy = math.floor(6 + Rand() * (size - 12))
+        local half = 2 + math.floor(Rand() * 2)
+        for py = cy - half, cy + half do
+            for px = cx - half, cx + half do
+                if px >= 0 and px < size and py >= 0 and py < size then
+                    image:SetPixel(px, py, Color(0.96, 0.48, 0.12, 1.0))
+                end
+            end
+        end
+    end
+    local tex = Texture2D:new()
+    tex:SetSRGB(true)
+    tex:SetNumLevels(1)
+    tex:SetData(image, true)
+    return tex
+end
+
+---@param parent Node
+---@param name string
+---@param builder fun(geo: CustomGeometry)
+---@return Model
+local function BuildCustomModel(parent, name, builder)
+    local proto = parent:CreateChild("Build_" .. name)
+    local geo = proto:CreateComponent("CustomGeometry")
+    geo:BeginGeometry(0, TRIANGLE_LIST)
+    builder(geo)
+    geo:Commit()
+    local model = Model:new()
+    geo:FillModel(model)
+    proto:Remove()
+    return model
+end
+
+--- 蛋形：上窄下宽、底部略平
+---@return Model
+local function BuildEggModel()
+    local g = SphereGeometry(1, 24, 18)
+    g:Deform(function(x, y, z)
+        local top = math.max(y, 0.0)
+        local taper = 1.0 - 0.14 * top
+        local yy = y * 1.28
+        if y < -0.82 then
+            yy = -0.82 * 1.28 + (y + 0.82) * 0.55 * 1.28
+        end
+        return x * taper, yy, z * taper
+    end)
+    g:ComputeVertexNormals(true)
+    return g:ToModel()
+end
+
+-- ===== 材质初始化 =====
+
+local function CreateCookingMaterials()
+    local riceTex = BakeRiceTexture()
+    local friedTex = BakeFriedRiceTexture()
+
+    AddTexturedMaterial("cookRiceRawTex", riceTex, 0.66)
+    AddTexturedMaterial("cookFriedRiceTex", friedTex, 0.40)
+    AddSolid("cookEggShell", Color(0.92, 0.87, 0.76, 1.0), 0.55)
+    AddSolid("cookEggLiquid", Color(0.98, 0.74, 0.10, 1.0), 0.12)
+    AddSolid("cookEggYolk", Color(0.99, 0.70, 0.10, 1.0), 0.26)
+    AddSolid("cookEggCooked", Color(0.97, 0.68, 0.10, 1.0), 0.48)
+    AddSolid("cookEggWhite", Color(0.98, 0.95, 0.86, 1.0), 0.35)
+    AddSolid("cookRiceGrain", Color(0.96, 0.93, 0.82, 1.0), 0.58)
+    AddSolid("cookCarrot", Color(0.94, 0.46, 0.10, 1.0), 0.45)
+    AddSolid("cookOil", Color(0.72, 0.48, 0.12, 0.55), 0.08, 0.0, nil, true)
+    AddSolid("cookSteam", Color(0.98, 0.96, 0.92, 0.11), 1.0, 0.0,
+        Color(0.05, 0.05, 0.05, 1.0), true)
+    AddSolid("cookMarker", Color(1.0, 0.72, 0.28, 1.0), 0.50, 0.0,
+        Color(1.7, 0.95, 0.28, 1.0))
+    AddSolid("cookGuideArrow", Color(1.0, 0.84, 0.36, 1.0), 0.42, 0.0,
+        Color(2.4, 1.35, 0.38, 1.0))
+    local porcelain = AddSolid("cookPorcelain", Color(0.90, 0.88, 0.82, 1.0), 0.32)
+    porcelain.cullMode = CULL_NONE
+    materials_["cookPotSteel"] = TextureBaker.CreateMaterial("steel_bare", {
+        color = Color(0.66, 0.69, 0.72, 1.0), roughnessScale = 1.0,
+        vertexColor = true, doubleSided = true,
+    })
+end
+
+-- 前向声明（下方定义，供案板/铁板构建复用）
+---@type fun(parent: Node, materialName: string, rx: number, rz: number, height: number, pos: Vector3, baseY: number): Node
+local BuildRiceMound
+---@type fun(parent: Node, name: string, base: Vector3, count: integer, spread: number, rise: number): SteamPuff[]
+local BuildSteam
+
+-- ===== 案板：蛋碗、两颗鸡蛋、生米碗、葱花小碟 =====
+
+local function BuildPrepBoard()
+    eggModel_ = BuildEggModel()
+    local dotModel = BoxGeometry(0.016, 0.006, 0.010):ToModel()
+
+    -- 蛋液碗（打蛋后出现蛋液）
+    local bowl = NewNode(root_, "CookEggBowl", BOWL_POS)
+    local bb = PropBuilder.new()
+    bb:Add("cookPorcelain", LatheGeometry({
+        Vector2(0.0, 0.006), Vector2(0.050, 0.006), Vector2(0.072, 0.034),
+        Vector2(0.085, 0.068), Vector2(0.090, 0.074), Vector2(0.083, 0.076),
+        Vector2(0.070, 0.040), Vector2(0.040, 0.018), Vector2(0.0, 0.018),
+    }, 22))
+    PropBuilder.Attach(bowl, bb:Build(), materials_)
+    eggLiquidNode_ = NewNode(bowl, "CookEggLiquid", Vector3(0, 0.030, 0))
+    AddModel(eggLiquidNode_, SphereGeometry(0.060, 16, 10):Scale(1.0, 0.18, 1.0):ToModel(),
+        materials_["cookEggWhite"], false)
+    local yolk = NewNode(eggLiquidNode_, "CookEggYolk", Vector3(0.008, 0.012, -0.004))
+    AddModel(yolk, SphereGeometry(0.024, 12, 8):Scale(1.0, 0.5, 1.0):ToModel(),
+        materials_["cookEggYolk"], false)
+    eggLiquidNode_:SetDeepEnabled(false)
+
+    -- 两颗鸡蛋
+    eggNodes_ = {}
+    for i, pos in ipairs({ EGG_A_REST, EGG_B_REST }) do
+        local node = NewNode(root_, "CookEgg" .. i, pos)
+        node.scale = Vector3(0.028, 0.028, 0.028)
+        AddModel(node, eggModel_, materials_["cookEggShell"])
+        eggNodes_[i] = node
+    end
+
+    -- 生米碗（装米饭，下铁板时从这里飞过去）
+    local riceBowl = NewNode(root_, "CookRiceBowl", RICE_BOWL_POS)
+    local rb = PropBuilder.new()
+    rb:Add("cookPorcelain", LatheGeometry({
+        Vector2(0.0, 0.006), Vector2(0.058, 0.006), Vector2(0.088, 0.040),
+        Vector2(0.108, 0.082), Vector2(0.114, 0.090), Vector2(0.104, 0.092),
+        Vector2(0.088, 0.048), Vector2(0.052, 0.020), Vector2(0.0, 0.020),
+    }, 24))
+    PropBuilder.Attach(riceBowl, rb:Build(), materials_)
+    BuildRiceMound(riceBowl, "cookRiceRawTex", 0.084, 0.084, 0.030, Vector3(0, 0.036, 0), 0.020)
+
+    -- 葱花小碟
+    local dish = NewNode(root_, "CookScallionDish", SCALLION_DISH_POS)
+    local db = PropBuilder.new()
+    db:Add("porcelainW", CylinderGeometry(0.058, 0.044, 0.024, 18):Translate(0, 0.012, 0))
+    PropBuilder.Attach(dish, db:Build(), materials_)
+    for i = 1, 7 do
+        local a = (i - 1) * 0.9
+        local rr = 0.018 + (i % 3) * 0.012
+        local dn = NewNode(dish, "DishScallion" .. i,
+            Vector3(math.cos(a) * rr, 0.028, math.sin(a) * rr))
+        dn.rotation = Quaternion(i * 47.0, Vector3.UP)
+        AddModel(dn, dotModel, materials_["ktScallion"], false)
+    end
+end
+
+-- ===== 铁板动态内容（油面 + 炒饭堆 + 配料粒） =====
+
+---@param parent Node
+---@param materialName string
+---@param rx number
+---@param rz number
+---@param height number
+---@param pos Vector3
+---@param baseY number
+---@return Node
+BuildRiceMound = function(parent, materialName, rx, rz, height, pos, baseY)
+    local node = parent:CreateChild("RiceMound")
+    node.position = pos
+    local geo = node:CreateComponent("CustomGeometry")
+    geo.castShadows = false
+    geo.material = materials_[materialName]
+    geo:BeginGeometry(0, TRIANGLE_LIST)
+    local rings = 4
+    local segs = 24
+    ---@param rr number
+    ---@param a number
+    ---@return Vector3
+    local function Point(rr, a)
+        local r = rr
+        local h = baseY + height * (1.0 - r * r)
+        return Vector3(rx * r * math.cos(a), h, rz * r * math.sin(a))
+    end
+    ---@param p Vector3
+    local function Vertex(p)
+        geo:DefineVertex(p)
+        geo:DefineNormal(Vector3(0, 1, 0))
+        geo:DefineTexCoord(Vector2(0.5 + p.x / (rx * 2.0), 0.5 + p.z / (rz * 2.0)))
+    end
+    for s = 0, segs - 1 do
+        local a0 = s / segs * math.pi * 2.0
+        local a1 = (s + 1) / segs * math.pi * 2.0
+        Vertex(Point(0.0, a0))
+        Vertex(Point(1.0 / rings, a0))
+        Vertex(Point(1.0 / rings, a1))
+        for k = 1, rings - 1 do
+            local r0 = k / rings
+            local r1 = (k + 1) / rings
+            Vertex(Point(r0, a0))
+            Vertex(Point(r1, a0))
+            Vertex(Point(r0, a1))
+            Vertex(Point(r0, a1))
+            Vertex(Point(r1, a0))
+            Vertex(Point(r1, a1))
+        end
+    end
+    geo:Commit()
+    return node
+end
+
+local function BuildGriddle()
+    griddleContent_ = NewNode(root_, "CookGriddleContent", GRIDDLE_BASE)
+    -- 油面
+    oilNode_ = NewNode(griddleContent_, "CookGriddleOil", Vector3(0, 0.003, 0))
+    AddModel(oilNode_, CylinderGeometry(0.30, 0.30, 0.004, 28):Scale(1.0, 1.0, 0.52):ToModel(),
+        materials_["cookOil"], false)
+
+    -- 炒饭堆（带汁贴图，微拱）
+    riceMoundNode_ = BuildRiceMound(griddleContent_, "cookFriedRiceTex",
+        0.30, 0.155, 0.050, Vector3(0, 0.006, 0), 0.010)
+
+    -- 可抛起的配料粒
+    riceGrainModel_ = SphereGeometry(0.013, 8, 6):Scale(1.6, 0.55, 0.85):ToModel()
+    eggBitModel_ = BoxGeometry(0.026, 0.014, 0.020):ToModel()
+    scallionModel_ = BoxGeometry(0.018, 0.008, 0.012):ToModel()
+    carrotModel_ = BoxGeometry(0.015, 0.012, 0.015):ToModel()
+    pieces_ = {}
+    local kinds = { "rice", "egg", "scallion", "carrot" }
+    local models = { riceGrainModel_, eggBitModel_, scallionModel_, carrotModel_ }
+    local mats = { "cookRiceGrain", "cookEggCooked", "ktScallion", "cookCarrot" }
+    for i = 1, 20 do
+        local idx = (i - 1) % 4 + 1
+        local kind = kinds[idx] or "rice"
+        local angle = i * 2.399
+        local rr = 0.30 + 0.55 * (((i * 37) % 10) / 9.0)
+        local x = math.cos(angle) * 0.25 * rr
+        local z = math.sin(angle) * 0.12 * rr
+        local base = Vector3(x, 0.026 + 0.028 * (1.0 - rr * rr), z)
+        local node = NewNode(griddleContent_, "CookGriddlePiece" .. i, base)
+        local baseRot = Quaternion(i * 43.0, Vector3.UP)
+        node.rotation = baseRot
+        AddModel(node, models[idx] or riceGrainModel_, materials_[mats[idx] or "cookRiceGrain"], false)
+        local startWorld = Vector3(
+            RICE_BOWL_POS.x + ((i % 3) - 1) * 0.035,
+            RICE_BOWL_POS.y + 0.12 + (i % 2) * 0.03,
+            RICE_BOWL_POS.z + ((i % 4) - 1.5) * 0.025)
+        local startLocal = Vector3(startWorld.x - GRIDDLE_BASE.x,
+            startWorld.y - GRIDDLE_BASE.y, startWorld.z - GRIDDLE_BASE.z)
+        pieces_[i] = {
+            node = node, base = base, angle = angle, phase = i * 0.7, kind = kind,
+            startLocal = startLocal, endLocal = base, delay = (i - 1) * 0.022,
+            scale = 1.0, baseRot = baseRot,
+        }
+    end
+    griddleContent_:SetDeepEnabled(false)
+    griddleSteam_ = BuildSteam(root_, "CookGriddleSteam",
+        Vector3(GRIDDLE_X, GRIDDLE_Y + 0.06, GRIDDLE_Z), 12, 0.18, GRIDDLE_STEAM_RISE)
+end
+
+-- ===== 静态炒锅 / 汤锅（后厨陈设，不参与当前流程） =====
+
+local function BuildStaticWok()
+    local node = NewNode(root_, "CookStaticWok", WOK_BASE)
+    local wb = PropBuilder.new()
+    wb:Add("ktIron", LatheGeometry({
+        Vector2(0.0, 0.0), Vector2(0.09, 0.006), Vector2(0.17, 0.028),
+        Vector2(0.235, 0.068), Vector2(0.265, 0.108),
+        Vector2(0.252, 0.112), Vector2(0.222, 0.080), Vector2(0.16, 0.044),
+        Vector2(0.085, 0.022), Vector2(0.0, 0.016),
+    }, 28))
+    PropTube(wb, "ktIron", Vector3(0, 0.035, 0.24), Vector3(0, 0.095, 0.48), 0.016, 10)
+    PropTube(wb, "bkWoodFurn", Vector3(0, 0.065, 0.34), Vector3(0, 0.105, 0.52), 0.023, 10)
+    PropBuilder.Attach(node, wb:Build(), materials_)
+end
+
+local function BuildStaticPot()
+    local node = NewNode(root_, "CookStaticPot", POT_BASE)
+    local pb = PropBuilder.new()
+    pb:Add("cookPotSteel", LatheGeometry({
+        Vector2(0.0, 0.015), Vector2(0.168, 0.015), Vector2(0.180, 0.030),
+        Vector2(0.195, 0.255), Vector2(0.200, 0.262), Vector2(0.190, 0.268),
+        Vector2(0.184, 0.255), Vector2(0.170, 0.045), Vector2(0.100, 0.032),
+        Vector2(0.0, 0.032),
+    }, 28))
+    for _, sx in ipairs({ -0.205, 0.205 }) do
+        pb:Add("ktDark", ChamferBoxGeometry(0.050, 0.032, 0.10, 0.008)
+            :Translate(sx, 0.205, 0))
+    end
+    -- 盖子闭合
+    pb:Add("cookPotSteel", CylinderGeometry(0.198, 0.204, 0.022, 24):Translate(0, 0.276, 0))
+    pb:Add("cookPotSteel", TorusGeometry(0.198, 0.008, 6, 24)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.287, 0))
+    pb:Add("ktDark", SphereGeometry(0.032, 12, 8):Translate(0, 0.311, 0))
+    PropBuilder.Attach(node, pb:Build(), materials_)
+end
+
+-- ===== 蒸汽 =====
+
+---@return SteamPuff[]
+BuildSteam = function(parent, name, base, count, spread, rise)
+    ---@type SteamPuff[]
+    local list = {}
+    local model = SphereGeometry(1.0, 8, 6):Scale(1.0, 1.25, 1.0):ToModel()
+    for i = 1, count do
+        local node = NewNode(parent, name .. i)
+        AddModel(node, model, materials_["cookSteam"], false)
+        node:SetDeepEnabled(false)
+        list[i] = {
+            node = node,
+            base = base,
+            phase = (i - 1) / count,
+            dx = math.cos((i - 1) * 2.399) * spread,
+            dz = math.sin((i - 1) * 2.399) * spread,
+            speed = 0.50 + (i % 3) * 0.10,
+            rise = rise,
+            active = false,
+        }
+    end
+    return list
+end
+
+---@param list SteamPuff[]
+---@param on boolean
+local function SetSteam(list, on)
+    for _, s in ipairs(list) do
+        if s.active ~= on then
+            s.active = on
+            s.node:SetDeepEnabled(on)
+        end
+    end
+end
+
+-- ===== 地面站位光圈 =====
+
+local function BuildMarkers()
+    local mb = PropBuilder.new()
+    mb:Add("cookMarker", TorusGeometry(0.36, 0.026, 8, 32)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)), { castShadows = false })
+    mb:Add("cookMarker", TorusGeometry(0.27, 0.010, 6, 28)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)), { castShadows = false })
+    local markerProp = mb:Build()
+    local node = NewNode(root_, "CookMarker1")
+    PropBuilder.Attach(node, markerProp, materials_)
+    node:SetDeepEnabled(false)
+    markers_[1] = node
+end
+
+-- ===== 悬浮箭头路标（悬在目标操作台 / 厨房入口上方，指向下方目标） =====
+
+local function BuildWaypoints()
+    local wb = PropBuilder.new()
+    -- 竖直箭杆 + 倒置锥形箭头（Cone 默认尖端朝 +Y，绕 X 转 180° 后朝下）
+    wb:Add("cookGuideArrow", CylinderGeometry(0.030, 0.030, 0.22, 12):Translate(0, 0.10, 0),
+        { castShadows = false })
+    wb:Add("cookGuideArrow", ConeGeometry(0.110, 0.21, 16)
+        :ApplyQuaternion(Quaternion(180.0, Vector3.RIGHT))
+        :Translate(0, -0.11, 0), { castShadows = false })
+    local prop = wb:Build()
+    local node = NewNode(root_, "CookWaypoint1")
+    PropBuilder.Attach(node, prop, materials_)
+    node:SetDeepEnabled(false)
+    waypoints_[1] = node
+end
+
+-- ===== 成品：铁板炒饭盘 =====
+
+---@param spot Vector3
+---@return Node, SteamPuff[]
+local function CreateFriedRicePlate(spot)
+    local node = NewNode(root_, "ServedFriedRice", spot)
+    local pb = PropBuilder.new()
+    pb:Add("porcelainW", CylinderGeometry(0.155, 0.110, 0.018, 28):Translate(0, 0.009, 0))
+    pb:Add("porcelainW", TorusGeometry(0.153, 0.008, 8, 28)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.018, 0))
+    PropBuilder.Attach(node, pb:Build(), materials_)
+    BuildRiceMound(node, "cookFriedRiceTex", 0.122, 0.122, 0.040, Vector3(0, 0.024, 0), 0.006)
+    -- 葱花点缀
+    local dotModel = BoxGeometry(0.020, 0.006, 0.010):ToModel()
+    for i, d in ipairs({ Vector3(-0.04, 0.062, 0.02), Vector3(0.03, 0.062, -0.03),
+        Vector3(0.05, 0.058, 0.04) }) do
+        local dn = NewNode(node, "PlateScallion" .. i, d)
+        AddModel(dn, dotModel, materials_["ktScallion"], false)
+    end
+    local puffs = BuildSteam(node, "PlateSteam", Vector3(0, 0.07, 0), 4, 0.035, 0.28)
+    SetSteam(puffs, true)
+    return node, puffs
+end
+
+-- ===== 音效 =====
+
+local function BuildAudio()
+    chopSound_ = cache:GetResource("Sound", "audio/sfx/chop_trotter.mp3")
+    stirSound_ = cache:GetResource("Sound", "audio/sfx/stir_fry_beef.mp3")
+    for i = 1, 3 do
+        local node = NewNode(root_, "CookChopAudio" .. i)
+        local src = node:CreateComponent("SoundSource")
+        if src ~= nil then
+            src.soundType = SOUND_EFFECT
+            chopSources_[i] = src
+        end
+    end
+    local sn = NewNode(root_, "CookStirAudio")
+    stirSource_ = sn:CreateComponent("SoundSource")
+    if stirSource_ ~= nil then
+        stirSource_.soundType = SOUND_EFFECT
+    end
+end
+
+---@param rate number
+---@param gain? number
+local function PlayChop(rate, gain)
+    if chopSound_ == nil or #chopSources_ == 0 then
+        return
+    end
+    chopSourceIndex_ = chopSourceIndex_ % #chopSources_ + 1
+    local src = chopSources_[chopSourceIndex_]
+    if src ~= nil then
+        src:Play(chopSound_, chopSound_:GetFrequency() * rate, gain or 0.85)
+    end
+end
+
+---@param rate number
+---@param gain? number
+local function PlayStir(rate, gain)
+    if stirSound_ == nil or stirSource_ == nil then
+        return
+    end
+    stirSource_:Play(stirSound_, stirSound_:GetFrequency() * rate, gain or 0.9)
+end
+
+-- ===== 步骤判定 =====
+
+local function Animating()
+    return eggT_ >= 0 or loadT_ >= 0 or tossT_ >= 0
+end
+
+---@param px number
+---@param pz number
+---@return string|nil action
+---@return string|nil label
+---@return table|nil station
+local function Evaluate(px, pz)
+    if Animating() then
+        return nil, nil, nil
+    end
+    if recipe_ == "idle" then
+        if InStation(px, pz, STATIONS.prep) then
+            return "startFriedRice", "开炒", STATIONS.prep
+        end
+        return nil, nil, nil
+    end
+    if step_ == "egg" then
+        if InStation(px, pz, STATIONS.prep) then
+            return "egg", "打蛋", STATIONS.prep
+        end
+    elseif step_ == "toGriddle" then
+        if InStation(px, pz, STATIONS.griddle) then
+            return "toGriddle", "下铁板", STATIONS.griddle
+        end
+    elseif step_ == "stir" then
+        if InStation(px, pz, STATIONS.griddle) then
+            return "stir", "翻炒", STATIONS.griddle
+        end
+    elseif step_ == "toPlate" then
+        if InStation(px, pz, STATIONS.pass) then
+            return "serveFriedRice", "出餐", STATIONS.pass
+        end
+    end
+    return nil, nil, nil
+end
+
+--- 当前步骤对应的操作台（用于相机聚焦、光圈和提示）
+---@return table|nil
+local function StepStation()
+    if recipe_ ~= "friedRice" then
+        return nil
+    end
+    if step_ == "egg" or step_ == "eggAnim" then
+        return STATIONS.prep
+    elseif step_ == "toGriddle" or step_ == "loading" or step_ == "stir" then
+        return STATIONS.griddle
+    elseif step_ == "toPlate" then
+        return STATIONS.pass
+    end
+    return nil
+end
+
+---@param px number
+---@param pz number
+---@return table|nil
+local function FocusStation(px, pz)
+    if recipe_ == "idle" then
+        if InStation(px, pz, STATIONS.prep) then
+            return STATIONS.prep
+        end
+        return nil
+    end
+    local st = StepStation()
+    if st ~= nil and InStation(px, pz, st) then
+        return st
+    end
+    return nil
+end
+
+---@return number
+local function GaugePointer()
+    local m = (gaugeT_ * GAUGE_SPEED) % 2.0
+    if m <= 1.0 then
+        return m
+    end
+    return 2.0 - m
+end
+
+---@param perfect integer
+---@param need integer
+---@return string rating, integer bonus
+local function RatingOf(perfect, need)
+    local ratio = perfect / need
+    if ratio >= 0.8 then
+        return "招牌", 10
+    end
+    if ratio >= 0.4 then
+        return "不错", 4
+    end
+    return "普通", 0
+end
+
+-- ===== 状态重置 =====
+
+local function ResetToIdle()
+    recipe_ = "idle"
+    step_ = ""
+    eggDone_ = 0
+    stirDone_ = 0
+    perfect_ = 0
+    gaugeT_ = 0.0
+    eggT_ = -1.0
+    loadT_ = -1.0
+    tossT_ = -1.0
+
+    if eggLiquidNode_ ~= nil then
+        eggLiquidNode_:SetDeepEnabled(false)
+    end
+    for i, node in ipairs(eggNodes_) do
+        node:SetDeepEnabled(true)
+        node.position = (i == 1) and EGG_A_REST or EGG_B_REST
+        node.rotation = Quaternion.IDENTITY
+        node.scale = Vector3(0.028, 0.028, 0.028)
+    end
+    if griddleContent_ ~= nil then
+        griddleContent_.position = GRIDDLE_BASE
+        griddleContent_.rotation = Quaternion.IDENTITY
+        griddleContent_:SetDeepEnabled(false)
+    end
+    if riceMoundNode_ ~= nil then
+        riceMoundNode_:SetDeepEnabled(false)
+    end
+    if oilNode_ ~= nil then
+        oilNode_:SetDeepEnabled(false)
+    end
+    for _, p in ipairs(pieces_) do
+        p.node:SetDeepEnabled(false)
+        p.node.position = p.base
+        p.node.rotation = p.baseRot
+        p.node.scale = Vector3(p.scale, p.scale, p.scale)
+    end
+    SetSteam(griddleSteam_, false)
+end
+
+-- ===== 各步骤操作 =====
+
+local function StartEgg()
+    step_ = "eggAnim"
+    eggT_ = 0.0
+    eggCracked_ = false
+end
+
+local function StartLoading()
+    step_ = "loading"
+    loadT_ = 0.0
+    if griddleContent_ ~= nil then
+        griddleContent_:SetDeepEnabled(true)
+    end
+    if riceMoundNode_ ~= nil then
+        riceMoundNode_:SetDeepEnabled(false)
+    end
+    if oilNode_ ~= nil then
+        oilNode_:SetDeepEnabled(false)
+    end
+    for _, p in ipairs(pieces_) do
+        p.node:SetDeepEnabled(true)
+        p.node.position = p.startLocal
+        p.node.rotation = p.baseRot
+        local sc0 = p.scale * 0.7
+        p.node.scale = Vector3(sc0, sc0, sc0)
+    end
+    PlayStir(1.0)
+end
+
+local function DoStir()
+    if step_ ~= "stir" then
+        return
+    end
+    local perfect = math.abs(GaugePointer() - 0.5) <= ZONE_HALF
+    stirDone_ = stirDone_ + 1
+    if perfect then
+        perfect_ = perfect_ + 1
+        CookingHUD.Toast("完美翻炒！", 0.7)
+        CookingHUD.FlashGauge(1.0)
+    else
+        CookingHUD.Toast("翻炒 +1", 0.5)
+    end
+    tossT_ = 0.0
+    PlayStir(0.94 + math.random() * 0.14)
+    if stirDone_ >= STIR_NEED then
+        step_ = "toPlate"
+        CookingHUD.Toast("铁板炒饭出锅！端到岛台装盘", 1.8)
+    end
+end
+
+local function ServeDish()
+    local spotIdx = nextSpot_
+    nextSpot_ = nextSpot_ % #PASS_SPOTS + 1
+    for i = #served_, 1, -1 do
+        if served_[i].spot == spotIdx then
+            served_[i].node:Remove()
+            table.remove(served_, i)
+        end
+    end
+    local spot = PASS_SPOTS[spotIdx]
+    if spot == nil then
+        return
+    end
+    local node, puffs = CreateFriedRicePlate(spot)
+    node.scale = Vector3(0.6, 0.6, 0.6)
+    served_[#served_ + 1] = { node = node, spot = spotIdx, puffs = puffs, pop = 0.0 }
+    local rating, bonus = RatingOf(perfect_, STIR_NEED)
+    local reward = 20 + bonus
+    servedCount_ = servedCount_ + 1
+    coins_ = coins_ + reward
+    CookingHUD.SetStats(servedCount_, TARGET_SERVED, coins_)
+    local msg = string.format("出餐：铁板炒饭（%s）+¥%d", rating, reward)
+    if servedCount_ == TARGET_SERVED then
+        msg = msg .. " · 今晚目标达成！"
+        CookingHUD.Toast(msg, 2.8)
+    else
+        CookingHUD.Toast(msg, 2.0)
+    end
+    ResetToIdle()
+end
+
+local function Press()
+    local act = Evaluate(lastPx_, lastPz_)
+    if act == nil then
+        return
+    end
+    if act == "startFriedRice" then
+        recipe_ = "friedRice"
+        step_ = "egg"
+        eggDone_ = 0
+        stirDone_ = 0
+        perfect_ = 0
+        CookingHUD.Toast("开始做 铁板炒饭", 1.2)
+    elseif act == "egg" then
+        StartEgg()
+    elseif act == "toGriddle" then
+        StartLoading()
+    elseif act == "stir" then
+        DoStir()
+    elseif act == "serveFriedRice" then
+        ServeDish()
+    end
+end
+
+-- ===== 每帧动画 =====
+
+---@param dt number
+local function UpdateEgg(dt)
+    if eggT_ < 0 then
+        return
+    end
+    eggT_ = eggT_ + dt
+    local t = eggT_
+    local eggNode = eggNodes_[eggDone_ + 1]
+    if eggNode == nil then
+        eggT_ = -1.0
+        return
+    end
+    local rest = (eggDone_ == 0) and EGG_A_REST or EGG_B_REST
+    local above = Vector3(BOWL_POS.x, BOARD_TOP + 0.21, BOWL_POS.z)
+    local drop = Vector3(BOWL_POS.x, BOARD_TOP + 0.085, BOWL_POS.z)
+    if t < 0.32 then
+        local k = t / 0.32
+        local pos = LerpVec(rest, above, k)
+        pos.y = pos.y + 0.10 * math.sin(math.pi * k)
+        eggNode.position = pos
+        eggNode.rotation = Quaternion(65.0 * k, Vector3.RIGHT)
+    elseif t < EGG_CRACK_T then
+        local k = (t - 0.32) / (EGG_CRACK_T - 0.32)
+        eggNode.position = LerpVec(above, drop, k)
+        eggNode.rotation = Quaternion(65.0 + 25.0 * k, Vector3.RIGHT)
+    else
+        eggNode.position = drop
+    end
+    if t >= EGG_CRACK_T and not eggCracked_ then
+        eggCracked_ = true
+        eggNode:SetDeepEnabled(false)
+        if eggLiquidNode_ ~= nil then
+            eggLiquidNode_:SetDeepEnabled(true)
+        end
+        PlayChop(1.25, 0.8)
+    end
+    if eggT_ >= EGG_TIME then
+        eggT_ = -1.0
+        eggDone_ = eggDone_ + 1
+        if eggDone_ >= EGG_NEED then
+            step_ = "toGriddle"
+            CookingHUD.Toast("鸡蛋打好，端去铁板下饭", 1.4)
+        else
+            step_ = "egg"
+            CookingHUD.Toast("再打一颗蛋", 0.9)
+        end
+    end
+end
+
+---@param dt number
+local function UpdateLoading(dt)
+    if loadT_ < 0 then
+        return
+    end
+    loadT_ = loadT_ + dt
+    for _, p in ipairs(pieces_) do
+        local k = Clamp((loadT_ - p.delay) / 0.38, 0.0, 1.0)
+        local s = p.startLocal
+        local e = p.endLocal
+        p.node.position = Vector3(
+            s.x + (e.x - s.x) * k,
+            s.y + (e.y - s.y) * k + 0.30 * math.sin(math.pi * k),
+            s.z + (e.z - s.z) * k)
+        local sc = p.scale * (0.7 + 0.3 * k)
+        p.node.scale = Vector3(sc, sc, sc)
+    end
+    if loadT_ >= LOAD_TIME then
+        loadT_ = -1.0
+        step_ = "stir"
+        stirDone_ = 0
+        perfect_ = 0
+        gaugeT_ = 0.0
+        if riceMoundNode_ ~= nil then
+            riceMoundNode_:SetDeepEnabled(true)
+        end
+        if oilNode_ ~= nil then
+            oilNode_:SetDeepEnabled(true)
+        end
+        for _, p in ipairs(pieces_) do
+            p.node.position = p.base
+            p.node.rotation = p.baseRot
+            p.node.scale = Vector3(p.scale, p.scale, p.scale)
+        end
+        SetSteam(griddleSteam_, true)
+        CookingHUD.Toast("米饭下铁板！看准绿区翻炒", 1.6)
+    end
+end
+
+---@param dt number
+local function UpdateToss(dt)
+    if tossT_ < 0 then
+        return
+    end
+    tossT_ = tossT_ + dt
+    local p = math.min(1.0, tossT_ / TOSS_TIME)
+    local bounce = math.sin(math.pi * p)
+    if griddleContent_ ~= nil then
+        griddleContent_.position = Vector3(GRIDDLE_BASE.x, GRIDDLE_BASE.y + 0.020 * bounce, GRIDDLE_BASE.z)
+        griddleContent_.rotation = Quaternion(2.5 * bounce, Vector3.RIGHT)
+    end
+    local spinA = 0.35 * p
+    local ca, sa = math.cos(spinA), math.sin(spinA)
+    for _, piece in ipairs(pieces_) do
+        local jump = math.sin(math.pi * p) * (0.055 + 0.035 * math.sin(piece.phase))
+        local bx = piece.base.x * ca - piece.base.z * sa
+        local bz = piece.base.x * sa + piece.base.z * ca
+        piece.node.position = Vector3(bx, piece.base.y + jump, bz)
+        piece.node.rotation = piece.baseRot * Quaternion(80.0 * p, Vector3.UP)
+    end
+    if tossT_ >= TOSS_TIME then
+        tossT_ = -1.0
+        if griddleContent_ ~= nil then
+            griddleContent_.position = GRIDDLE_BASE
+            griddleContent_.rotation = Quaternion.IDENTITY
+        end
+        for _, piece in ipairs(pieces_) do
+            piece.node.position = piece.base
+            piece.node.rotation = piece.baseRot
+        end
+    end
+end
+
+---@param list SteamPuff[]
+---@param t number
+local function UpdateSteamList(list, t)
+    for _, s in ipairs(list) do
+        if s.active then
+            local p = (t * s.speed + s.phase) % 1.0
+            local fade = math.sin(math.pi * p)
+            s.node.position = Vector3(
+                s.base.x + s.dx + 0.025 * math.sin(t * 2.0 + s.phase * 6.0),
+                s.base.y + p * s.rise,
+                s.base.z + s.dz + 0.025 * math.cos(t * 1.7 + s.phase * 5.0))
+            local sc = 0.018 + p * 0.050 * fade + 0.010 * fade
+            s.node.scale = Vector3(sc, sc * 1.2, sc)
+        end
+    end
+end
+
+---@param dt number
+local function UpdateServed(dt)
+    for _, d in ipairs(served_) do
+        if d.pop < 1.0 then
+            d.pop = math.min(1.0, d.pop + dt / 0.22)
+            local k = 1.0 - (1.0 - d.pop) * (1.0 - d.pop)
+            local sc = 0.6 + 0.4 * k
+            d.node.scale = Vector3(sc, sc, sc)
+        end
+        UpdateSteamList(d.puffs, steamTime_)
+    end
+end
+
+-- ===== HUD / 按钮 =====
+
+local function UpdateHud(inKitchen)
+    local visible = inKitchen or recipe_ ~= "idle"
+    CookingHUD.SetVisible(visible)
+    local stepText = "铁板炒饭"
+    local hint = "从左侧墙「厨房」门进入后厨"
+    if recipe_ == "idle" then
+        if not inKitchen then
+            hint = "从左侧墙「厨房」门进入后厨"
+        elseif action_ == "startFriedRice" then
+            hint = "按 E / 空格 或点右下按钮，开始做铁板炒饭"
+        else
+            hint = "走到案板前的光圈处开始做铁板炒饭"
+        end
+    elseif step_ == "egg" then
+        stepText = string.format("打蛋入碗 %d/%d", eggDone_, EGG_NEED)
+        hint = action_ ~= nil and "按 E / 空格 或点右下按钮打蛋" or "走到案板前的光圈处"
+    elseif step_ == "eggAnim" then
+        stepText = "打蛋入碗…"
+        hint = ""
+    elseif step_ == "toGriddle" then
+        stepText = "鸡蛋打好 · 去铁板下饭"
+        hint = action_ ~= nil and "按 E / 空格 或点右下按钮下铁板" or "走到铁板前的光圈处"
+    elseif step_ == "loading" then
+        stepText = "米饭下铁板…"
+        hint = ""
+    elseif step_ == "stir" then
+        stepText = string.format("翻炒 %d/%d", stirDone_, STIR_NEED)
+        hint = action_ ~= nil and "看准绿区按 E / 空格 或点右下按钮" or "走到铁板前的光圈处"
+    elseif step_ == "toPlate" then
+        stepText = "出锅！端到中央岛台装盘"
+        hint = action_ ~= nil and "按 E / 空格 或点右下按钮出餐" or "走到岛台前的光圈处"
+    end
+    CookingHUD.SetState("铁板炒饭", stepText, hint)
+    local showGauge = step_ == "stir"
+    if showGauge then
+        CookingHUD.SetGauge(true, GaugePointer(), ZONE_HALF,
+            string.format("完美火候 %d · 指针落在绿区时按下", perfect_))
+    else
+        CookingHUD.SetGauge(false, 0.0, ZONE_HALF, "")
+    end
+
+    -- 右侧常驻步骤指引
+    local guideTitle = "铁板炒饭"
+    ---@type { text: string, state: string }[]
+    local guideLines = {}
+    local footer = ""
+    if recipe_ == "idle" then
+        if not inKitchen then
+            guideLines = {
+                { text = "从左侧墙「厨房」门进入后厨", state = "info" },
+                { text = "案板打蛋 → 铁板下饭 → 翻炒 → 岛台装盘", state = "todo" },
+            }
+            footer = "跟着空中箭头走"
+        else
+            guideLines = {
+                { text = "到案板前开始：打蛋入碗", state = "current" },
+                { text = "铁板下饭 / 翻炒", state = "todo" },
+                { text = "岛台装盘出餐", state = "todo" },
+            }
+            footer = action_ ~= nil and "按 E / 点右下按钮开始" or "站进光圈后按 E / 点右下按钮"
+        end
+    else
+        local cur = 1
+        if step_ == "toGriddle" or step_ == "loading" then
+            cur = 2
+        elseif step_ == "stir" then
+            cur = 3
+        elseif step_ == "toPlate" then
+            cur = 4
+        end
+        local texts = {
+            string.format("案板打蛋 %d/%d", eggDone_, EGG_NEED),
+            "铁板下饭",
+            string.format("翻炒 %d/%d", stirDone_, STIR_NEED),
+            "岛台装盘出餐",
+        }
+        for i = 1, 4 do
+            local state = "todo"
+            if i < cur then
+                state = "done"
+            elseif i == cur then
+                state = "current"
+            end
+            guideLines[i] = { text = texts[i] or "", state = state }
+        end
+        footer = action_ ~= nil and "按 E / 空格 或点右下按钮" or "跟着光圈 / 箭头走"
+    end
+    CookingHUD.SetGuide(guideTitle, guideLines, footer)
+end
+
+--- 自定义琥珀色圆形动作按钮（替换 VirtualControls 默认描边圆）
+---@param btn VirtualButton
+local function StyleActionButton(btn)
+    btn.render = function(self, ctx)
+        if not self:isVisible() or not self._shouldShow then
+            return
+        end
+        local x, y = self:getCenter()
+        local r = self.radius * self.currentScale
+        local alpha = math.floor(255 * math.max(0.0, math.min(1.0, self.currentOpacity)))
+        local pressed = self.isModernPressed
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, x, y, r + 8)
+        nvgFillColor(ctx, nvgRGBA(255, 190, 90, math.floor(alpha * (pressed and 0.24 or 0.15))))
+        nvgFill(ctx)
+        local grad = nvgLinearGradient(ctx, x, y - r, x, y + r,
+            nvgRGBA(255, 216, 132, alpha),
+            nvgRGBA(222, 142, 44, alpha))
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, x, y, r)
+        nvgFillPaint(ctx, grad)
+        nvgFill(ctx)
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, x, y, r - 1.5)
+        nvgStrokeColor(ctx, nvgRGBA(74, 42, 14, 225))
+        nvgStrokeWidth(ctx, 3)
+        nvgStroke(ctx)
+        nvgBeginPath(ctx)
+        nvgArc(ctx, x, y, r - 9, -math.pi * 0.86, -math.pi * 0.22, NVG_CW)
+        nvgStrokeColor(ctx, nvgRGBA(255, 250, 226, 120))
+        nvgStrokeWidth(ctx, 3)
+        nvgStroke(ctx)
+        nvgFontFace(ctx, "vcfont")
+        local baseSize = r * 0.48
+        nvgFontSize(ctx, baseSize)
+        local _, bounds = nvgTextBounds(ctx, 0, 0, self.label, nil)
+        local textW = bounds and (bounds[3] - bounds[1]) or 0
+        if textW > r * 1.45 then
+            nvgFontSize(ctx, baseSize * (r * 1.45 / textW))
+        end
+        nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+        nvgFillColor(ctx, nvgRGBA(58, 32, 12, alpha))
+        nvgText(ctx, x, y - 1, self.label, nil)
+    end
+end
+
+-- ===== 引导目标与投影 =====
+
+--- 当前引导目标：目标路标世界坐标、名称、是否还需要屏幕指引
+---@param px number
+---@param pz number
+---@param inKitchen boolean
+---@return number|nil tx
+---@return number|nil ty
+---@return number|nil tz
+---@return string label
+---@return boolean wantArrow
+local function GuideTarget(px, pz, inKitchen)
+    if recipe_ == "friedRice" then
+        local st = StepStation()
+        if st == nil then
+            return nil, nil, nil, "", false
+        end
+        local label = "操作台"
+        if st == STATIONS.prep then
+            label = STATION_LABELS.prep
+        elseif st == STATIONS.griddle then
+            label = STATION_LABELS.griddle
+        elseif st == STATIONS.pass then
+            label = STATION_LABELS.pass
+        end
+        return st.way.x, st.way.y, st.way.z, label, not InStation(px, pz, st)
+    elseif inKitchen then
+        local st = STATIONS.prep
+        return st.way.x, st.way.y, st.way.z, STATION_LABELS.prep, not InStation(px, pz, st)
+    end
+    return KITCHEN_DOOR.way.x, KITCHEN_DOOR.way.y, KITCHEN_DOOR.way.z, KITCHEN_DOOR.label, true
+end
+
+--- 把世界目标点投影到屏幕；画面内返回锚定坐标，画面外返回屏幕边缘方向点
+---@param tx number
+---@param ty number
+---@param tz number
+---@param px number
+---@param pz number
+---@return number u 0..1
+---@return number v 0..1
+---@return number angle 箭头旋转角
+---@return boolean anchored 是否画面内锚定
+local function ProjectGuideArrow(tx, ty, tz, px, pz)
+    local eye = Player.GetCameraPosition()
+    local yaw = Player.GetYaw()
+    local pitch = Player.GetPitch()
+    local cp = math.cos(pitch)
+    local fx, fy, fz = -math.sin(yaw) * cp, math.sin(pitch), -math.cos(yaw) * cp
+    local rx, ry, rz = -math.cos(yaw), 0.0, math.sin(yaw)
+    local ux, uy, uz = math.sin(pitch) * math.sin(yaw), cp, math.cos(yaw) * math.sin(pitch)
+    local dx, dy, dz = tx - eye.x, ty - eye.y, tz - eye.z
+    local zc = dx * fx + dy * fy + dz * fz
+    local xc = dx * rx + dy * ry + dz * rz
+    local yc = dx * ux + dy * uy + dz * uz
+    local w = graphics:GetWidth()
+    local h = graphics:GetHeight()
+    local aspect = (h > 0) and (w / h) or (16.0 / 9.0)
+    local tanV = math.tan(math.rad(45.0 * 0.5))
+    local tanH = tanV * aspect
+    if zc > 0.12 then
+        local ndcX = xc / (zc * tanH)
+        local ndcY = yc / (zc * tanV)
+        if math.abs(ndcX) <= 0.88 and math.abs(ndcY) <= 0.84 then
+            return 0.5 + ndcX * 0.5, 0.5 - ndcY * 0.5, math.pi, true
+        end
+    end
+    -- 画面外：按相对视线方位放到屏幕边缘
+    local hdx, hdz = tx - px, tz - pz
+    local hfx, hfz = -math.sin(yaw), -math.cos(yaw)
+    local hrx, hrz = -math.cos(yaw), math.sin(yaw)
+    local fwdComp = hdx * hfx + hdz * hfz
+    local rightComp = hdx * hrx + hdz * hrz
+    local angle = math.atan2(rightComp, fwdComp)
+    local dirX = math.sin(angle)
+    local dirY = -math.cos(angle)
+    local marginX, marginY = 0.09, 0.14
+    local txEdge, tyEdge = math.huge, math.huge
+    if dirX > 1e-4 then
+        txEdge = (1.0 - marginX - 0.5) / dirX
+    elseif dirX < -1e-4 then
+        txEdge = (marginX - 0.5) / dirX
+    end
+    if dirY > 1e-4 then
+        tyEdge = (1.0 - marginY - 0.5) / dirY
+    elseif dirY < -1e-4 then
+        tyEdge = (marginY - 0.5) / dirY
+    end
+    local tEdge = math.min(txEdge, tyEdge)
+    if tEdge == math.huge then
+        tEdge = 0.35
+    end
+    return 0.5 + dirX * tEdge, 0.5 + dirY * tEdge, angle, false
+end
+
+--- 地面站位光圈 + 悬浮 3D 箭头 + 屏幕指引箭头
+---@param inKitchen boolean
+---@param px number
+---@param pz number
+---@param dt number
+local function UpdateMarkers(inKitchen, px, pz, dt)
+    markerTime_ = markerTime_ + dt
+    local target = nil ---@type Vector3|nil
+    local way = nil ---@type Vector3|nil
+    local active = action_ ~= nil
+    if recipe_ == "friedRice" then
+        local st = StepStation()
+        if st ~= nil then
+            target = st.stand
+            way = st.way
+        end
+    elseif inKitchen then
+        target = STATIONS.prep.stand
+        way = STATIONS.prep.way
+    else
+        target = KITCHEN_DOOR.stand
+        way = KITCHEN_DOOR.way
+    end
+
+    -- 地面光圈
+    for i, node in ipairs(markers_) do
+        if target ~= nil then
+            node:SetDeepEnabled(true)
+            local pulse = active and 0.08 or 0.04
+            local speed = active and 6.0 or 3.0
+            local sc = 1.0 + pulse * math.sin(markerTime_ * speed + i * 1.3)
+            node:SetScale(sc)
+            node.position = Vector3(target.x, target.y + 0.004 * math.sin(markerTime_ * speed + i), target.z)
+        else
+            node:SetDeepEnabled(false)
+        end
+    end
+
+    -- 悬浮 3D 箭头路标
+    for i, node in ipairs(waypoints_) do
+        if way ~= nil then
+            node:SetDeepEnabled(true)
+            local bob = 0.07 * math.sin(markerTime_ * 3.2 + i * 1.7)
+            node.position = Vector3(way.x, way.y + bob, way.z)
+            local sc = 1.25 * (1.0 + 0.10 * math.sin(markerTime_ * 5.0 + i))
+            node:SetScale(sc)
+        else
+            node:SetDeepEnabled(false)
+        end
+    end
+
+    -- 屏幕指引箭头（画面内锚定在目标上方 / 画面外贴边指方向）
+    local tx, ty, tz, label, wantArrow = GuideTarget(px, pz, inKitchen)
+    local shown = false
+    if wantArrow and tx ~= nil and ty ~= nil and tz ~= nil then
+        local dx, dz = tx - px, tz - pz
+        local dist = math.sqrt(dx * dx + dz * dz)
+        if dist >= 0.25 then
+            local u, v, angle, anchored = ProjectGuideArrow(tx, ty, tz, px, pz)
+            CookingHUD.SetArrow(true, u, v, angle, anchored, label, dist)
+            shown = true
+        end
+    end
+    if not shown then
+        CookingHUD.SetArrow(false, 0.5, 0.5, 0.0, false, "", 0.0)
+    end
+end
+
+-- ===== 对外接口 =====
+
+---@param dt number
+---@param px number 玩家 X
+---@param pz number 玩家 Z
+function FriedRice.Update(dt, px, pz)
+    lastPx_, lastPz_ = px, pz
+    if root_ == nil then
+        return
+    end
+    UpdateEgg(dt)
+    UpdateLoading(dt)
+    UpdateToss(dt)
+    steamTime_ = steamTime_ + dt
+    UpdateSteamList(griddleSteam_, steamTime_)
+    UpdateServed(dt)
+
+    -- 节奏条指针：站在铁板前才推进
+    if step_ == "stir" and InStation(px, pz, STATIONS.griddle) then
+        gaugeT_ = gaugeT_ + dt
+    end
+    -- 蒸汽：翻炒/出锅阶段持续
+    if recipe_ ~= "friedRice" then
+        SetSteam(griddleSteam_, false)
+    elseif step_ == "toPlate" and griddleContent_ ~= nil then
+        -- 出锅后铁板余温继续冒一点热气
+        SetSteam(griddleSteam_, true)
+    end
+
+    local act, label, station = Evaluate(px, pz)
+    action_ = act
+    actionLabel_ = label
+    actionStation_ = station
+    if button_ ~= nil then
+        if act ~= nil then
+            button_.label = label or "操作"
+            button_:setEnabled(true)
+            button_:setVisible(true)
+        else
+            button_:setEnabled(false)
+            button_:setVisible(false)
+        end
+    end
+
+    local focusSt = FocusStation(px, pz)
+    if focusSt ~= nil then
+        Player.SetFocus(focusSt.focus)
+    else
+        Player.SetFocus(nil)
+    end
+
+    local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
+    if inKitchen and not wasInKitchen_ and not tutorialShown_ then
+        tutorialShown_ = true
+        CookingHUD.Toast("站进光圈 → 按 E / 点右下按钮 → 跟着空中箭头做铁板炒饭", 3.4)
+    end
+    wasInKitchen_ = inKitchen
+    UpdateMarkers(inKitchen, px, pz, dt)
+    UpdateHud(inKitchen)
+    CookingHUD.Update(dt)
+end
+
+--- 供输入层/自动化测试触发的统一动作入口（与右下角按钮等价）
+FriedRice.Press = Press
+
+---@return { recipe: string, step: string, egg: integer, stir: integer, perfect: integer, served: integer, coins: integer }
+function FriedRice.GetState()
+    return {
+        recipe = recipe_,
+        step = step_,
+        egg = eggDone_,
+        stir = stirDone_,
+        perfect = perfect_,
+        served = servedCount_,
+        coins = coins_,
+    }
+end
+
+---@param scene Scene
+---@param materials table<string, Material>
+function FriedRice.Build(scene, materials)
+    scene_ = scene
+    materials_ = materials
+    pieces_ = {}
+    eggNodes_ = {}
+    markers_ = {}
+    waypoints_ = {}
+    served_ = {}
+    chopSources_ = {}
+    griddleSteam_ = {}
+    nextSpot_ = 1
+    servedCount_ = 0
+    coins_ = 0
+    markerTime_ = 0.0
+    steamTime_ = 0.0
+    wasInKitchen_ = false
+    tutorialShown_ = false
+
+    root_ = scene_:CreateChild("FriedRiceDynamics")
+    CreateCookingMaterials()
+    BuildPrepBoard()
+    BuildStaticWok()
+    BuildStaticPot()
+    BuildGriddle()
+    BuildMarkers()
+    BuildWaypoints()
+    BuildAudio()
+    CookingHUD.Init()
+    CookingHUD.SetStats(0, TARGET_SERVED, 0)
+    ResetToIdle()
+
+    button_ = VirtualControls.CreateButton({
+        position = Vector2(-235, -240),
+        alignment = { HA_RIGHT, VA_BOTTOM },
+        radius = 104,
+        label = "操作",
+        keyBinding = { key = KEY_E, label = "E" },
+        keyBindings = { "SPACE" },
+        alwaysShow = true,
+        visible = false,
+        enabled = false,
+        color = { 255, 200, 104 },
+        pressedColor = { 255, 240, 190 },
+        opacity = 0.92,
+        activeOpacity = 1.0,
+        on_press = function()
+            Press()
+        end,
+    })
+    StyleActionButton(button_)
+    print("[FriedRice] 后厨玩法已就绪：铁板炒饭（案板打蛋→铁板下饭→翻炒→岛台装盘）")
+end
+
+return FriedRice

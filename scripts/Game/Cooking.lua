@@ -2366,12 +2366,13 @@ local function UpdateMarkers(inKitchen, px, pz, dt)
             local fwdComp = dx * fx + dz * fz
             local rightComp = dx * rx + dz * rz
             local angle = math.atan2(rightComp, fwdComp)
-            CookingHUD.SetArrow(true, angle, label, dist)
+            CookingHUD.SetArrow(true, 0.5 + 0.38 * math.sin(angle),
+                0.5 - 0.38 * math.cos(angle), angle, false, label, dist)
             shown = true
         end
     end
     if not shown then
-        CookingHUD.SetArrow(false, 0.0, "", 0.0)
+        CookingHUD.SetArrow(false, 0.5, 0.5, 0.0, false, "", 0.0)
     end
 end
 

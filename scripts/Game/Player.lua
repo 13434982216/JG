@@ -390,4 +390,19 @@ function Player.GetYaw()
     return camYaw_
 end
 
+--- 当前视线俯仰角（弧度，正 = 抬头）
+---@return number
+function Player.GetPitch()
+    return camPitch_
+end
+
+--- 第一人称相机世界位置（眼睛位置），供 HUD 世界坐标投影使用
+---@return Vector3
+function Player.GetCameraPosition()
+    if cameraNode_ == nil then
+        return Vector3(playerX_, feetY_ + EYE_HEIGHT, playerZ_)
+    end
+    return cameraNode_.position
+end
+
 return Player

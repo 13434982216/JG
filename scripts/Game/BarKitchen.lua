@@ -398,18 +398,11 @@ local function BuildKitchenInterior(b)
         Box(b, "ktSteel", bx, 1.26, -9.306, 0.010, 0.032, 0.008)
     end
 
-    -- 左灶眼炒锅与右灶眼汤锅改为可交互的动态节点，由 Game/Cooking.lua 在相同位置创建
-    -- （颠锅、揭盖、加米加水、蒸汽动画都需要独立节点）。
+    -- 左灶眼炒锅与右灶眼汤锅为后厨陈设，由 Game/FriedRice.lua 创建
+    -- （铁板烤盘上的炒饭、蛋液、葱花等动态做菜道具也由 FriedRice.lua 创建）。
 
-    -- 铁板烤盘（x 9.55..10.35）+ 4 根烤串
+    -- 铁板烤盘（x 9.55..10.35），台面留给铁板炒饭玩法
     Box(b, "ktDark", 9.95, CT + 0.008, STOVE_Z, 0.80, 0.016, 0.50)
-    for i = 0, 3 do
-        local sz = STOVE_Z - 0.15 + i * 0.10
-        Box(b, "bkWoodLight", 9.95, CT + 0.022, sz, 0.40, 0.008, 0.012)
-        for k = -1, 1 do
-            CBox(b, "foodMeat", 9.95 + k * 0.11, CT + 0.035, sz, 0.065, 0.032, 0.045, 0.006)
-        end
-    end
 
     -- 双槽水槽（x 10.61..11.49）+ 弯管水龙头
     local SINK_X = 11.05
@@ -427,7 +420,7 @@ local function BuildKitchenInterior(b)
     }, 16, 0.018, 10, false))
     Box(b, "ktDark", SINK_X + 0.10, CT + 0.03, -9.88, 0.10, 0.025, 0.025)
 
-    -- 左段台面：案板（案板上的番茄、鸡蛋、菜刀是动态做菜道具，由 Game/Cooking.lua 创建）
+    -- 左段台面：案板（案板上的蛋碗、鸡蛋、生米碗、葱花小碟是动态做菜道具，由 Game/FriedRice.lua 创建）
     CBox(b, "bkWoodLight", 7.50, CT + 0.025, -9.58, 0.66, 0.045, 0.44, 0.01)
 
     -- 左段墙面：不锈钢置物架 + 调料瓶罐 + 挂杆厨具

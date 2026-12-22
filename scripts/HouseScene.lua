@@ -12,7 +12,7 @@ local ExteriorDecals = require("Game.Decals")
 local AutoDoor = require("Game.AutoDoor")
 local Fireworks = require("Game.Fireworks")
 local BarKitchen = require("Game.BarKitchen")
-local Cooking = require("Game.Cooking")
+local Cooking = require("Game.FriedRice")
 
 ---@type Scene
 local scene_
@@ -1265,7 +1265,7 @@ function HouseScene.Start()
     SubscribeToEvent("Update", HandleUpdate)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、8 吧凳、"
         .. "吧台离墙留 1.5 m 玩家操作通道（内侧矮台阶放空烧烤架）、后部水池工作台、墙上酒柜；"
-        .. "左侧墙酒柜旁开厨房门洞，外接后厨附楼；后厨可做番茄炒蛋与砂锅粥（靠近操作台按 E/空格 或点右下按钮）。"
+        .. "左侧墙酒柜旁开厨房门洞，外接后厨附楼；后厨可做铁板炒饭（案板打蛋→铁板下饭→翻炒→岛台装盘，靠近操作台按 E/空格 或点右下按钮）。"
         .. "玩家移动：手机虚拟摇杆 / 桌面 WASD。")
 end
 
