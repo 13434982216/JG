@@ -440,7 +440,9 @@ end
 local function BuildPot()
     potNode_ = NewNode(root_, "CookPot", POT_BASE)
     local pb = PropBuilder.new()
-    pb:Add("ktSteel", CylinderGeometry(0.195, 0.18, 0.26, 24):Translate(0, 0.13, 0))
+    -- 锅身用开口圆筒，锅内的米层/粥面才看得见
+    pb:Add("ktSteel", CylinderGeometry(0.195, 0.18, 0.26, 24, 1, true):Translate(0, 0.13, 0))
+    pb:Add("ktDark", CylinderGeometry(0.172, 0.172, 0.02, 24):Translate(0, 0.02, 0))
     pb:Add("ktSteel", TorusGeometry(0.195, 0.012, 8, 24)
         :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.26, 0))
     for _, sx in ipairs({ -0.205, 0.205 }) do
@@ -610,7 +612,7 @@ end
 
 ---@return boolean
 local function Animating()
-    return chopT_ >= 0 or eggT_ >= 0 or loadT_ >= 0 or tossT_ >= 0 or lidT_ >= 0
+    return chopT_ >= 0 or eggT_ >= 0 or loadT_ >= 0 or tossT_ >= 0 or lidT_ >= 0 or wobbleT_ >= 0
 end
 
 ---@param px number
@@ -933,6 +935,24 @@ local function UpdateChop(dt)
     local t = chopT_
     local target = chopTarget_
     local rest = KNIFE_REST
+    -- 命中判定：越过落刀时刻即触发（低帧率下跨过整个区间也不会漏判）
+    if t >= 0.16 and not chopImpact_ then
+        chopImpact_ = true
+        local idx = chopDone_ + 1
+        local tom = tomatoes_[idx]
+        if tom ~= nil then
+            tom.node:SetEnabled(false)
+            tom.chopped = true
+            for _, sl in ipairs(tom.slices) do
+                sl:SetEnabled(true)
+            end
+        end
+        chopDone_ = chopDone_ + 1
+        if chopDone_ >= TOMATO_NEED then
+            step_ = "egg"
+            CookingHUD.Toast("番茄切好了，接着打蛋", 1.2)
+        end
+    end
     if t < 0.10 then
         local k = t / 0.10
         knifeNode_.position = Vector3(
@@ -944,23 +964,6 @@ local function UpdateChop(dt)
         local k = (t - 0.10) / 0.10
         knifeNode_.position = Vector3(target.x, 1.70 - (1.70 - 1.545) * k, target.z)
         knifeNode_.rotation = Quaternion.IDENTITY
-        if k >= 0.6 and not chopImpact_ then
-            chopImpact_ = true
-            local idx = chopDone_ + 1
-            local tom = tomatoes_[idx]
-            if tom ~= nil then
-                tom.node:SetEnabled(false)
-                tom.chopped = true
-                for _, sl in ipairs(tom.slices) do
-                    sl:SetEnabled(true)
-                end
-            end
-            chopDone_ = chopDone_ + 1
-            if chopDone_ >= TOMATO_NEED then
-                step_ = "egg"
-                CookingHUD.Toast("番茄切好了，接着打蛋", 1.2)
-            end
-        end
     else
         local k = math.min(1.0, (t - 0.20) / (CHOP_TIME - 0.20))
         knifeNode_.position = Vector3(
@@ -968,11 +971,11 @@ local function UpdateChop(dt)
             1.545 + (rest.y - 1.545) * k,
             target.z + (rest.z - target.z) * k)
         knifeNode_.rotation = Quaternion(12.0 * k, Vector3.UP)
-        if t >= CHOP_TIME then
-            chopT_ = -1.0
-            knifeNode_.position = rest
-            knifeNode_.rotation = KNIFE_REST_ROT
-        end
+    end
+    if t >= CHOP_TIME then
+        chopT_ = -1.0
+        knifeNode_.position = rest
+        knifeNode_.rotation = KNIFE_REST_ROT
     end
 end
 
@@ -1097,6 +1100,9 @@ local function UpdateLid(dt)
             perfect_ = 0
             gaugeT_ = 0.0
             SetSteam(potSteam_, true)
+            -- 熬粥时锅盖半掩（前沿抬起），露出粥面与葱花
+            lidNode_.position = Vector3(0, 0.30, 0)
+            lidNode_.rotation = Quaternion(-24.0, Vector3.RIGHT)
             CookingHUD.Toast("水开了！看准绿区搅拌熬粥", 1.6)
         end
     end
@@ -1257,6 +1263,22 @@ function Cooking.Update(dt, px, pz)
     end
     UpdateHud()
     CookingHUD.Update(dt)
+end
+
+-- 供输入层/自动化测试触发的统一动作入口（与右下角按钮等价）
+Cooking.Press = Press
+
+---@return { recipe: string, step: string, chop: integer, stir: integer, perfect: integer, served: integer, coins: integer }
+function Cooking.GetState()
+    return {
+        recipe = recipe_,
+        step = step_,
+        chop = chopDone_,
+        stir = stirDone_,
+        perfect = perfect_,
+        served = servedCount_,
+        coins = coins_,
+    }
 end
 
 ---@param scene Scene
