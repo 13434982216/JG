@@ -146,9 +146,31 @@ local coinsLabel_
 local toastPanel_
 ---@type Label|nil
 local toastLabel_
+---@type Panel|nil
+local guidePanel_
+---@type Label|nil
+local guideTitle_
+---@type Label|nil
+local guideFooter_
+---@type Label[]
+local guideRows_ = {}
+local GUIDE_ROW_COUNT = 5
 local toastTimer_ = 0.0
 local gaugeFlash_ = 0.0
 local built_ = false
+
+local GUIDE_COLORS = {
+    done = { 146, 204, 134, 255 },
+    current = { 255, 228, 160, 255 },
+    todo = { 158, 144, 122, 255 },
+    info = { 236, 222, 196, 255 },
+}
+local GUIDE_PREFIX = {
+    done = "✓ ",
+    current = "▶ ",
+    todo = "○ ",
+    info = "· ",
+}
 
 function CookingHUD.Init()
     if built_ then
@@ -230,6 +252,37 @@ function CookingHUD.Init()
         },
     }
 
+    -- 右侧操作指引面板：列出当前菜品的全部步骤，高亮当前步骤
+    guideTitle_ = UI.Label {
+        text = "后厨做菜", fontSize = 14, fontWeight = "bold",
+        fontColor = ACCENT, pointerEvents = "none",
+    }
+    local guideChildren = { guideTitle_ }
+    for i = 1, GUIDE_ROW_COUNT do
+        local row = UI.Label {
+            text = "", fontSize = 13, fontColor = TEXT_MAIN,
+            pointerEvents = "none", marginTop = 3, visible = false,
+            whiteSpace = "normal",
+        }
+        guideRows_[i] = row
+        guideChildren[#guideChildren + 1] = row
+    end
+    guideFooter_ = UI.Label {
+        text = "", fontSize = 12, fontColor = TEXT_HINT,
+        pointerEvents = "none", marginTop = 5, visible = false,
+        whiteSpace = "normal",
+    }
+    guideChildren[#guideChildren + 1] = guideFooter_
+    guidePanel_ = UI.Panel {
+        position = "absolute", top = 14, right = 14, width = 236,
+        flexDirection = "column", alignItems = "flex-start",
+        paddingHorizontal = 12, paddingVertical = 9,
+        backgroundColor = PANEL_BG, borderRadius = 12, borderWidth = 1,
+        borderColor = PANEL_BORDER, pointerEvents = "none",
+        boxShadow = { { x = 0, y = 3, blur = 8, color = { 0, 0, 0, 70 } } },
+        children = guideChildren,
+    }
+
     toastLabel_ = UI.Label {
         text = "", fontSize = 20, fontWeight = "bold", fontColor = ACCENT,
         textAlign = "center", pointerEvents = "none",
@@ -258,6 +311,7 @@ function CookingHUD.Init()
                 children = { card_ },
             },
             statsPanel_,
+            guidePanel_,
             toastPanel_,
         },
     }
@@ -265,13 +319,43 @@ function CookingHUD.Init()
     CookingHUD.SetVisible(false)
 end
 
----@param visible boolean
+---@param visible boolean 仅控制顶部步骤卡片（统计与右侧指引常驻）
 function CookingHUD.SetVisible(visible)
     if card_ ~= nil then
         card_:SetVisible(visible)
     end
-    if statsPanel_ ~= nil then
-        statsPanel_:SetVisible(visible)
+end
+
+--- 右侧操作指引：标题 + 若干步骤行 + 底部提示
+---@param title string
+---@param lines { text: string, state: string }[]
+---@param footer? string
+function CookingHUD.SetGuide(title, lines, footer)
+    if guidePanel_ == nil then
+        return
+    end
+    if guideTitle_ ~= nil then
+        guideTitle_:SetText(title)
+    end
+    for i = 1, GUIDE_ROW_COUNT do
+        local row = guideRows_[i]
+        if row ~= nil then
+            local item = lines[i]
+            if item ~= nil then
+                local state = item.state or "todo"
+                local prefix = GUIDE_PREFIX[state] or "· "
+                row:SetText(prefix .. item.text)
+                row:SetStyle({ fontColor = GUIDE_COLORS[state] or GUIDE_COLORS.todo })
+                row:SetVisible(true)
+            else
+                row:SetVisible(false)
+            end
+        end
+    end
+    if guideFooter_ ~= nil then
+        local text = footer or ""
+        guideFooter_:SetText(text)
+        guideFooter_:SetVisible(text ~= "")
     end
 end
 

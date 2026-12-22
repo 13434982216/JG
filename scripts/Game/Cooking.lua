@@ -18,13 +18,14 @@ local Cooking = {}
 local FLOOR_Y = 0.57
 local CT = 1.47                     -- 操作台面高度
 local BOARD_TOP = 1.5175            -- 案板上表面
+local OBLATE = 0.88
 local STOVE_Z = -9.64
 local WOK_BASE = Vector3(8.34, 1.525, STOVE_Z)
 local POT_BASE = Vector3(9.06, 1.525, STOVE_Z)
 local BOWL_POS = Vector3(7.62, BOARD_TOP, -9.64)
 local EGG_DISH_POS = Vector3(7.89, CT, -9.54)
-local EGG_A_REST = Vector3(7.870, 1.528, -9.530)
-local EGG_B_REST = Vector3(7.912, 1.528, -9.550)
+local EGG_A_REST = Vector3(7.870, 1.530, -9.530)
+local EGG_B_REST = Vector3(7.912, 1.530, -9.550)
 local KNIFE_REST = Vector3(7.56, BOARD_TOP + 0.002, -9.42)
 local KNIFE_REST_ROT = Quaternion(10.0, Vector3.UP)
 local PASS_SPOTS = {
@@ -32,27 +33,43 @@ local PASS_SPOTS = {
     Vector3(9.90, CT, -6.57),
 }
 
--- 操作台：站位判定 + 相机聚焦点 + 地面光圈站位
+-- 案板上的三颗番茄
+---@type { x: number, z: number, r: number }[]
+local TOMATO_SPOTS = {
+    { x = 7.29, z = -9.66, r = 0.055 },
+    { x = 7.43, z = -9.72, r = 0.058 },
+    { x = 7.29, z = -9.49, r = 0.055 },
+}
+
+-- 切片平躺旋转（切面朝上）
+local FLAT_POS = Quaternion(90.0, Vector3.FORWARD)
+local FLAT_NEG = Quaternion(-90.0, Vector3.FORWARD)
+
+-- 操作台：站位判定 + 相机聚焦点 + 地面光圈站位 + 悬浮菱形路标位置
 local STATIONS = {
     prep = {
         x = 7.50, z = -9.50, zoneHalf = 0.50,
         focus = Vector3(7.50, 1.56, -9.60),
         stand = Vector3(7.50, FLOOR_Y + 0.015, -8.95),
+        way = Vector3(7.50, 2.72, -9.55),
     },
     wok = {
         x = 8.34, z = -9.55, zoneHalf = 0.44,
         focus = Vector3(8.34, 1.64, -9.64),
         stand = Vector3(8.34, FLOOR_Y + 0.015, -8.95),
+        way = Vector3(8.34, 2.72, -9.55),
     },
     pot = {
         x = 9.06, z = -9.55, zoneHalf = 0.46,
         focus = Vector3(9.06, 1.80, -9.64),
         stand = Vector3(9.06, FLOOR_Y + 0.015, -8.95),
+        way = Vector3(9.06, 2.72, -9.55),
     },
     pass = {
         x = 9.30, z = -6.60, radius = 1.60,
         focus = Vector3(9.30, 1.56, -6.75),
         stand = Vector3(9.30, FLOOR_Y + 0.015, -5.72),
+        way = Vector3(9.30, 2.22, -6.25),
     },
 }
 
@@ -96,6 +113,8 @@ local nextSpot_ = 1
 local gaugeT_ = 0.0
 local steamTime_ = 0.0
 local markerTime_ = 0.0
+local wasInKitchen_ = false
+local tutorialShown_ = false
 local lastPx_, lastPz_ = 0.0, 0.0
 local action_ = nil ---@type string|nil
 local actionLabel_ = nil ---@type string|nil
@@ -118,7 +137,8 @@ local wobbleT_ = -1.0
 ---@class BoardTomato
 ---@field node Node
 ---@field base Vector3
----@field slices Node[]
+---@field radius number
+---@field halves Node[]
 ---@field chopped boolean
 ---@type BoardTomato[]
 local tomatoes_ = {}
@@ -144,10 +164,13 @@ local riceNode_
 local porridgeNode_
 ---@type Node[]
 local markers_ = {}
+---@type Node[]
+local waypoints_ = {}
 
 ---@class CookPiece
 ---@field node Node
----@field sm StaticModel
+---@field sm StaticModel|nil
+---@field fleshComp StaticModel|nil
 ---@field base Vector3
 ---@field angle number
 ---@field radius number
@@ -156,8 +179,26 @@ local markers_ = {}
 ---@field startLocal Vector3
 ---@field endLocal Vector3
 ---@field delay number
+---@field scale number
+---@field baseRot Quaternion
 ---@type CookPiece[]
 local pieces_ = {}
+
+-- 复用的食材模型（整颗番茄、半颗番茄、鸡蛋、蛋块）
+---@type Model|nil
+local wholeTomatoModel_
+---@type Model|nil
+local calyxLeafModel_
+---@type Model|nil
+local stemModel_
+---@type Model[]
+local halfSkinModels_ = {}
+---@type Model[]
+local halfFleshModels_ = {}
+---@type Model|nil
+local eggModel_
+---@type Model[]
+local eggBlobModels_ = {}
 
 ---@class SteamPuff
 ---@field node Node
@@ -233,6 +274,501 @@ local function AddDishMaterial(name, texturePath, roughness)
     return m
 end
 
+---@param name string
+---@param texture Texture2D|nil
+---@param roughness number
+---@param specColor? Color
+---@param cullNone? boolean
+---@param diffColor? Color
+---@return Material
+local function AddTexturedMaterial(name, texture, roughness, specColor, cullNone, diffColor)
+    local m = Material:new()
+    m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRDiff.xml"))
+    if texture ~= nil then
+        m:SetTexture(TU_DIFFUSE, texture)
+    end
+    m:SetShaderParameter("MatDiffColor", Variant(diffColor or Color(1, 1, 1, 1)))
+    m:SetShaderParameter("MatSpecColor", Variant(specColor or Color(0.35, 0.35, 0.35, 1.0)))
+    m:SetShaderParameter("Metallic", Variant(0.0))
+    m:SetShaderParameter("Roughness", Variant(roughness))
+    if cullNone then
+        m.cullMode = CULL_NONE
+    end
+    materials_[name] = m
+    return m
+end
+
+---@param v number
+---@param lo number
+---@param hi number
+---@return number
+local function Clamp(v, lo, hi)
+    if v < lo then
+        return lo
+    end
+    if v > hi then
+        return hi
+    end
+    return v
+end
+
+---@param a number
+---@param b number
+---@param t number
+---@return number
+local function Lerp(a, b, t)
+    return a + (b - a) * t
+end
+
+---@param parent Node
+---@param name string
+---@param builder fun(geo: CustomGeometry)
+---@return Model
+local function BuildCustomModel(parent, name, builder)
+    local proto = parent:CreateChild("Build_" .. name)
+    local geo = proto:CreateComponent("CustomGeometry")
+    geo:BeginGeometry(0, TRIANGLE_LIST)
+    builder(geo)
+    geo:Commit()
+    local model = Model:new()
+    geo:FillModel(model)
+    proto:Remove()
+    return model
+end
+
+--- 椭球外壳：x ∈ [x0, x1] 的旋转面，shift 用于把切片几何居中
+---@param x0 number
+---@param x1 number
+---@param shift number
+---@return fun(geo: CustomGeometry)
+local function ShellBuilder(x0, x1, shift)
+    return function(geo)
+        local rings = 10
+        local segs = 28
+        ---@param i integer
+        ---@return number, number
+        local function RingX(i)
+            local t = i / rings
+            local x = x0 + (x1 - x0) * t
+            local rho = math.sqrt(math.max(0.001, 1.0 - x * x))
+            return x, rho
+        end
+        ---@param x number
+        ---@param rho number
+        ---@param theta number
+        ---@return Vector3, Vector3
+        local function Vert(x, rho, theta)
+            local z = rho * math.cos(theta)
+            local y = OBLATE * rho * math.sin(theta)
+            local nx = x
+            local ny = y / (OBLATE * OBLATE)
+            local nz = z
+            local len = math.sqrt(nx * nx + ny * ny + nz * nz)
+            if len < 1e-6 then
+                len = 1.0
+            end
+            return Vector3(x + shift, y, z), Vector3(nx / len, ny / len, nz / len)
+        end
+        for ix = 0, rings - 1 do
+            local xa, ra = RingX(ix)
+            local xb, rb = RingX(ix + 1)
+            local v0 = (xa + 1.0) * 0.5
+            local v1 = (xb + 1.0) * 0.5
+            for ia = 0, segs - 1 do
+                local t0 = ia * math.pi * 2.0 / segs
+                local t1 = (ia + 1) * math.pi * 2.0 / segs
+                local p00, n00 = Vert(xa, ra, t0)
+                local p01, n01 = Vert(xa, ra, t1)
+                local p10, n10 = Vert(xb, rb, t0)
+                local p11, n11 = Vert(xb, rb, t1)
+                local u0 = ia / segs
+                local u1 = (ia + 1) / segs
+                geo:DefineVertex(p00); geo:DefineNormal(n00); geo:DefineTexCoord(Vector2(u0, v0))
+                geo:DefineVertex(p10); geo:DefineNormal(n10); geo:DefineTexCoord(Vector2(u0, v1))
+                geo:DefineVertex(p01); geo:DefineNormal(n01); geo:DefineTexCoord(Vector2(u1, v0))
+                geo:DefineVertex(p01); geo:DefineNormal(n01); geo:DefineTexCoord(Vector2(u1, v0))
+                geo:DefineVertex(p10); geo:DefineNormal(n10); geo:DefineTexCoord(Vector2(u0, v1))
+                geo:DefineVertex(p11); geo:DefineNormal(n11); geo:DefineTexCoord(Vector2(u1, v1))
+            end
+        end
+    end
+end
+
+---@class TomatoCapDef
+---@field x number
+---@field shift number
+---@field normal number
+
+--- 切面：在指定 x 处盖一个椭圆果肉圆片
+---@param caps TomatoCapDef[]
+---@return fun(geo: CustomGeometry)
+local function CapsBuilder(caps)
+    return function(geo)
+        local segs = 28
+        for _, cap in ipairs(caps) do
+            local x = cap.x
+            local rho = math.sqrt(math.max(0.001, 1.0 - x * x))
+            local cx = x + cap.shift
+            local n = Vector3(cap.normal, 0.0, 0.0)
+            ---@param theta number
+            ---@return Vector3, Vector2
+            local function Point(theta)
+                local z = rho * math.cos(theta)
+                local y = OBLATE * rho * math.sin(theta)
+                local u = 0.5 + math.cos(theta) * 0.5
+                local v = 0.5 + math.sin(theta) * 0.5
+                return Vector3(cx, y, z), Vector2(u, v)
+            end
+            for ia = 0, segs - 1 do
+                local t0 = ia * math.pi * 2.0 / segs
+                local t1 = (ia + 1) * math.pi * 2.0 / segs
+                local p0, uv0 = Point(t0)
+                local p1, uv1 = Point(t1)
+                geo:DefineVertex(Vector3(cx, 0.0, 0.0))
+                geo:DefineNormal(n)
+                geo:DefineTexCoord(Vector2(0.5, 0.5))
+                geo:DefineVertex(p0)
+                geo:DefineNormal(n)
+                geo:DefineTexCoord(uv0)
+                geo:DefineVertex(p1)
+                geo:DefineNormal(n)
+                geo:DefineTexCoord(uv1)
+            end
+        end
+    end
+end
+
+--- 整颗番茄：轻微五瓣起伏、顶部果蒂凹窝、底部略平
+---@return Model
+local function BuildWholeTomatoModel()
+    local g = SphereGeometry(1, 32, 24)
+    g:Deform(function(x, y, z)
+        local theta = math.atan2(z, x)
+        local rib = 1.0 + 0.032 * math.cos(theta * 5.0 + 0.4)
+            + 0.010 * math.cos(theta * 2.0 - 0.9)
+        local top = math.max(y, 0.0)
+        local dimple = top > 0.55 and ((top - 0.55) / 0.45) or 0.0
+        local bot = math.max(-y, 0.0)
+        local flat = bot > 0.62 and ((bot - 0.62) / 0.38) or 0.0
+        local shrink = 1.0 - 0.06 * dimple * dimple
+        return x * rib * shrink,
+            y * OBLATE - 0.085 * dimple * dimple + 0.020 * flat * flat,
+            z * rib * shrink
+    end)
+    g:ComputeVertexNormals(true)
+    return g:ToModel()
+end
+
+--- 五片星形绿蒂（单位坐标，挂在整颗番茄顶部）
+---@param parent Node
+---@return Model
+local function BuildCalyxLeafModel(parent)
+    return BuildCustomModel(parent, "CalyxLeaves", function(geo)
+        local leaves = 5
+        local segs = 6
+        for li = 0, leaves - 1 do
+            local ang = li * math.pi * 2.0 / leaves + 0.35
+            local dirX, dirZ = math.cos(ang), math.sin(ang)
+            local sideX, sideZ = -math.sin(ang), math.cos(ang)
+            local len = 0.62 + (li % 2) * 0.06
+            ---@param t number
+            ---@param s number
+            ---@return Vector3
+            local function LeafPoint(t, s)
+                local width = 0.14 * (math.sin(math.min(t, 1.0) * math.pi) ^ 0.65) + 0.015
+                local y = 0.035 - 0.075 * t * t - 0.012 * (1.0 - s * s)
+                return Vector3(dirX * len * t + sideX * width * s,
+                    y,
+                    dirZ * len * t + sideZ * width * s)
+            end
+            local n = Vector3(0.0, 1.0, 0.0)
+            for is = 0, segs - 1 do
+                local t0 = is / segs
+                local t1 = (is + 1) / segs
+                local a = LeafPoint(t0, -1.0)
+                local b = LeafPoint(t0, 1.0)
+                local c = LeafPoint(t1, -1.0)
+                local d = LeafPoint(t1, 1.0)
+                geo:DefineVertex(a); geo:DefineNormal(n); geo:DefineTexCoord(Vector2(0.0, t0))
+                geo:DefineVertex(b); geo:DefineNormal(n); geo:DefineTexCoord(Vector2(1.0, t0))
+                geo:DefineVertex(c); geo:DefineNormal(n); geo:DefineTexCoord(Vector2(0.0, t1))
+                geo:DefineVertex(b); geo:DefineNormal(n); geo:DefineTexCoord(Vector2(1.0, t0))
+                geo:DefineVertex(d); geo:DefineNormal(n); geo:DefineTexCoord(Vector2(1.0, t1))
+                geo:DefineVertex(c); geo:DefineNormal(n); geo:DefineTexCoord(Vector2(0.0, t1))
+            end
+        end
+    end)
+end
+
+--- 蛋形：上窄下宽、底部略平
+---@return Model
+local function BuildEggModel()
+    local g = SphereGeometry(1, 24, 18)
+    g:Deform(function(x, y, z)
+        local top = math.max(y, 0.0)
+        local taper = 1.0 - 0.14 * top
+        local yy = y * 1.28
+        if y < -0.82 then
+            yy = -0.82 * 1.28 + (y + 0.82) * 0.55 * 1.28
+        end
+        return x * taper, yy, z * taper
+    end)
+    g:ComputeVertexNormals(true)
+    return g:ToModel()
+end
+
+--- 生成式番茄切面贴图：果肉、三室籽腔、籽粒与外圈果皮
+---@return Texture2D
+local function BakeTomatoFleshTexture()
+    local size = 256
+    local image = Image.new()
+    image:SetSize(size, size, 4)
+    ---@type { x: number, y: number, rx: number, ry: number, rot: number }[]
+    local seeds = {}
+    for li = 0, 2 do
+        local baseAng = li * math.pi * 2.0 / 3.0 + math.pi / 2.0
+        for s = 0, 2 do
+            local r = 0.40 + s * 0.15
+            local ang = baseAng + (s - 1) * 0.17
+            seeds[#seeds + 1] = {
+                x = math.cos(ang) * r,
+                y = math.sin(ang) * r,
+                rx = 0.050,
+                ry = 0.032,
+                rot = ang + math.pi / 2.0,
+            }
+        end
+    end
+    for py = 0, size - 1 do
+        for px = 0, size - 1 do
+            local ny = (py / (size - 1)) * 2.0 - 1.0
+            local nx = (px / (size - 1)) * 2.0 - 1.0
+            local rr = math.sqrt(nx * nx + ny * ny)
+            local ang = math.atan(ny, nx)
+            local r, g, b = 0.86, 0.24, 0.11
+            local grain = 0.5 + 0.5 * math.sin(ang * 18.0 + rr * 14.0)
+            r = r + 0.04 * (grain - 0.5)
+            g = g + 0.03 * (grain - 0.5)
+            if rr < 0.25 then
+                local k = 1.0 - rr / 0.25
+                k = k * k * 0.72
+                r = Lerp(r, 0.94, k)
+                g = Lerp(g, 0.54, k)
+                b = Lerp(b, 0.38, k)
+            end
+            local sector = ((ang + math.pi) % (math.pi * 2.0 / 3.0)) - math.pi / 3.0
+            local sectorDist = math.abs(sector) / 0.52
+            local radialT = (rr - 0.25) / (0.78 - 0.25)
+            if radialT > 0.0 and radialT < 1.0 and sectorDist < 1.0 then
+                local inside = (1.0 - sectorDist) * math.sin(Clamp(radialT, 0.0, 1.0) * math.pi)
+                local k = Clamp(inside * 1.15, 0.0, 1.0) * 0.58
+                r = Lerp(r, 0.66, k)
+                g = Lerp(g, 0.11, k)
+                b = Lerp(b, 0.05, k)
+            end
+            if rr > 0.90 then
+                local k = Clamp((rr - 0.90) / 0.10, 0.0, 1.0)
+                r = Lerp(r, 0.60, k)
+                g = Lerp(g, 0.07, k)
+                b = Lerp(b, 0.04, k)
+            end
+            image:SetPixel(px, py, Color(r, g, b, 1.0))
+        end
+    end
+    for _, sd in ipairs(seeds) do
+        local cs = math.cos(sd.rot)
+        local sn = math.sin(sd.rot)
+        for py = -12, 12 do
+            for px = -16, 16 do
+                local lx = px / 16.0
+                local ly = py / 12.0
+                if lx * lx + ly * ly <= 1.0 then
+                    local wx = lx * sd.rx * cs - ly * sd.ry * sn + sd.x
+                    local wy = lx * sd.rx * sn + ly * sd.ry * cs + sd.y
+                    local ix = math.floor((wx * 0.5 + 0.5) * (size - 1) + 0.5)
+                    local iy = math.floor((wy * 0.5 + 0.5) * (size - 1) + 0.5)
+                    if ix >= 0 and ix < size and iy >= 0 and iy < size then
+                        image:SetPixel(ix, iy, Color(0.96, 0.86, 0.58, 1.0))
+                    end
+                end
+            end
+        end
+    end
+    local tex = Texture2D:new()
+    tex:SetSRGB(true)
+    tex:SetNumLevels(1)
+    tex:SetData(image, true)
+    return tex
+end
+
+--- 蛋壳贴图：暖米色底 + 细斑点
+---@return Texture2D
+local function BakeEggShellTexture()
+    local size = 128
+    local image = Image.new()
+    image:SetSize(size, size, 4)
+    for py = 0, size - 1 do
+        for px = 0, size - 1 do
+            local u, v = px / (size - 1), py / (size - 1)
+            local n = 0.5 + 0.25 * math.sin(u * 31.0 + v * 17.0)
+                + 0.25 * math.sin(u * 11.0 - v * 43.0)
+            local base = 0.90 + 0.04 * (n - 0.5)
+            local r, g, b = base, base * 0.92, base * 0.82
+            local h = math.sin(px * 12.9898 + py * 78.233) * 43758.5453
+            h = h - math.floor(h)
+            if h > 0.965 then
+                r, g, b = r * 0.78, g * 0.74, b * 0.68
+            elseif h < 0.03 then
+                r, g, b = r * 1.05, g * 1.05, b * 1.04
+            end
+            image:SetPixel(px, py, Color(Clamp(r, 0.0, 1.0), Clamp(g, 0.0, 1.0), Clamp(b, 0.0, 1.0), 1.0))
+        end
+    end
+    local tex = Texture2D:new()
+    tex:SetSRGB(true)
+    tex:SetNumLevels(1)
+    tex:SetData(image, true)
+    return tex
+end
+
+---@param image Image
+---@param size integer
+---@param cx number
+---@param cy number
+---@param ang number
+---@param hl number
+---@param hw number
+---@param col Color
+local function DrawGrain(image, size, cx, cy, ang, hl, hw, col)
+    local ca, sa = math.cos(ang), math.sin(ang)
+    local x0 = math.floor(cx - hl - 1)
+    local x1 = math.ceil(cx + hl + 1)
+    local y0 = math.floor(cy - hl - 1)
+    local y1 = math.ceil(cy + hl + 1)
+    for py = y0, y1 do
+        for px = x0, x1 do
+            if px >= 0 and px < size and py >= 0 and py < size then
+                local dx, dy = px - cx, py - cy
+                local u = dx * ca + dy * sa
+                local v = -dx * sa + dy * ca
+                if (u * u) / (hl * hl) + (v * v) / (hw * hw) <= 1.0 then
+                    image:SetPixel(px, py, col)
+                end
+            end
+        end
+    end
+end
+
+---@param image Image
+---@param size integer
+---@param cx number
+---@param cy number
+---@param rad number
+---@param thick number
+---@param col Color
+local function DrawRing(image, size, cx, cy, rad, thick, col)
+    local x0 = math.floor(cx - rad - thick - 1)
+    local x1 = math.ceil(cx + rad + thick + 1)
+    local y0 = math.floor(cy - rad - thick - 1)
+    local y1 = math.ceil(cy + rad + thick + 1)
+    for py = y0, y1 do
+        for px = x0, x1 do
+            if px >= 0 and px < size and py >= 0 and py < size then
+                local dx, dy = px - cx, py - cy
+                local d = math.sqrt(dx * dx + dy * dy)
+                if math.abs(d - rad) <= thick then
+                    image:SetPixel(px, py, col)
+                end
+            end
+        end
+    end
+end
+
+--- 生米粒贴图：颗粒分明的白米
+---@return Texture2D
+local function BakeRiceTexture()
+    local size = 128
+    local image = Image.new()
+    image:SetSize(size, size, 4)
+    local bg = Color(0.74, 0.70, 0.60, 1.0)
+    for py = 0, size - 1 do
+        for px = 0, size - 1 do
+            image:SetPixel(px, py, bg)
+        end
+    end
+    local rng = 20261222
+    ---@return number
+    local function Rand()
+        rng = rng * 48271 % 2147483647
+        return rng / 2147483647
+    end
+    for _ = 1, 260 do
+        local cx = Rand() * size
+        local cy = Rand() * size
+        local ang = Rand() * math.pi
+        local hl = 4.5 + Rand() * 3.5
+        local hw = 1.3 + Rand() * 0.9
+        local t = 0.92 + Rand() * 0.08
+        DrawGrain(image, size, cx, cy, ang, hl, hw, Color(0.96 * t, 0.94 * t, 0.87 * t, 1.0))
+    end
+    local tex = Texture2D:new()
+    tex:SetSRGB(true)
+    tex:SetNumLevels(1)
+    tex:SetData(image, true)
+    return tex
+end
+
+--- 砂锅粥贴图：米白粥底 + 米粒 + 葱花圈 + 小米粒
+---@return Texture2D
+local function BakePorridgeTexture()
+    local size = 256
+    local image = Image.new()
+    image:SetSize(size, size, 4)
+    for py = 0, size - 1 do
+        for px = 0, size - 1 do
+            local u, v = px / (size - 1), py / (size - 1)
+            local n = 0.5 + 0.25 * math.sin(u * 15.0 + math.sin(v * 9.0) * 2.0)
+                + 0.25 * math.cos(v * 13.0 - u * 5.0)
+            local r = 0.90 + 0.05 * (n - 0.5)
+            local g = 0.87 + 0.05 * (n - 0.5)
+            local b = 0.77 + 0.05 * (n - 0.5)
+            image:SetPixel(px, py, Color(r, g, b, 1.0))
+        end
+    end
+    local rng = 20261223
+    ---@return number
+    local function Rand()
+        rng = rng * 48271 % 2147483647
+        return rng / 2147483647
+    end
+    for _ = 1, 420 do
+        local cx = Rand() * size
+        local cy = Rand() * size
+        local ang = Rand() * math.pi
+        local hl = 3.5 + Rand() * 2.5
+        local hw = 1.2 + Rand() * 0.8
+        local t = 0.94 + Rand() * 0.06
+        DrawGrain(image, size, cx, cy, ang, hl, hw, Color(0.98 * t, 0.96 * t, 0.89 * t, 1.0))
+    end
+    for _ = 1, 28 do
+        local cx = 10 + Rand() * (size - 20)
+        local cy = 10 + Rand() * (size - 20)
+        local rad = 3.0 + Rand() * 2.6
+        local t = 0.85 + Rand() * 0.15
+        DrawRing(image, size, cx, cy, rad, 1.25, Color(0.19 * t, 0.47 * t, 0.17 * t, 1.0))
+    end
+    for _ = 1, 40 do
+        local cx = 6 + Rand() * (size - 12)
+        local cy = 6 + Rand() * (size - 12)
+        DrawGrain(image, size, cx, cy, 0.0, 2.0, 1.5, Color(0.95, 0.80, 0.30, 1.0))
+    end
+    local tex = Texture2D:new()
+    tex:SetSRGB(true)
+    tex:SetNumLevels(1)
+    tex:SetData(image, true)
+    return tex
+end
+
 ---@param parent Node
 ---@param name string
 ---@param pos? Vector3
@@ -299,14 +835,30 @@ end
 -- ===== 材质 =====
 
 local function CreateCookingMaterials()
-    AddSolid("cookTomatoFlesh", Color(0.88, 0.30, 0.16, 1.0), 0.46)
-    AddSolid("cookTomatoSeed", Color(0.96, 0.84, 0.52, 1.0), 0.52)
-    AddSolid("cookTomatoCooked", Color(0.66, 0.12, 0.05, 1.0), 0.38)
-    AddSolid("cookEggRaw", Color(0.98, 0.85, 0.36, 1.0), 0.30)
-    AddSolid("cookEggYolk", Color(0.99, 0.70, 0.10, 1.0), 0.28)
-    AddSolid("cookEggCooked", Color(0.97, 0.78, 0.25, 1.0), 0.48)
-    AddSolid("cookRice", Color(0.95, 0.93, 0.86, 1.0), 0.62)
-    AddSolid("cookPorridge", Color(0.97, 0.93, 0.82, 1.0), 0.42)
+    local fleshTex = BakeTomatoFleshTexture()
+    local eggTex = BakeEggShellTexture()
+    local riceTex = BakeRiceTexture()
+    local porridgeTex = BakePorridgeTexture()
+
+    -- 番茄：果皮贴图 + 切面果肉贴图（生/熟两种色调）
+    AddTexturedMaterial("cookTomatoSkin",
+        cache:GetResource("Texture2D", "image/tex_tomato_skin.png"),
+        0.28, Color(0.55, 0.48, 0.42, 1.0), true)
+    AddTexturedMaterial("cookTomatoFlesh", fleshTex, 0.36,
+        Color(0.58, 0.44, 0.32, 1.0), true)
+    AddTexturedMaterial("cookTomatoCooked", fleshTex, 0.28,
+        Color(0.70, 0.55, 0.42, 1.0), true, Color(0.84, 0.72, 0.62, 1.0))
+    -- 鸡蛋：蛋壳斑点贴图 + 生蛋液/蛋黄/蛋清/熟蛋
+    AddTexturedMaterial("cookEggShell", eggTex, 0.55, Color(0.35, 0.33, 0.30, 1.0))
+    AddTexturedMaterial("cookRiceTex", riceTex, 0.62)
+    AddTexturedMaterial("cookPorridgeTex", porridgeTex, 0.42)
+    AddSolid("cookEggRaw", Color(0.98, 0.76, 0.14, 1.0), 0.28)
+    AddSolid("cookEggLiquid", Color(0.98, 0.74, 0.10, 1.0), 0.12)
+    AddSolid("cookEggYolk", Color(0.99, 0.70, 0.10, 1.0), 0.26)
+    AddSolid("cookEggCooked", Color(0.96, 0.62, 0.06, 1.0), 0.52)
+    AddSolid("cookEggWhite", Color(0.98, 0.95, 0.86, 1.0), 0.35)
+    AddSolid("cookRice", Color(0.93, 0.91, 0.84, 1.0), 0.62)
+    AddSolid("cookPorridge", Color(0.95, 0.92, 0.82, 1.0), 0.42)
     AddSolid("cookOil", Color(0.62, 0.40, 0.10, 0.70), 0.08, 0.0, nil, true)
     AddSolid("cookFlame", Color(0.35, 0.62, 1.0, 1.0), 0.40, 0.0,
         Color(0.9, 1.9, 3.6, 1.0))
@@ -314,6 +866,9 @@ local function CreateCookingMaterials()
         Color(0.05, 0.05, 0.05, 1.0), true)
     AddSolid("cookMarker", Color(1.0, 0.72, 0.28, 1.0), 0.50, 0.0,
         Color(1.7, 0.95, 0.28, 1.0))
+    AddSolid("cookBowlRim", Color(0.16, 0.28, 0.45, 1.0), 0.32)
+    local calyx = AddSolid("cookCalyx", Color(0.16, 0.35, 0.12, 1.0), 0.72)
+    calyx.cullMode = CULL_NONE
     local porcelain = AddSolid("cookPorcelain", Color(0.90, 0.88, 0.82, 1.0), 0.32)
     porcelain.cullMode = CULL_NONE
     materials_["cookPotSteel"] = TextureBaker.CreateMaterial("steel_bare", {
@@ -323,82 +878,103 @@ local function CreateCookingMaterials()
     AddDishMaterial("cookDishTomatoEgg", "image/dish_fill_tomato_egg.png", 0.42)
 end
 
--- ===== 案板道具：番茄、番茄片、蛋液碗、鸡蛋碟、菜刀 =====
+-- ===== 案板道具：带皮番茄、半颗番茄、蛋液碗、鸡蛋碟、青葱、菜刀 =====
 
 local function BuildPrepBoard()
-    -- 整颗番茄（带五片绿蒂）
-    local tb = PropBuilder.new()
-    tb:Add("ktTomato", SphereGeometry(0.05, 18, 14):Scale(1.0, 0.84, 1.0))
-    for i = 0, 4 do
-        local a = i * math.pi * 2.0 / 5.0
-        tb:Add("ktScallion", BoxGeometry(0.032, 0.006, 0.014)
-            :ApplyQuaternion(Quaternion(math.deg(a), Vector3.UP))
-            :Translate(math.cos(a) * 0.014, 0.043, math.sin(a) * 0.014))
-    end
-    tb:Add("ktScallion", CylinderGeometry(0.008, 0.010, 0.020, 6):Translate(0, 0.052, 0))
-    local tomatoProp = tb:Build()
-    local tomatoSpots = {
-        Vector3(7.29, BOARD_TOP + 0.042, -9.66),
-        Vector3(7.43, BOARD_TOP + 0.042, -9.72),
-        Vector3(7.29, BOARD_TOP + 0.042, -9.49),
+    -- 复用模型：整颗番茄 / 星形绿蒂 / 半颗番茄（皮 + 切面）/ 鸡蛋
+    wholeTomatoModel_ = BuildWholeTomatoModel()
+    calyxLeafModel_ = BuildCalyxLeafModel(root_)
+    stemModel_ = ConeGeometry(0.070, 0.20, 8):ToModel()
+    eggModel_ = BuildEggModel()
+    halfSkinModels_ = {}
+    halfFleshModels_ = {}
+    halfSkinModels_[1] = BuildCustomModel(root_, "HalfSkinA", ShellBuilder(-1.0, 0.0, 0.5))
+    halfFleshModels_[1] = BuildCustomModel(root_, "HalfFleshA",
+        CapsBuilder({ { x = 0.0, shift = 0.5, normal = 1 } }))
+    halfSkinModels_[2] = BuildCustomModel(root_, "HalfSkinB", ShellBuilder(0.0, 1.0, -0.5))
+    halfFleshModels_[2] = BuildCustomModel(root_, "HalfFleshB",
+        CapsBuilder({ { x = 0.0, shift = -0.5, normal = -1 } }))
+    eggBlobModels_ = {
+        SphereGeometry(0.042, 10, 8):Scale(1.05, 0.55, 0.95):ToModel(),
+        SphereGeometry(0.036, 10, 8):Scale(1.20, 0.50, 0.90):ToModel(),
+        SphereGeometry(0.046, 10, 8):Scale(0.95, 0.52, 1.10):ToModel(),
     }
 
-    -- 半圆番茄片：红皮 + 浅色果肉 + 籽
-    local sb = PropBuilder.new()
-    sb:Add("ktTomato", CylinderGeometry(0.040, 0.040, 0.010, 16, 1, false, 0, math.pi))
-    sb:Add("cookTomatoFlesh", CylinderGeometry(0.034, 0.034, 0.004, 14, 1, false, 0, math.pi)
-        :Translate(0, 0.007, 0))
-    sb:Add("cookTomatoSeed", BoxGeometry(0.018, 0.003, 0.006):Translate(0.014, 0.010, 0.010))
-    local sliceProp = sb:Build()
-    local sliceOffsets = {
-        { x = -0.045, z = 0.035, yaw = 25.0 },
-        { x = 0.032, z = -0.030, yaw = 140.0 },
-        { x = 0.008, z = 0.052, yaw = 260.0 },
-    }
-    for i, spot in ipairs(tomatoSpots) do
-        local node = NewNode(root_, "CookTomato" .. i, spot)
-        PropBuilder.Attach(node, tomatoProp, materials_)
+    -- 三颗番茄：果皮贴图 + 星形绿蒂；切开后换成两半（切面朝上）
+    for i, spot in ipairs(TOMATO_SPOTS) do
+        local r = spot.r
+        local center = Vector3(spot.x, BOARD_TOP + r * OBLATE, spot.z)
+        local whole = NewNode(root_, "CookTomato" .. i, center)
+        whole.scale = Vector3(r, r, r)
+        AddModel(whole:CreateChild("Body"), wholeTomatoModel_, materials_["cookTomatoSkin"])
+        local calyx = NewNode(whole, "Calyx", Vector3(0, 0.80, 0))
+        calyx.rotation = Quaternion(35.0 * i + 10.0, Vector3.UP)
+        AddModel(calyx, calyxLeafModel_, materials_["cookCalyx"])
+        AddModel(NewNode(calyx, "Stem", Vector3(0, 0.10, 0)), stemModel_, materials_["cookCalyx"])
+
         ---@type Node[]
-        local slices = {}
-        for k, off in ipairs(sliceOffsets) do
-            local sl = NewNode(root_, "CookTomatoSlice" .. i .. "_" .. k,
-                Vector3(spot.x + off.x, BOARD_TOP + 0.007, spot.z + off.z))
-            sl.rotation = Quaternion(off.yaw, Vector3.UP)
-            PropBuilder.Attach(sl, sliceProp, materials_)
-            sl:SetEnabled(false)
-            slices[k] = sl
+        local halves = {}
+        for k = 1, 2 do
+            local sign = k == 1 and -1.0 or 1.0
+            local half = NewNode(root_, "CookTomatoHalf" .. i .. "_" .. k,
+                Vector3(spot.x + sign * 0.040, BOARD_TOP + r * 0.5 + 0.001,
+                    spot.z + (k == 1 and 0.018 or -0.018)))
+            local yaw = (k == 1 and -14.0 or 16.0) + i * 7.0
+            half.rotation = Quaternion(yaw, Vector3.UP) * (k == 1 and FLAT_POS or FLAT_NEG)
+            half.scale = Vector3(r, r, r)
+            AddModel(half:CreateChild("Skin"), halfSkinModels_[k], materials_["cookTomatoSkin"])
+            AddModel(half:CreateChild("Flesh"), halfFleshModels_[k], materials_["cookTomatoFlesh"])
+            half:SetEnabled(false)
+            halves[k] = half
         end
-        tomatoes_[i] = { node = node, base = spot, slices = slices, chopped = false }
+        tomatoes_[i] = { node = whole, base = center, radius = r, halves = halves, chopped = false }
     end
 
-    -- 蛋液碗（白碗 + 蛋液 + 蛋黄，默认隐藏蛋液）
+    -- 蛋液碗：敞口瓷碗 + 蓝边 + 蛋液/蛋黄/蛋清（默认隐藏内容）
     local bowlNode = NewNode(root_, "CookEggBowl", BOWL_POS)
     local bb = PropBuilder.new()
-    bb:Add("porcelainW", CylinderGeometry(0.072, 0.048, 0.060, 20):Translate(0, 0.030, 0))
-    bb:Add("porcelainW", TorusGeometry(0.070, 0.007, 8, 20)
-        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.060, 0))
+    bb:Add("cookPorcelain", CylinderGeometry(0.085, 0.060, 0.070, 22, 1, true):Translate(0, 0.035, 0))
+    bb:Add("cookPorcelain", CylinderGeometry(0.060, 0.060, 0.012, 22):Translate(0, 0.006, 0))
+    bb:Add("cookBowlRim", TorusGeometry(0.086, 0.007, 8, 26)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.070, 0))
     PropBuilder.Attach(bowlNode, bb:Build(), materials_)
-    eggLiquidNode_ = NewNode(bowlNode, "CookEggLiquid", Vector3(0, 0.050, 0))
+    eggLiquidNode_ = NewNode(bowlNode, "CookEggLiquid", Vector3(0, 0.058, 0))
     local lb = PropBuilder.new()
-    lb:Add("cookEggRaw", CylinderGeometry(0.060, 0.055, 0.012, 18):Translate(0, 0.006, 0))
-    lb:Add("cookEggYolk", SphereGeometry(0.022, 12, 10):Scale(1.0, 0.6, 1.0)
-        :Translate(0.014, 0.016, 0.010))
-    lb:Add("cookEggRaw", SphereGeometry(0.010, 8, 6):Translate(-0.024, 0.014, -0.016))
+    lb:Add("cookEggLiquid", CylinderGeometry(0.074, 0.070, 0.008, 22):Translate(0, 0.004, 0))
+    lb:Add("cookEggYolk", SphereGeometry(0.024, 14, 10):Scale(1.0, 0.55, 1.0)
+        :Translate(0.014, 0.012, 0.010))
+    lb:Add("cookEggWhite", SphereGeometry(0.020, 10, 8):Scale(1.2, 0.35, 1.0)
+        :Translate(-0.026, 0.010, -0.018))
     PropBuilder.Attach(eggLiquidNode_, lb:Build(), materials_)
     eggLiquidNode_:SetEnabled(false)
 
-    -- 小碟 + 两颗鸡蛋（放在案板右侧台面上）
+    -- 小碟 + 两颗鸡蛋（蛋形 + 蛋壳斑点贴图）
     local dishNode = NewNode(root_, "CookEggDish", EGG_DISH_POS)
     local db = PropBuilder.new()
     db:Add("porcelainW", CylinderGeometry(0.058, 0.044, 0.024, 18):Translate(0, 0.012, 0))
     db:Add("porcelainW", TorusGeometry(0.056, 0.006, 8, 18)
         :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.024, 0))
     PropBuilder.Attach(dishNode, db:Build(), materials_)
-    local eggModel = SphereGeometry(0.028, 14, 12):Scale(1.0, 1.25, 1.0):ToModel()
     local eggB = NewNode(root_, "CookEggB", EGG_B_REST)
-    AddModel(eggB, eggModel, materials_["porcelainW"])
+    eggB.scale = Vector3(0.028, 0.028, 0.028)
+    eggB.rotation = Quaternion(25.0, Vector3.UP)
+    AddModel(eggB, eggModel_, materials_["cookEggShell"])
     eggA_ = NewNode(root_, "CookEggA", EGG_A_REST)
-    AddModel(eggA_, eggModel, materials_["porcelainW"])
+    eggA_.scale = Vector3(0.028, 0.028, 0.028)
+    AddModel(eggA_, eggModel_, materials_["cookEggShell"])
+
+    -- 一小把青葱（案板左侧台面上）
+    local bunch = NewNode(root_, "CookScallionBunch", Vector3(7.06, CT + 0.009, -9.44))
+    local sb = PropBuilder.new()
+    for i = 0, 2 do
+        sb:Push(Vector3((i - 1) * 0.016, 0, 0), Quaternion((i - 1) * 7.0, Vector3.UP))
+        sb:Add("porcelainW", CylinderGeometry(0.008, 0.007, 0.07, 8)
+            :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0, -0.075))
+        sb:Add("ktScallion", CylinderGeometry(0.007, 0.008, 0.19, 8)
+            :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.001, 0.035))
+        sb:Pop()
+    end
+    PropBuilder.Attach(bunch, sb:Build(), materials_)
 
     -- 竖立菜刀（刀刃在 y=0，切配时抬起落下）
     knifeNode_ = NewNode(root_, "CookCleaver", KNIFE_REST)
@@ -500,28 +1076,52 @@ local function BuildWok()
     PropBuilder.Attach(flameNode_, fb:Build(), materials_)
     flameNode_:SetEnabled(false)
 
-    -- 锅内食材：6 块番茄 + 6 块蛋
-    local tomatoModel = BoxGeometry(0.046, 0.026, 0.036):ToModel()
-    local eggModel = SphereGeometry(0.028, 10, 8):Scale(1.35, 0.72, 1.05):ToModel()
+    -- 锅内食材：6 块带皮/切面的番茄 + 6 块蛋
     for i = 1, 12 do
         local kind = i <= 6 and "tomato" or "egg"
         local r = 0.045 + (i % 3) * 0.040
         local angle = i * 2.399
-        local base = Vector3(math.cos(angle) * r, WokSurfaceY(r) + 0.018, math.sin(angle) * r)
-        local node = NewNode(wokNode_, "CookPiece" .. i, base)
-        local sm = AddModel(node, kind == "tomato" and tomatoModel or eggModel,
-            kind == "tomato" and materials_["ktTomato"] or materials_["cookEggRaw"])
-        node:SetEnabled(false)
-        local startWorld = kind == "tomato"
-            and Vector3(7.36 + (i % 3) * 0.04, 1.55, -9.60 - (i % 2) * 0.05)
-            or Vector3(7.62 + (i % 2) * 0.02, 1.58, -9.64)
-        local startLocal = Vector3(startWorld.x - WOK_BASE.x,
-            startWorld.y - WOK_BASE.y, startWorld.z - WOK_BASE.z)
-        pieces_[i] = {
-            node = node, sm = sm, base = base, angle = angle, radius = r,
-            phase = i * 0.7, kind = kind, startLocal = startLocal, endLocal = base,
-            delay = (i - 1) * 0.03,
-        }
+        local node = NewNode(wokNode_, "CookPiece" .. i)
+        local base, pieceScale, fleshComp, sm
+        if kind == "tomato" then
+            local halfIdx = (i % 2) + 1
+            pieceScale = 0.050
+            base = Vector3(math.cos(angle) * r, WokSurfaceY(r) + 0.030, math.sin(angle) * r)
+            node.position = base
+            node.scale = Vector3(pieceScale, pieceScale, pieceScale)
+            local baseRot = Quaternion(i * 37.0, Vector3.UP) * (halfIdx == 1 and FLAT_POS or FLAT_NEG)
+            node.rotation = baseRot
+            AddModel(node:CreateChild("Skin"), halfSkinModels_[halfIdx], materials_["cookTomatoSkin"])
+            fleshComp = AddModel(node:CreateChild("Flesh"), halfFleshModels_[halfIdx],
+                materials_["cookTomatoFlesh"])
+            node:SetEnabled(false)
+            local startWorld = Vector3(7.36 + (i % 3) * 0.04, 1.56, -9.60 - (i % 2) * 0.05)
+            local startLocal = Vector3(startWorld.x - WOK_BASE.x, startWorld.y - WOK_BASE.y,
+                startWorld.z - WOK_BASE.z)
+            pieces_[i] = {
+                node = node, sm = nil, fleshComp = fleshComp, base = base, angle = angle,
+                radius = r, phase = i * 0.7, kind = kind, startLocal = startLocal,
+                endLocal = base, delay = (i - 1) * 0.03, scale = pieceScale, baseRot = baseRot,
+            }
+        else
+            local blobModel = eggBlobModels_[(i - 7) % #eggBlobModels_ + 1]
+            pieceScale = 0.85 + (i % 3) * 0.10
+            base = Vector3(math.cos(angle) * r, WokSurfaceY(r) + 0.024, math.sin(angle) * r)
+            node.position = base
+            node.scale = Vector3(pieceScale, pieceScale, pieceScale)
+            local baseRot = Quaternion(i * 53.0, Vector3.UP)
+            node.rotation = baseRot
+            sm = AddModel(node, blobModel, materials_["cookEggRaw"])
+            node:SetEnabled(false)
+            local startWorld = Vector3(7.62 + (i % 2) * 0.02, 1.58, -9.64)
+            local startLocal = Vector3(startWorld.x - WOK_BASE.x, startWorld.y - WOK_BASE.y,
+                startWorld.z - WOK_BASE.z)
+            pieces_[i] = {
+                node = node, sm = sm, fleshComp = nil, base = base, angle = angle,
+                radius = r, phase = i * 0.7, kind = kind, startLocal = startLocal,
+                endLocal = base, delay = (i - 1) * 0.03, scale = pieceScale, baseRot = baseRot,
+            }
+        end
     end
 
     wokSteam_ = BuildSteam(root_, "CookWokSteam", Vector3(8.34, 1.64, STOVE_Z), 10, 0.085, WOK_STEAM_RISE)
@@ -554,29 +1154,28 @@ local function BuildPot()
     lb:Add("ktDark", SphereGeometry(0.032, 12, 8):Translate(0, 0.046, 0.19))
     PropBuilder.Attach(lidNode_, lb:Build(), materials_)
 
-    -- 米层（加米后出现）
+    -- 米层（加米后出现）：米粒贴图圆面 + 薄米层
     riceNode_ = NewNode(potNode_, "CookRiceLayer", Vector3(0, 0.176, 0))
-    AddModel(riceNode_, CylinderGeometry(0.176, 0.176, 0.020, 24):ToModel(),
+    AddModel(riceNode_, CylinderGeometry(0.175, 0.175, 0.014, 24):Translate(0, -0.002, 0):ToModel(),
         materials_["cookRice"])
+    local riceTop = NewNode(riceNode_, "RiceTop", Vector3(0, 0.008, 0))
+    riceTop.rotation = Quaternion(90.0, Vector3.RIGHT)
+    AddModel(riceTop, CircleGeometry(0.174, 28):ToModel(), materials_["cookRiceTex"], false)
     riceNode_:SetEnabled(false)
 
-    -- 粥面 + 葱花 + 小米粒 + 木勺（搅拌时整体转动）
+    -- 粥面（米粒+葱花+小米贴图）+ 立体葱花 + 木勺（搅拌时整体转动）
     porridgeNode_ = NewNode(potNode_, "CookPorridge", Vector3.ZERO)
-    AddModel(porridgeNode_, CylinderGeometry(0.176, 0.176, 0.014, 24):ToModel(),
-        materials_["cookPorridge"])
-    local dotModel = BoxGeometry(0.018, 0.005, 0.010):ToModel()
+    local surf = NewNode(porridgeNode_, "PorridgeSurface", Vector3(0, 0.206, 0))
+    surf.rotation = Quaternion(90.0, Vector3.RIGHT)
+    AddModel(surf, CircleGeometry(0.175, 28):ToModel(), materials_["cookPorridgeTex"], false)
+    local dotModel = BoxGeometry(0.020, 0.005, 0.012):ToModel()
     local dots = {
-        Vector3(-0.06, 0.214, 0.03), Vector3(0.05, 0.214, -0.04),
-        Vector3(0.02, 0.214, 0.07), Vector3(-0.03, 0.214, -0.07),
-        Vector3(0.09, 0.214, 0.02), Vector3(-0.08, 0.214, -0.02),
+        Vector3(-0.06, 0.212, 0.03), Vector3(0.05, 0.212, -0.04),
+        Vector3(0.02, 0.212, 0.07), Vector3(-0.03, 0.212, -0.07),
     }
     for i, d in ipairs(dots) do
         local dn = NewNode(porridgeNode_, "CookPorridgeScallion" .. i, d)
-        AddModel(dn, dotModel, materials_["ktScallion"])
-    end
-    for i, d in ipairs({ Vector3(0.04, 0.214, 0.05), Vector3(-0.05, 0.214, -0.04) }) do
-        local dn = NewNode(porridgeNode_, "CookPorridgeMillet" .. i, d)
-        AddModel(dn, dotModel, materials_["cookEggCooked"])
+        AddModel(dn, dotModel, materials_["ktScallion"], false)
     end
     -- 木勺（勺头在粥里，柄斜伸出锅沿）
     local lb2 = PropBuilder.new()
@@ -603,6 +1202,20 @@ local function BuildMarkers()
         PropBuilder.Attach(node, markerProp, materials_)
         node:SetEnabled(false)
         markers_[i] = node
+    end
+end
+
+-- ===== 悬浮菱形路标（指向下一步要去的操作台） =====
+
+local function BuildWaypoints()
+    local wb = PropBuilder.new()
+    wb:Add("cookMarker", OctahedronGeometry(0.075, 0):Scale(1.0, 1.8, 1.0), { castShadows = false })
+    local prop = wb:Build()
+    for i = 1, 2 do
+        local node = NewNode(root_, "CookWaypoint" .. i)
+        PropBuilder.Attach(node, prop, materials_)
+        node:SetEnabled(false)
+        waypoints_[i] = node
     end
 end
 
@@ -688,8 +1301,10 @@ local function CreatePorridgeBowl(spot)
         Vector2(0.112, 0.084), Vector2(0.118, 0.092), Vector2(0.108, 0.094),
         Vector2(0.092, 0.050), Vector2(0.055, 0.020), Vector2(0.0, 0.020),
     }, 26))
-    pb:Add("cookPorridge", CylinderGeometry(0.098, 0.098, 0.012, 24):Translate(0, 0.082, 0))
     PropBuilder.Attach(node, pb:Build(), materials_)
+    local surf = NewNode(node, "BowlPorridge", Vector3(0, 0.086, 0))
+    surf.rotation = Quaternion(90.0, Vector3.RIGHT)
+    AddModel(surf, CircleGeometry(0.098, 24):ToModel(), materials_["cookPorridgeTex"], false)
     local dotModel = BoxGeometry(0.018, 0.005, 0.010):ToModel()
     local dots = {
         Vector3(-0.04, 0.090, 0.02), Vector3(0.03, 0.090, -0.03),
@@ -902,14 +1517,15 @@ local function ResetToIdle()
     for _, t in ipairs(tomatoes_) do
         t.node:SetEnabled(true)
         t.chopped = false
-        for _, sl in ipairs(t.slices) do
-            sl:SetEnabled(false)
+        for _, half in ipairs(t.halves) do
+            half:SetEnabled(false)
         end
     end
     if eggA_ ~= nil then
         eggA_:SetEnabled(true)
         eggA_.position = EGG_A_REST
         eggA_.rotation = Quaternion.IDENTITY
+        eggA_.scale = Vector3(0.028, 0.028, 0.028)
     end
     if eggLiquidNode_ ~= nil then
         eggLiquidNode_:SetEnabled(false)
@@ -926,9 +1542,15 @@ local function ResetToIdle()
     for _, p in ipairs(pieces_) do
         p.node:SetEnabled(false)
         p.node.position = p.base
-        p.node.rotation = Quaternion.IDENTITY
-        p.node.scale = Vector3.ONE
-        p.sm.material = p.kind == "tomato" and materials_["ktTomato"] or materials_["cookEggRaw"]
+        p.node.rotation = p.baseRot
+        p.node.scale = Vector3(p.scale, p.scale, p.scale)
+        if p.kind == "tomato" then
+            if p.fleshComp ~= nil then
+                p.fleshComp.material = materials_["cookTomatoFlesh"]
+            end
+        elseif p.sm ~= nil then
+            p.sm.material = materials_["cookEggRaw"]
+        end
     end
     if oilNode_ ~= nil then
         oilNode_:SetEnabled(false)
@@ -976,8 +1598,8 @@ local function StartLoading()
     step_ = "loading"
     loadT_ = 0.0
     for _, t in ipairs(tomatoes_) do
-        for _, sl in ipairs(t.slices) do
-            sl:SetEnabled(false)
+        for _, half in ipairs(t.halves) do
+            half:SetEnabled(false)
         end
     end
     if eggLiquidNode_ ~= nil then
@@ -986,7 +1608,9 @@ local function StartLoading()
     for _, p in ipairs(pieces_) do
         p.node:SetEnabled(true)
         p.node.position = p.startLocal
-        p.node.scale = Vector3(0.7, 0.7, 0.7)
+        p.node.rotation = p.baseRot
+        local sc0 = p.scale * 0.7
+        p.node.scale = Vector3(sc0, sc0, sc0)
     end
     PlayStir(1.0)
 end
@@ -1009,8 +1633,13 @@ local function DoStir()
     if stirDone_ >= TOSS_NEED then
         step_ = "toPlate"
         for _, p in ipairs(pieces_) do
-            p.sm.material = p.kind == "tomato"
-                and materials_["cookTomatoCooked"] or materials_["cookEggCooked"]
+            if p.kind == "tomato" then
+                if p.fleshComp ~= nil then
+                    p.fleshComp.material = materials_["cookTomatoCooked"]
+                end
+            elseif p.sm ~= nil then
+                p.sm.material = materials_["cookEggCooked"]
+            end
         end
         CookingHUD.Toast("番茄炒蛋出锅！端到岛台装盘", 1.8)
     end
@@ -1155,8 +1784,8 @@ local function UpdateChop(dt)
         if tom ~= nil then
             tom.node:SetEnabled(false)
             tom.chopped = true
-            for _, sl in ipairs(tom.slices) do
-                sl:SetEnabled(true)
+            for _, half in ipairs(tom.halves) do
+                half:SetEnabled(true)
             end
         end
         chopDone_ = chopDone_ + 1
@@ -1241,7 +1870,7 @@ local function UpdateLoading(dt)
             s.x + (e.x - s.x) * k,
             s.y + (e.y - s.y) * k + 0.34 * math.sin(math.pi * k),
             s.z + (e.z - s.z) * k)
-        local sc = 0.7 + 0.3 * k
+        local sc = p.scale * (0.7 + 0.3 * k)
         p.node.scale = Vector3(sc, sc, sc)
     end
     if loadT_ >= LOAD_TIME then
@@ -1252,7 +1881,8 @@ local function UpdateLoading(dt)
         gaugeT_ = 0.0
         for _, p in ipairs(pieces_) do
             p.node.position = p.base
-            p.node.scale = Vector3.ONE
+            p.node.rotation = p.baseRot
+            p.node.scale = Vector3(p.scale, p.scale, p.scale)
         end
         if oilNode_ ~= nil then
             oilNode_:SetEnabled(true)
@@ -1290,7 +1920,7 @@ local function UpdateToss(dt)
         wokNode_.rotation = Quaternion.IDENTITY
         for _, piece in ipairs(pieces_) do
             piece.node.position = piece.base
-            piece.node.rotation = Quaternion.IDENTITY
+            piece.node.rotation = piece.baseRot
         end
     end
 end
@@ -1452,6 +2082,86 @@ local function UpdateHud(inKitchen)
     else
         CookingHUD.SetGauge(false, 0.0, ZONE_HALF, "")
     end
+
+    -- 右侧常驻步骤指引
+    local guideTitle = "后厨做菜"
+    ---@type { text: string, state: string }[]
+    local guideLines = {}
+    local footer = ""
+    if recipe_ == "idle" then
+        if not inKitchen then
+            guideTitle = "后厨做菜"
+            guideLines = {
+                { text = "从左侧墙「厨房」门进入后厨", state = "info" },
+                { text = "案板（左）：番茄炒蛋", state = "todo" },
+                { text = "汤锅（右）：砂锅粥", state = "todo" },
+            }
+            footer = "靠近操作台会自动聚焦"
+        else
+            guideTitle = "选择菜品"
+            guideLines = {
+                { text = "案板（左）：番茄炒蛋", state = action_ == "startTomato" and "current" or "todo" },
+                { text = "汤锅（右）：砂锅粥", state = action_ == "startPorridge" and "current" or "todo" },
+            }
+            footer = "站进光圈后按 E / 点右下按钮"
+        end
+    elseif recipe_ == "tomato" then
+        guideTitle = "番茄炒蛋"
+        local cur = 1
+        if step_ == "egg" or step_ == "eggAnim" then
+            cur = 2
+        elseif step_ == "toWok" or step_ == "loading" then
+            cur = 3
+        elseif step_ == "stir" then
+            cur = 4
+        elseif step_ == "toPlate" then
+            cur = 5
+        end
+        local texts = {
+            string.format("切番茄 %d/%d", chopDone_, TOMATO_NEED),
+            "打蛋入碗",
+            "炒锅下锅",
+            string.format("翻炒 %d/%d", stirDone_, TOSS_NEED),
+            "岛台装盘出餐",
+        }
+        for i = 1, 5 do
+            local state = "todo"
+            if i < cur then
+                state = "done"
+            elseif i == cur then
+                state = "current"
+            end
+            guideLines[i] = { text = texts[i] or "", state = state }
+        end
+        footer = action_ ~= nil and "按 E / 空格 或点右下按钮" or "跟着地面光圈 / 悬浮菱形走"
+    elseif recipe_ == "porridge" then
+        guideTitle = "砂锅粥"
+        local cur = 1
+        if step_ == "water" or step_ == "waterAnim" then
+            cur = 2
+        elseif step_ == "stirPorridge" then
+            cur = 3
+        elseif step_ == "toPlate" then
+            cur = 4
+        end
+        local texts = {
+            "汤锅加米",
+            "加水",
+            string.format("搅拌熬粥 %d/%d", stirDone_, PORRIDGE_STIR_NEED),
+            "岛台出餐",
+        }
+        for i = 1, 4 do
+            local state = "todo"
+            if i < cur then
+                state = "done"
+            elseif i == cur then
+                state = "current"
+            end
+            guideLines[i] = { text = texts[i] or "", state = state }
+        end
+        footer = action_ ~= nil and "按 E / 空格 或点右下按钮" or "跟着地面光圈 / 悬浮菱形走"
+    end
+    CookingHUD.SetGuide(guideTitle, guideLines, footer)
 end
 
 --- 自定义琥珀色圆形动作按钮（替换 VirtualControls 默认描边圆）
@@ -1505,24 +2215,34 @@ local function StyleActionButton(btn)
     end
 end
 
---- 地面站位光圈：标出当前/下一步要站的位置
+--- 地面站位光圈 + 悬浮菱形路标：标出当前/下一步要站的位置
 ---@param inKitchen boolean
 ---@param pz number
+---@param dt number
 local function UpdateMarkers(inKitchen, pz, dt)
     markerTime_ = markerTime_ + dt
     local target1 = nil ---@type Vector3|nil
     local target2 = nil ---@type Vector3|nil
+    local way1 = nil ---@type Vector3|nil
+    local way2 = nil ---@type Vector3|nil
     local active = action_ ~= nil
     if recipe_ ~= "idle" then
         local st = StepStation()
         if st ~= nil then
             target1 = st.stand
+            way1 = st.way
         end
-    elseif inKitchen and pz < -7.25 then
-        -- 空闲时只在后厨操作台过道里显示两个起始站位光圈（在岛台前不显示）
-        target1 = STATIONS.prep.stand
-        target2 = STATIONS.pot.stand
+    elseif inKitchen then
+        way1 = STATIONS.prep.way
+        way2 = STATIONS.pot.way
+        if pz < -7.25 then
+            -- 空闲时只在后厨操作台过道里显示两个起始站位光圈（在岛台前不显示）
+            target1 = STATIONS.prep.stand
+            target2 = STATIONS.pot.stand
+        end
     end
+
+    -- 地面光圈
     local targets = { target1, target2 }
     for i = 1, #markers_ do
         local node = markers_[i]
@@ -1534,6 +2254,23 @@ local function UpdateMarkers(inKitchen, pz, dt)
             local sc = 1.0 + pulse * math.sin(markerTime_ * speed + i * 1.3)
             node:SetScale(sc)
             node.position = Vector3(target.x, target.y + 0.004 * math.sin(markerTime_ * speed + i), target.z)
+        else
+            node:SetEnabled(false)
+        end
+    end
+
+    -- 悬浮菱形路标（远距离也能看见下一步去哪）
+    local ways = { way1, way2 }
+    for i = 1, #waypoints_ do
+        local node = waypoints_[i]
+        local w = ways[i]
+        if w ~= nil then
+            node:SetEnabled(true)
+            local bob = 0.07 * math.sin(markerTime_ * 3.2 + i * 1.7)
+            node.position = Vector3(w.x, w.y + bob, w.z)
+            node.rotation = Quaternion(markerTime_ * 90.0 + i * 40.0, Vector3.UP)
+            local sc = 1.0 + 0.10 * math.sin(markerTime_ * 5.0 + i)
+            node:SetScale(sc)
         else
             node:SetEnabled(false)
         end
@@ -1603,6 +2340,11 @@ function Cooking.Update(dt, px, pz)
     end
 
     local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
+    if inKitchen and not wasInKitchen_ and not tutorialShown_ then
+        tutorialShown_ = true
+        CookingHUD.Toast("站进光圈 → 按 E / 点右下按钮 → 跟着右侧步骤出餐", 3.4)
+    end
+    wasInKitchen_ = inKitchen
     UpdateMarkers(inKitchen, pz, dt)
     UpdateHud(inKitchen)
     CookingHUD.Update(dt)
@@ -1635,12 +2377,15 @@ function Cooking.Build(scene, materials)
     potSteam_ = {}
     served_ = {}
     markers_ = {}
+    waypoints_ = {}
     chopSources_ = {}
     nextSpot_ = 1
     servedCount_ = 0
     coins_ = 0
     markerTime_ = 0.0
     steamTime_ = 0.0
+    wasInKitchen_ = false
+    tutorialShown_ = false
 
     root_ = scene_:CreateChild("CookingDynamics")
     CreateCookingMaterials()
@@ -1648,6 +2393,7 @@ function Cooking.Build(scene, materials)
     BuildWok()
     BuildPot()
     BuildMarkers()
+    BuildWaypoints()
     BuildAudio()
     CookingHUD.Init()
     CookingHUD.SetStats(0, TARGET_SERVED, 0)
