@@ -398,28 +398,8 @@ local function BuildKitchenInterior(b)
         Box(b, "ktSteel", bx, 1.26, -9.306, 0.010, 0.032, 0.008)
     end
 
-    -- 左灶眼：铸铁炒锅（车削薄壳）+ 前伸锅柄
-    local wokPts = {
-        Vector2(0.0, 0.0), Vector2(0.09, 0.006), Vector2(0.17, 0.028),
-        Vector2(0.235, 0.068), Vector2(0.265, 0.108),
-        Vector2(0.252, 0.112), Vector2(0.222, 0.080), Vector2(0.16, 0.044),
-        Vector2(0.085, 0.022), Vector2(0.0, 0.016),
-    }
-    Geo(b, "ktIron", LatheGeometry(wokPts, 28):Translate(8.34, CT + 0.055, STOVE_Z))
-    Tube(b, "ktIron", Vector3(8.34, CT + 0.09, STOVE_Z + 0.24),
-        Vector3(8.34, CT + 0.15, STOVE_Z + 0.48), 0.016, 10)
-    Tube(b, "bkWoodFurn", Vector3(8.34, CT + 0.12, STOVE_Z + 0.34),
-        Vector3(8.34, CT + 0.16, STOVE_Z + 0.52), 0.023, 10)
-
-    -- 右灶眼：不锈钢汤锅（带盖）
-    local potY = CT + 0.055
-    Cyl(b, "ktSteel", 0.195, 0.18, 0.26, 24, 9.06, potY + 0.13, STOVE_Z)
-    RingFlat(b, "ktSteel", 0.195, 0.012, 9.06, potY + 0.26, STOVE_Z)
-    for _, sx in ipairs({ -0.205, 0.205 }) do
-        Box(b, "ktDark", 9.06 + sx, potY + 0.20, STOVE_Z, 0.045, 0.03, 0.10)
-    end
-    Cyl(b, "ktSteel", 0.20, 0.205, 0.025, 24, 9.06, potY + 0.275, STOVE_Z)
-    Geo(b, "ktDark", SphereGeometry(0.032, 12, 8):Translate(9.06, potY + 0.315, STOVE_Z))
+    -- 左灶眼炒锅与右灶眼汤锅改为可交互的动态节点，由 Game/Cooking.lua 在相同位置创建
+    -- （颠锅、揭盖、加米加水、蒸汽动画都需要独立节点）。
 
     -- 铁板烤盘（x 9.55..10.35）+ 4 根烤串
     Box(b, "ktDark", 9.95, CT + 0.008, STOVE_Z, 0.80, 0.016, 0.50)
@@ -447,22 +427,8 @@ local function BuildKitchenInterior(b)
     }, 16, 0.018, 10, false))
     Box(b, "ktDark", SINK_X + 0.10, CT + 0.03, -9.88, 0.10, 0.025, 0.025)
 
-    -- 左段台面：案板 + 菜刀 + 番茄/葱/蒜
+    -- 左段台面：案板（案板上的番茄、鸡蛋、菜刀是动态做菜道具，由 Game/Cooking.lua 创建）
     CBox(b, "bkWoodLight", 7.50, CT + 0.025, -9.58, 0.66, 0.045, 0.44, 0.01)
-    CBox(b, "ktSteel", 7.42, CT + 0.10, -9.62, 0.24, 0.11, 0.008, 0.002)
-    CBox(b, "bkWoodFurn", 7.61, CT + 0.13, -9.62, 0.14, 0.035, 0.028, 0.006)
-    Geo(b, "ktTomato", SphereGeometry(0.048, 16, 12):Scale(1.0, 0.85, 1.0)
-        :Translate(7.30, CT + 0.09, -9.50))
-    Geo(b, "ktTomato", SphereGeometry(0.044, 16, 12):Scale(1.0, 0.85, 1.0)
-        :Translate(7.42, CT + 0.085, -9.72))
-    Tube(b, "ktScallion", Vector3(7.50, CT + 0.075, -9.50),
-        Vector3(7.72, CT + 0.09, -9.46), 0.011, 8)
-    Tube(b, "ktScallion", Vector3(7.48, CT + 0.09, -9.46),
-        Vector3(7.70, CT + 0.10, -9.44), 0.010, 8)
-    Geo(b, "porcelainW", SphereGeometry(0.032, 12, 10):Scale(1.0, 0.9, 1.0)
-        :Translate(7.68, CT + 0.08, -9.70))
-    Geo(b, "porcelainW", SphereGeometry(0.028, 12, 10):Scale(1.0, 0.9, 1.0)
-        :Translate(7.76, CT + 0.08, -9.62))
 
     -- 左段墙面：不锈钢置物架 + 调料瓶罐 + 挂杆厨具
     Box(b, "ktSteel", 7.48, 2.22, -9.79, 0.92, 0.04, 0.24)
