@@ -73,6 +73,21 @@ local STATIONS = {
     },
 }
 
+-- 厨房入口（空闲且不在后厨时，引导箭头指向这里）
+local KITCHEN_DOOR = {
+    x = 6.15, z = -8.30,
+    stand = Vector3(5.70, FLOOR_Y + 0.015, -8.30),
+    way = Vector3(5.42, 2.62, -8.30),
+    label = "厨房入口",
+}
+
+local STATION_LABELS = {
+    prep = "案板",
+    wok = "炒锅",
+    pot = "汤锅",
+    pass = "岛台",
+}
+
 -- 玩法数值
 local TOMATO_NEED = 3
 local TOSS_NEED = 5
@@ -866,6 +881,8 @@ local function CreateCookingMaterials()
         Color(0.05, 0.05, 0.05, 1.0), true)
     AddSolid("cookMarker", Color(1.0, 0.72, 0.28, 1.0), 0.50, 0.0,
         Color(1.7, 0.95, 0.28, 1.0))
+    AddSolid("cookGuideArrow", Color(1.0, 0.84, 0.36, 1.0), 0.42, 0.0,
+        Color(2.4, 1.35, 0.38, 1.0))
     AddSolid("cookBowlRim", Color(0.16, 0.28, 0.45, 1.0), 0.32)
     local calyx = AddSolid("cookCalyx", Color(0.16, 0.35, 0.12, 1.0), 0.72)
     calyx.cullMode = CULL_NONE
@@ -1205,11 +1222,16 @@ local function BuildMarkers()
     end
 end
 
--- ===== 悬浮菱形路标（指向下一步要去的操作台） =====
+-- ===== 悬浮箭头路标（悬在目标操作台 / 厨房入口上方，指向下方目标） =====
 
 local function BuildWaypoints()
     local wb = PropBuilder.new()
-    wb:Add("cookMarker", OctahedronGeometry(0.075, 0):Scale(1.0, 1.8, 1.0), { castShadows = false })
+    -- 竖直箭杆 + 倒置锥形箭头（Cone 默认尖端朝 +Y，绕 X 转 180° 后朝下）
+    wb:Add("cookGuideArrow", CylinderGeometry(0.030, 0.030, 0.22, 12):Translate(0, 0.10, 0),
+        { castShadows = false })
+    wb:Add("cookGuideArrow", ConeGeometry(0.110, 0.21, 16)
+        :ApplyQuaternion(Quaternion(180.0, Vector3.RIGHT))
+        :Translate(0, -0.11, 0), { castShadows = false })
     local prop = wb:Build()
     for i = 1, 2 do
         local node = NewNode(root_, "CookWaypoint" .. i)
@@ -2133,7 +2155,7 @@ local function UpdateHud(inKitchen)
             end
             guideLines[i] = { text = texts[i] or "", state = state }
         end
-        footer = action_ ~= nil and "按 E / 空格 或点右下按钮" or "跟着地面光圈 / 悬浮菱形走"
+        footer = action_ ~= nil and "按 E / 空格 或点右下按钮" or "跟着地面光圈 / 空中箭头走"
     elseif recipe_ == "porridge" then
         guideTitle = "砂锅粥"
         local cur = 1
@@ -2159,7 +2181,7 @@ local function UpdateHud(inKitchen)
             end
             guideLines[i] = { text = texts[i] or "", state = state }
         end
-        footer = action_ ~= nil and "按 E / 空格 或点右下按钮" or "跟着地面光圈 / 悬浮菱形走"
+        footer = action_ ~= nil and "按 E / 空格 或点右下按钮" or "跟着地面光圈 / 空中箭头走"
     end
     CookingHUD.SetGuide(guideTitle, guideLines, footer)
 end
@@ -2215,11 +2237,62 @@ local function StyleActionButton(btn)
     end
 end
 
---- 地面站位光圈 + 悬浮菱形路标：标出当前/下一步要站的位置
+--- 当前引导目标：返回世界坐标点、名称、以及是否还需要屏幕方向箭头
+---@param px number
+---@param pz number
 ---@param inKitchen boolean
+---@return number|nil tx
+---@return number|nil tz
+---@return string label
+---@return boolean wantArrow
+local function GuideTarget(px, pz, inKitchen)
+    if recipe_ ~= "idle" then
+        local st = StepStation()
+        if st == nil then
+            return nil, nil, "", false
+        end
+        local label = "操作台"
+        if st == STATIONS.prep then
+            label = STATION_LABELS.prep
+        elseif st == STATIONS.wok then
+            label = STATION_LABELS.wok
+        elseif st == STATIONS.pot then
+            label = STATION_LABELS.pot
+        elseif st == STATIONS.pass then
+            label = STATION_LABELS.pass
+        end
+        return st.stand.x, st.stand.z, label, not InStation(px, pz, st)
+    elseif inKitchen then
+        local st = nil ---@type table|nil
+        local label = ""
+        if action_ == "startTomato" then
+            st = STATIONS.prep
+            label = STATION_LABELS.prep
+        elseif action_ == "startPorridge" then
+            st = STATIONS.pot
+            label = STATION_LABELS.pot
+        else
+            local dpx, dpz = px - STATIONS.prep.stand.x, pz - STATIONS.prep.stand.z
+            local dox, doz = px - STATIONS.pot.stand.x, pz - STATIONS.pot.stand.z
+            if dpx * dpx + dpz * dpz <= dox * dox + doz * doz then
+                st = STATIONS.prep
+                label = STATION_LABELS.prep
+            else
+                st = STATIONS.pot
+                label = STATION_LABELS.pot
+            end
+        end
+        return st.stand.x, st.stand.z, label, not InStation(px, pz, st)
+    end
+    return KITCHEN_DOOR.x, KITCHEN_DOOR.z, KITCHEN_DOOR.label, true
+end
+
+--- 地面站位光圈 + 悬浮箭头路标 + 屏幕方向箭头：标出当前/下一步要站的位置
+---@param inKitchen boolean
+---@param px number
 ---@param pz number
 ---@param dt number
-local function UpdateMarkers(inKitchen, pz, dt)
+local function UpdateMarkers(inKitchen, px, pz, dt)
     markerTime_ = markerTime_ + dt
     local target1 = nil ---@type Vector3|nil
     local target2 = nil ---@type Vector3|nil
@@ -2240,6 +2313,10 @@ local function UpdateMarkers(inKitchen, pz, dt)
             target1 = STATIONS.prep.stand
             target2 = STATIONS.pot.stand
         end
+    else
+        -- 空闲且不在后厨：光圈与箭头指向左侧墙的厨房门洞
+        target1 = KITCHEN_DOOR.stand
+        way1 = KITCHEN_DOOR.way
     end
 
     -- 地面光圈
@@ -2259,7 +2336,7 @@ local function UpdateMarkers(inKitchen, pz, dt)
         end
     end
 
-    -- 悬浮菱形路标（远距离也能看见下一步去哪）
+    -- 悬浮箭头路标（远距离也能看见下一步去哪）
     local ways = { way1, way2 }
     for i = 1, #waypoints_ do
         local node = waypoints_[i]
@@ -2268,12 +2345,32 @@ local function UpdateMarkers(inKitchen, pz, dt)
             node:SetDeepEnabled(true)
             local bob = 0.07 * math.sin(markerTime_ * 3.2 + i * 1.7)
             node.position = Vector3(w.x, w.y + bob, w.z)
-            node.rotation = Quaternion(markerTime_ * 90.0 + i * 40.0, Vector3.UP)
-            local sc = 1.0 + 0.10 * math.sin(markerTime_ * 5.0 + i)
+            local sc = 1.25 * (1.0 + 0.10 * math.sin(markerTime_ * 5.0 + i))
             node:SetScale(sc)
         else
             node:SetDeepEnabled(false)
         end
+    end
+
+    -- 屏幕方向箭头：相对玩家当前视线，指向下一个目标方位
+    local tx, tz, label, wantArrow = GuideTarget(px, pz, inKitchen)
+    local shown = false
+    if wantArrow and tx ~= nil and tz ~= nil then
+        local dx, dz = tx - px, tz - pz
+        local dist = math.sqrt(dx * dx + dz * dz)
+        if dist >= 0.25 then
+            local yaw = Player.GetYaw()
+            local fx, fz = -math.sin(yaw), -math.cos(yaw)
+            local rx, rz = math.cos(yaw), -math.sin(yaw)
+            local fwdComp = dx * fx + dz * fz
+            local rightComp = dx * rx + dz * rz
+            local angle = math.atan2(rightComp, fwdComp)
+            CookingHUD.SetArrow(true, angle, label, dist)
+            shown = true
+        end
+    end
+    if not shown then
+        CookingHUD.SetArrow(false, 0.0, "", 0.0)
     end
 end
 
@@ -2345,7 +2442,7 @@ function Cooking.Update(dt, px, pz)
         CookingHUD.Toast("站进光圈 → 按 E / 点右下按钮 → 跟着右侧步骤出餐", 3.4)
     end
     wasInKitchen_ = inKitchen
-    UpdateMarkers(inKitchen, pz, dt)
+    UpdateMarkers(inKitchen, px, pz, dt)
     UpdateHud(inKitchen)
     CookingHUD.Update(dt)
 end

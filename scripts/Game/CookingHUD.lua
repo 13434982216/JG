@@ -121,6 +121,121 @@ function CookingGauge:Render(nvg)
     nvgStroke(nvg)
 end
 
+-- ===== 屏幕方向箭头（指向下一个目标操作台 / 厨房入口） =====
+local CookingArrow = Widget:Extend("CookingArrow")
+---@class CookingArrowProps : WidgetProps
+
+---@class CookingArrow : Widget
+---@field angle_ number
+---@field label_ string
+---@field distance_ number
+---@field shown_ boolean
+---@field pulse_ number
+---@field SetArrow fun(self: CookingArrow, shown: boolean, angle: number, label: string, distance: number)
+---@field Advance fun(self: CookingArrow, dt: number)
+function CookingArrow:Init(props)
+    props = props or {}
+    props.width = props.width or "100%"
+    props.height = props.height or "100%"
+    Widget.Init(self, props)
+    self.angle_ = 0.0
+    self.label_ = ""
+    self.distance_ = 0.0
+    self.shown_ = false
+    self.pulse_ = 0.0
+end
+
+---@param shown boolean
+---@param angle number 0 = 屏幕上方（正前方），顺时针为正
+---@param label string
+---@param distance number
+function CookingArrow:SetArrow(shown, angle, label, distance)
+    self.shown_ = shown
+    self.angle_ = angle
+    self.label_ = label
+    self.distance_ = distance
+    self:SetVisible(shown)
+end
+
+---@param dt number
+function CookingArrow:Advance(dt)
+    self.pulse_ = self.pulse_ + dt
+end
+
+---@param nvg NVGContextWrapper
+function CookingArrow:Render(nvg)
+    if not self.shown_ then
+        return
+    end
+    local l = self:GetAbsoluteLayout()
+    if l.w <= 0 or l.h <= 0 then
+        return
+    end
+    local cx = l.x + l.w * 0.5
+    local cy = l.y + l.h - 170
+    local r = 42
+    local pulse = 0.5 + 0.5 * math.sin(self.pulse_ * 4.2)
+
+    -- 外圈呼吸光晕
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, cx, cy, r + 8 + pulse * 5)
+    nvgFillColor(nvg, nvgRGBA(255, 190, 90, math.floor(26 + 20 * pulse)))
+    nvgFill(nvg)
+    -- 圆形底盘
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, cx, cy, r)
+    nvgFillColor(nvg, nvgRGBA(24, 16, 11, 220))
+    nvgFill(nvg)
+    -- 琥珀描边
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, cx, cy, r)
+    nvgStrokeColor(nvg, nvgRGBA(246, 192, 90, 235))
+    nvgStrokeWidth(nvg, 2.5)
+    nvgStroke(nvg)
+
+    -- 指向箭头：绕圆心旋转到目标相对玩家视线的方位
+    local s = 1.0 + 0.06 * pulse
+    nvgSave(nvg)
+    nvgTranslate(nvg, cx, cy)
+    nvgRotate(nvg, self.angle_)
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, 0, -25 * s)
+    nvgLineTo(nvg, 17 * s, 2 * s)
+    nvgLineTo(nvg, 7 * s, 2 * s)
+    nvgLineTo(nvg, 7 * s, 23 * s)
+    nvgLineTo(nvg, -7 * s, 23 * s)
+    nvgLineTo(nvg, -7 * s, 2 * s)
+    nvgLineTo(nvg, -17 * s, 2 * s)
+    nvgClosePath(nvg)
+    nvgFillColor(nvg, nvgRGBA(255, 214, 120, 255))
+    nvgFill(nvg)
+    nvgStrokeColor(nvg, nvgRGBA(120, 74, 22, 230))
+    nvgStrokeWidth(nvg, 1.5)
+    nvgStroke(nvg)
+    nvgRestore(nvg)
+
+    -- 目标名称 + 距离胶囊
+    nvgFontFace(nvg, "sans")
+    nvgFontSize(nvg, 16)
+    local text = string.format("%s %d m", self.label_, math.floor(self.distance_ + 0.5))
+    local _, bounds = nvgTextBounds(nvg, 0, 0, text, nil)
+    local tw = bounds and (bounds[3] - bounds[1]) or 0
+    local pw, ph = tw + 26, 28
+    local px, py = cx - pw * 0.5, cy + r + 10
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, px, py, pw, ph, 14)
+    nvgFillColor(nvg, nvgRGBA(24, 16, 11, 205))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, px, py, pw, ph, 14)
+    nvgStrokeColor(nvg, nvgRGBA(206, 162, 84, 160))
+    nvgStrokeWidth(nvg, 1)
+    nvgStroke(nvg)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    nvgFillColor(nvg, nvgRGBA(250, 238, 214, 255))
+    nvgText(nvg, cx, py + ph * 0.5, text, nil)
+end
+
 -- ===== HUD 引用 =====
 ---@type Panel|nil
 local root_
@@ -152,6 +267,8 @@ local guidePanel_
 local guideTitle_
 ---@type Label|nil
 local guideFooter_
+---@type CookingArrow|nil
+local guideArrow_
 ---@type Label[]
 local guideRows_ = {}
 local GUIDE_ROW_COUNT = 5
@@ -302,6 +419,12 @@ function CookingHUD.Init()
         },
     }
 
+    guideArrow_ = CookingArrow {
+        position = "absolute", top = 0, left = 0,
+        width = "100%", height = "100%",
+        pointerEvents = "none", visible = false,
+    } --[[@as CookingArrow]]
+
     root_ = UI.Panel {
         width = "100%", height = "100%", pointerEvents = "box-none",
         children = {
@@ -313,6 +436,7 @@ function CookingHUD.Init()
             statsPanel_,
             guidePanel_,
             toastPanel_,
+            guideArrow_,
         },
     }
     UI.SetRoot(root_)
@@ -423,8 +547,22 @@ function CookingHUD.Toast(text, duration)
     toastTimer_ = duration or 1.6
 end
 
+--- 屏幕方向箭头：显示/隐藏、相对方位角、目标名称、距离（米）
+---@param visible boolean
+---@param angle number
+---@param label string
+---@param distance number
+function CookingHUD.SetArrow(visible, angle, label, distance)
+    if guideArrow_ ~= nil then
+        guideArrow_:SetArrow(visible, angle, label, distance)
+    end
+end
+
 ---@param dt number
 function CookingHUD.Update(dt)
+    if guideArrow_ ~= nil then
+        guideArrow_:Advance(dt)
+    end
     if toastTimer_ > 0 then
         toastTimer_ = toastTimer_ - dt
         if toastTimer_ <= 0 then

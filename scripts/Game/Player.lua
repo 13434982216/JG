@@ -384,4 +384,10 @@ function Player.GetPosition()
     return playerX_, playerZ_
 end
 
+--- 当前视线水平朝向（弧度，0 = 朝 -Z），供 HUD 方向指引计算相对方位
+---@return number
+function Player.GetYaw()
+    return camYaw_
+end
+
 return Player
