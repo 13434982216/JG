@@ -11,6 +11,7 @@ local Patio = require("Game.ExteriorPatio")
 local ExteriorDecals = require("Game.Decals")
 local AutoDoor = require("Game.AutoDoor")
 local Fireworks = require("Game.Fireworks")
+local BarKitchen = require("Game.BarKitchen")
 
 ---@type Scene
 local scene_
@@ -275,6 +276,22 @@ local function CreateLabelAtlas()
         DecalAtlas.Text(vg, "40% VOL", w / 2, h * 0.90,
             { size = 40, color = nvgRGBA(248, 248, 246, 255) })
     end)
+    -- 厨房门牌:深木底 + 暖金字（挂在左墙厨房门洞上方）
+    atlas_:Add("kitchenSign", 640, 200, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(42, 26, 16, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, 10, 10, w - 20, h - 20)
+        nvgStrokeColor(vg, nvgRGBA(206, 162, 84, 255))
+        nvgStrokeWidth(vg, 5)
+        nvgStroke(vg)
+        DecalAtlas.Text(vg, "厨 房", w / 2, h * 0.40,
+            { size = 78, spacing = 10, color = nvgRGBA(232, 198, 128, 255) })
+        DecalAtlas.Text(vg, "KITCHEN", w / 2, h * 0.76,
+            { size = 42, spacing = 12, color = nvgRGBA(206, 162, 84, 255) })
+    end)
     -- 白酒标:白底红字红框
     atlas_:Add("labelBaijiu", 384, 320, function(vg, w, h)
         nvgBeginPath(vg)
@@ -402,7 +419,10 @@ local function AttachBuilder(name, builder)
     return node
 end
 
-local function AddSideBrickwork(builder, x)
+---@param builder PropBuilder
+---@param x number
+---@param skipKitchen boolean 左侧墙（+X）在厨房附楼覆盖范围内跳过外砖（附楼屋顶以上仍保留）
+local function AddSideBrickwork(builder, x, skipKitchen)
     local y = FLOOR_Y + 0.10
     local row = 0
     while y < ROOF_Y - 0.20 do
@@ -410,9 +430,14 @@ local function AddSideBrickwork(builder, x)
         while z < FACADE_Z - 0.16 do
             local endZ = math.min(z + 0.48, FACADE_Z - 0.08)
             if endZ - z > 0.16 then
-                local choice = (row + math.floor((z + 12.0) * 2.0)) % 3
-                local mat = choice == 0 and "brickA" or (choice == 1 and "brickB" or "brickC")
-                AddBox(builder, mat, x, y, (z + endZ) * 0.5, 0.07, 0.20, endZ - z)
+                local zc = (z + endZ) * 0.5
+                local inKitchen = skipKitchen and y < 3.95
+                    and zc > BarKitchen.Z0 and zc < BarKitchen.Z1
+                if not inKitchen then
+                    local choice = (row + math.floor((z + 12.0) * 2.0)) % 3
+                    local mat = choice == 0 and "brickA" or (choice == 1 and "brickB" or "brickC")
+                    AddBox(builder, mat, x, y, zc, 0.07, 0.20, endZ - z)
+                end
             end
             z = z + 0.54
         end
@@ -465,12 +490,25 @@ local function CreateArchitecture()
         13.05, ROOM_CEILING, 0.44)
     AddBox(shell, "mortar", -6.34, ROOM_CEILING * 0.5, BUILDING_CENTER_Z,
         0.48, ROOM_CEILING, BUILDING_DEPTH)
-    AddBox(shell, "mortar", 6.34, ROOM_CEILING * 0.5, BUILDING_CENTER_Z,
-        0.48, ROOM_CEILING, BUILDING_DEPTH)
+    -- 左侧墙（+X）在酒柜左侧开厨房门洞（z∈[DOOR_Z0, DOOR_Z1]，高 DOOR_TOP）：
+    -- 厚砖墙拆成门后段、门前段、门楣上段和门槛下段四块。
+    local kDoorZ0 = BarKitchen.DOOR_Z0
+    local kDoorZ1 = BarKitchen.DOOR_Z1
+    local kDoorTop = BarKitchen.DOOR_TOP
+    local kDoorMidZ = (kDoorZ0 + kDoorZ1) * 0.5
+    local kDoorW = kDoorZ1 - kDoorZ0
+    AddBox(shell, "mortar", 6.34, ROOM_CEILING * 0.5, (BUILDING_BACK_Z + kDoorZ0) * 0.5,
+        0.48, ROOM_CEILING, kDoorZ0 - BUILDING_BACK_Z)
+    AddBox(shell, "mortar", 6.34, ROOM_CEILING * 0.5, (kDoorZ1 + FACADE_Z) * 0.5,
+        0.48, ROOM_CEILING, FACADE_Z - kDoorZ1)
+    AddBox(shell, "mortar", 6.34, (kDoorTop + ROOM_CEILING) * 0.5, kDoorMidZ,
+        0.48, ROOM_CEILING - kDoorTop, kDoorW)
+    AddBox(shell, "mortar", 6.34, FLOOR_Y * 0.5, kDoorMidZ,
+        0.48, FLOOR_Y, kDoorW)
     AddBox(shell, "bkRoof", 0.0, ROOF_Y - 0.12, BUILDING_CENTER_Z,
         13.45, 0.24, BUILDING_DEPTH + 0.44)
-    AddSideBrickwork(shell, 6.555)
-    AddSideBrickwork(shell, -6.555)
+    AddSideBrickwork(shell, 6.555, true)
+    AddSideBrickwork(shell, -6.555, false)
 
     -- 两侧台阶（原来 ±4.70 与门垛/立柱重叠，改为贴窗下布置，且不超出玻璃）：
     -- 室内地坪 0.57 降到人行道 0.05，三级台阶分别 0.46 / 0.30 / 0.14。
@@ -1009,10 +1047,18 @@ local function CreateInterior()
         11.85, 0.20, ROOM_DEPTH)
     AddBox(interior, "bkPanelRear", 0.0, (FLOOR_Y + ROOM_CEILING) * 0.5, REAR_Z + 0.10,
         11.85, ROOM_CEILING - FLOOR_Y, 0.20)
-    for _, x in ipairs({ -5.85, 5.85 }) do
-        AddBox(interior, "bkPanelSide", x, (FLOOR_Y + ROOM_CEILING) * 0.5, ROOM_CENTER_Z,
-            0.20, ROOM_CEILING - FLOOR_Y, ROOM_DEPTH)
-    end
+    AddBox(interior, "bkPanelSide", -5.85, (FLOOR_Y + ROOM_CEILING) * 0.5, ROOM_CENTER_Z,
+        0.20, ROOM_CEILING - FLOOR_Y, ROOM_DEPTH)
+    -- 左墙内衬板在厨房门洞处留洞（门后段、门前段、门楣上段）
+    local kDoorZ0 = BarKitchen.DOOR_Z0
+    local kDoorZ1 = BarKitchen.DOOR_Z1
+    local kDoorTop = BarKitchen.DOOR_TOP
+    AddBox(interior, "bkPanelSide", 5.85, (FLOOR_Y + ROOM_CEILING) * 0.5,
+        (REAR_Z + kDoorZ0) * 0.5, 0.20, ROOM_CEILING - FLOOR_Y, kDoorZ0 - REAR_Z)
+    AddBox(interior, "bkPanelSide", 5.85, (FLOOR_Y + ROOM_CEILING) * 0.5,
+        (kDoorZ1 + ROOM_FRONT_Z) * 0.5, 0.20, ROOM_CEILING - FLOOR_Y, ROOM_FRONT_Z - kDoorZ1)
+    AddBox(interior, "bkPanelSide", 5.85, (kDoorTop + ROOM_CEILING) * 0.5,
+        (kDoorZ0 + kDoorZ1) * 0.5, 0.20, ROOM_CEILING - kDoorTop, kDoorZ1 - kDoorZ0)
     AddChamferBox(interior, "bkWoodFurn", 0.0, ROOM_CEILING - 0.28, REAR_Z + 0.28,
         11.80, 0.12, 0.17, 0.01)
 
@@ -1197,6 +1243,7 @@ function HouseScene.Start()
     CreateLabelAtlas()
     CreateArchitecture()
     CreateInterior()
+    BarKitchen.Build(scene_, materials_, atlas_)
     CreateLightingAndSky()
     extAtlas_ = ExteriorDecals.CreateExterior()
     Patio.Build(scene_, extAtlas_ --[[@as DecalAtlas]])
@@ -1214,7 +1261,8 @@ function HouseScene.Start()
 
     SubscribeToEvent("Update", HandleUpdate)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、8 吧凳、"
-        .. "吧台离墙留 1.5 m 玩家操作通道（内侧矮台阶放空烧烤架）、后部水池工作台、墙上酒柜；无食材。"
+        .. "吧台离墙留 1.5 m 玩家操作通道（内侧矮台阶放空烧烤架）、后部水池工作台、墙上酒柜；"
+        .. "左侧墙酒柜旁开厨房门洞，外接后厨附楼；无食材。"
         .. "玩家移动：手机虚拟摇杆 / 桌面 WASD。")
 end
 

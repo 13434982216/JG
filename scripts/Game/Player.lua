@@ -7,6 +7,7 @@
 require "urhox-libs.UI.VirtualControls" -- 设置全局 VirtualControls
 
 local AutoDoor = require("Game.AutoDoor")
+local BarKitchen = require("Game.BarKitchen")
 
 local Player = {}
 
@@ -123,6 +124,10 @@ local function TargetFloorY(px, pz)
     if px > -6.10 and px < 6.10 and pz > -9.80 and pz <= 3.99 then
         return FLOOR_Y
     end
+    -- 左侧墙厨房附楼（含门洞）：地坪与店内一致
+    if px > 6.10 and px < BarKitchen.X1 and pz > BarKitchen.Z0 and pz < BarKitchen.Z1 then
+        return FLOOR_Y
+    end
     -- 入口居中台阶与两侧台阶(与 HouseScene 几何一致,仅在各自 x 范围内生效)
     local ax = math.abs(px)
     local onCenter = ax <= 1.12
@@ -170,8 +175,19 @@ function Player.Start(camNode)
     AddBlock(-6.60, 2.99, -1.08, 3.74)
     AddBlock(1.08, 2.99, 6.60, 3.74)
     AddBlock(-6.60, -10.26, -6.08, 3.74)
-    AddBlock(6.08, -10.26, 6.60, 3.74)
+    -- 左侧外墙在厨房门洞（z∈[DOOR_Z0, DOOR_Z1]）处断开，玩家可经此进出厨房
+    AddBlock(6.08, -10.26, 6.60, BarKitchen.DOOR_Z0)
+    AddBlock(6.08, BarKitchen.DOOR_Z1, 6.60, 3.74)
     AddBlock(-6.60, -10.26, 6.60, -9.78)
+    -- 厨房附楼（左侧外墙外）：三面外墙 + 靠墙操作台/岛台/冰箱/货架/垃圾桶
+    AddBlock(11.92, -10.24, 12.20, -4.10)
+    AddBlock(6.58, -10.24, 12.20, -9.96)
+    AddBlock(6.58, -4.38, 12.20, -4.10)
+    AddBlock(6.98, -9.98, 11.82, -9.30)
+    AddBlock(7.96, -7.24, 10.24, -6.36)
+    AddBlock(11.16, -5.59, 11.92, -4.41)
+    AddBlock(6.62, -7.34, 7.06, -4.66)
+    AddBlock(7.20, -4.80, 7.56, -4.44)
     -- 店外:外摆区花箱围栏与取暖炉
     AddBlock(-6.20, 8.02, -1.70, 8.68)
     AddBlock(1.70, 8.02, 6.20, 8.68)
