@@ -924,7 +924,7 @@ local function BuildPrepBoard()
             half.scale = Vector3(r, r, r)
             AddModel(half:CreateChild("Skin"), halfSkinModels_[k], materials_["cookTomatoSkin"])
             AddModel(half:CreateChild("Flesh"), halfFleshModels_[k], materials_["cookTomatoFlesh"])
-            half:SetEnabled(false)
+            half:SetDeepEnabled(false)
             halves[k] = half
         end
         tomatoes_[i] = { node = whole, base = center, radius = r, halves = halves, chopped = false }
@@ -946,7 +946,7 @@ local function BuildPrepBoard()
     lb:Add("cookEggWhite", SphereGeometry(0.020, 10, 8):Scale(1.2, 0.35, 1.0)
         :Translate(-0.026, 0.010, -0.018))
     PropBuilder.Attach(eggLiquidNode_, lb:Build(), materials_)
-    eggLiquidNode_:SetEnabled(false)
+    eggLiquidNode_:SetDeepEnabled(false)
 
     -- 小碟 + 两颗鸡蛋（蛋形 + 蛋壳斑点贴图）
     local dishNode = NewNode(root_, "CookEggDish", EGG_DISH_POS)
@@ -1002,7 +1002,7 @@ local function BuildSteam(parent, name, base, count, spread, rise)
     for i = 1, count do
         local node = NewNode(parent, name .. i)
         AddModel(node, model, materials_["cookSteam"], false)
-        node:SetEnabled(false)
+        node:SetDeepEnabled(false)
         local a = (i - 1) * 2.399
         list[i] = {
             node = node,
@@ -1024,7 +1024,7 @@ local function SetSteam(list, on)
     for _, s in ipairs(list) do
         if s.active ~= on then
             s.active = on
-            s.node:SetEnabled(on)
+            s.node:SetDeepEnabled(on)
         end
     end
 end
@@ -1059,7 +1059,7 @@ local function BuildWok()
     oilNode_ = NewNode(wokNode_, "CookWokOil", Vector3(0, 0.024, 0))
     AddModel(oilNode_, CylinderGeometry(0.155, 0.155, 0.004, 24):ToModel(),
         materials_["cookOil"], false)
-    oilNode_:SetEnabled(false)
+    oilNode_:SetDeepEnabled(false)
 
     -- 锅底蓝色燃气火苗：一圈小火舌 + 底环
     flameNode_ = NewNode(wokNode_, "CookFlame", Vector3(0, 0.012, 0))
@@ -1074,7 +1074,7 @@ local function BuildWok()
             { castShadows = false })
     end
     PropBuilder.Attach(flameNode_, fb:Build(), materials_)
-    flameNode_:SetEnabled(false)
+    flameNode_:SetDeepEnabled(false)
 
     -- 锅内食材：6 块带皮/切面的番茄 + 6 块蛋
     for i = 1, 12 do
@@ -1094,7 +1094,7 @@ local function BuildWok()
             AddModel(node:CreateChild("Skin"), halfSkinModels_[halfIdx], materials_["cookTomatoSkin"])
             fleshComp = AddModel(node:CreateChild("Flesh"), halfFleshModels_[halfIdx],
                 materials_["cookTomatoFlesh"])
-            node:SetEnabled(false)
+            node:SetDeepEnabled(false)
             local startWorld = Vector3(7.36 + (i % 3) * 0.04, 1.56, -9.60 - (i % 2) * 0.05)
             local startLocal = Vector3(startWorld.x - WOK_BASE.x, startWorld.y - WOK_BASE.y,
                 startWorld.z - WOK_BASE.z)
@@ -1112,7 +1112,7 @@ local function BuildWok()
             local baseRot = Quaternion(i * 53.0, Vector3.UP)
             node.rotation = baseRot
             sm = AddModel(node, blobModel, materials_["cookEggRaw"])
-            node:SetEnabled(false)
+            node:SetDeepEnabled(false)
             local startWorld = Vector3(7.62 + (i % 2) * 0.02, 1.58, -9.64)
             local startLocal = Vector3(startWorld.x - WOK_BASE.x, startWorld.y - WOK_BASE.y,
                 startWorld.z - WOK_BASE.z)
@@ -1161,7 +1161,7 @@ local function BuildPot()
     local riceTop = NewNode(riceNode_, "RiceTop", Vector3(0, 0.008, 0))
     riceTop.rotation = Quaternion(90.0, Vector3.RIGHT)
     AddModel(riceTop, CircleGeometry(0.174, 28):ToModel(), materials_["cookRiceTex"], false)
-    riceNode_:SetEnabled(false)
+    riceNode_:SetDeepEnabled(false)
 
     -- 粥面（米粒+葱花+小米贴图）+ 立体葱花 + 木勺（搅拌时整体转动）
     porridgeNode_ = NewNode(potNode_, "CookPorridge", Vector3.ZERO)
@@ -1183,7 +1183,7 @@ local function BuildPot()
     lb2:Add("ktSteel", SphereGeometry(0.038, 12, 8):Scale(1.0, 0.45, 1.0)
         :Translate(0.045, 0.212, 0.020))
     PropBuilder.Attach(porridgeNode_, lb2:Build(), materials_)
-    porridgeNode_:SetEnabled(false)
+    porridgeNode_:SetDeepEnabled(false)
 
     potSteam_ = BuildSteam(root_, "CookPotSteam", Vector3(9.06, 1.82, STOVE_Z), 8, 0.065, POT_STEAM_RISE)
 end
@@ -1200,7 +1200,7 @@ local function BuildMarkers()
     for i = 1, 2 do
         local node = NewNode(root_, "CookMarker" .. i)
         PropBuilder.Attach(node, markerProp, materials_)
-        node:SetEnabled(false)
+        node:SetDeepEnabled(false)
         markers_[i] = node
     end
 end
@@ -1214,7 +1214,7 @@ local function BuildWaypoints()
     for i = 1, 2 do
         local node = NewNode(root_, "CookWaypoint" .. i)
         PropBuilder.Attach(node, prop, materials_)
-        node:SetEnabled(false)
+        node:SetDeepEnabled(false)
         waypoints_[i] = node
     end
 end
@@ -1515,20 +1515,20 @@ local function ResetToIdle()
     wobbleT_ = -1.0
 
     for _, t in ipairs(tomatoes_) do
-        t.node:SetEnabled(true)
+        t.node:SetDeepEnabled(true)
         t.chopped = false
         for _, half in ipairs(t.halves) do
-            half:SetEnabled(false)
+            half:SetDeepEnabled(false)
         end
     end
     if eggA_ ~= nil then
-        eggA_:SetEnabled(true)
+        eggA_:SetDeepEnabled(true)
         eggA_.position = EGG_A_REST
         eggA_.rotation = Quaternion.IDENTITY
         eggA_.scale = Vector3(0.028, 0.028, 0.028)
     end
     if eggLiquidNode_ ~= nil then
-        eggLiquidNode_:SetEnabled(false)
+        eggLiquidNode_:SetDeepEnabled(false)
     end
     if knifeNode_ ~= nil then
         knifeNode_.position = KNIFE_REST
@@ -1540,7 +1540,7 @@ local function ResetToIdle()
         wokNode_.rotation = Quaternion.IDENTITY
     end
     for _, p in ipairs(pieces_) do
-        p.node:SetEnabled(false)
+        p.node:SetDeepEnabled(false)
         p.node.position = p.base
         p.node.rotation = p.baseRot
         p.node.scale = Vector3(p.scale, p.scale, p.scale)
@@ -1553,10 +1553,10 @@ local function ResetToIdle()
         end
     end
     if oilNode_ ~= nil then
-        oilNode_:SetEnabled(false)
+        oilNode_:SetDeepEnabled(false)
     end
     if flameNode_ ~= nil then
-        flameNode_:SetEnabled(false)
+        flameNode_:SetDeepEnabled(false)
     end
     SetSteam(wokSteam_, false)
 
@@ -1565,10 +1565,10 @@ local function ResetToIdle()
         lidNode_.rotation = Quaternion.IDENTITY
     end
     if riceNode_ ~= nil then
-        riceNode_:SetEnabled(false)
+        riceNode_:SetDeepEnabled(false)
     end
     if porridgeNode_ ~= nil then
-        porridgeNode_:SetEnabled(false)
+        porridgeNode_:SetDeepEnabled(false)
         porridgeNode_.rotation = Quaternion.IDENTITY
         porridgeNode_.scale = Vector3.ONE
     end
@@ -1599,14 +1599,14 @@ local function StartLoading()
     loadT_ = 0.0
     for _, t in ipairs(tomatoes_) do
         for _, half in ipairs(t.halves) do
-            half:SetEnabled(false)
+            half:SetDeepEnabled(false)
         end
     end
     if eggLiquidNode_ ~= nil then
-        eggLiquidNode_:SetEnabled(false)
+        eggLiquidNode_:SetDeepEnabled(false)
     end
     for _, p in ipairs(pieces_) do
-        p.node:SetEnabled(true)
+        p.node:SetDeepEnabled(true)
         p.node.position = p.startLocal
         p.node.rotation = p.baseRot
         local sc0 = p.scale * 0.7
@@ -1782,10 +1782,10 @@ local function UpdateChop(dt)
         local idx = chopDone_ + 1
         local tom = tomatoes_[idx]
         if tom ~= nil then
-            tom.node:SetEnabled(false)
+            tom.node:SetDeepEnabled(false)
             tom.chopped = true
             for _, half in ipairs(tom.halves) do
-                half:SetEnabled(true)
+                half:SetDeepEnabled(true)
             end
         end
         chopDone_ = chopDone_ + 1
@@ -1845,8 +1845,8 @@ local function UpdateEgg(dt)
     end
     if t >= EGG_CRACK_T and not eggCracked_ then
         eggCracked_ = true
-        eggA_:SetEnabled(false)
-        eggLiquidNode_:SetEnabled(true)
+        eggA_:SetDeepEnabled(false)
+        eggLiquidNode_:SetDeepEnabled(true)
         PlayChop(1.25, 0.8)
     end
     if eggT_ >= EGG_TIME then
@@ -1885,10 +1885,10 @@ local function UpdateLoading(dt)
             p.node.scale = Vector3(p.scale, p.scale, p.scale)
         end
         if oilNode_ ~= nil then
-            oilNode_:SetEnabled(true)
+            oilNode_:SetDeepEnabled(true)
         end
         if flameNode_ ~= nil then
-            flameNode_:SetEnabled(true)
+            flameNode_:SetDeepEnabled(true)
         end
         SetSteam(wokSteam_, true)
         CookingHUD.Toast("食材下锅！看准绿区翻炒", 1.6)
@@ -1937,10 +1937,10 @@ local function UpdateLid(dt)
     if p >= 0.35 and not lidApplied_ then
         lidApplied_ = true
         if lidPurpose_ == "rice" then
-            riceNode_:SetEnabled(true)
+            riceNode_:SetDeepEnabled(true)
         else
-            riceNode_:SetEnabled(false)
-            porridgeNode_:SetEnabled(true)
+            riceNode_:SetDeepEnabled(false)
+            porridgeNode_:SetDeepEnabled(true)
         end
     end
     if lidT_ >= LID_TIME then
@@ -2248,14 +2248,14 @@ local function UpdateMarkers(inKitchen, pz, dt)
         local node = markers_[i]
         local target = targets[i]
         if target ~= nil then
-            node:SetEnabled(true)
+            node:SetDeepEnabled(true)
             local pulse = active and 0.08 or 0.04
             local speed = active and 6.0 or 3.0
             local sc = 1.0 + pulse * math.sin(markerTime_ * speed + i * 1.3)
             node:SetScale(sc)
             node.position = Vector3(target.x, target.y + 0.004 * math.sin(markerTime_ * speed + i), target.z)
         else
-            node:SetEnabled(false)
+            node:SetDeepEnabled(false)
         end
     end
 
@@ -2265,14 +2265,14 @@ local function UpdateMarkers(inKitchen, pz, dt)
         local node = waypoints_[i]
         local w = ways[i]
         if w ~= nil then
-            node:SetEnabled(true)
+            node:SetDeepEnabled(true)
             local bob = 0.07 * math.sin(markerTime_ * 3.2 + i * 1.7)
             node.position = Vector3(w.x, w.y + bob, w.z)
             node.rotation = Quaternion(markerTime_ * 90.0 + i * 40.0, Vector3.UP)
             local sc = 1.0 + 0.10 * math.sin(markerTime_ * 5.0 + i)
             node:SetScale(sc)
         else
-            node:SetEnabled(false)
+            node:SetDeepEnabled(false)
         end
     end
 end
