@@ -30,12 +30,13 @@ local TINTS = {
     Color(0.42, 1.0, 0.62, 1.0),   -- 青绿
     Color(1.0, 0.86, 0.46, 1.0),   -- 香槟
 }
--- 店前人行道上的低空发射点（人行道 z 4.0..10.6，马路从 z 10.6 开始）
+-- 店前无地面区域（对面人行道到 z≈18.3 结束），从下方升起
 local SPOTS = {
-    { x = -5.4, z = 9.5 },
-    { x = 0.0, z = 9.6 },
-    { x = 5.4, z = 9.5 },
+    { x = -6.0, z = 22.0 },
+    { x = 0.0, z = 23.0 },
+    { x = 6.0, z = 22.0 },
 }
+local LAUNCH_Y = -2.0  -- 发射器起点在地面以下，粒子从地平线下方升上来
 
 --- 发射一枚：起播粒子实例，登记"绽放时"的闪光回调
 ---@param show FireworkShow
@@ -44,7 +45,7 @@ local SPOTS = {
 ---@param tint Color
 local function Launch(show, x, z, tint)
     local inst = CascadeParticle.SpawnEmitterAtLocation(show.scene, show.system,
-        Vector3(x, 0.05, z), Quaternion(), Vector3.ONE,
+        Vector3(x, LAUNCH_Y, z), Quaternion(), Vector3.ONE,
         true, CASCADE_POOL_AUTO_RELEASE, true)
     if inst == nil then
         print("[Fireworks] 生成实例失败")
