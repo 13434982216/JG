@@ -1,10 +1,10 @@
--- 后厨做菜玩法：铁板炒饭（单流程）
---   案板打蛋 x2 → 端到铁板下饭 → 看准绿区翻炒 x5 → 岛台装盘出餐
+-- 后厨做菜玩法：铁锅蛋炒饭（单流程）
+--   案板打蛋 x2 → 起锅烧油 → 米饭下锅 → 看准绿区颠锅翻炒 x5 → 出锅装盘
 -- 体验要点：
 --   · 按下操作按钮时相机才自动聚焦到当前操作台（Player.SetFocus），走进光圈不抢视角；
 --   · 地面发光圆环 + 目标上方的 3D 悬浮箭头标出下一步要站的位置；
 --   · 右下角琥珀色大按钮（触摸 / E / 空格）随步骤切换文字；
---   · 打蛋、下铁板、翻炒、装盘有独立动态节点与动画，成品带热气。
+--   · 打蛋、点火、下锅、颠锅、锅铲翻炒、出锅装盘有独立动态节点与动画，成品带热气。
 local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 local CookingHUD = require("Game.CookingHUD")
@@ -18,12 +18,12 @@ local FLOOR_Y = 0.57
 local CT = 1.47                     -- 操作台面高度
 local BOARD_TOP = 1.5175            -- 案板上表面
 local STOVE_Z = -9.64
-local WOK_BASE = Vector3(8.34, 1.525, STOVE_Z)
+-- 中式铁炒锅落在燃气灶左灶眼（炉头 x=8.34、台面 1.47 + 锅架 0.05）
+local WOK_X = 8.34
+local WOK_NODE_Y = 1.525
+local WOK_BASE = Vector3(WOK_X, WOK_NODE_Y, STOVE_Z)
+local WOK_RIM_Y = WOK_NODE_Y + 0.108   -- 锅沿 1.633
 local POT_BASE = Vector3(9.06, 1.525, STOVE_Z)
-local GRIDDLE_X = 9.95
-local GRIDDLE_Y = CT + 0.018
-local GRIDDLE_Z = STOVE_Z
-local GRIDDLE_BASE = Vector3(GRIDDLE_X, GRIDDLE_Y, GRIDDLE_Z)
 local BOWL_POS = Vector3(7.54, BOARD_TOP, -9.52)
 local RICE_BOWL_POS = Vector3(7.60, BOARD_TOP, -9.74)
 local SCALLION_DISH_POS = Vector3(7.30, BOARD_TOP, -9.58)
@@ -42,11 +42,11 @@ local STATIONS = {
         stand = Vector3(7.50, FLOOR_Y + 0.015, -8.95),
         way = Vector3(7.50, 1.98, -9.55),
     },
-    griddle = {
-        x = 9.95, z = -9.55, zoneHalf = 0.46,
-        focus = Vector3(9.95, 1.58, -9.64),
-        stand = Vector3(9.95, FLOOR_Y + 0.015, -8.95),
-        way = Vector3(9.95, 1.98, -9.55),
+    wok = {
+        x = 8.34, z = -9.55, zoneHalf = 0.44,
+        focus = Vector3(8.34, 1.66, -9.64),
+        stand = Vector3(8.34, FLOOR_Y + 0.015, -8.95),
+        way = Vector3(8.34, 1.98, -9.55),
     },
     pass = {
         x = 9.30, z = -6.60, radius = 1.60,
@@ -66,8 +66,8 @@ local KITCHEN_DOOR = {
 
 local STATION_LABELS = {
     prep = "案板",
-    griddle = "铁板",
-    pass = "岛台",
+    wok = "炒锅",
+    pass = "出餐口",
 }
 
 -- 玩法数值
@@ -78,9 +78,10 @@ local ZONE_HALF = 0.17              -- 绿区半宽（节奏条 0..1）
 local GAUGE_SPEED = 0.85            -- 指针往返频率（次/秒）
 local EGG_TIME = 0.55
 local EGG_CRACK_T = 0.42
+local HEAT_TIME = 0.72              -- 点火、倒油、蛋液入锅
 local LOAD_TIME = 0.65
 local TOSS_TIME = 0.45
-local GRIDDLE_STEAM_RISE = 0.46
+local WOK_STEAM_RISE = 0.46
 
 -- ===== 状态 =====
 ---@type Scene|nil
@@ -106,6 +107,7 @@ local steamTime_ = 0.0
 local markerTime_ = 0.0
 local wasInKitchen_ = false
 local tutorialShown_ = false
+local flameTime_ = 0.0
 local focusActive_ = false      -- 只有按下操作按钮后才聚焦当前操作台
 local focusHoldStation_ = nil ---@type table|nil
 local focusHoldT_ = 0.0         -- 出餐后短暂聚焦岛台，展示成品装盘
@@ -117,28 +119,42 @@ local actionStation_ = nil ---@type table|nil
 -- 动画计时（-1 = 未进行）
 local eggT_ = -1.0
 local eggCracked_ = false
+local heatT_ = -1.0
 local loadT_ = -1.0
 local tossT_ = -1.0
+local plateT_ = -1.0
 
 -- ===== 动态节点 =====
 ---@type Node|nil
 local eggLiquidNode_
 ---@type Node|nil
-local griddleContent_
+local wokNode_
+---@type Node|nil
+local wokOilNode_
+---@type Node|nil
+local flameNode_
+---@type Node|nil
+local spatulaNode_
 ---@type Node|nil
 local riceMoundNode_
 ---@type Node|nil
-local oilNode_
+local eggInWokNode_
+---@type StaticModel|nil
+local riceMoundComp_
 ---@type Node[]
 local eggNodes_ = {}
 ---@type Node[]
 local markers_ = {}
 ---@type Node[]
 local waypoints_ = {}
+---@type Node[]
+local flameTongues_ = {}
 
 ---@class FryPiece
 ---@field node Node
+---@field sm StaticModel
 ---@field base Vector3
+---@field radius number
 ---@field angle number
 ---@field phase number
 ---@field kind string
@@ -171,7 +187,7 @@ local carrotModel_
 ---@field rise number
 ---@field active boolean
 ---@type SteamPuff[]
-local griddleSteam_ = {}
+local wokSteam_ = {}
 
 ---@class ServedDish
 ---@field node Node
@@ -387,7 +403,7 @@ local function BakeRiceTexture()
     return tex
 end
 
---- 铁板炒饭贴图：金黄油亮米饭粒 + 蛋碎 + 葱花 + 胡萝卜丁
+--- 蛋炒饭贴图：金黄油亮米饭粒 + 蛋碎 + 葱花 + 胡萝卜丁
 ---@return Texture2D
 local function BakeFriedRiceTexture()
     local size = 256
@@ -475,22 +491,6 @@ local function BakeFriedRiceTexture()
     return tex
 end
 
----@param parent Node
----@param name string
----@param builder fun(geo: CustomGeometry)
----@return Model
-local function BuildCustomModel(parent, name, builder)
-    local proto = parent:CreateChild("Build_" .. name)
-    local geo = proto:CreateComponent("CustomGeometry")
-    geo:BeginGeometry(0, TRIANGLE_LIST)
-    builder(geo)
-    geo:Commit()
-    local model = Model:new()
-    geo:FillModel(model)
-    proto:Remove()
-    return model
-end
-
 --- 蛋形：上窄下宽、底部略平
 ---@return Model
 local function BuildEggModel()
@@ -515,7 +515,17 @@ local function CreateCookingMaterials()
     local friedTex = BakeFriedRiceTexture()
 
     AddTexturedMaterial("cookRiceRawTex", riceTex, 0.66, nil, true)
+    AddTexturedMaterial("cookRiceMidTex", friedTex, 0.48, nil, true, Color(0.98, 0.94, 0.80, 1.0))
     AddTexturedMaterial("cookFriedRiceTex", friedTex, 0.40, nil, true)
+    -- 铸铁炒锅：外壁带金属光泽、内壁是养出来的深色油膜
+    AddSolid("cookWokIron", Color(0.075, 0.078, 0.082, 1.0), 0.42, 0.62)
+    AddSolid("cookWokSeasoned", Color(0.105, 0.088, 0.072, 1.0), 0.30, 0.35)
+    AddSolid("cookWokHandle", Color(0.30, 0.19, 0.11, 1.0), 0.72)
+    AddSolid("cookSpatula", Color(0.62, 0.65, 0.68, 1.0), 0.32, 0.75)
+    AddSolid("cookFlame", Color(0.30, 0.58, 1.0, 1.0), 0.40, 0.0,
+        Color(0.75, 1.7, 3.4, 1.0))
+    AddSolid("cookFlameCore", Color(0.55, 0.80, 1.0, 1.0), 0.40, 0.0,
+        Color(1.4, 2.4, 3.6, 1.0))
     AddSolid("cookEggShell", Color(0.92, 0.87, 0.76, 1.0), 0.55)
     AddSolid("cookEggLiquid", Color(0.98, 0.74, 0.10, 1.0), 0.12)
     AddSolid("cookEggYolk", Color(0.99, 0.70, 0.10, 1.0), 0.26)
@@ -538,8 +548,8 @@ local function CreateCookingMaterials()
     })
 end
 
--- 前向声明（下方定义，供案板/铁板构建复用）
----@type fun(parent: Node, materialName: string, rx: number, rz: number, height: number, pos: Vector3, baseY: number): Node
+-- 前向声明（下方定义，供案板/炒锅/成品盘构建复用）
+---@type fun(parent: Node, materialName: string, rx: number, rz: number, height: number, pos: Vector3, baseY: number): Node, CustomGeometry
 local BuildRiceMound
 ---@type fun(parent: Node, name: string, base: Vector3, count: integer, spread: number, rise: number): SteamPuff[]
 local BuildSteam
@@ -576,7 +586,7 @@ local function BuildPrepBoard()
         eggNodes_[i] = node
     end
 
-    -- 生米碗（装米饭，下铁板时从这里飞过去）
+    -- 生米碗（装米饭，下锅时从这里飞过去）
     local riceBowl = NewNode(root_, "CookRiceBowl", RICE_BOWL_POS)
     local rb = PropBuilder.new()
     rb:Add("cookPorcelain", LatheGeometry({
@@ -602,7 +612,7 @@ local function BuildPrepBoard()
     end
 end
 
--- ===== 铁板动态内容（油面 + 炒饭堆 + 配料粒） =====
+-- ===== 铁锅动态内容（锅体 + 火苗 + 油面 + 炒饭堆 + 配料粒 + 锅铲） =====
 
 ---@param parent Node
 ---@param materialName string
@@ -655,21 +665,97 @@ BuildRiceMound = function(parent, materialName, rx, rz, height, pos, baseY)
         end
     end
     geo:Commit()
-    return node
+    return node, geo
 end
 
-local function BuildGriddle()
-    griddleContent_ = NewNode(root_, "CookGriddleContent", GRIDDLE_BASE)
-    -- 油面
-    oilNode_ = NewNode(griddleContent_, "CookGriddleOil", Vector3(0, 0.003, 0))
-    AddModel(oilNode_, CylinderGeometry(0.30, 0.30, 0.004, 28):Scale(1.0, 1.0, 0.52):ToModel(),
+--- 锅壁高度：跟着铸铁锅的凹弧面算，配料粒贴着锅面才不悬空
+---@param r number
+---@return number
+local function WokSurfaceY(r)
+    if r <= 0.085 then
+        return 0.016 + 0.006 * (r / 0.085)
+    elseif r <= 0.16 then
+        return 0.022 + 0.022 * (r - 0.085) / 0.075
+    end
+    return 0.044 + 0.036 * math.min(1.0, (r - 0.16) / 0.062)
+end
+
+--- 一节铁锅的剖面（半径, 高度），绕 Y 轴旋转出有壁厚的凹锅
+--- 外壁黑铁、内壁养锅油膜、锅沿包边；另外加单柄中式炒勺的长木柄
+local function BuildWok()
+    wokNode_ = NewNode(root_, "CookIronWok", WOK_BASE)
+    local wb = PropBuilder.new()
+    wb:Add("cookWokIron", LatheGeometry({
+        Vector2(0.0, 0.0), Vector2(0.09, 0.006), Vector2(0.17, 0.028),
+        Vector2(0.235, 0.068), Vector2(0.265, 0.108),
+        Vector2(0.252, 0.112), Vector2(0.222, 0.080), Vector2(0.16, 0.044),
+        Vector2(0.085, 0.022), Vector2(0.0, 0.016),
+    }, 32))
+    wb:Add("cookWokSeasoned", LatheGeometry({
+        Vector2(0.0, 0.018), Vector2(0.085, 0.024), Vector2(0.16, 0.046),
+        Vector2(0.222, 0.082), Vector2(0.252, 0.114), Vector2(0.265, 0.110),
+    }, 32))
+    -- 锅沿卷边 + 铆钉，锅口不再是一张纸片
+    wb:Add("cookWokIron", TorusGeometry(0.258, 0.009, 8, 32)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.110, 0))
+    -- 单柄：铁质连接颈 + 木柄 + 尾端挂环
+    PropTube(wb, "cookWokIron", Vector3(0, 0.040, 0.238), Vector3(0, 0.100, 0.430), 0.019, 12)
+    PropTube(wb, "cookWokHandle", Vector3(0, 0.078, 0.360), Vector3(0, 0.112, 0.560), 0.024, 12)
+    wb:Add("cookWokIron", TorusGeometry(0.022, 0.005, 6, 12)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.116, 0.575))
+    PropBuilder.Attach(wokNode_, wb:Build(), materials_)
+
+    -- 灶眼蓝色燃气火苗：底环 + 12 簇独立火舌（会随火候抖动）
+    flameNode_ = NewNode(root_, "CookWokFlame", Vector3(WOK_X, WOK_NODE_Y - 0.002, STOVE_Z))
+    local fb = PropBuilder.new()
+    fb:Add("cookFlameCore", TorusGeometry(0.135, 0.008, 6, 24)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.014, 0),
+        { castShadows = false })
+    PropBuilder.Attach(flameNode_, fb:Build(), materials_)
+    flameTongues_ = {}
+    for i = 0, 11 do
+        local a = i * math.pi / 6.0
+        local node = NewNode(flameNode_, "FlameTongue" .. i,
+            Vector3(math.cos(a) * 0.132, 0.028, math.sin(a) * 0.132))
+        AddModel(node, ConeGeometry(0.019, 0.070, 6):Translate(0, 0.035, 0):ToModel(),
+            materials_["cookFlame"], false)
+        flameTongues_[#flameTongues_ + 1] = node
+    end
+    flameNode_:SetDeepEnabled(false)
+
+    -- 锅底油面：点火后出现
+    wokOilNode_ = NewNode(wokNode_, "CookWokOil", Vector3(0, 0.024, 0))
+    AddModel(wokOilNode_, CylinderGeometry(0.150, 0.150, 0.004, 28):ToModel(),
         materials_["cookOil"], false)
+    wokOilNode_:SetDeepEnabled(false)
 
-    -- 炒饭堆（带汁贴图，微拱）
-    riceMoundNode_ = BuildRiceMound(griddleContent_, "cookFriedRiceTex",
-        0.30, 0.155, 0.050, Vector3(0, 0.006, 0), 0.010)
+    -- 蛋液先下锅摊成蛋饼，再倒米饭
+    eggInWokNode_ = NewNode(wokNode_, "CookEggInWok", Vector3(0, 0.030, 0))
+    AddModel(eggInWokNode_,
+        CylinderGeometry(0.125, 0.120, 0.012, 24):Scale(1.0, 1.0, 0.92):ToModel(),
+        materials_["cookEggCooked"], false)
+    local eggEdge = NewNode(eggInWokNode_, "EggCrispEdge", Vector3(0, 0.006, 0))
+    AddModel(eggEdge, TorusGeometry(0.120, 0.009, 6, 24)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):ToModel(),
+        materials_["cookEggShell"], false)
+    eggInWokNode_:SetDeepEnabled(false)
 
-    -- 可抛起的配料粒
+    -- 炒饭堆：贴着锅底微拱，随翻炒次数由生白渐变到酱色油亮
+    riceMoundNode_, riceMoundComp_ = BuildRiceMound(wokNode_, "cookRiceMidTex",
+        0.185, 0.175, 0.036, Vector3(0, 0.026, 0), 0.004)
+    riceMoundNode_:SetDeepEnabled(false)
+
+    -- 锅铲：不锈钢铲头 + 弯颈 + 木柄，翻炒时贴着锅面划动
+    spatulaNode_ = NewNode(wokNode_, "CookSpatula")
+    local sb = PropBuilder.new()
+    sb:Add("cookSpatula", ChamferBoxGeometry(0.075, 0.008, 0.095, 0.004)
+        :Translate(0, 0, 0))
+    PropTube(sb, "cookSpatula", Vector3(0, 0.004, 0.050), Vector3(0, 0.055, 0.170), 0.008, 8)
+    PropTube(sb, "cookWokHandle", Vector3(0, 0.045, 0.145), Vector3(0, 0.090, 0.330), 0.015, 10)
+    PropBuilder.Attach(spatulaNode_, sb:Build(), materials_)
+    spatulaNode_:SetDeepEnabled(false)
+
+    -- 可抛起的配料粒：米粒 / 蛋碎 / 葱花 / 胡萝卜丁
     riceGrainModel_ = SphereGeometry(0.009, 8, 6):Scale(1.8, 0.55, 0.85):ToModel()
     eggBitModel_ = BoxGeometry(0.022, 0.011, 0.017):ToModel()
     scallionModel_ = BoxGeometry(0.014, 0.006, 0.010):ToModel()
@@ -682,45 +768,31 @@ local function BuildGriddle()
         local idx = (i - 1) % 4 + 1
         local kind = kinds[idx] or "rice"
         local angle = i * 2.399
-        local rr = 0.25 + 0.63 * (((i * 37) % 11) / 10.0)
-        local x = math.cos(angle) * 0.26 * rr
-        local z = math.sin(angle) * 0.13 * rr
-        local base = Vector3(x, 0.022 + 0.050 * (1.0 - rr * rr), z)
-        local node = NewNode(griddleContent_, "CookGriddlePiece" .. i, base)
+        local radius = 0.035 + 0.115 * (((i * 37) % 11) / 10.0)
+        local base = Vector3(math.cos(angle) * radius,
+            WokSurfaceY(radius) + 0.030 + 0.016 * (1.0 - radius / 0.15),
+            math.sin(angle) * radius)
+        local node = NewNode(wokNode_, "CookWokPiece" .. i, base)
         local baseRot = Quaternion(i * 43.0, Vector3.UP)
         node.rotation = baseRot
-        AddModel(node, models[idx] or riceGrainModel_, materials_[mats[idx] or "cookRiceGrain"], false)
+        local sm = AddModel(node, models[idx] or riceGrainModel_,
+            materials_[mats[idx] or "cookRiceGrain"], false)
+        -- 下锅动画从案板的生米碗起飞
         local startWorld = Vector3(
             RICE_BOWL_POS.x + ((i % 3) - 1) * 0.035,
             RICE_BOWL_POS.y + 0.12 + (i % 2) * 0.03,
             RICE_BOWL_POS.z + ((i % 4) - 1.5) * 0.025)
-        local startLocal = Vector3(startWorld.x - GRIDDLE_BASE.x,
-            startWorld.y - GRIDDLE_BASE.y, startWorld.z - GRIDDLE_BASE.z)
+        local startLocal = Vector3(startWorld.x - WOK_X,
+            startWorld.y - WOK_NODE_Y, startWorld.z - STOVE_Z)
         pieces_[i] = {
-            node = node, base = base, angle = angle, phase = i * 0.7, kind = kind,
-            startLocal = startLocal, endLocal = base, delay = (i - 1) * 0.022,
-            scale = 1.0, baseRot = baseRot,
+            node = node, sm = sm, base = base, radius = radius, angle = angle,
+            phase = i * 0.7, kind = kind, startLocal = startLocal, endLocal = base,
+            delay = (i - 1) * 0.022, scale = 1.0, baseRot = baseRot,
         }
+        node:SetDeepEnabled(false)
     end
-    griddleContent_:SetDeepEnabled(false)
-    griddleSteam_ = BuildSteam(root_, "CookGriddleSteam",
-        Vector3(GRIDDLE_X, GRIDDLE_Y + 0.06, GRIDDLE_Z), 12, 0.18, GRIDDLE_STEAM_RISE)
-end
-
--- ===== 静态炒锅 / 汤锅（后厨陈设，不参与当前流程） =====
-
-local function BuildStaticWok()
-    local node = NewNode(root_, "CookStaticWok", WOK_BASE)
-    local wb = PropBuilder.new()
-    wb:Add("ktIron", LatheGeometry({
-        Vector2(0.0, 0.0), Vector2(0.09, 0.006), Vector2(0.17, 0.028),
-        Vector2(0.235, 0.068), Vector2(0.265, 0.108),
-        Vector2(0.252, 0.112), Vector2(0.222, 0.080), Vector2(0.16, 0.044),
-        Vector2(0.085, 0.022), Vector2(0.0, 0.016),
-    }, 28))
-    PropTube(wb, "ktIron", Vector3(0, 0.035, 0.24), Vector3(0, 0.095, 0.48), 0.016, 10)
-    PropTube(wb, "bkWoodFurn", Vector3(0, 0.065, 0.34), Vector3(0, 0.105, 0.52), 0.023, 10)
-    PropBuilder.Attach(node, wb:Build(), materials_)
+    wokSteam_ = BuildSteam(root_, "CookWokSteam",
+        Vector3(WOK_X, WOK_RIM_Y + 0.02, STOVE_Z), 12, 0.095, WOK_STEAM_RISE)
 end
 
 local function BuildStaticPot()
@@ -812,7 +884,7 @@ local function BuildWaypoints()
     waypoints_[1] = node
 end
 
--- ===== 成品：铁板炒饭盘 =====
+-- ===== 成品：铁锅蛋炒饭盘 =====
 
 ---@param spot Vector3
 ---@return Node, SteamPuff[]
@@ -881,7 +953,7 @@ end
 -- ===== 步骤判定 =====
 
 local function Animating()
-    return eggT_ >= 0 or loadT_ >= 0 or tossT_ >= 0
+    return eggT_ >= 0 or heatT_ >= 0 or loadT_ >= 0 or tossT_ >= 0 or plateT_ >= 0
 end
 
 ---@param px number
@@ -903,17 +975,21 @@ local function Evaluate(px, pz)
         if InStation(px, pz, STATIONS.prep) then
             return "egg", "打蛋", STATIONS.prep
         end
-    elseif step_ == "toGriddle" then
-        if InStation(px, pz, STATIONS.griddle) then
-            return "toGriddle", "下铁板", STATIONS.griddle
+    elseif step_ == "toHeat" then
+        if InStation(px, pz, STATIONS.wok) then
+            return "toHeat", "起锅", STATIONS.wok
+        end
+    elseif step_ == "toWok" then
+        if InStation(px, pz, STATIONS.wok) then
+            return "toWok", "下饭", STATIONS.wok
         end
     elseif step_ == "stir" then
-        if InStation(px, pz, STATIONS.griddle) then
-            return "stir", "翻炒", STATIONS.griddle
+        if InStation(px, pz, STATIONS.wok) then
+            return "stir", "颠锅", STATIONS.wok
         end
     elseif step_ == "toPlate" then
         if InStation(px, pz, STATIONS.pass) then
-            return "serveFriedRice", "出餐", STATIONS.pass
+            return "serveFriedRice", "出餐装盘", STATIONS.pass
         end
     end
     return nil, nil, nil
@@ -927,8 +1003,9 @@ local function StepStation()
     end
     if step_ == "egg" or step_ == "eggAnim" then
         return STATIONS.prep
-    elseif step_ == "toGriddle" or step_ == "loading" or step_ == "stir" then
-        return STATIONS.griddle
+    elseif step_ == "toHeat" or step_ == "heating" or step_ == "toWok"
+        or step_ == "loading" or step_ == "stir" or step_ == "plating" then
+        return STATIONS.wok
     elseif step_ == "toPlate" then
         return STATIONS.pass
     end
@@ -989,8 +1066,10 @@ local function ResetToIdle()
     perfect_ = 0
     gaugeT_ = 0.0
     eggT_ = -1.0
+    heatT_ = -1.0
     loadT_ = -1.0
     tossT_ = -1.0
+    plateT_ = -1.0
 
     if eggLiquidNode_ ~= nil then
         eggLiquidNode_:SetDeepEnabled(false)
@@ -1001,24 +1080,38 @@ local function ResetToIdle()
         node.rotation = Quaternion.IDENTITY
         node.scale = Vector3(0.028, 0.028, 0.028)
     end
-    if griddleContent_ ~= nil then
-        griddleContent_.position = GRIDDLE_BASE
-        griddleContent_.rotation = Quaternion.IDENTITY
-        griddleContent_:SetDeepEnabled(false)
+    -- 锅常驻灶眼，只收起锅里正在烹饪的食材、火苗与热气
+    if wokNode_ ~= nil then
+        wokNode_.position = WOK_BASE
+        wokNode_.rotation = Quaternion.IDENTITY
+        wokNode_:SetDeepEnabled(true)
+    end
+    if flameNode_ ~= nil then
+        flameNode_:SetDeepEnabled(false)
+    end
+    if spatulaNode_ ~= nil then
+        spatulaNode_:SetDeepEnabled(false)
+    end
+    if wokOilNode_ ~= nil then
+        wokOilNode_:SetDeepEnabled(false)
+    end
+    if eggInWokNode_ ~= nil then
+        eggInWokNode_:SetDeepEnabled(false)
     end
     if riceMoundNode_ ~= nil then
         riceMoundNode_:SetDeepEnabled(false)
     end
-    if oilNode_ ~= nil then
-        oilNode_:SetDeepEnabled(false)
+    if riceMoundComp_ ~= nil then
+        riceMoundComp_.material = materials_["cookRiceMidTex"]
     end
     for _, p in ipairs(pieces_) do
         p.node:SetDeepEnabled(false)
         p.node.position = p.base
         p.node.rotation = p.baseRot
         p.node.scale = Vector3(p.scale, p.scale, p.scale)
+        p.sm.material = materials_["cookRiceGrain"]
     end
-    SetSteam(griddleSteam_, false)
+    SetSteam(wokSteam_, false)
 end
 
 -- ===== 各步骤操作 =====
@@ -1029,17 +1122,33 @@ local function StartEgg()
     eggCracked_ = false
 end
 
+--- 起锅：点火、热锅、倒油、蛋液滑入摊开
+local function StartHeat()
+    step_ = "heating"
+    heatT_ = 0.0
+    if flameNode_ ~= nil then
+        flameNode_:SetDeepEnabled(true)
+    end
+    if wokOilNode_ ~= nil then
+        wokOilNode_:SetDeepEnabled(true)
+        wokOilNode_.scale = Vector3(0.35, 1.0, 0.35)
+    end
+    if eggInWokNode_ ~= nil then
+        eggInWokNode_:SetDeepEnabled(false)
+    end
+    -- 蛋液碗向锅口倾倒
+    if eggLiquidNode_ ~= nil then
+        eggLiquidNode_:SetDeepEnabled(true)
+    end
+    PlayStir(0.82, 0.55)
+end
+
+--- 生米碗整碗倒进锅里：配料粒沿抛物线飞入
 local function StartLoading()
     step_ = "loading"
     loadT_ = 0.0
-    if griddleContent_ ~= nil then
-        griddleContent_:SetDeepEnabled(true)
-    end
     if riceMoundNode_ ~= nil then
         riceMoundNode_:SetDeepEnabled(false)
-    end
-    if oilNode_ ~= nil then
-        oilNode_:SetDeepEnabled(false)
     end
     for _, p in ipairs(pieces_) do
         p.node:SetDeepEnabled(true)
@@ -1047,6 +1156,10 @@ local function StartLoading()
         p.node.rotation = p.baseRot
         local sc0 = p.scale * 0.7
         p.node.scale = Vector3(sc0, sc0, sc0)
+        p.sm.material = materials_["cookRiceGrain"]
+    end
+    if riceMoundComp_ ~= nil then
+        riceMoundComp_.material = materials_["cookRiceMidTex"]
     end
     PlayStir(1.0)
 end
@@ -1059,16 +1172,28 @@ local function DoStir()
     stirDone_ = stirDone_ + 1
     if perfect then
         perfect_ = perfect_ + 1
-        CookingHUD.Toast("完美翻炒！", 0.7)
+        CookingHUD.Toast("火候正好！", 0.7)
         CookingHUD.FlashGauge(1.0)
     else
-        CookingHUD.Toast("翻炒 +1", 0.5)
+        CookingHUD.Toast("颠锅 +1", 0.5)
     end
     tossT_ = 0.0
+    -- 米粒随颠锅次数逐渐上色，锅气越来越足
+    if riceMoundComp_ ~= nil then
+        riceMoundComp_.material = (stirDone_ >= 3)
+            and materials_["cookFriedRiceTex"] or materials_["cookRiceMidTex"]
+    end
+    if stirDone_ >= 2 then
+        for _, p in ipairs(pieces_) do
+            if p.kind == "rice" then
+                p.sm.material = materials_["cookEggCooked"]
+            end
+        end
+    end
     PlayStir(0.94 + math.random() * 0.14)
     if stirDone_ >= STIR_NEED then
-        step_ = "toPlate"
-        CookingHUD.Toast("铁板炒饭出锅！端到岛台装盘", 1.8)
+        plateT_ = 0.0
+        step_ = "plating"
     end
 end
 
@@ -1093,7 +1218,7 @@ local function ServeDish()
     servedCount_ = servedCount_ + 1
     coins_ = coins_ + reward
     CookingHUD.SetStats(servedCount_, TARGET_SERVED, coins_)
-    local msg = string.format("出餐：铁板炒饭（%s）+¥%d", rating, reward)
+    local msg = string.format("出餐：铁锅蛋炒饭（%s）+¥%d", rating, reward)
     if servedCount_ == TARGET_SERVED then
         msg = msg .. " · 今晚目标达成！"
         CookingHUD.Toast(msg, 2.8)
@@ -1117,10 +1242,12 @@ local function Press()
         eggDone_ = 0
         stirDone_ = 0
         perfect_ = 0
-        CookingHUD.Toast("开始做 铁板炒饭", 1.2)
+        CookingHUD.Toast("开始做 铁锅蛋炒饭", 1.2)
     elseif act == "egg" then
         StartEgg()
-    elseif act == "toGriddle" then
+    elseif act == "toHeat" then
+        StartHeat()
+    elseif act == "toWok" then
         StartLoading()
     elseif act == "stir" then
         DoStir()
@@ -1171,12 +1298,76 @@ local function UpdateEgg(dt)
         eggT_ = -1.0
         eggDone_ = eggDone_ + 1
         if eggDone_ >= EGG_NEED then
-            step_ = "toGriddle"
-            CookingHUD.Toast("鸡蛋打好，端去铁板下饭", 1.4)
+            step_ = "toHeat"
+            CookingHUD.Toast("鸡蛋打好，去灶眼起锅烧油", 1.4)
         else
             step_ = "egg"
             CookingHUD.Toast("再打一颗蛋", 0.9)
         end
+    end
+end
+
+--- 起锅动画：火苗窜起 → 油面摊开 → 蛋液碗倾倒、锅里摊出蛋饼
+---@param dt number
+local function UpdateHeat(dt)
+    if heatT_ < 0 then
+        return
+    end
+    heatT_ = heatT_ + dt
+    local p = math.min(1.0, heatT_ / HEAT_TIME)
+    if wokOilNode_ ~= nil then
+        local oilP = math.min(1.0, p / 0.55)
+        local s = 0.35 + 0.65 * oilP
+        wokOilNode_.scale = Vector3(s, 1.0, s)
+    end
+    -- 蛋碗从案板抬起、倾斜着把蛋液倒进锅口
+    if eggLiquidNode_ ~= nil then
+        local bowl = eggLiquidNode_:GetParent()
+        if bowl ~= nil then
+            if p < 0.28 then
+                bowl.position = BOWL_POS
+                bowl.rotation = Quaternion.IDENTITY
+            elseif p < 0.72 then
+                local k = (p - 0.28) / 0.44
+                local toWok = Vector3(WOK_X + 0.10, WOK_RIM_Y + 0.10, STOVE_Z + 0.08)
+                bowl.position = LerpVec(BOWL_POS, toWok, k)
+                bowl.rotation = Quaternion(72.0 * k, Vector3.RIGHT)
+            else
+                local k = (p - 0.72) / 0.28
+                local fromWok = Vector3(WOK_X + 0.10, WOK_RIM_Y + 0.10, STOVE_Z + 0.08)
+                bowl.position = LerpVec(fromWok, BOWL_POS, k)
+                bowl.rotation = Quaternion(72.0 * (1.0 - k), Vector3.RIGHT)
+            end
+        end
+        eggLiquidNode_:SetDeepEnabled(p < 0.68)
+    end
+    if p >= 0.60 and eggInWokNode_ ~= nil and not eggInWokNode_:IsEnabled() then
+        eggInWokNode_:SetDeepEnabled(true)
+        eggInWokNode_.scale = Vector3(0.30, 1.0, 0.30)
+        PlayStir(1.12, 0.75)
+    end
+    if eggInWokNode_ ~= nil and eggInWokNode_:IsEnabled() then
+        local k = math.min(1.0, (p - 0.60) / 0.28)
+        eggInWokNode_.scale = Vector3(0.30 + 0.70 * k, 0.4 + 0.6 * k, 0.30 + 0.70 * k)
+    end
+    if heatT_ >= HEAT_TIME then
+        heatT_ = -1.0
+        if eggLiquidNode_ ~= nil then
+            local bowl = eggLiquidNode_:GetParent()
+            if bowl ~= nil then
+                bowl.position = BOWL_POS
+                bowl.rotation = Quaternion.IDENTITY
+            end
+            eggLiquidNode_:SetDeepEnabled(false)
+        end
+        if wokOilNode_ ~= nil then
+            wokOilNode_.scale = Vector3.ONE
+        end
+        if eggInWokNode_ ~= nil then
+            eggInWokNode_.scale = Vector3.ONE
+        end
+        step_ = "toWok"
+        CookingHUD.Toast("蛋液摊开了，把米饭倒进锅里", 1.5)
     end
 end
 
@@ -1206,16 +1397,16 @@ local function UpdateLoading(dt)
         if riceMoundNode_ ~= nil then
             riceMoundNode_:SetDeepEnabled(true)
         end
-        if oilNode_ ~= nil then
-            oilNode_:SetDeepEnabled(true)
-        end
         for _, p in ipairs(pieces_) do
             p.node.position = p.base
             p.node.rotation = p.baseRot
             p.node.scale = Vector3(p.scale, p.scale, p.scale)
         end
-        SetSteam(griddleSteam_, true)
-        CookingHUD.Toast("米饭下铁板！看准绿区翻炒", 1.6)
+        if spatulaNode_ ~= nil then
+            spatulaNode_:SetDeepEnabled(true)
+        end
+        SetSteam(wokSteam_, true)
+        CookingHUD.Toast("米饭下锅！看准绿区颠锅", 1.6)
     end
 end
 
@@ -1226,30 +1417,94 @@ local function UpdateToss(dt)
     end
     tossT_ = tossT_ + dt
     local p = math.min(1.0, tossT_ / TOSS_TIME)
-    local bounce = math.sin(math.pi * p)
-    if griddleContent_ ~= nil then
-        griddleContent_.position = Vector3(GRIDDLE_BASE.x, GRIDDLE_BASE.y + 0.020 * bounce, GRIDDLE_BASE.z)
-        griddleContent_.rotation = Quaternion(2.5 * bounce, Vector3.RIGHT)
+    -- 手腕向前一送再往回一拉：锅体先上抬前推、落下时略向后仰
+    local push = math.sin(math.pi * p)
+    local forward = 0.075 * math.sin(math.pi * p * 0.85)
+    if wokNode_ ~= nil then
+        wokNode_.position = Vector3(WOK_X, WOK_NODE_Y + 0.055 * push, STOVE_Z + forward)
+        wokNode_.rotation = Quaternion(9.0 * push * (1.0 - 0.5 * p), Vector3.RIGHT)
     end
-    local spinA = 0.35 * p
-    local ca, sa = math.cos(spinA), math.sin(spinA)
+    -- 锅铲贴着锅底划一道弧，配合颠锅把饭翻散
+    if spatulaNode_ ~= nil then
+        local sweep = math.sin(math.pi * p)
+        local a = -0.9 + 1.8 * p
+        spatulaNode_.position = Vector3(math.cos(a) * 0.085,
+            0.048 + 0.012 * sweep, math.sin(a) * 0.085)
+        spatulaNode_.rotation = Quaternion(math.deg(a) + 90.0, Vector3.UP)
+            * Quaternion(18.0 * sweep, Vector3.RIGHT)
+    end
     for _, piece in ipairs(pieces_) do
-        local jump = math.sin(math.pi * p) * (0.055 + 0.035 * math.sin(piece.phase))
-        local bx = piece.base.x * ca - piece.base.z * sa
-        local bz = piece.base.x * sa + piece.base.z * ca
-        piece.node.position = Vector3(bx, piece.base.y + jump, bz)
-        piece.node.rotation = piece.baseRot * Quaternion(80.0 * p, Vector3.UP)
+        local jump = push * (0.090 + 0.040 * math.sin(piece.phase))
+        local a = piece.angle + 0.55 * p
+        piece.node.position = Vector3(math.cos(a) * piece.radius,
+            piece.base.y + jump, math.sin(a) * piece.radius)
+        local spin = (piece.kind == "rice" and 1.0 or -1.0) * 110.0 * p
+        piece.node.rotation = Quaternion(math.deg(a) + spin, Vector3.UP)
     end
     if tossT_ >= TOSS_TIME then
         tossT_ = -1.0
-        if griddleContent_ ~= nil then
-            griddleContent_.position = GRIDDLE_BASE
-            griddleContent_.rotation = Quaternion.IDENTITY
+        if wokNode_ ~= nil then
+            wokNode_.position = WOK_BASE
+            wokNode_.rotation = Quaternion.IDENTITY
+        end
+        if spatulaNode_ ~= nil then
+            spatulaNode_.position = Vector3(0.06, 0.048, 0.05)
+            spatulaNode_.rotation = Quaternion(45.0, Vector3.UP)
         end
         for _, piece in ipairs(pieces_) do
             piece.node.position = piece.base
             piece.node.rotation = piece.baseRot
         end
+    end
+end
+
+--- 出锅装盘：锅向出餐口一侧倾斜，锅里食材和锅铲一起收起，火灭、余温冒汽
+---@param dt number
+local function UpdatePlating(dt)
+    if plateT_ < 0 then
+        return
+    end
+    plateT_ = plateT_ + dt
+    local duration = 0.80
+    local p = math.min(1.0, plateT_ / duration)
+    if wokNode_ ~= nil then
+        local tilt = math.sin(math.pi * 0.5 * math.min(1.0, p / 0.7))
+        wokNode_.rotation = Quaternion(-48.0 * tilt, Vector3.RIGHT)
+        wokNode_.position = Vector3(WOK_X + 0.05 * tilt,
+            WOK_NODE_Y + 0.04 * tilt, STOVE_Z + 0.06 * tilt)
+    end
+    if spatulaNode_ ~= nil then
+        spatulaNode_.rotation = Quaternion(30.0 + 60.0 * p, Vector3.UP)
+        spatulaNode_.position = Vector3(0.05, 0.05 + 0.12 * p, 0.10 + 0.18 * p)
+    end
+    if p >= 0.62 then
+        if riceMoundNode_ ~= nil then
+            riceMoundNode_:SetDeepEnabled(false)
+        end
+        if eggInWokNode_ ~= nil then
+            eggInWokNode_:SetDeepEnabled(false)
+        end
+        for _, piece in ipairs(pieces_) do
+            piece.node:SetDeepEnabled(false)
+        end
+        if spatulaNode_ ~= nil then
+            spatulaNode_:SetDeepEnabled(false)
+        end
+        if flameNode_ ~= nil then
+            flameNode_:SetDeepEnabled(false)
+        end
+    end
+    if plateT_ >= duration then
+        plateT_ = -1.0
+        if wokNode_ ~= nil then
+            wokNode_.position = WOK_BASE
+            wokNode_.rotation = Quaternion.IDENTITY
+        end
+        if wokOilNode_ ~= nil then
+            wokOilNode_:SetDeepEnabled(false)
+        end
+        step_ = "toPlate"
+        CookingHUD.Toast("铁锅蛋炒饭出锅！端到出餐口装盘", 1.8)
     end
 end
 
@@ -1294,9 +1549,9 @@ local function UpdateHud(inKitchen)
         if not inKitchen then
             hint = "从左侧墙「厨房」门进入后厨"
         elseif action_ == "startFriedRice" then
-            hint = "按 E / 空格 或点右下按钮，开始做铁板炒饭"
+            hint = "按 E / 空格 或点右下按钮，开始做铁锅蛋炒饭"
         else
-            hint = "走到案板前的光圈处开始做铁板炒饭"
+            hint = "走到案板前的光圈处开始做铁锅蛋炒饭"
         end
     elseif step_ == "egg" then
         stepText = string.format("打蛋入碗 %d/%d", eggDone_, EGG_NEED)
@@ -1304,20 +1559,29 @@ local function UpdateHud(inKitchen)
     elseif step_ == "eggAnim" then
         stepText = "打蛋入碗…"
         hint = ""
-    elseif step_ == "toGriddle" then
-        stepText = "鸡蛋打好 · 去铁板下饭"
-        hint = action_ ~= nil and "按 E / 空格 或点右下按钮下铁板" or "走到铁板前的光圈处"
+    elseif step_ == "toHeat" then
+        stepText = "鸡蛋打好 · 去灶眼起锅"
+        hint = action_ ~= nil and "按 E / 空格 或点右下按钮点火烧油" or "走到炒锅前的光圈处"
+    elseif step_ == "heating" then
+        stepText = "热锅下油 · 摊蛋液…"
+        hint = ""
+    elseif step_ == "toWok" then
+        stepText = "蛋液摊开 · 倒米饭"
+        hint = action_ ~= nil and "按 E / 空格 或点右下按钮下饭" or "走到炒锅前的光圈处"
     elseif step_ == "loading" then
-        stepText = "米饭下铁板…"
+        stepText = "米饭下锅…"
         hint = ""
     elseif step_ == "stir" then
-        stepText = string.format("翻炒 %d/%d", stirDone_, STIR_NEED)
-        hint = action_ ~= nil and "看准绿区按 E / 空格 或点右下按钮" or "走到铁板前的光圈处"
+        stepText = string.format("颠锅翻炒 %d/%d", stirDone_, STIR_NEED)
+        hint = action_ ~= nil and "看准绿区按 E / 空格 或点右下按钮" or "走到炒锅前的光圈处"
+    elseif step_ == "plating" then
+        stepText = "出锅装盘…"
+        hint = ""
     elseif step_ == "toPlate" then
-        stepText = "出锅！端到中央岛台装盘"
-        hint = action_ ~= nil and "按 E / 空格 或点右下按钮出餐" or "走到岛台前的光圈处"
+        stepText = "起锅！端到出餐口装盘"
+        hint = action_ ~= nil and "按 E / 空格 或点右下按钮出餐" or "走到出餐口前的光圈处"
     end
-    CookingHUD.SetState("铁板炒饭", stepText, hint)
+    CookingHUD.SetState("铁锅蛋炒饭", stepText, hint)
     local showGauge = step_ == "stir"
     if showGauge then
         CookingHUD.SetGauge(true, GaugePointer(), ZONE_HALF,
@@ -1327,7 +1591,7 @@ local function UpdateHud(inKitchen)
     end
 
     -- 右侧常驻步骤指引
-    local guideTitle = "铁板炒饭"
+    local guideTitle = "铁锅蛋炒饭"
     ---@type { text: string, state: string }[]
     local guideLines = {}
     local footer = ""
@@ -1335,31 +1599,33 @@ local function UpdateHud(inKitchen)
         if not inKitchen then
             guideLines = {
                 { text = "从左侧墙「厨房」门进入后厨", state = "info" },
-                { text = "案板打蛋 → 铁板下饭 → 翻炒 → 岛台装盘", state = "todo" },
+                { text = "打蛋 → 起锅 → 下饭 → 颠锅 → 装盘", state = "todo" },
             }
             footer = "跟着空中箭头走"
         else
             guideLines = {
                 { text = "到案板前开始：打蛋入碗", state = "current" },
-                { text = "铁板下饭 / 翻炒", state = "todo" },
-                { text = "岛台装盘出餐", state = "todo" },
+                { text = "起锅烧油 → 米饭下锅", state = "todo" },
+                { text = "看火候颠锅 → 出餐口装盘", state = "todo" },
             }
             footer = action_ ~= nil and "按 E / 点右下按钮开始" or "站进光圈后按 E / 点右下按钮"
         end
     else
         local cur = 1
-        if step_ == "toGriddle" or step_ == "loading" then
+        if step_ == "toWok" or step_ == "loading" then
             cur = 2
-        elseif step_ == "stir" then
+        elseif step_ == "stir" or step_ == "plating" then
             cur = 3
         elseif step_ == "toPlate" then
             cur = 4
+        elseif step_ ~= "egg" and step_ ~= "eggAnim" then
+            cur = 2
         end
         local texts = {
             string.format("案板打蛋 %d/%d", eggDone_, EGG_NEED),
-            "铁板下饭",
-            string.format("翻炒 %d/%d", stirDone_, STIR_NEED),
-            "岛台装盘出餐",
+            "起锅烧油 · 米饭下锅",
+            string.format("颠锅翻炒 %d/%d", stirDone_, STIR_NEED),
+            "出餐口装盘出餐",
         }
         for i = 1, 4 do
             local state = "todo"
@@ -1441,8 +1707,8 @@ local function GuideTarget(px, pz, inKitchen)
         local label = "操作台"
         if st == STATIONS.prep then
             label = STATION_LABELS.prep
-        elseif st == STATIONS.griddle then
-            label = STATION_LABELS.griddle
+        elseif st == STATIONS.wok then
+            label = STATION_LABELS.wok
         elseif st == STATIONS.pass then
             label = STATION_LABELS.pass
         end
@@ -1595,22 +1861,41 @@ function FriedRice.Update(dt, px, pz)
         return
     end
     UpdateEgg(dt)
+    UpdateHeat(dt)
     UpdateLoading(dt)
     UpdateToss(dt)
+    UpdatePlating(dt)
     steamTime_ = steamTime_ + dt
-    UpdateSteamList(griddleSteam_, steamTime_)
+    flameTime_ = flameTime_ + dt
+    UpdateSteamList(wokSteam_, steamTime_)
     UpdateServed(dt)
 
-    -- 节奏条指针：站在铁板前才推进
-    if step_ == "stir" and InStation(px, pz, STATIONS.griddle) then
+    -- 火舌随火候抖动，锅铲闲置时轻微摆动
+    if flameNode_ ~= nil and flameNode_:IsEnabled() then
+        for i, node in ipairs(flameTongues_) do
+            local f = 0.80 + 0.24 * math.sin(flameTime_ * 13.0 + i * 2.1)
+                + 0.10 * math.sin(flameTime_ * 27.0 + i)
+            node.scale = Vector3(1.0, math.max(0.45, f), 1.0)
+        end
+    end
+    if spatulaNode_ ~= nil and spatulaNode_:IsEnabled() and tossT_ < 0 and plateT_ < 0 then
+        local sway = 0.06 * math.sin(flameTime_ * 2.4)
+        spatulaNode_.position = Vector3(0.06 + sway, 0.048, 0.05 - sway * 0.5)
+        spatulaNode_.rotation = Quaternion(45.0 + sway * 20.0, Vector3.UP)
+    end
+
+    -- 节奏条指针：站在炒锅前才推进
+    if step_ == "stir" and InStation(px, pz, STATIONS.wok) then
         gaugeT_ = gaugeT_ + dt
     end
-    -- 蒸汽：翻炒/出锅阶段持续
-    if recipe_ ~= "friedRice" then
-        SetSteam(griddleSteam_, false)
-    elseif step_ == "toPlate" and griddleContent_ ~= nil then
-        -- 出锅后铁板余温继续冒一点热气
-        SetSteam(griddleSteam_, true)
+    -- 蒸汽：起锅后到出锅余温阶段持续
+    if flameNode_ ~= nil and flameNode_:IsEnabled() then
+        SetSteam(wokSteam_, true)
+    elseif step_ == "toPlate" or step_ == "plating" then
+        -- 出锅后锅体余温继续冒一点热气
+        SetSteam(wokSteam_, true)
+    elseif recipe_ ~= "friedRice" then
+        SetSteam(wokSteam_, false)
     end
 
     local act, label, station = Evaluate(px, pz)
@@ -1646,7 +1931,7 @@ function FriedRice.Update(dt, px, pz)
     local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
     if inKitchen and not wasInKitchen_ and not tutorialShown_ then
         tutorialShown_ = true
-        CookingHUD.Toast("站进光圈 → 按 E / 点右下按钮 → 跟着空中箭头做铁板炒饭", 3.4)
+        CookingHUD.Toast("站进光圈 → 按 E / 点右下按钮 → 跟着空中箭头用铁锅炒饭", 3.4)
     end
     wasInKitchen_ = inKitchen
     UpdateMarkers(inKitchen, px, pz, dt)
@@ -1681,21 +1966,22 @@ function FriedRice.Build(scene, materials)
     waypoints_ = {}
     served_ = {}
     chopSources_ = {}
-    griddleSteam_ = {}
+    flameTongues_ = {}
+    wokSteam_ = {}
     nextSpot_ = 1
     servedCount_ = 0
     coins_ = 0
     markerTime_ = 0.0
     steamTime_ = 0.0
+    flameTime_ = 0.0
     wasInKitchen_ = false
     tutorialShown_ = false
 
     root_ = scene_:CreateChild("FriedRiceDynamics")
     CreateCookingMaterials()
     BuildPrepBoard()
-    BuildStaticWok()
+    BuildWok()
     BuildStaticPot()
-    BuildGriddle()
     BuildMarkers()
     BuildWaypoints()
     BuildAudio()
@@ -1722,7 +2008,7 @@ function FriedRice.Build(scene, materials)
         end,
     })
     StyleActionButton(button_)
-    print("[FriedRice] 后厨玩法已就绪：铁板炒饭（案板打蛋→铁板下饭→翻炒→岛台装盘）")
+    print("[FriedRice] 后厨玩法已就绪：铁锅蛋炒饭（案板打蛋→起锅烧油→米饭下锅→颠锅→出餐口装盘）")
 end
 
 return FriedRice

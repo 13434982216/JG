@@ -1,7 +1,7 @@
 -- 吧台左侧（+X）外接的后厨附楼：
 -- 在主楼左墙靠酒柜一端开一道门洞（z∈[DOOR_Z0, DOOR_Z1]），门外沿主楼外墙接出一间
 -- 3.75 m 高的砖面厨房附楼（内部净高 3.4 m）：后墙整排不锈钢操作台 + 双眼燃气灶、
--- 炒锅、汤锅、烤盘、水槽、抽油烟机，中央备餐岛台（烤串托盘 / 切配 / 盘子），
+-- 中式铁炒锅、汤锅、水槽、抽油烟机，中央备餐岛台（烤串托盘 / 切配 / 盘子），
 -- 东墙冰箱，西墙储物货架，屋顶排烟管。所有零件走 PropBuilder 合批。
 local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
@@ -398,11 +398,10 @@ local function BuildKitchenInterior(b)
         Box(b, "ktSteel", bx, 1.26, -9.306, 0.010, 0.032, 0.008)
     end
 
-    -- 左灶眼炒锅与右灶眼汤锅为后厨陈设，由 Game/FriedRice.lua 创建
-    -- （铁板烤盘上的炒饭、蛋液、葱花等动态做菜道具也由 FriedRice.lua 创建）。
+    -- 左灶眼的中式铁炒锅由 Game/FriedRice.lua 创建（锅体、火苗、食材与颠锅动画），
+    -- 右灶眼汤锅是后厨陈设，同样由 FriedRice.lua 创建。
 
-    -- 铁板烤盘（x 9.55..10.35），台面留给铁板炒饭玩法
-    Box(b, "ktDark", 9.95, CT + 0.008, STOVE_Z, 0.80, 0.016, 0.50)
+    -- 台面右侧留出备餐空位
 
     -- 双槽水槽（x 10.61..11.49）+ 弯管水龙头
     local SINK_X = 11.05
@@ -420,7 +419,7 @@ local function BuildKitchenInterior(b)
     }, 16, 0.018, 10, false))
     Box(b, "ktDark", SINK_X + 0.10, CT + 0.03, -9.88, 0.10, 0.025, 0.025)
 
-    -- 左段台面：案板（案板上的蛋碗、鸡蛋、生米碗、葱花小碟是动态做菜道具，由 Game/FriedRice.lua 创建）
+    -- 左段台面：案板（案板上的蛋碗、鸡蛋、生米碗、葱花小碟是动态做菜道具，由 Game/FriedRice.lua 创建，用于铁锅蛋炒饭）
     CBox(b, "bkWoodLight", 7.50, CT + 0.025, -9.58, 0.66, 0.045, 0.44, 0.01)
 
     -- 左段墙面：不锈钢置物架 + 调料瓶罐 + 挂杆厨具
