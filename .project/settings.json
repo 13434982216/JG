@@ -2,10 +2,10 @@
   "$schema": "../schemas/settings.schema.json",
   "sources": {
     "engine": {
-      "version": "1.43.14"
+      "version": "1.43.16"
     },
     "engine-res": {
-      "version": "1.43.14"
+      "version": "1.43.16"
     },
     "urhox-libs": {
       "tag": "1.0"
