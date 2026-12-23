@@ -158,6 +158,7 @@ local flameTongues_ = {}
 ---@field angle number
 ---@field phase number
 ---@field kind string
+---@field matName string
 ---@field startLocal Vector3
 ---@field endLocal Vector3
 ---@field delay number
@@ -786,7 +787,8 @@ local function BuildWok()
             startWorld.y - WOK_NODE_Y, startWorld.z - STOVE_Z)
         pieces_[i] = {
             node = node, sm = sm, base = base, radius = radius, angle = angle,
-            phase = i * 0.7, kind = kind, startLocal = startLocal, endLocal = base,
+            phase = i * 0.7, kind = kind, matName = mats[idx] or "cookRiceGrain",
+            startLocal = startLocal, endLocal = base,
             delay = (i - 1) * 0.022, scale = 1.0, baseRot = baseRot,
         }
         node:SetDeepEnabled(false)
@@ -1004,7 +1006,8 @@ local function StepStation()
     if step_ == "egg" or step_ == "eggAnim" then
         return STATIONS.prep
     elseif step_ == "toHeat" or step_ == "heating" or step_ == "toWok"
-        or step_ == "loading" or step_ == "stir" or step_ == "plating" then
+        or step_ == "loading" or step_ == "stir" or step_ == "finishing"
+        or step_ == "plating" then
         return STATIONS.wok
     elseif step_ == "toPlate" then
         return STATIONS.pass
@@ -1109,7 +1112,8 @@ local function ResetToIdle()
         p.node.position = p.base
         p.node.rotation = p.baseRot
         p.node.scale = Vector3(p.scale, p.scale, p.scale)
-        p.sm.material = materials_["cookRiceGrain"]
+        p.sm.material = (stirDone_ >= 2 and p.kind == "rice")
+            and materials_["cookEggCooked"] or materials_[p.matName]
     end
     SetSteam(wokSteam_, false)
 end
@@ -1156,7 +1160,7 @@ local function StartLoading()
         p.node.rotation = p.baseRot
         local sc0 = p.scale * 0.7
         p.node.scale = Vector3(sc0, sc0, sc0)
-        p.sm.material = materials_["cookRiceGrain"]
+        p.sm.material = materials_[p.matName]
     end
     if riceMoundComp_ ~= nil then
         riceMoundComp_.material = materials_["cookRiceMidTex"]
@@ -1183,7 +1187,7 @@ local function DoStir()
         riceMoundComp_.material = (stirDone_ >= 3)
             and materials_["cookFriedRiceTex"] or materials_["cookRiceMidTex"]
     end
-    if stirDone_ >= 2 then
+    if stirDone_ == 2 then
         for _, p in ipairs(pieces_) do
             if p.kind == "rice" then
                 p.sm.material = materials_["cookEggCooked"]
@@ -1192,8 +1196,8 @@ local function DoStir()
     end
     PlayStir(0.94 + math.random() * 0.14)
     if stirDone_ >= STIR_NEED then
-        plateT_ = 0.0
-        step_ = "plating"
+        -- 最后一次颠锅动画放完再出锅装盘，避免两个动画同时写锅体姿态
+        step_ = "finishing"
     end
 end
 
@@ -1443,6 +1447,10 @@ local function UpdateToss(dt)
     end
     if tossT_ >= TOSS_TIME then
         tossT_ = -1.0
+        if step_ == "finishing" then
+            step_ = "plating"
+            plateT_ = 0.0
+        end
         if wokNode_ ~= nil then
             wokNode_.position = WOK_BASE
             wokNode_.rotation = Quaternion.IDENTITY
@@ -1574,7 +1582,7 @@ local function UpdateHud(inKitchen)
     elseif step_ == "stir" then
         stepText = string.format("颠锅翻炒 %d/%d", stirDone_, STIR_NEED)
         hint = action_ ~= nil and "看准绿区按 E / 空格 或点右下按钮" or "走到炒锅前的光圈处"
-    elseif step_ == "plating" then
+    elseif step_ == "finishing" or step_ == "plating" then
         stepText = "出锅装盘…"
         hint = ""
     elseif step_ == "toPlate" then
@@ -1614,7 +1622,7 @@ local function UpdateHud(inKitchen)
         local cur = 1
         if step_ == "toWok" or step_ == "loading" then
             cur = 2
-        elseif step_ == "stir" or step_ == "plating" then
+        elseif step_ == "stir" or step_ == "finishing" or step_ == "plating" then
             cur = 3
         elseif step_ == "toPlate" then
             cur = 4
