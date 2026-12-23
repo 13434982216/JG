@@ -222,14 +222,6 @@ function Player.Start(camNode)
         targetPitch_ = -1.05
         camPitch_ = targetPitch_
     end
-    if HasEnv("VALIDATE_POSTER") then
-        playerX_ = 0.0
-        playerZ_ = -3.50
-        targetYaw_ = -math.pi * 0.5
-        camYaw_ = targetYaw_
-        targetPitch_ = 0.10
-        camPitch_ = targetPitch_
-    end
 
     -- 调试:碰撞块调试模式画红色半透明盒(家具禁入区)+ 青绿色圆柱(玩家碰撞体)。
     if debugBlocks_ then
