@@ -2526,7 +2526,16 @@ local function BuildMarkers()
     -- 当前可操作目标上方的小号朝下箭头指引
     if (mode_ == "playing" or mode_ == "idle") and target_ ~= nil and target_.kind ~= "none"
         and target_.action ~= nil and target_.enabled then
-        local off = (target_.kind == "start") and 0.62 or 0.36
+        local off = 0.36
+        if target_.kind == "start" then
+            off = 0.62
+        elseif target_.kind == "drink" then
+            off = 0.30
+        elseif target_.kind == "bay" then
+            off = 0.28
+        elseif target_.kind == "box" or target_.kind == "slot" then
+            off = 0.34
+        end
         local u, v = ProjectPoint(target_.x, target_.y + off, target_.z)
         if u ~= nil and v ~= nil then
             items[#items + 1] = { kind = "arrow", u = u, v = v }
