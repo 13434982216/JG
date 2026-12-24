@@ -139,8 +139,6 @@ local spatulaNode_
 local riceMoundNode_
 ---@type Node|nil
 local eggInWokNode_
----@type StaticModel|nil
-local riceMoundComp_
 ---@type Node[]
 local eggNodes_ = {}
 ---@type Node[]
@@ -289,9 +287,31 @@ end
 
 -- ===== 材质 =====
 
--- 保留程序化生成的贴图强引用，避免被 GC 回收后材质贴图丢失
----@type table<string, Texture2D>
-local textureRefs_ = {}
+-- 锅里米粒的生→熟着色：刚下锅是生白米，越颠越金黄（progress 0..1）
+---@type { name: string, raw: Color, cooked: Color }[]
+local WOK_GRAIN_TINT = {
+    { name = "cookWokGrainA",
+      raw = Color(0.97, 0.94, 0.84, 1.0), cooked = Color(0.99, 0.84, 0.42, 1.0) },
+    { name = "cookWokGrainB",
+      raw = Color(0.93, 0.88, 0.74, 1.0), cooked = Color(0.94, 0.68, 0.28, 1.0) },
+    { name = "cookWokGrainEgg",
+      raw = Color(0.99, 0.86, 0.46, 1.0), cooked = Color(1.00, 0.78, 0.22, 1.0) },
+}
+
+--- 设置锅里米粒的熟度 0..1（0 = 生白米，1 = 炒透的金黄油亮）
+---@param progress number
+local function ApplyGrainTint(progress)
+    if materials_ == nil then
+        return
+    end
+    local t = Clamp(progress, 0.0, 1.0)
+    for _, tint in ipairs(WOK_GRAIN_TINT) do
+        local mat = materials_[tint.name]
+        if mat ~= nil then
+            mat:SetShaderParameter("MatDiffColor", Variant(tint.raw:Lerp(tint.cooked, t)))
+        end
+    end
+end
 
 ---@param name string
 ---@param color Color
@@ -315,183 +335,6 @@ local function AddSolid(name, color, roughness, metallic, emissive, transparent)
     return m
 end
 
----@param name string
----@param texture Texture2D|nil
----@param roughness number
----@param specColor? Color
----@param cullNone? boolean
----@param diffColor? Color
----@return Material
-local function AddTexturedMaterial(name, texture, roughness, specColor, cullNone, diffColor)
-    local m = Material:new()
-    m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRDiff.xml"))
-    if texture ~= nil then
-        m:SetTexture(TU_DIFFUSE, texture)
-        textureRefs_[name] = texture
-    end
-    m:SetShaderParameter("MatDiffColor", Variant(diffColor or Color(1, 1, 1, 1)))
-    m:SetShaderParameter("MatSpecColor", Variant(specColor or Color(0.35, 0.35, 0.35, 1.0)))
-    m:SetShaderParameter("Metallic", Variant(0.0))
-    m:SetShaderParameter("Roughness", Variant(roughness))
-    if cullNone then
-        m.cullMode = CULL_NONE
-    end
-    materials_[name] = m
-    return m
-end
-
--- ===== 程序化贴图 =====
-
----@param image Image
----@param size integer
----@param cx number
----@param cy number
----@param ang number
----@param hl number
----@param hw number
----@param col Color
-local function DrawGrain(image, size, cx, cy, ang, hl, hw, col)
-    local ca, sa = math.cos(ang), math.sin(ang)
-    local x0 = math.floor(cx - hl - 1)
-    local x1 = math.ceil(cx + hl + 1)
-    local y0 = math.floor(cy - hl - 1)
-    local y1 = math.ceil(cy + hl + 1)
-    for py = y0, y1 do
-        for px = x0, x1 do
-            if px >= 0 and px < size and py >= 0 and py < size then
-                local dx, dy = px - cx, py - cy
-                local u = dx * ca + dy * sa
-                local v = -dx * sa + dy * ca
-                if (u * u) / (hl * hl) + (v * v) / (hw * hw) <= 1.0 then
-                    image:SetPixel(px, py, col)
-                end
-            end
-        end
-    end
-end
-
---- 生米粒贴图：颗粒分明的白米（案板生米碗用）
----@return Texture2D
-local function BakeRiceTexture()
-    local size = 128
-    local image = Image.new()
-    image:SetSize(size, size, 4)
-    local bg = Color(0.74, 0.70, 0.60, 1.0)
-    for py = 0, size - 1 do
-        for px = 0, size - 1 do
-            image:SetPixel(px, py, bg)
-        end
-    end
-    local rng = 20261222
-    ---@return number
-    local function Rand()
-        rng = rng * 48271 % 2147483647
-        return rng / 2147483647
-    end
-    for _ = 1, 260 do
-        local cx = Rand() * size
-        local cy = Rand() * size
-        local ang = Rand() * math.pi
-        local hl = 4.5 + Rand() * 3.5
-        local hw = 1.3 + Rand() * 0.9
-        local t = 0.92 + Rand() * 0.08
-        DrawGrain(image, size, cx, cy, ang, hl, hw, Color(0.96 * t, 0.94 * t, 0.87 * t, 1.0))
-    end
-    local tex = Texture2D:new()
-    tex:SetSRGB(true)
-    tex:SetNumLevels(1)
-    tex:SetData(image, true)
-    return tex
-end
-
---- 蛋炒饭贴图：金黄油亮米饭粒 + 蛋碎 + 葱花 + 胡萝卜丁
----@return Texture2D
-local function BakeFriedRiceTexture()
-    local size = 256
-    local image = Image.new()
-    image:SetSize(size, size, 4)
-    for py = 0, size - 1 do
-        for px = 0, size - 1 do
-            local u, v = px / (size - 1), py / (size - 1)
-            local n = 0.5 + 0.25 * math.sin(u * 21.0 + math.sin(v * 13.0) * 2.0)
-                + 0.25 * math.cos(v * 17.0 - u * 7.0)
-            local r = 0.62 + 0.10 * (n - 0.5)
-            local g = 0.42 + 0.09 * (n - 0.5)
-            local b = 0.16 + 0.05 * (n - 0.5)
-            image:SetPixel(px, py, Color(Clamp(r, 0.0, 1.0), Clamp(g, 0.0, 1.0), Clamp(b, 0.0, 1.0), 1.0))
-        end
-    end
-    local rng = 20261224
-    ---@return number
-    local function Rand()
-        rng = rng * 48271 % 2147483647
-        return rng / 2147483647
-    end
-    -- 美术底色：酱色油亮米粒
-    for _ = 1, 900 do
-        local cx = Rand() * size
-        local cy = Rand() * size
-        local ang = Rand() * math.pi
-        local hl = 5.0 + Rand() * 3.4
-        local hw = 1.8 + Rand() * 1.0
-        local t = 0.82 + Rand() * 0.18
-        DrawGrain(image, size, cx, cy, ang, hl, hw, Color(0.97 * t, 0.86 * t, 0.58 * t, 1.0))
-    end
-    -- 蛋碎（金黄大块）
-    for _ = 1, 110 do
-        local cx = 8 + Rand() * (size - 16)
-        local cy = 8 + Rand() * (size - 16)
-        local rad = 3.2 + Rand() * 3.0
-        local t = 0.90 + Rand() * 0.10
-        for py = math.floor(cy - rad), math.ceil(cy + rad) do
-            for px = math.floor(cx - rad), math.ceil(cx + rad) do
-                if px >= 0 and px < size and py >= 0 and py < size then
-                    local dx, dy = px - cx, py - cy
-                    if dx * dx + dy * dy <= rad * rad then
-                        image:SetPixel(px, py, Color(1.0 * t, 0.84 * t, 0.22 * t, 1.0))
-                    end
-                end
-            end
-        end
-    end
-    -- 葱花
-    for _ = 1, 64 do
-        local cx = 8 + Rand() * (size - 16)
-        local cy = 8 + Rand() * (size - 16)
-        local rad = 3.0 + Rand() * 2.4
-        local t = 0.85 + Rand() * 0.15
-        for py = math.floor(cy - rad), math.ceil(cy + rad) do
-            for px = math.floor(cx - rad), math.ceil(cx + rad) do
-                if px >= 0 and px < size and py >= 0 and py < size then
-                    local dx, dy = px - cx, py - cy
-                    local d = math.sqrt(dx * dx + dy * dy)
-                    if d <= rad and d >= rad * 0.42 then
-                        image:SetPixel(px, py, Color(0.18 * t, 0.52 * t, 0.16 * t, 1.0))
-                    end
-                end
-            end
-        end
-    end
-    -- 胡萝卜丁
-    for _ = 1, 54 do
-        local cx = math.floor(6 + Rand() * (size - 12))
-        local cy = math.floor(6 + Rand() * (size - 12))
-        local half = 2 + math.floor(Rand() * 2)
-        for py = cy - half, cy + half do
-            for px = cx - half, cx + half do
-                if px >= 0 and px < size and py >= 0 and py < size then
-                    image:SetPixel(px, py, Color(0.98, 0.46, 0.10, 1.0))
-                end
-            end
-        end
-    end
-    local tex = Texture2D:new()
-    tex:SetSRGB(true)
-    tex:SetNumLevels(1)
-    tex:SetData(image, true)
-    return tex
-end
-
 --- 蛋形：上窄下宽、底部略平
 ---@return Model
 local function BuildEggModel()
@@ -512,12 +355,16 @@ end
 -- ===== 材质初始化 =====
 
 local function CreateCookingMaterials()
-    local riceTex = BakeRiceTexture()
-    local friedTex = BakeFriedRiceTexture()
-
-    AddTexturedMaterial("cookRiceRawTex", riceTex, 0.66, nil, true)
-    AddTexturedMaterial("cookRiceMidTex", friedTex, 0.48, nil, true, Color(0.98, 0.94, 0.80, 1.0))
-    AddTexturedMaterial("cookFriedRiceTex", friedTex, 0.40, nil, true)
+    -- 米粒颗粒材质：生米 / 炒熟后的金黄色系，逐颗混搭出粒粒分明的饭堆
+    AddSolid("cookGrainRawA", Color(0.98, 0.95, 0.86, 1.0), 0.56)
+    AddSolid("cookGrainRawB", Color(0.93, 0.89, 0.78, 1.0), 0.60)
+    AddSolid("cookGrainGoldA", Color(0.99, 0.84, 0.44, 1.0), 0.40)
+    AddSolid("cookGrainGoldB", Color(0.95, 0.71, 0.31, 1.0), 0.38)
+    AddSolid("cookGrainEgg", Color(1.00, 0.88, 0.42, 1.0), 0.42)
+    -- 锅里饭堆专用材质：随颠锅次数由生白渐变到金黄
+    AddSolid("cookWokGrainA", Color(0.97, 0.94, 0.84, 1.0), 0.54)
+    AddSolid("cookWokGrainB", Color(0.93, 0.88, 0.74, 1.0), 0.56)
+    AddSolid("cookWokGrainEgg", Color(0.99, 0.86, 0.46, 1.0), 0.42)
     -- 铸铁炒锅：外壁带金属光泽、内壁是养出来的深色油膜
     AddSolid("cookWokIron", Color(0.075, 0.078, 0.082, 1.0), 0.42, 0.62)
     AddSolid("cookWokSeasoned", Color(0.105, 0.088, 0.072, 1.0), 0.30, 0.35)
@@ -550,8 +397,25 @@ local function CreateCookingMaterials()
 end
 
 -- 前向声明（下方定义，供案板/炒锅/成品盘构建复用）
----@type fun(parent: Node, materialName: string, rx: number, rz: number, height: number, pos: Vector3, baseY: number): Node, CustomGeometry
-local BuildRiceMound
+---@class GrainMoundExtra
+---@field mat string 材质名
+---@field count integer 颗数
+---@field w number 宽
+---@field h number 厚
+---@field d number 长
+
+---@class GrainMoundOpts
+---@field seed integer 固定随机种子（保证每次构建一致）
+---@field count integer 米粒颗数
+---@field grainMats string[] 米粒材质名（逐颗随机挑）
+---@field grainLength number 米粒半长
+---@field grainWidth number 米粒半宽
+---@field grainHeight number 米粒半厚
+---@field extras? GrainMoundExtra[] 混在饭里的配料碎
+---@field surface? fun(r: number): number 锅底弧面高度函数（半径为米）；不传按平底算
+
+---@type fun(parent: Node, name: string, rx: number, rz: number, height: number, pos: Vector3, baseY: number, opts: GrainMoundOpts): Node
+local BuildGrainMound
 ---@type fun(parent: Node, name: string, base: Vector3, count: integer, spread: number, rise: number): SteamPuff[]
 local BuildSteam
 
@@ -596,7 +460,12 @@ local function BuildPrepBoard()
         Vector2(0.088, 0.048), Vector2(0.052, 0.020), Vector2(0.0, 0.020),
     }, 24))
     PropBuilder.Attach(riceBowl, rb:Build(), materials_)
-    BuildRiceMound(riceBowl, "cookRiceRawTex", 0.082, 0.082, 0.040, Vector3(0, 0, 0), 0.030)
+    -- 碗里的生米也做成颗粒状，和锅里 / 成品盘同一套观感
+    BuildGrainMound(riceBowl, "RiceBowlMound", 0.060, 0.060, 0.042, Vector3(0, 0, 0), 0.030, {
+        seed = 20261221, count = 130,
+        grainMats = { "cookGrainRawA", "cookGrainRawB" },
+        grainLength = 0.0085, grainWidth = 0.0052, grainHeight = 0.0034,
+    })
 
     -- 葱花小碟
     local dish = NewNode(root_, "CookScallionDish", SCALLION_DISH_POS)
@@ -615,58 +484,78 @@ end
 
 -- ===== 铁锅动态内容（锅体 + 火苗 + 油面 + 炒饭堆 + 配料粒 + 锅铲） =====
 
+--- 颗粒饭堆：几百颗独立米粒（可混蛋碎/葱花/胡萝卜丁）实打实堆成一小堆，
+--- 取代整张贴图曲面，近看粒粒分明。返回饭堆节点（用 SetDeepEnabled 显隐）。
 ---@param parent Node
----@param materialName string
+---@param name string
 ---@param rx number
 ---@param rz number
 ---@param height number
 ---@param pos Vector3
 ---@param baseY number
+---@param opts GrainMoundOpts
 ---@return Node
-BuildRiceMound = function(parent, materialName, rx, rz, height, pos, baseY)
-    local node = parent:CreateChild("RiceMound")
+BuildGrainMound = function(parent, name, rx, rz, height, pos, baseY, opts)
+    local node = parent:CreateChild(name)
     node.position = pos
-    local geo = node:CreateComponent("CustomGeometry")
-    geo.castShadows = false
-    geo.material = materials_[materialName]
-    geo:BeginGeometry(0, TRIANGLE_LIST)
-    local rings = 4
-    local segs = 24
+    local b = PropBuilder.new()
+    local rng = opts.seed
+    ---@return number
+    local function Rand()
+        rng = (rng * 48271) % 2147483647
+        return rng / 2147483647
+    end
     ---@param rr number
     ---@param a number
+    ---@param lift number
     ---@return Vector3
-    local function Point(rr, a)
-        local r = rr
-        local rim = 1.0 + 0.055 * math.sin(a * 4.0 + 0.7) + 0.025 * math.sin(a * 7.0)
-        local bump = 0.86 + 0.14 * math.sin(a * 3.0 + r * 5.0 + 0.4)
-        local h = baseY + height * (1.0 - r * r) * bump
-        return Vector3(rx * r * math.cos(a) * rim, h, rz * r * math.sin(a) * rim)
+    local function SurfacePoint(rr, a, lift)
+        local rim = 1.0 + 0.045 * math.sin(a * 4.0 + 0.7) + 0.02 * math.sin(a * 7.0)
+        local bump = 0.86 + 0.14 * math.sin(a * 3.0 + rr * 5.0 + 0.4)
+        local base = baseY
+        if opts.surface ~= nil then
+            -- 贴着凹锅的弧面铺开：半径越大锅底越高
+            base = opts.surface(rr * ((rx >= rz) and rx or rz))
+        end
+        local h = base + height * (1.0 - rr * rr) * bump + lift
+        return Vector3(rx * rr * math.cos(a) * rim, h, rz * rr * math.sin(a) * rim)
     end
-    ---@param p Vector3
-    local function Vertex(p)
-        geo:DefineVertex(p)
-        geo:DefineNormal(Vector3(0, 1, 0))
-        geo:DefineTexCoord(Vector2(0.5 + p.x / (rx * 2.0), 0.5 + p.z / (rz * 2.0)))
+    local grainBase = SphereGeometry(1.0, 6, 4)
+    local hl, hw, hh = opts.grainLength, opts.grainWidth, opts.grainHeight
+    local grainMats = opts.grainMats
+    -- 米粒：椭圆内均匀撒点 + 随机朝向 + 随机大小，叠出饭堆厚度
+    for _ = 1, opts.count do
+        local rr = math.sqrt(Rand()) * 0.98
+        local a = Rand() * math.pi * 2.0
+        local p = SurfacePoint(rr, a, Rand() * 0.008 + (1.0 - rr) * 0.007)
+        local s = 0.80 + Rand() * 0.40
+        local rot = Quaternion(Rand() * 360.0, Vector3.UP)
+            * Quaternion((Rand() - 0.5) * 50.0, Vector3.RIGHT)
+            * Quaternion((Rand() - 0.5) * 30.0, Vector3.FORWARD)
+        local grain = grainBase:Clone():Scale(hl * s, hh * s, hw * s)
+            :ApplyQuaternion(rot):Translate(p.x, p.y, p.z)
+        local mat = grainMats[math.floor(Rand() * #grainMats) % #grainMats + 1] or grainMats[1]
+        b:Add(mat, grain, { castShadows = false })
     end
-    for s = 0, segs - 1 do
-        local a0 = s / segs * math.pi * 2.0
-        local a1 = (s + 1) / segs * math.pi * 2.0
-        Vertex(Point(0.0, a0))
-        Vertex(Point(1.0 / rings, a0))
-        Vertex(Point(1.0 / rings, a1))
-        for k = 1, rings - 1 do
-            local r0 = k / rings
-            local r1 = (k + 1) / rings
-            Vertex(Point(r0, a0))
-            Vertex(Point(r1, a0))
-            Vertex(Point(r0, a1))
-            Vertex(Point(r0, a1))
-            Vertex(Point(r1, a0))
-            Vertex(Point(r1, a1))
+    -- 混在饭里的配料碎（蛋碎 / 葱花 / 胡萝卜丁）
+    if opts.extras ~= nil then
+        for _, ex in ipairs(opts.extras) do
+            local boxBase = BoxGeometry(ex.w, ex.h, ex.d)
+            for _ = 1, ex.count do
+                local rr = math.sqrt(Rand()) * 0.94
+                local a = Rand() * math.pi * 2.0
+                local p = SurfacePoint(rr, a, 0.006 + Rand() * 0.010)
+                local rot = Quaternion(Rand() * 360.0, Vector3.UP)
+                    * Quaternion(Rand() * 180.0, Vector3.RIGHT)
+                local sc = 0.8 + Rand() * 0.5
+                local geo = boxBase:Clone():Scale(sc, 1.0, sc)
+                    :ApplyQuaternion(rot):Translate(p.x, p.y, p.z)
+                b:Add(ex.mat, geo, { castShadows = false })
+            end
         end
     end
-    geo:Commit()
-    return node, geo
+    PropBuilder.Attach(node, b:Build(), materials_)
+    return node
 end
 
 --- 锅壁高度：跟着铸铁锅的凹弧面算，配料粒贴着锅面才不悬空
@@ -706,19 +595,22 @@ local function BuildWok()
         :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.116, 0.575))
     PropBuilder.Attach(wokNode_, wb:Build(), materials_)
 
-    -- 灶眼蓝色燃气火苗：底环 + 12 簇独立火舌（会随火候抖动）
-    flameNode_ = NewNode(root_, "CookWokFlame", Vector3(WOK_X, WOK_NODE_Y - 0.002, STOVE_Z))
+    -- 灶眼蓝色燃气火苗：整个火圈都在锅底下方（台面 CT 与锅底 WOK_NODE_Y 之间的缝隙），
+    -- 火舌最高只舔到锅底外壁底面，绝不伸进锅壁内侧。
+    -- 空间只有 ~5cm，火舌做矮（0.032 高、最大抖动 1.14 倍 → 顶 1.519 < 锅底 1.525）。
+    local FLAME_Y = CT + 0.004
+    flameNode_ = NewNode(root_, "CookWokFlame", Vector3(WOK_X, FLAME_Y, STOVE_Z))
     local fb = PropBuilder.new()
-    fb:Add("cookFlameCore", TorusGeometry(0.135, 0.008, 6, 24)
-        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.014, 0),
+    fb:Add("cookFlameCore", TorusGeometry(0.092, 0.006, 6, 24)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.008, 0),
         { castShadows = false })
     PropBuilder.Attach(flameNode_, fb:Build(), materials_)
     flameTongues_ = {}
     for i = 0, 11 do
         local a = i * math.pi / 6.0
         local node = NewNode(flameNode_, "FlameTongue" .. i,
-            Vector3(math.cos(a) * 0.132, 0.028, math.sin(a) * 0.132))
-        AddModel(node, ConeGeometry(0.019, 0.070, 6):Translate(0, 0.035, 0):ToModel(),
+            Vector3(math.cos(a) * 0.092, 0.008, math.sin(a) * 0.092))
+        AddModel(node, ConeGeometry(0.015, 0.032, 6):Translate(0, 0.016, 0):ToModel(),
             materials_["cookFlame"], false)
         flameTongues_[#flameTongues_ + 1] = node
     end
@@ -741,9 +633,20 @@ local function BuildWok()
         materials_["cookEggShell"], false)
     eggInWokNode_:SetDeepEnabled(false)
 
-    -- 炒饭堆：贴着锅底微拱，随翻炒次数由生白渐变到酱色油亮
-    riceMoundNode_, riceMoundComp_ = BuildRiceMound(wokNode_, "cookRiceMidTex",
-        0.185, 0.175, 0.036, Vector3(0, 0.026, 0), 0.004)
+    -- 炒饭堆：几百颗米粒颗粒堆成一小丘，混蛋碎 / 葱花 / 胡萝卜丁；
+    -- 米粒材质随颠锅次数由生白渐变到金黄（ApplyGrainTint）
+    riceMoundNode_ = BuildGrainMound(wokNode_, "CookWokRiceMound", 0.158, 0.154,
+        0.038, Vector3(0, 0, 0), 0.0, {
+            seed = 20261224, count = 560,
+            surface = WokSurfaceY,
+            grainMats = { "cookWokGrainA", "cookWokGrainA", "cookWokGrainB", "cookWokGrainEgg" },
+            grainLength = 0.009, grainWidth = 0.0055, grainHeight = 0.0035,
+            extras = {
+                { mat = "cookEggCooked", count = 46, w = 0.016, h = 0.007, d = 0.012 },
+                { mat = "ktScallion", count = 16, w = 0.011, h = 0.005, d = 0.007 },
+                { mat = "cookCarrot", count = 18, w = 0.008, h = 0.006, d = 0.008 },
+            },
+        })
     riceMoundNode_:SetDeepEnabled(false)
 
     -- 锅铲：不锈钢铲头 + 弯颈 + 木柄，翻炒时贴着锅面划动
@@ -897,14 +800,18 @@ local function CreateFriedRicePlate(spot)
     pb:Add("porcelainW", TorusGeometry(0.153, 0.008, 8, 28)
         :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.018, 0))
     PropBuilder.Attach(node, pb:Build(), materials_)
-    BuildRiceMound(node, "cookFriedRiceTex", 0.122, 0.122, 0.040, Vector3(0, 0.024, 0), 0.006)
-    -- 葱花点缀
-    local dotModel = BoxGeometry(0.020, 0.006, 0.010):ToModel()
-    for i, d in ipairs({ Vector3(-0.04, 0.062, 0.02), Vector3(0.03, 0.062, -0.03),
-        Vector3(0.05, 0.058, 0.04) }) do
-        local dn = NewNode(node, "PlateScallion" .. i, d)
-        AddModel(dn, dotModel, materials_["ktScallion"], false)
-    end
+    -- 成品饭堆同样是颗粒米粒（金黄酱香 + 蛋碎 / 葱花 / 胡萝卜丁）
+    BuildGrainMound(node, "PlateRiceMound", 0.116, 0.116, 0.040,
+        Vector3(0, 0.024, 0), 0.006, {
+            seed = 20261225, count = 300,
+            grainMats = { "cookGrainGoldA", "cookGrainGoldA", "cookGrainGoldB", "cookGrainEgg" },
+            grainLength = 0.0085, grainWidth = 0.0052, grainHeight = 0.0034,
+            extras = {
+                { mat = "cookEggCooked", count = 26, w = 0.015, h = 0.007, d = 0.011 },
+                { mat = "ktScallion", count = 15, w = 0.011, h = 0.005, d = 0.007 },
+                { mat = "cookCarrot", count = 10, w = 0.008, h = 0.006, d = 0.008 },
+            },
+        })
     local puffs = BuildSteam(node, "PlateSteam", Vector3(0, 0.07, 0), 4, 0.035, 0.28)
     SetSteam(puffs, true)
     return node, puffs
@@ -1104,9 +1011,7 @@ local function ResetToIdle()
     if riceMoundNode_ ~= nil then
         riceMoundNode_:SetDeepEnabled(false)
     end
-    if riceMoundComp_ ~= nil then
-        riceMoundComp_.material = materials_["cookRiceMidTex"]
-    end
+    ApplyGrainTint(0.0)
     for _, p in ipairs(pieces_) do
         p.node:SetDeepEnabled(false)
         p.node.position = p.base
@@ -1162,9 +1067,7 @@ local function StartLoading()
         p.node.scale = Vector3(sc0, sc0, sc0)
         p.sm.material = materials_[p.matName]
     end
-    if riceMoundComp_ ~= nil then
-        riceMoundComp_.material = materials_["cookRiceMidTex"]
-    end
+    ApplyGrainTint(0.0)
     PlayStir(1.0)
 end
 
@@ -1183,10 +1086,7 @@ local function DoStir()
     end
     tossT_ = 0.0
     -- 米粒随颠锅次数逐渐上色，锅气越来越足
-    if riceMoundComp_ ~= nil then
-        riceMoundComp_.material = (stirDone_ >= 3)
-            and materials_["cookFriedRiceTex"] or materials_["cookRiceMidTex"]
-    end
+    ApplyGrainTint(stirDone_ / STIR_NEED)
     if stirDone_ == 2 then
         for _, p in ipairs(pieces_) do
             if p.kind == "rice" then
