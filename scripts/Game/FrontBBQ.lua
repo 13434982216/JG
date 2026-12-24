@@ -651,8 +651,8 @@ end
 
 local function PlayBell()
     if bellSound_ == nil or bellSource_ == nil then return end
-    bellSource_:Stop()
-    bellSource_:Play(bellSound_, 1.0, 0.95)
+    -- Play 的第二个参数是采样率 Hz（0 表示使用音频自身采样率），不是倍速
+    bellSource_:Play(bellSound_, 0, 0.95)
 end
 
 ---@type Sound|nil
@@ -670,23 +670,22 @@ local spillSource_
 
 local function PlayPourStart()
     if pourSound_ == nil or pourSource_ == nil then return end
-    pourSource_:Stop()
-    pourSource_:Play(pourSound_, 1.0, 0.78)
+    pourSource_:Play(pourSound_, 0, 0.78)
 end
 
 local function PlayDrinkClink()
+    if pourSource_ ~= nil then pourSource_:Stop() end
     if clinkSound_ == nil or clinkSource_ == nil then
         PlayBell()
         return
     end
-    clinkSource_:Stop()
-    clinkSource_:Play(clinkSound_, 1.0, 0.9)
+    clinkSource_:Play(clinkSound_, 0, 0.9)
 end
 
 local function PlayDrinkSpill()
+    if pourSource_ ~= nil then pourSource_:Stop() end
     if spillSound_ == nil or spillSource_ == nil then return end
-    spillSource_:Stop()
-    spillSource_:Play(spillSound_, 1.0, 0.85)
+    spillSource_:Play(spillSound_, 0, 0.85)
 end
 
 -- ===== 餐盘视觉同步 =====
