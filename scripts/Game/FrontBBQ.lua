@@ -28,6 +28,7 @@ local BAY_STAND_Z = FrontBBQProps.BAY_STAND_Z
 local START_X = FrontBBQProps.START_X
 local START_Z = FrontBBQProps.START_Z
 local WAIT_SPOTS = FrontBBQProps.WAIT_SPOTS
+local SEATS = FrontBBQProps.SEATS
 local CUSTOMER_WALK_SPEED = 1.45  -- 顾客进店走路速度（米/秒）
 local CUSTOMER_EXIT_SPEED = 1.55  -- 顾客离店走路速度（米/秒）
 
@@ -122,7 +123,15 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field called boolean
 ---@field confused boolean
 ---@field pendingBay boolean
----@field custState string 'toWait'|'waiting'|'toBay'|'pickup'|'confused'
+---@field custState string 'toWait'|'seated'|'waiting'|'standup'|'toBay'|'pickup'|'confused'
+---@field seat integer|nil
+---@field seatX number
+---@field seatZ number
+---@field seatYaw number
+---@field seatTop number
+---@field seatIsTable boolean
+---@field sitAmt number
+---@field standT number
 ---@field cx number
 ---@field cz number
 ---@field cy number
@@ -180,6 +189,8 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field bubbleT number
 ---@field walkPhase number
 ---@field walkAmt number
+---@field sitAmt number
+---@field seatTop number
 
 ---@class BBQTarget
 ---@field kind string 'none'|'start'|'box'|'slot'|'pass'|'bay'
@@ -234,6 +245,8 @@ local carriedTicket_ = nil ---@type integer|nil
 local returning_ = {}
 ---@type table<integer, boolean>
 local poolUsed_ = {}
+---@type table<integer, boolean>
+local seatOwner_ = {}
 local bellBounce_ = { 0.0, 0.0, 0.0 }
 local target_ = nil ---@type BBQTarget|nil
 
@@ -451,21 +464,51 @@ local function ReleasePool(pool)
     end
 end
 
+--- 分配一个空座位：先吧台前吧凳，坐满再圆桌椅子
+---@return integer|nil
+local function AcquireSeat()
+    for i = 1, #SEATS do
+        if not seatOwner_[i] then
+            seatOwner_[i] = true
+            return i
+        end
+    end
+    return nil
+end
+
+---@param t BBQTicket
+local function ReleaseTicketSeat(t)
+    if t.seat ~= nil then
+        seatOwner_[t.seat] = nil
+        t.seat = nil
+    end
+end
+
 local function Say(text, duration, color)
     FrontBBQHUD.Toast(text, duration or 1.5, color)
 end
 
--- ===== 音效（复用后厨滋滋声）=====
+-- ===== 音效 =====
 ---@type Sound|nil
 local sizzleSound_
 ---@type SoundSource|nil
 local sizzleSource_
+---@type Sound|nil
+local bellSound_
+---@type SoundSource|nil
+local bellSource_
 local sizzleCooldown_ = 0.0
 
 local function PlaySizzle(rate, gain)
     if sizzleSound_ == nil or sizzleSource_ == nil or sizzleCooldown_ > 0 then return end
     sizzleSource_:Play(sizzleSound_, sizzleSound_:GetFrequency() * (rate or 1.0), gain or 0.65)
     sizzleCooldown_ = 0.18
+end
+
+local function PlayBell()
+    if bellSound_ == nil or bellSource_ == nil then return end
+    bellSource_:Stop()
+    bellSource_:Play(bellSound_, 1.0, 0.95)
 end
 
 -- ===== 餐盘视觉同步 =====
@@ -524,6 +567,7 @@ local function ResetSession()
     carriedTicket_ = nil
     returning_ = {}
     poolUsed_ = {}
+    seatOwner_ = {}
     bellBounce_ = { 0.0, 0.0, 0.0 }
     for lane = 1, 3 do
         HideLaneTray(lane)
@@ -581,6 +625,7 @@ end
 -- ===== 订单 / 顾客 =====
 ---@param t BBQTicket
 local function FreeTicketCore(t)
+    ReleaseTicketSeat(t)
     if laneTickets_[t.lane] == t then
         laneTickets_[t.lane] = nil
     end
@@ -633,11 +678,26 @@ local function SpawnTicket(orderId)
     end
     local pool = AcquirePool()
     if pool == nil then return false end
-    local spot = WAIT_SPOTS[lane]
-    -- 从店外经台阶、自动门走进来，最后到吧台前等餐位
-    local path = FrontBBQProps.BuildEntryPath(spot.x, spot.z)
+    local seatIdx = AcquireSeat()
+    local seat = seatIdx and SEATS[seatIdx] or nil
+    local targetX, targetZ, via
+    if seat ~= nil then
+        targetX, targetZ = seat.x, seat.z
+        if seat.isTable then
+            -- 圆桌椅子从中央过道绕过去
+            via = { { x = 0.60, z = seat.z, y = FLOOR_Y } }
+        end
+    else
+        local spot = WAIT_SPOTS[lane]
+        targetX, targetZ = spot.x, spot.z
+    end
+    -- 从店外经台阶、自动门走进来，到分配好的座位（吧凳优先，坐满去圆桌）
+    local path = FrontBBQProps.BuildEntryPath(targetX, targetZ, via)
     local pathLen = PathLength(path)
     local start = path[1]
+    local seatYaw = seat and seat.yaw or (math.pi * 0.5)
+    local seatTop = seat and seat.seatTop or FLOOR_Y
+    local seatIsTable = seat ~= nil and seat.isTable or false
     ---@type BBQTicket
     local t = {
         id = orderId, lane = lane, patienceMax = def.patience, patience = def.patience,
@@ -645,11 +705,13 @@ local function SpawnTicket(orderId)
         perfectSkewers = 0, normalSkewers = 0, flips = 0, rawTaken = 0, complete = false,
         trayLoc = "none", trayBay = nil, heat = 0.0, cold = false, warnedHeat = false, tipsOk = true,
         called = false, confused = false, pendingBay = false, custState = "toWait",
-        cx = start.x, cz = start.z, cy = start.y, sx = start.x, sz = start.z, tx = spot.x, tz = spot.z,
+        seat = seatIdx, seatX = targetX, seatZ = targetZ, seatYaw = seatYaw, seatTop = seatTop,
+        seatIsTable = seatIsTable, sitAmt = 0.0, standT = 0.0,
+        cx = start.x, cz = start.z, cy = start.y, sx = start.x, sz = start.z, tx = targetX, tz = targetZ,
         ct = 0.0, cdur = Clamp(pathLen / CUSTOMER_WALK_SPEED, 1.0, 40.0),
         moveX = 0.0, moveZ = 0.0, path = path, pathLen = pathLen,
         pool = pool, gender = (orderId % 2 == 1) and 1 or 2,
-        yaw = math.pi * 0.35, pickupT = 0.0, walkPhase = 0.0, walkAmt = 0.0,
+        yaw = math.pi * 0.5, pickupT = 0.0, walkPhase = 0.0, walkAmt = 0.0,
     }
     laneTickets_[lane] = t
     ticketById_[orderId] = t
@@ -690,23 +752,41 @@ local function TicketTips(t)
 end
 
 ---@param t BBQTicket
-local function SendToBay(t)
-    if t.custState == "toBay" then return end
-    -- 还在从店外走进来的顾客：先走到等餐位，再转身去取餐口，避免穿墙/穿门
-    if t.custState == "toWait" then
-        t.pendingBay = true
-        return
-    end
+local function BeginToBay(t)
     local sx, sz = t.cx, t.cz
     local tx, tz = BAY_X[t.lane], BAY_STAND_Z
+    local wasTable = t.seatIsTable
+    ReleaseTicketSeat(t)
+    local path = FrontBBQProps.BuildSeatToBayPath(sx, sz, tx, tz, wasTable)
+    local pathLen = PathLength(path)
     t.custState = "toBay"
     t.sx, t.sz = sx, sz
     t.tx, t.tz = tx, tz
     t.ct = 0.0
-    t.cdur = Clamp(Dist(sx, sz, tx, tz) / 0.72, 2.2, 4.0)
+    t.cdur = Clamp(pathLen / 0.95, 1.0, 6.0)
+    t.path = path
+    t.pathLen = pathLen
     t.moveX, t.moveZ = tx - sx, tz - sz
     t.cy = FLOOR_Y
     t.pickupT = 0.0
+end
+
+---@param t BBQTicket
+local function SendToBay(t)
+    if t.custState == "toBay" or t.custState == "standup" then return end
+    -- 还在从店外走进来的顾客：先走到座位，再起身去取餐口，避免穿墙/穿门
+    if t.custState == "toWait" then
+        t.pendingBay = true
+        return
+    end
+    -- 坐着的顾客先站起来，再走向取餐口
+    if t.custState == "seated" then
+        t.custState = "standup"
+        t.standT = 0.28
+        t.pickupT = 0.0
+        return
+    end
+    BeginToBay(t)
 end
 
 ---@param t BBQTicket
@@ -714,6 +794,7 @@ end
 local function StartReturning(t, bubble)
     local pool = t.pool
     t.pool = 0
+    ReleaseTicketSeat(t)
     -- 从当前位置走回店外（经中央过道 → 自动门 → 台阶 → 人行道）
     local path = FrontBBQProps.BuildExitPath(t.cx, t.cz, t.cy)
     local pathLen = PathLength(path)
@@ -725,6 +806,7 @@ local function StartReturning(t, bubble)
         path = path, pathLen = pathLen, moveX = 0.0, moveZ = 0.0,
         t = 0.0, dur = dur, yaw = t.yaw, bubble = bubble, bubbleT = math.min(dur, 3.0),
         walkPhase = 0.0, walkAmt = 0.0,
+        sitAmt = t.sitAmt or 0.0, seatTop = t.seatTop or FLOOR_Y,
     }
     returning_[#returning_ + 1] = r
 end
@@ -1043,7 +1125,7 @@ local function RingBell(bay)
     bellBounce_[bay] = 0.001
     SendToBay(t)
     Say(string.format("叮铃！请 %02d 号到 %s 口取餐", t.id, LANE_LETTERS[bay]), 2.0, { 255, 226, 158, 255 })
-    PlaySizzle(1.45, 0.5)
+    PlayBell()
     print(string.format("[FrontBBQ] 按铃 %02d 号 → %s 口", t.id, LANE_LETTERS[bay]))
 end
 
@@ -1172,20 +1254,33 @@ local function UpdateTicket(t, dt)
         end
         if u >= 1.0 then
             t.cx, t.cz, t.cy = t.tx, t.tz, FLOOR_Y
-            t.custState = "waiting"
+            t.custState = (t.seat ~= nil) and "seated" or "waiting"
             if t.pendingBay then
                 t.pendingBay = false
                 SendToBay(t)
             end
         end
+    elseif t.custState == "standup" then
+        -- 从座位站起来，再走向取餐口
+        t.cy = FLOOR_Y
+        t.standT = t.standT - dt
+        if t.standT <= 0.0 then
+            t.standT = 0.0
+            BeginToBay(t)
+        end
     elseif t.custState == "toBay" then
         t.ct = t.ct + dt
         local u = Clamp(t.ct / t.cdur, 0.0, 1.0)
-        t.cx = Lerp(t.sx, t.tx, u)
-        t.cz = Lerp(t.sz, t.tz, u)
-        t.cy = FLOOR_Y
+        if t.path ~= nil then
+            t.cx, t.cz, t.cy, t.moveX, t.moveZ = SamplePath(t.path, u * t.pathLen)
+        else
+            t.cx = Lerp(t.sx, t.tx, u)
+            t.cz = Lerp(t.sz, t.tz, u)
+            t.cy = FLOOR_Y
+        end
         if u >= 1.0 then
             t.cx, t.cz = t.tx, t.tz
+            t.cy = FLOOR_Y
             local hasTray = (t.trayBay ~= nil and t.trayBay == t.lane and bayTray_[t.lane] == t.id)
             if hasTray and (t.called or t.confused) then
                 t.custState = "pickup"
@@ -1224,9 +1319,10 @@ local function UpdateReturning(dt)
         r.yaw = TurnToward(r.yaw, want, 7.0 * dt)
         r.walkPhase = r.walkPhase + dt * 9.5
         r.walkAmt = math.min(1.0, r.walkAmt + dt * 5.0)
+        r.sitAmt = math.max(0.0, r.sitAmt - dt * 7.0)
         local lean = 0.035 * math.sin(r.walkPhase) * r.walkAmt
         FrontBBQProps.SetCustomer(r.pool, r.gender, r.x, r.z, r.yaw, true,
-            0.0, lean, r.walkPhase, r.walkAmt, r.y)
+            0.0, lean, r.walkPhase, r.walkAmt, r.y, r.sitAmt, r.seatTop)
         r.bubbleT = math.max(0.0, r.bubbleT - dt)
         if r.t >= r.dur then
             FrontBBQProps.SetCustomer(r.pool, r.gender, r.x, r.z, r.yaw, false, 0, 0, 0, 0, r.y)
@@ -1241,6 +1337,7 @@ end
 local function UpdateCustomerVisual(t, dt)
     if t.pool <= 0 then return end
     local moving = (t.custState == "toWait" or t.custState == "toBay")
+    local seated = (t.custState == "seated" or t.custState == "standup")
     local want
     if moving then
         local dx, dz = t.moveX, t.moveZ
@@ -1248,16 +1345,23 @@ local function UpdateCustomerVisual(t, dt)
             dx, dz = t.tx - t.cx, t.tz - t.cz
         end
         want = FrontBBQProps.FaceDir(dx, dz)
+    elseif seated then
+        want = t.seatYaw
     else
         want = FrontBBQProps.FaceDir(0.0 - t.cx, -6.9 - t.cz)
     end
-    t.yaw = TurnToward(t.yaw, want, (moving and 7.0 or 3.0) * dt)
+    local turnRate = moving and 7.0 or (seated and 5.0 or 3.0)
+    t.yaw = TurnToward(t.yaw, want, turnRate * dt)
     -- 走路动画：移动时推进相位，停下时权重平滑收住，避免腿瞬间弹回
     if moving then
         t.walkPhase = t.walkPhase + dt * 9.5
     end
     local step = dt * (moving and 8.0 or 10.0)
     t.walkAmt = t.walkAmt + Clamp((moving and 1.0 or 0.0) - t.walkAmt, -step, step)
+    -- 坐姿：走到座位并收住步态后再坐下；被叫号/离开时立刻开始站起
+    local targetSit = (t.custState == "seated" and t.walkAmt < 0.15) and 1.0 or 0.0
+    local sitRate = (targetSit > t.sitAmt) and 4.0 or 7.0
+    t.sitAmt = t.sitAmt + Clamp(targetSit - t.sitAmt, -dt * sitRate, dt * sitRate)
     local bob, lean = 0.003 * math.sin(time_ * 2.0 + t.id), 0.0
     if t.walkAmt > 0.001 then
         lean = 0.035 * math.sin(t.walkPhase) * t.walkAmt
@@ -1266,7 +1370,7 @@ local function UpdateCustomerVisual(t, dt)
         bob = 0.01 * math.abs(math.sin(time_ * 6.0))
     end
     FrontBBQProps.SetCustomer(t.pool, t.gender, t.cx, t.cz, t.yaw, true, bob, lean,
-        t.walkPhase, t.walkAmt, t.cy)
+        t.walkPhase, t.walkAmt, t.cy, t.sitAmt, t.seatTop)
 end
 
 -- ===== 目标与按钮 =====
@@ -1722,13 +1826,13 @@ local function BuildMarkers()
             local t = laneTickets_[l]
             if t ~= nil then
                 local text = nil
-                if t.custState == "waiting" then
+                if t.custState == "waiting" or t.custState == "seated" then
                     if t.patience / t.patienceMax < 0.25 then
                         text = "还要多久呀…"
                     else
                         text = string.format("%02d号 · 等餐", t.id)
                     end
-                elseif t.custState == "toBay" then
+                elseif t.custState == "toBay" or t.custState == "standup" then
                     text = t.confused and "我的餐呢？" or string.format("%02d号 · 来取餐", t.id)
                 elseif t.custState == "pickup" then
                     text = "谢谢！"
@@ -1737,7 +1841,9 @@ local function BuildMarkers()
                 end
                 if text ~= nil then
                     local h = FrontBBQProps.CustomerHeight(t.gender)
-                    local u, v = ProjectPoint(t.cx, t.cy + h + 0.26, t.cz)
+                    -- 坐下时头部更低，气泡跟着往下收一点
+                    local bubbleH = h * (1.0 - 0.18 * (t.sitAmt or 0.0))
+                    local u, v = ProjectPoint(t.cx, t.cy + bubbleH + 0.26, t.cz)
                     if u ~= nil and v ~= nil then
                         items[#items + 1] = { kind = "bubble", u = u, v = v, text = text, lane = t.lane, style = "cream" }
                     end
@@ -2126,6 +2232,12 @@ function FrontBBQ.Build(scene, materials)
     sizzleSource_ = an:CreateComponent("SoundSource")
     if sizzleSource_ ~= nil then
         sizzleSource_.soundType = SOUND_EFFECT
+    end
+    bellSound_ = cache:GetResource("Sound", "audio/sfx/bell_ding.mp3")
+    local bn = root_:CreateChild("FrontBBQBellAudio")
+    bellSource_ = bn:CreateComponent("SoundSource")
+    if bellSource_ ~= nil then
+        bellSource_.soundType = SOUND_EFFECT
     end
 
     button_ = VirtualControls.CreateButton({

@@ -57,16 +57,87 @@ local ENTRY_ROUTE = {
 FrontBBQProps.CUSTOMER_ENTRY = ENTRY_ROUTE[1]
 FrontBBQProps.CUSTOMER_DOOR = ENTRY_ROUTE[7]
 
---- 生成进店折线路径：店外 → 门口 → 店内目标点
+--- 生成进店折线路径：店外 → 门口 →（可选过道点）→ 店内目标点
 ---@param tx number
 ---@param tz number
+---@param via? CustomerWaypoint[] 进店后先经过的过道路点
 ---@return CustomerWaypoint[]
-function FrontBBQProps.BuildEntryPath(tx, tz)
+function FrontBBQProps.BuildEntryPath(tx, tz, via)
     local path = {} ---@type CustomerWaypoint[]
     for i = 1, #ENTRY_ROUTE do
         local p = ENTRY_ROUTE[i]
         path[#path + 1] = { x = p.x, z = p.z, y = p.y }
     end
+    if via ~= nil then
+        for i = 1, #via do
+            local p = via[i]
+            path[#path + 1] = { x = p.x, z = p.z, y = p.y or FLOOR_Y }
+        end
+    end
+    path[#path + 1] = { x = tx, z = tz, y = FLOOR_Y }
+    return path
+end
+
+-- ===== 顾客座位：先坐吧台前 5 张吧凳，坐满再坐靠窗圆桌的椅子 =====
+local SEAT_STOOL_TOP = FLOOR_Y + 0.7675   -- 吧凳座面高
+local SEAT_CHAIR_TOP = FLOOR_Y + 0.4875   -- 圆桌椅面高
+local STOOL_SEAT_Z = -5.82
+local TABLE_ROW_Z = { -3.60, -0.20 }
+local TABLE_COL_X = { -3.55, 3.55 }
+local TABLE_CHAIR_DIST = 1.12
+
+---@class CustomerSeat
+---@field x number
+---@field z number
+---@field yaw number
+---@field seatTop number
+---@field kind string 'stool'|'chair'
+---@field isTable boolean
+
+---@type CustomerSeat[]
+local SEATS = {}
+for _, x in ipairs({ -2.50, -1.50, -0.50, 0.50, 1.50 }) do
+    SEATS[#SEATS + 1] = {
+        x = x, z = STOOL_SEAT_Z, yaw = math.pi * 0.5,
+        seatTop = SEAT_STOOL_TOP, kind = "stool", isTable = false,
+    }
+end
+for _, tz in ipairs(TABLE_ROW_Z) do
+    for _, tx in ipairs(TABLE_COL_X) do
+        local d = TABLE_CHAIR_DIST
+        -- 取靠中央过道一侧 + 南北两侧的椅子（靠窗外侧椅路线会穿过桌子）
+        local chairs = {
+            { x = tx - (tx > 0 and d or -d), z = tz, dx = (tx > 0) and -1 or 1, dz = 0 },
+            { x = tx, z = tz - d, dx = 0, dz = 1 },
+            { x = tx, z = tz + d, dx = 0, dz = -1 },
+        }
+        for _, c in ipairs(chairs) do
+            SEATS[#SEATS + 1] = {
+                x = c.x, z = c.z, yaw = math.atan2(-c.dz, c.dx),
+                seatTop = SEAT_CHAIR_TOP, kind = "chair", isTable = true,
+            }
+        end
+    end
+end
+FrontBBQProps.SEATS = SEATS
+
+--- 生成座位 → 取餐口路线：绕开吧凳 / 圆桌，从中央过道走到取餐口前
+---@param fx number
+---@param fz number
+---@param tx number
+---@param tz number
+---@param isTable boolean
+---@return CustomerWaypoint[]
+function FrontBBQProps.BuildSeatToBayPath(fx, fz, tx, tz, isTable)
+    local path = {} ---@type CustomerWaypoint[]
+    path[#path + 1] = { x = fx, z = fz, y = FLOOR_Y }
+    if isTable then
+        path[#path + 1] = { x = 0.60, z = fz, y = FLOOR_Y }
+    else
+        path[#path + 1] = { x = fx, z = -4.60, y = FLOOR_Y }
+    end
+    path[#path + 1] = { x = 0.60, z = -4.60, y = FLOOR_Y }
+    path[#path + 1] = { x = tx, z = -4.60, y = FLOOR_Y }
     path[#path + 1] = { x = tx, z = tz, y = FLOOR_Y }
     return path
 end
@@ -902,7 +973,9 @@ end
 ---@param walkPhase? number 走路循环相位（弧度）
 ---@param walkAmount? number 走路动画权重 0..1
 ---@param floorY? number 顾客脚下地面高度（默认店内地面 FLOOR_Y）
-function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, lean, walkPhase, walkAmount, floorY)
+---@param sitAmount? number 坐下程度 0..1（1 = 坐在座位）
+---@param seatTop? number 座位座面高度（坐下时身体高度基准）
+function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, lean, walkPhase, walkAmount, floorY, sitAmount, seatTop)
     local st = S()
     if st == nil then return end
     local node = st.customerNodes[poolIndex]
@@ -913,6 +986,7 @@ function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, l
     end
     node:SetDeepEnabled(true)
     local g = (gender == 2) and 2 or 1
+    local sit = math.max(0.0, math.min(1.0, sitAmount or 0.0))
     local sm = node:GetComponent("StaticModel")
     if sm ~= nil then
         local walkMat = st.customerSlotMats[poolIndex]
@@ -929,13 +1003,17 @@ function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, l
             end
             walkMat:SetShaderParameter("walk_phase", Variant(walkPhase or 0.0))
             walkMat:SetShaderParameter("walk_amount", Variant(walkAmount or 0.0))
+            walkMat:SetShaderParameter("sit_amount", Variant(sit))
         elseif sm.model ~= st.customerModels[g] then
             sm:SetModel(st.customerModels[g])
             sm:SetMaterial(st.customerMats[g])
         end
     end
     local h = CUSTOMER_HEIGHTS[g]
-    local y = (floorY or FLOOR_Y) + h * 0.5 + (bob or 0.0)
+    local standY = (floorY or FLOOR_Y) + h * 0.5
+    -- 坐下时把髋部放到座面略上方：node.y = 座面高 + 髋部余量 + 模型髋部偏移
+    local seatedY = (seatTop or FLOOR_Y) + 0.04 + 0.02 * h
+    local y = standY + (seatedY - standY) * sit + (bob or 0.0)
     node.position = Vector3(x, y, z)
     node.scale = Vector3(h, h, h)
     node.rotation = QY(math.deg(yaw)) * QZ(math.deg(lean or 0.0))

@@ -10,6 +10,7 @@ uniform float srgb_decode = 0.0;
 uniform float roughness_value : hint_range(0.0, 1.0, 0.01) = 0.82;
 uniform float walk_phase = 0.0;
 uniform float walk_amount = 0.0;
+uniform float sit_amount = 0.0;
 
 const float HIP_Y = -0.02;
 const float KNEE_Y = -0.27;
@@ -78,6 +79,35 @@ void vertex() {
         float cna = cos(na);
         float sna = sin(na);
         NORMAL = vec3(NORMAL.x * cna - NORMAL.y * sna, NORMAL.x * sna + NORMAL.y * cna, NORMAL.z);
+    }
+
+    // 坐姿：大腿绕髋向前抬平，小腿绕膝向下垂（坐在吧凳 / 圆桌椅上）
+    float sit = clamp(sit_amount, 0.0, 1.0);
+    if (sit > 0.001) {
+        vec3 sp = VERTEX;
+        float legMask = smoothstep(HIP_Y + 0.02, HIP_Y - 0.06, sp.y);
+        float hipAngle = 1.42 * sit;
+        float ca = cos(hipAngle);
+        float sa = sin(hipAngle);
+        float dy = sp.y - HIP_Y;
+        vec3 legP = vec3(
+            sp.x * ca - dy * sa,
+            sp.x * sa + dy * ca + HIP_Y,
+            sp.z
+        );
+        float kneeDy = KNEE_Y - HIP_Y;
+        float kneeX = -kneeDy * sa;
+        float kneeY = kneeDy * ca + HIP_Y;
+        float kneeMask = smoothstep(KNEE_Y + 0.05, KNEE_Y - 0.05, sp.y);
+        float kneeBend = -1.42 * sit * kneeMask;
+        float cb = cos(kneeBend);
+        float sb = sin(kneeBend);
+        float kdx = legP.x - kneeX;
+        float kdy = legP.y - kneeY;
+        legP.x = kdx * cb - kdy * sb + kneeX;
+        legP.y = kdx * sb + kdy * cb + kneeY;
+        VERTEX = mix(VERTEX, legP, legMask);
+        NORMAL = vec3(NORMAL.x * ca - NORMAL.y * sa, NORMAL.x * sa + NORMAL.y * ca, NORMAL.z);
     }
 }
 
