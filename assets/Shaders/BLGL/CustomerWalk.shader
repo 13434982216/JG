@@ -3,7 +3,10 @@
 shader_type spatial;
 render_mode shading_model_pbr, cull_back;
 
-uniform sampler2D albedo_map : source_color, filter_linear_mipmap, repeat_enable;
+// 不声明 source_color：部分平台/压缩贴图路径下贴图可能没带 sRGB 标志，
+// 由 srgb_decode 在贴图未标 sRGB 时手动做 sRGB→线性解码，避免校验报错且颜色正确。
+uniform sampler2D albedo_map : filter_linear_mipmap, repeat_enable;
+uniform float srgb_decode = 0.0;
 uniform float roughness_value : hint_range(0.0, 1.0, 0.01) = 0.82;
 uniform float walk_phase = 0.0;
 uniform float walk_amount = 0.0;
@@ -79,7 +82,12 @@ void vertex() {
 }
 
 void fragment() {
-    ALBEDO = texture(albedo_map, UV).rgb;
+    vec3 albedo = texture(albedo_map, UV).rgb;
+    if (srgb_decode > 0.5) {
+        albedo = mix(albedo / 12.92, pow((albedo + vec3(0.055)) / 1.055, vec3(2.4)),
+            step(vec3(0.04045), albedo));
+    }
+    ALBEDO = albedo;
     ROUGHNESS = roughness_value;
     METALLIC = 0.0;
     AO = 0.9;

@@ -175,6 +175,19 @@ local function TexturedMat(path, rough, emissive)
     return m
 end
 
+--- 绑定顾客漫反射贴图，并按贴图是否自带 sRGB 标志设置 shader 手动解码开关
+---@param m Material
+---@param path string
+---@return boolean
+local function ApplyCustomerTexture(m, path)
+    local tex = cache:GetResource("Texture2D", path)
+    if tex == nil then return false end
+    if not m:SetSurfaceTexture("albedo_map", tex) then return false end
+    -- 部分平台/压缩贴图路径下贴图可能没带上 sRGB 标志，此时在 shader 内手动解码
+    m:SetShaderParameter("srgb_decode", Variant(tex:GetSRGB() and 0.0 or 1.0))
+    return true
+end
+
 --- 带顶点走路动画的顾客材质（静态模型无骨骼，由 CustomerWalk.shader 做摆腿摆臂）
 ---@param path string
 ---@param rough number
@@ -184,7 +197,7 @@ local function CustomerWalkMat(path, rough)
     if not m:SetSurfaceShader("Shaders/BLGL/CustomerWalk.shader") then
         return nil
     end
-    if not m:SetSurfaceTexture("albedo_map", cache:GetResource("Texture2D", path)) then
+    if not ApplyCustomerTexture(m, path) then
         return nil
     end
     m:SetShaderParameter("roughness_value", Variant(rough or 0.82))
@@ -906,8 +919,7 @@ function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, l
         if walkMat ~= nil then
             if st.customerSlotGender[poolIndex] ~= g then
                 st.customerSlotGender[poolIndex] = g
-                walkMat:SetSurfaceTexture("albedo_map",
-                    cache:GetResource("Texture2D", st.customerTexPaths[g]))
+                ApplyCustomerTexture(walkMat, st.customerTexPaths[g])
             end
             if sm.model ~= st.customerModels[g] then
                 sm:SetModel(st.customerModels[g])
