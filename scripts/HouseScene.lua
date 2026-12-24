@@ -1219,7 +1219,7 @@ local function SetupCamera()
     Player.Start(cameraNode_)
 end
 
-local walkDebug_ = nil ---@type { frame: integer }|nil
+local walkDebug_ = nil ---@type { frame: integer, show: boolean }|nil
 
 ---@param eventType string
 ---@param eventData UpdateEventData
@@ -1234,7 +1234,8 @@ local function HandleUpdate(eventType, eventData)
             local ok = FrontBBQ.Press()
             print("[walkdebug] press=" .. tostring(ok) .. " mode=" .. tostring(FrontBBQ.GetState().mode))
         elseif f == 12 then
-            Player.Teleport(-1.2, -2.4, 0.0, -0.12)
+            walkDebug_.show = true
+            Player.Teleport(-1.0, -2.2, 0.0, -0.10)
         end
     end
     Player.Update(dt)
@@ -1245,6 +1246,15 @@ local function HandleUpdate(eventType, eventData)
         Cooking.Update(dt, px, pz)
     end
     FrontBBQ.Update(dt, px, pz)
+    if walkDebug_ ~= nil and walkDebug_.show then
+        -- 临时调试：并排展示 4 个走路相位
+        local Props = require("Game.FrontBBQProps")
+        local phases = { 0.0, math.pi * 0.5, math.pi, math.pi * 1.5 }
+        for i = 1, 4 do
+            Props.SetCustomer(i, (i % 2 == 0) and 2 or 1, -2.5 + (i - 1) * 1.0, -4.6,
+                math.pi, true, 0.0, 0.0, phases[i], 1.0)
+        end
+    end
     Fireworks.Update(dt)
     if skyMaterial_ ~= nil then
         skyTime_ = skyTime_ + dt
