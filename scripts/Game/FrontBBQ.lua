@@ -1598,15 +1598,18 @@ local function UpdateGuide()
     if mode_ ~= "playing" then
         FrontBBQHUD.SetGuide("今晚打烊", "", {
             { text = "正在结算今晚的营业…", state = "info" },
-        }, "")
+        }, "", false)
         return
     end
+    -- 有可用操作时，右下按钮和 3D 浮标已经给出提示，隐藏左侧步骤面板避免遮挡画面；
+    -- 离开操作位 / 没有可执行动作时再显示步骤指引。
+    local showGuide = not (target_ ~= nil and target_.action ~= nil and target_.enabled)
     local t = GuideTicket()
     if t == nil then
         FrontBBQHUD.SetGuide("等顾客点单…", "", {
             { text = "站到烤炉前等新订单出票", state = "info" },
             { text = "订单出现后，先去左侧订单盒取生串", state = "todo" },
-        }, "最多同时 3 单，对应 A/B/C 三个取餐口")
+        }, "最多同时 3 单，对应 A/B/C 三个取餐口", showGuide)
         return
     end
     local total = t.total
@@ -1642,7 +1645,7 @@ local function UpdateGuide()
         footer = target_.label
     end
     FrontBBQHUD.SetGuide(string.format("本单 · %02d 号", t.id),
-        string.format("%s 口 · %s", LANE_LETTERS[t.lane], ItemsSummary(t)), rows, footer)
+        string.format("%s 口 · %s", LANE_LETTERS[t.lane], ItemsSummary(t)), rows, footer, showGuide)
 end
 
 local function BuildMarkers()

@@ -866,9 +866,10 @@ end
 ---@param sub string
 ---@param lines { text: string, state: string }[]
 ---@param footer string
-function FrontBBQHUD.SetGuide(title, sub, lines, footer)
+---@param visible? boolean 是否显示指引面板（默认 true；有可用操作时可由调用方隐藏）
+function FrontBBQHUD.SetGuide(title, sub, lines, footer, visible)
     if guidePanel_ == nil then return end
-    SetVisible(guidePanel_, true)
+    SetVisible(guidePanel_, visible ~= false)
     SetText(guideTitle_, title)
     SetText(guideSub_, sub or "")
     SetVisible(guideSub_, sub ~= nil and sub ~= "")
