@@ -36,8 +36,67 @@ FrontBBQProps.WAIT_SPOTS = {
     { x = -0.12, z = -4.72 },
     { x = 0.72, z = -4.85 },
 }
-FrontBBQProps.CUSTOMER_SPAWN = { x = -4.35, z = -4.30 }
-FrontBBQProps.CUSTOMER_EXIT = { x = 4.95, z = -4.20 }
+-- 顾客进出店路线：人行道 → 外摆区栏杆缺口 → 入口中央台阶 → 自动门 → 店内
+-- y 为该点地面高度（人行道 0.05 / 三级台阶 0.14、0.30、0.46 / 室内 0.57）
+---@class CustomerWaypoint
+---@field x number
+---@field z number
+---@field y number
+
+---@type CustomerWaypoint[]
+local ENTRY_ROUTE = {
+    { x = 0.62, z = 9.60, y = 0.05 },  -- 店外人行道
+    { x = 0.62, z = 8.35, y = 0.05 },  -- 外摆区栏杆缺口
+    { x = 0.66, z = 6.62, y = 0.05 },  -- 绕开中央花箱，到台阶前
+    { x = 0.66, z = 6.10, y = 0.14 },  -- 第一级台阶
+    { x = 0.66, z = 5.20, y = 0.30 },  -- 第二级台阶
+    { x = 0.66, z = 4.45, y = 0.46 },  -- 第三级台阶
+    { x = 0.55, z = 3.74, y = 0.57 },  -- 自动门门洞
+    { x = 0.35, z = 2.85, y = 0.57 },  -- 进店
+}
+FrontBBQProps.CUSTOMER_ENTRY = ENTRY_ROUTE[1]
+FrontBBQProps.CUSTOMER_DOOR = ENTRY_ROUTE[7]
+
+--- 生成进店折线路径：店外 → 门口 → 店内目标点
+---@param tx number
+---@param tz number
+---@return CustomerWaypoint[]
+function FrontBBQProps.BuildEntryPath(tx, tz)
+    local path = {} ---@type CustomerWaypoint[]
+    for i = 1, #ENTRY_ROUTE do
+        local p = ENTRY_ROUTE[i]
+        path[#path + 1] = { x = p.x, z = p.z, y = p.y }
+    end
+    path[#path + 1] = { x = tx, z = tz, y = FLOOR_Y }
+    return path
+end
+
+--- 生成离店折线路径：当前位置 → 门口 → 台阶 → 店外
+---@param fx number
+---@param fz number
+---@param fy number
+---@return CustomerWaypoint[]
+function FrontBBQProps.BuildExitPath(fx, fz, fy)
+    local path = {} ---@type CustomerWaypoint[]
+    path[1] = { x = fx, z = fz, y = fy }
+    -- 店内先走到中央过道，再沿门口路线出去，避开靠窗圆桌
+    if fz < -4.3 then
+        path[#path + 1] = { x = 0.60, z = -4.30, y = FLOOR_Y }
+    end
+    -- 只补充当前位置更靠店外的路点，避免已在门口/店外的顾客折回店里
+    for i = #ENTRY_ROUTE, 1, -1 do
+        local p = ENTRY_ROUTE[i]
+        if p.z > fz + 0.05 then
+            path[#path + 1] = { x = p.x, z = p.z, y = p.y }
+        end
+    end
+    if #path == 1 then
+        -- 已经在路线尽头（店外），继续往外走一步即可
+        local last = ENTRY_ROUTE[1]
+        path[#path + 1] = { x = last.x, z = last.z + 1.2, y = last.y }
+    end
+    return path
+end
 
 local CUSTOMER_IDS = {
     "51c12deaac074882bdca9f4afcd0bd8d",
@@ -787,13 +846,14 @@ end
 ---@param gender integer 1=男 2=女
 ---@param x number
 ---@param z number
----@param yaw number 模型前向（-X）转到目标方向后的弧度，按 FaceDir 计算
+---@param yaw number 模型前向（+X）转到目标方向后的弧度，按 FaceDir 计算
 ---@param visible boolean
 ---@param bob number 走路上下起伏
 ---@param lean number 走路左右微晃（弧度）
 ---@param walkPhase? number 走路循环相位（弧度）
 ---@param walkAmount? number 走路动画权重 0..1
-function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, lean, walkPhase, walkAmount)
+---@param floorY? number 顾客脚下地面高度（默认店内地面 FLOOR_Y）
+function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, lean, walkPhase, walkAmount, floorY)
     local st = S()
     if st == nil then return end
     local node = st.customerNodes[poolIndex]
@@ -827,22 +887,22 @@ function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, l
         end
     end
     local h = CUSTOMER_HEIGHTS[g]
-    local y = FLOOR_Y + h * 0.5 + (bob or 0.0)
+    local y = (floorY or FLOOR_Y) + h * 0.5 + (bob or 0.0)
     node.position = Vector3(x, y, z)
     node.scale = Vector3(h, h, h)
     node.rotation = QY(math.deg(yaw)) * QZ(math.deg(lean or 0.0))
 end
 
---- 模型默认正面朝 -X；把朝向 (dx, dz) 转为 Y 轴旋转角（弧度）。
+--- 模型默认正面朝 +X（脚尖朝 +X）；把朝向 (dx, dz) 转为 Y 轴旋转角（弧度）。
 ---@param dx number
 ---@param dz number
 ---@return number
 function FrontBBQProps.FaceDir(dx, dz)
     local len = math.sqrt(dx * dx + dz * dz)
     if len < 1e-5 then
-        return math.pi * 0.5
+        return 0.0
     end
-    return math.atan2(-dz / len, -dx / len)
+    return math.atan2(-dz / len, dx / len)
 end
 
 ---@return integer

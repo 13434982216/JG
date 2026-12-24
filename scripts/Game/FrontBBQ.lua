@@ -27,8 +27,8 @@ local BAY_STAND_Z = FrontBBQProps.BAY_STAND_Z
 local START_X = FrontBBQProps.START_X
 local START_Z = FrontBBQProps.START_Z
 local WAIT_SPOTS = FrontBBQProps.WAIT_SPOTS
-local CUSTOMER_SPAWN = FrontBBQProps.CUSTOMER_SPAWN
-local CUSTOMER_EXIT = FrontBBQProps.CUSTOMER_EXIT
+local CUSTOMER_WALK_SPEED = 1.45  -- 顾客进店走路速度（米/秒）
+local CUSTOMER_EXIT_SPEED = 1.55  -- 顾客离店走路速度（米/秒）
 
 local TARGET_SERVED = 8
 local MAX_ACTIVE = 3
@@ -120,12 +120,17 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field custState string 'toWait'|'waiting'|'toBay'|'pickup'|'confused'
 ---@field cx number
 ---@field cz number
+---@field cy number
 ---@field sx number
 ---@field sz number
 ---@field tx number
 ---@field tz number
 ---@field ct number
 ---@field cdur number
+---@field moveX number
+---@field moveZ number
+---@field path CustomerWaypoint[]|nil
+---@field pathLen number
 ---@field pool integer
 ---@field gender integer
 ---@field yaw number
@@ -156,10 +161,11 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field lane integer
 ---@field x number
 ---@field z number
----@field sx number
----@field sz number
----@field tx number
----@field tz number
+---@field y number
+---@field path CustomerWaypoint[]
+---@field pathLen number
+---@field moveX number
+---@field moveZ number
 ---@field t number
 ---@field dur number
 ---@field yaw number
@@ -238,6 +244,42 @@ end
 local function Dist(ax, az, bx, bz)
     local dx, dz = ax - bx, az - bz
     return math.sqrt(dx * dx + dz * dz)
+end
+
+---@param path CustomerWaypoint[]
+---@return number
+local function PathLength(path)
+    local total = 0.0
+    for i = 2, #path do
+        total = total + Dist(path[i - 1].x, path[i - 1].z, path[i].x, path[i].z)
+    end
+    return total
+end
+
+--- 沿折线路径推进已走距离 s，返回位置、地面高度和当前路段方向
+---@param path CustomerWaypoint[]
+---@param s number
+---@return number x
+---@return number z
+---@return number y
+---@return number dirX
+---@return number dirZ
+local function SamplePath(path, s)
+    local remain = s
+    for i = 2, #path do
+        local a, b = path[i - 1], path[i]
+        local segLen = Dist(a.x, a.z, b.x, b.z)
+        if remain <= segLen or i == #path then
+            local u = (segLen > 1e-5) and Clamp(remain / segLen, 0.0, 1.0) or 1.0
+            return a.x + (b.x - a.x) * u,
+                a.z + (b.z - a.z) * u,
+                a.y + (b.y - a.y) * u,
+                b.x - a.x, b.z - a.z
+        end
+        remain = remain - segLen
+    end
+    local p = path[#path]
+    return p.x, p.z, p.y, 0.0, 0.0
 end
 
 local function ShortestAngle(from, to)
@@ -547,7 +589,6 @@ local function SpawnTicket(orderId)
         if laneTickets_[l] == nil then lane = l; break end
     end
     if lane == nil then return false end
-    local ground = CUSTOMER_SPAWN
     local def = ORDERS[orderId]
     local need, done, activeRaw = {}, {}, {}
     local total = 0
@@ -560,6 +601,10 @@ local function SpawnTicket(orderId)
     local pool = AcquirePool()
     if pool == nil then return false end
     local spot = WAIT_SPOTS[lane]
+    -- 从店外经台阶、自动门走进来，最后到吧台前等餐位
+    local path = FrontBBQProps.BuildEntryPath(spot.x, spot.z)
+    local pathLen = PathLength(path)
+    local start = path[1]
     ---@type BBQTicket
     local t = {
         id = orderId, lane = lane, patienceMax = def.patience, patience = def.patience,
@@ -567,8 +612,10 @@ local function SpawnTicket(orderId)
         perfectSkewers = 0, normalSkewers = 0, flips = 0, rawTaken = 0, complete = false,
         trayLoc = "none", trayBay = nil, heat = 0.0, cold = false, warnedHeat = false, tipsOk = true,
         called = false, confused = false, custState = "toWait",
-        cx = ground.x, cz = ground.z, sx = ground.x, sz = ground.z, tx = spot.x, tz = spot.z,
-        ct = 0.0, cdur = 1.7, pool = pool, gender = (orderId % 2 == 1) and 1 or 2,
+        cx = start.x, cz = start.z, cy = start.y, sx = start.x, sz = start.z, tx = spot.x, tz = spot.z,
+        ct = 0.0, cdur = Clamp(pathLen / CUSTOMER_WALK_SPEED, 1.0, 40.0),
+        moveX = 0.0, moveZ = 0.0, path = path, pathLen = pathLen,
+        pool = pool, gender = (orderId % 2 == 1) and 1 or 2,
         yaw = math.pi * 0.35, pickupT = 0.0, walkPhase = 0.0, walkAmt = 0.0,
     }
     laneTickets_[lane] = t
@@ -619,21 +666,26 @@ local function SendToBay(t)
     t.tx, t.tz = tx, tz
     t.ct = 0.0
     t.cdur = Clamp(Dist(sx, sz, tx, tz) / 0.72, 2.2, 4.0)
+    t.moveX, t.moveZ = tx - sx, tz - sz
+    t.cy = FLOOR_Y
     t.pickupT = 0.0
 end
 
 ---@param t BBQTicket
 ---@param bubble string
----@param dur number
-local function StartReturning(t, bubble, dur)
+local function StartReturning(t, bubble)
     local pool = t.pool
     t.pool = 0
+    -- 从当前位置走回店外（经中央过道 → 自动门 → 台阶 → 人行道）
+    local path = FrontBBQProps.BuildExitPath(t.cx, t.cz, t.cy)
+    local pathLen = PathLength(path)
+    local dur = Clamp(pathLen / CUSTOMER_EXIT_SPEED, 0.8, 40.0)
     ---@type BBQReturning
     local r = {
         pool = pool, gender = t.gender, lane = t.lane,
-        x = t.cx, z = t.cz, sx = t.cx, sz = t.cz,
-        tx = CUSTOMER_EXIT.x, tz = CUSTOMER_EXIT.z,
-        t = 0.0, dur = dur, yaw = t.yaw, bubble = bubble, bubbleT = dur,
+        x = t.cx, z = t.cz, y = t.cy,
+        path = path, pathLen = pathLen, moveX = 0.0, moveZ = 0.0,
+        t = 0.0, dur = dur, yaw = t.yaw, bubble = bubble, bubbleT = math.min(dur, 3.0),
         walkPhase = 0.0, walkAmt = 0.0,
     }
     returning_[#returning_ + 1] = r
@@ -652,7 +704,7 @@ local function CompletePickup(t)
 
     local bay = t.trayBay or t.lane
     bayTray_[bay] = nil
-    StartReturning(t, "谢谢！", 2.4)
+    StartReturning(t, "谢谢！")
     local lane = t.lane
     FreeTicketCore(t)
     FrontBBQProps.SetBayGlow(bay, 0.45, 0.36, 0.24, 0.16)
@@ -671,7 +723,7 @@ end
 local function LeaveAngry(t)
     reputation_ = math.max(0, reputation_ - 1)
     Say(string.format("%02d 号等不及走了… 口碑 -1", t.id), 2.4, { 255, 128, 104, 255 })
-    StartReturning(t, "算了，不吃了！", 1.6)
+    StartReturning(t, "算了，不吃了！")
     FreeTicketCore(t)
     print(string.format("[FrontBBQ] %02d 号顾客离开，剩余口碑 %d", t.id, reputation_))
     if reputation_ <= 0 and mode_ == "playing" then
@@ -975,9 +1027,14 @@ local function UpdateTicket(t, dt)
     if t.custState == "toWait" then
         t.ct = t.ct + dt
         local u = Clamp(t.ct / t.cdur, 0.0, 1.0)
-        t.cx = Lerp(t.sx, t.tx, u)
-        t.cz = Lerp(t.sz, t.tz, u)
+        if t.path ~= nil then
+            t.cx, t.cz, t.cy, t.moveX, t.moveZ = SamplePath(t.path, u * t.pathLen)
+        else
+            t.cx = Lerp(t.sx, t.tx, u)
+            t.cz = Lerp(t.sz, t.tz, u)
+        end
         if u >= 1.0 then
+            t.cx, t.cz, t.cy = t.tx, t.tz, FLOOR_Y
             t.custState = "waiting"
         end
     elseif t.custState == "toBay" then
@@ -985,6 +1042,7 @@ local function UpdateTicket(t, dt)
         local u = Clamp(t.ct / t.cdur, 0.0, 1.0)
         t.cx = Lerp(t.sx, t.tx, u)
         t.cz = Lerp(t.sz, t.tz, u)
+        t.cy = FLOOR_Y
         if u >= 1.0 then
             t.cx, t.cz = t.tx, t.tz
             local hasTray = (t.trayBay ~= nil and t.trayBay == t.lane and bayTray_[t.lane] == t.id)
@@ -997,6 +1055,7 @@ local function UpdateTicket(t, dt)
         end
     elseif t.custState == "pickup" then
         t.cx, t.cz = t.tx, t.tz
+        t.cy = FLOOR_Y
         t.pickupT = t.pickupT + dt
         if t.pickupT >= 0.9 then
             CompletePickup(t)
@@ -1004,6 +1063,7 @@ local function UpdateTicket(t, dt)
         end
     elseif t.custState == "confused" then
         t.cx, t.cz = t.tx, t.tz
+        t.cy = FLOOR_Y
         if t.trayBay == t.lane and bayTray_[t.lane] == t.id then
             t.custState = "pickup"
             t.pickupT = 0.15
@@ -1018,18 +1078,17 @@ local function UpdateReturning(dt)
         local r = returning_[i]
         r.t = r.t + dt
         local u = Clamp(r.t / r.dur, 0.0, 1.0)
-        r.x = Lerp(r.sx, r.tx, u)
-        r.z = Lerp(r.sz, r.tz, u)
-        local want = FrontBBQProps.FaceDir(r.tx - r.sx, r.tz - r.sz)
+        r.x, r.z, r.y, r.moveX, r.moveZ = SamplePath(r.path, u * r.pathLen)
+        local want = FrontBBQProps.FaceDir(r.moveX, r.moveZ)
         r.yaw = TurnToward(r.yaw, want, 7.0 * dt)
         r.walkPhase = r.walkPhase + dt * 9.5
         r.walkAmt = math.min(1.0, r.walkAmt + dt * 5.0)
         local lean = 0.035 * math.sin(r.walkPhase) * r.walkAmt
         FrontBBQProps.SetCustomer(r.pool, r.gender, r.x, r.z, r.yaw, true,
-            0.0, lean, r.walkPhase, r.walkAmt)
+            0.0, lean, r.walkPhase, r.walkAmt, r.y)
         r.bubbleT = math.max(0.0, r.bubbleT - dt)
         if r.t >= r.dur then
-            FrontBBQProps.SetCustomer(r.pool, r.gender, r.x, r.z, r.yaw, false, 0, 0)
+            FrontBBQProps.SetCustomer(r.pool, r.gender, r.x, r.z, r.yaw, false, 0, 0, 0, 0, r.y)
             ReleasePool(r.pool)
             table.remove(returning_, i)
         end
@@ -1043,7 +1102,11 @@ local function UpdateCustomerVisual(t, dt)
     local moving = (t.custState == "toWait" or t.custState == "toBay")
     local want
     if moving then
-        want = FrontBBQProps.FaceDir(t.tx - t.cx, t.tz - t.cz)
+        local dx, dz = t.moveX, t.moveZ
+        if math.abs(dx) + math.abs(dz) < 1e-5 then
+            dx, dz = t.tx - t.cx, t.tz - t.cz
+        end
+        want = FrontBBQProps.FaceDir(dx, dz)
     else
         want = FrontBBQProps.FaceDir(0.0 - t.cx, -6.9 - t.cz)
     end
@@ -1062,7 +1125,7 @@ local function UpdateCustomerVisual(t, dt)
         bob = 0.01 * math.abs(math.sin(time_ * 6.0))
     end
     FrontBBQProps.SetCustomer(t.pool, t.gender, t.cx, t.cz, t.yaw, true, bob, lean,
-        t.walkPhase, t.walkAmt)
+        t.walkPhase, t.walkAmt, t.cy)
 end
 
 -- ===== 目标与按钮 =====
@@ -1522,7 +1585,7 @@ local function BuildMarkers()
                 end
                 if text ~= nil then
                     local h = FrontBBQProps.CustomerHeight(t.gender)
-                    local u, v = ProjectPoint(t.cx, FLOOR_Y + h + 0.26, t.cz)
+                    local u, v = ProjectPoint(t.cx, t.cy + h + 0.26, t.cz)
                     if u ~= nil and v ~= nil then
                         items[#items + 1] = { kind = "bubble", u = u, v = v, text = text, lane = t.lane, style = "cream" }
                     end
@@ -1533,7 +1596,7 @@ local function BuildMarkers()
         for _, r in ipairs(returning_) do
             if r.bubbleT > 0.0 then
                 local h = FrontBBQProps.CustomerHeight(r.gender)
-                local u, v = ProjectPoint(r.x, FLOOR_Y + h + 0.26, r.z)
+                local u, v = ProjectPoint(r.x, r.y + h + 0.26, r.z)
                 if u ~= nil and v ~= nil then
                     items[#items + 1] = { kind = "bubble", u = u, v = v, text = r.bubble, lane = r.lane, style = "cream" }
                 end
@@ -1864,6 +1927,27 @@ end
 ---@return boolean
 function FrontBBQ.IsShiftActive()
     return mode_ == "playing" or mode_ == "ending" or mode_ == "summary"
+end
+
+--- 是否有顾客（进店 / 离店途中）靠近指定点，供自动门感应使用
+---@param x number
+---@param z number
+---@param radius number
+---@return boolean
+function FrontBBQ.IsCustomerNearPoint(x, z, radius)
+    local r2 = radius * radius
+    for l = 1, 3 do
+        local t = laneTickets_[l]
+        if t ~= nil then
+            local dx, dz = t.cx - x, t.cz - z
+            if dx * dx + dz * dz < r2 then return true end
+        end
+    end
+    for _, r in ipairs(returning_) do
+        local dx, dz = r.x - x, r.z - z
+        if dx * dx + dz * dz < r2 then return true end
+    end
+    return false
 end
 
 ---@param scene Scene

@@ -1,5 +1,5 @@
 // 顾客走路动画：顾客是静态三视图模型（无骨骼），用顶点形变做摆腿、摆臂和身体起伏。
-// 模型局部空间：y ∈ [-0.5, 0.5]（脚底 -0.5，头顶 +0.5），正面朝 -X，左右沿 Z 轴。
+// 模型局部空间：y ∈ [-0.5, 0.5]（脚底 -0.5，头顶 +0.5），正面朝 +X，左右沿 Z 轴。
 shader_type spatial;
 render_mode shading_model_pbr, cull_back;
 
@@ -24,7 +24,7 @@ void vertex() {
 
         // ---- 腿：绕髋关节前后摆动，膝盖在向前迈步时弯曲 ----
         float legMask = smoothstep(HIP_Y + 0.02, HIP_Y - 0.06, p.y);
-        float legAngle = -s * sideSign * 0.42 * amt; // 负角 = 向前（-X）
+        float legAngle = s * sideSign * 0.42 * amt; // 正角 = 向前（+X）
         float ca = cos(legAngle);
         float sa = sin(legAngle);
         float dy = p.y - HIP_Y;
@@ -38,7 +38,7 @@ void vertex() {
         float kneeX = -kneeDy * sa;
         float kneeY = kneeDy * ca + HIP_Y;
         float kneeMask = smoothstep(KNEE_Y + 0.05, KNEE_Y - 0.05, p.y);
-        float kneeBend = max(0.0, c * sideSign) * 0.55 * amt * kneeMask;
+        float kneeBend = -max(0.0, c * sideSign) * 0.55 * amt * kneeMask;
         float cb = cos(kneeBend);
         float sb = sin(kneeBend);
         float kdx = legP.x - kneeX;
@@ -53,8 +53,8 @@ void vertex() {
         float armYMask = smoothstep(SHOULDER_Y + 0.04, SHOULDER_Y - 0.02, p.y)
             * smoothstep(-0.22, -0.13, p.y);
         float armMask = armSideMask * armYMask;
-        // 手臂与同侧腿反相：左腿向前时左臂向后
-        float armAngle = s * sideSign * 0.34 * amt;
+        // 手臂与同侧腿反相：左腿向前时左臂向后（-X）
+        float armAngle = -s * sideSign * 0.34 * amt;
         float aa = cos(armAngle);
         float ab = sin(armAngle);
         float ady = p.y - SHOULDER_Y;

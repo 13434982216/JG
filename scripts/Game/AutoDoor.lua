@@ -84,17 +84,26 @@ function AutoDoor.Build(scene, materials, cfg)
     return root
 end
 
---- 每帧由主循环调用：按玩家位置驱动开门/关门。
+--- 门洞中心位置（供顾客自动感应判断）
+---@return number x
+---@return number z
+function AutoDoor.GetDoorPos()
+    return doorX_, doorZ_
+end
+
+--- 每帧由主循环调用：按玩家位置（或顾客靠近）驱动开门/关门。
 ---@param dt number
 ---@param px number
 ---@param pz number
-function AutoDoor.Update(dt, px, pz)
+---@param extraTrigger? boolean 除玩家外是否还有顾客需要进门/出门
+function AutoDoor.Update(dt, px, pz, extraTrigger)
     if #panels_ == 0 then
         return
     end
     local dx = px - doorX_
     local dz = pz - doorZ_
-    local target = (dx * dx + dz * dz < TRIGGER_DIST * TRIGGER_DIST) and 1.0 or 0.0
+    local near = (dx * dx + dz * dz < TRIGGER_DIST * TRIGGER_DIST) or extraTrigger
+    local target = near and 1.0 or 0.0
     local k = math.min(1.0, dt * 4.5)
     open_ = open_ + (target - open_) * k
     if math.abs(target - open_) < 0.002 then

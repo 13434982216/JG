@@ -1225,12 +1225,14 @@ local function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     Player.Update(dt)
     local px, pz = Player.GetPosition()
-    AutoDoor.Update(dt, px, pz)
     -- 前台烧烤营业中（含结账）暂停后厨交互，避免两套动作按钮/指引同时出现
     if not FrontBBQ.IsShiftActive() then
         Cooking.Update(dt, px, pz)
     end
     FrontBBQ.Update(dt, px, pz)
+    -- 顾客进出店经过自动门时也感应开门
+    local doorX, doorZ = AutoDoor.GetDoorPos()
+    AutoDoor.Update(dt, px, pz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3))
     Fireworks.Update(dt)
     if skyMaterial_ ~= nil then
         skyTime_ = skyTime_ + dt
