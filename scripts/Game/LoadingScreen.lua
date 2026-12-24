@@ -1,6 +1,6 @@
 -- 加载页：进入游戏前先下载并预加载全部图片 / 模型贴图 / 音效，完成后再搭建 3D 场景。
 -- 流程：下载 DWP 媒体资源 → 逐帧预载进 ResourceCache → 搭建场景（HouseScene.Start）。
--- 视觉：夜空 + 炭火暖光 + 飘升火星的漫画风背景，中央奶白贴纸卡片 + 三段进度 + 粗描边进度条。
+-- 视觉（方案 B）：雨夜酒吧插画背景 + 左侧烤串吉祥物 + 中央奶白贴纸卡片 + 粗描边进度条。
 local UI = require("urhox-libs/UI")
 local Widget = require("urhox-libs/UI/Core/Widget")
 local AnimeUI = require("Game.AnimeUI")
@@ -13,9 +13,17 @@ local PANEL_BG = { C.paper[1], C.paper[2], C.paper[3], 255 }
 local PANEL_BORDER = { C.ink[1], C.ink[2], C.ink[3], 255 }
 local TEXT_MAIN = { 46, 34, 78, 255 }
 local TEXT_HINT = { 120, 102, 150, 255 }
+local TEXT_SOFT = { 96, 78, 126, 255 }
 local ACCENT = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 }
 local GREEN = { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 }
 local CHIP_TODO_BG = { C.paper3[1], C.paper3[2], C.paper3[3], 255 }
+local AMBER_TEXT = { C.amberDeep[1], C.amberDeep[2], C.amberDeep[3], 255 }
+local CORAL_DEEP = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 }
+
+-- 加载页美术资源（在 resources.json 的 loading 预下载组中，启动即可用）
+local BG_IMAGE = "image/loading/bg.jpg"
+local MASCOT_IMAGE = "image/loading/mascot.png"
+local SKEWER_IMAGE = "image/loading/skewer.png"
 
 -- 进度权重与节奏
 local DOWNLOAD_WEIGHT = 0.50
@@ -27,14 +35,14 @@ local BUILD_WAIT_FRAMES = 3
 local MIN_SHOW_TIME = 0.6
 
 -- =====================================================================
--- 背景：夜空 / 星光 / 炭火暖光 / 烤炉与酒瓶剪影 / 飘升火星
+-- 前景特效层：暗角 + 飘升火星（叠在插画背景上）
 -- =====================================================================
-local LoadingBackdrop = Widget:Extend("LoadingBackdrop")
----@class LoadingBackdropProps : WidgetProps
----@class LoadingBackdrop : Widget
+local LoadingFx = Widget:Extend("LoadingFx")
+---@class LoadingFxProps : WidgetProps
+---@class LoadingFx : Widget
 ---@field time_ number
----@field SetTime fun(self: LoadingBackdrop, time: number)
-function LoadingBackdrop:Init(props)
+---@field SetTime fun(self: LoadingFx, time: number)
+function LoadingFx:Init(props)
     props = props or {}
     props.width = props.width or "100%"
     props.height = props.height or "100%"
@@ -43,12 +51,12 @@ function LoadingBackdrop:Init(props)
 end
 
 ---@param time number
-function LoadingBackdrop:SetTime(time)
+function LoadingFx:SetTime(time)
     self.time_ = time
 end
 
 ---@param nvg NVGContextWrapper
-function LoadingBackdrop:Render(nvg)
+function LoadingFx:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if l.w <= 0 or l.h <= 0 then
         return
@@ -56,131 +64,36 @@ function LoadingBackdrop:Render(nvg)
     local x, y, w, h = l.x, l.y, l.w, l.h
     local t = self.time_
 
-    -- 夜空底色
-    local sky = nvgLinearGradient(nvg, x, y, x, y + h,
-        nvgRGBA(18, 13, 40, 255), nvgRGBA(42, 20, 48, 255))
-    nvgBeginPath(nvg)
-    nvgRect(nvg, x, y, w, h)
-    nvgFillPaint(nvg, sky)
-    nvgFill(nvg)
-
-    -- 左上冷色夜光
-    local cool = nvgRadialGradient(nvg, x + w * 0.10, y + h * 0.10, 0, h * 0.85,
-        nvgRGBA(96, 132, 255, 46), nvgRGBA(96, 132, 255, 0))
-    nvgBeginPath(nvg)
-    nvgRect(nvg, x, y, w, h)
-    nvgFillPaint(nvg, cool)
-    nvgFill(nvg)
-
-    -- 底部炭火暖光
-    local warm = nvgRadialGradient(nvg, x + w * 0.5, y + h * 1.05, h * 0.04, h * 0.95,
-        nvgRGBA(255, 138, 58, 96), nvgRGBA(255, 120, 46, 0))
-    nvgBeginPath(nvg)
-    nvgRect(nvg, x, y, w, h)
-    nvgFillPaint(nvg, warm)
-    nvgFill(nvg)
-
-    -- 星星
-    for i = 1, 40 do
-        local sx = x + (((i * 137.5) % 100) / 100) * w
-        local sy = y + (((i * 71.3) % 100) / 100) * h * 0.55
-        local tw = 0.35 + 0.65 * math.abs(math.sin(t * (0.5 + (i % 5) * 0.16) + i * 1.7))
-        local r = 0.9 + (i % 3) * 0.55
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, sx, sy, r)
-        nvgFillColor(nvg, nvgRGBA(255, 236, 196, math.floor(110 * tw)))
-        nvgFill(nvg)
-    end
-
-    -- 底部地面暗带 + 暖色反光
-    nvgBeginPath(nvg)
-    nvgRect(nvg, x, y + h * 0.86, w, h * 0.14)
-    nvgFillColor(nvg, nvgRGBA(12, 9, 22, 230))
-    nvgFill(nvg)
-    local floorGlow = nvgLinearGradient(nvg, x, y + h * 0.86, x, y + h,
-        nvgRGBA(255, 140, 64, 30), nvgRGBA(255, 140, 64, 0))
-    nvgBeginPath(nvg)
-    nvgRect(nvg, x, y + h * 0.86, w, h * 0.14)
-    nvgFillPaint(nvg, floorGlow)
-    nvgFill(nvg)
-
-    -- 左下角烤炉剪影 + 炭火亮点
-    local gx, gw, gh = x + w * 0.05, w * 0.22, h * 0.10
-    local gy = y + h * 0.865 - gh * 0.45
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, gx, gy, gw, gh, 10)
-    nvgFillColor(nvg, nvgRGBA(24, 17, 34, 250))
-    nvgFill(nvg)
-    nvgStrokeColor(nvg, nvgRGBA(255, 152, 74, 90))
-    nvgStrokeWidth(nvg, 2)
-    nvgStroke(nvg)
-    for i = 0, 6 do
-        local cx = gx + gw * (0.10 + i * 0.133)
-        local pulse = 0.5 + 0.5 * math.sin(t * 3.4 + i * 1.9)
-        local cy = gy + gh * 0.56
-        local cr = 2.4 + pulse * 2.0
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy, cr * 3.2)
-        nvgFillColor(nvg, nvgRGBA(255, 140, 56, math.floor(28 + 36 * pulse)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy, cr)
-        nvgFillColor(nvg, nvgRGBA(255, 176, 82, math.floor(150 + 90 * pulse)))
-        nvgFill(nvg)
-    end
-
-    -- 右下角酒瓶剪影
-    local bottles = { { 0.70, 0.16 }, { 0.755, 0.20 }, { 0.805, 0.15 }, { 0.85, 0.19 }, { 0.90, 0.14 } }
-    for _, b in ipairs(bottles) do
-        local bx = x + w * b[1]
-        local bh = h * b[2]
-        local by = y + h * 0.985 - bh
-        local bw = math.max(10, h * 0.045)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, bx, by + bh * 0.28, bw, bh * 0.72, 5)
-        nvgFillColor(nvg, nvgRGBA(22, 16, 32, 250))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, bx + bw * 0.30, by, bw * 0.40, bh * 0.32, 3)
-        nvgFillColor(nvg, nvgRGBA(22, 16, 32, 250))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, bx, by + bh * 0.28, bw, bh * 0.72, 5)
-        nvgStrokeColor(nvg, nvgRGBA(255, 164, 86, 46))
-        nvgStrokeWidth(nvg, 1.5)
-        nvgStroke(nvg)
-    end
-
-    -- 飘升火星
-    for i = 1, 26 do
-        local speed = 0.05 + (i % 5) * 0.013
-        local phase = (t * speed + i * 0.137) % 1.0
-        local ex = x + (((i * 53.7) % 100) / 100) * w + math.sin(t * 0.9 + i * 1.3) * 12
-        local ey = y + h * (1.02 - phase * 0.92)
-        local fade = (1.0 - phase) * (0.55 + 0.45 * math.sin(t * 5.0 + i * 2.1))
-        local a = math.floor(190 * math.max(0.0, fade))
-        local er = 1.5 + (i % 4) * 0.7
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, ex, ey, er * 4.2)
-        nvgFillColor(nvg, nvgRGBA(255, 150, 60, math.floor(a * 0.28)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, ex, ey, er)
-        nvgFillColor(nvg, nvgRGBA(255, 190, 96, a))
-        nvgFill(nvg)
-    end
-
-    -- 四周暗角
-    local vig = nvgRadialGradient(nvg, x + w * 0.5, y + h * 0.5, math.min(w, h) * 0.38, math.max(w, h) * 0.78,
-        nvgRGBA(0, 0, 0, 0), nvgRGBA(0, 0, 0, 130))
+    -- 四周轻微暗角，让中央卡片更聚焦
+    local vig = nvgRadialGradient(nvg, x + w * 0.55, y + h * 0.5, math.min(w, h) * 0.34, math.max(w, h) * 0.78,
+        nvgRGBA(0, 0, 0, 0), nvgRGBA(10, 8, 24, 110))
     nvgBeginPath(nvg)
     nvgRect(nvg, x, y, w, h)
     nvgFillPaint(nvg, vig)
     nvgFill(nvg)
+
+    -- 飘升火星
+    for i = 1, 22 do
+        local speed = 0.05 + (i % 5) * 0.014
+        local phase = (t * speed + i * 0.137) % 1.0
+        local ex = x + (((i * 53.7) % 100) / 100) * w + math.sin(t * 0.9 + i * 1.3) * 12
+        local ey = y + h * (1.02 - phase * 0.9)
+        local fade = (1.0 - phase) * (0.55 + 0.45 * math.sin(t * 5.0 + i * 2.1))
+        local a = math.floor(190 * math.max(0.0, fade))
+        local er = 1.4 + (i % 4) * 0.7
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, ex, ey, er * 4.0)
+        nvgFillColor(nvg, nvgRGBA(255, 160, 70, math.floor(a * 0.28)))
+        nvgFill(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, ex, ey, er)
+        nvgFillColor(nvg, nvgRGBA(255, 206, 120, a))
+        nvgFill(nvg)
+    end
 end
 
 -- =====================================================================
--- 进度条：深靛粗外框 + 奶油内轨 + 明黄→珊瑚渐变填充 + 流动高光
+-- 进度条：深靛粗外框 + 奶油内轨 + 明黄→珊瑚渐变填充 + 流光 + 火花
 -- =====================================================================
 local LoadingBar = Widget:Extend("LoadingBar")
 ---@class LoadingBarProps : WidgetProps
@@ -192,7 +105,7 @@ local LoadingBar = Widget:Extend("LoadingBar")
 function LoadingBar:Init(props)
     props = props or {}
     props.width = props.width or 100
-    props.height = props.height or 36
+    props.height = props.height or 38
     Widget.Init(self, props)
     self.progress_ = 0.0
     self.done_ = false
@@ -291,11 +204,35 @@ function LoadingBar:Render(nvg)
             nvgFillColor(nvg, nvgRGBA(255, 255, 255, 95))
             nvgFill(nvg)
         end
-        -- 前端白点
+        -- 前端火花：径向光晕 + 旋转星芒
         local cx = ix + fw - ih * 0.5
+        local cy = iy + ih * 0.5
+        local sparkCol = done and nvgRGBA(190, 255, 200, 235) or nvgRGBA(255, 250, 220, 235)
+        local sparkGlow = nvgRadialGradient(nvg, cx, cy, 0, ih * 1.5,
+            done and nvgRGBA(150, 255, 170, 150) or nvgRGBA(255, 236, 150, 160),
+            done and nvgRGBA(150, 255, 170, 0) or nvgRGBA(255, 236, 150, 0))
         nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, iy + ih * 0.5, ih * 0.20)
-        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 210))
+        nvgCircle(nvg, cx, cy, ih * 1.5)
+        nvgFillPaint(nvg, sparkGlow)
+        nvgFill(nvg)
+        local spin = t * 1.6
+        local arm = ih * (done and 0.55 or 0.62)
+        nvgSave(nvg)
+        nvgTranslate(nvg, cx, cy)
+        nvgRotate(nvg, spin)
+        for k = 0, 1 do
+            nvgRotate(nvg, math.pi * 0.5 * k)
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, -arm, 0)
+            nvgLineTo(nvg, arm, 0)
+            nvgStrokeColor(nvg, sparkCol)
+            nvgStrokeWidth(nvg, 2.4)
+            nvgStroke(nvg)
+        end
+        nvgRestore(nvg)
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, ih * 0.24)
+        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 240))
         nvgFill(nvg)
     end
 
@@ -312,8 +249,8 @@ end
 -- =====================================================================
 ---@type Panel|nil
 local root_
----@type LoadingBackdrop|nil
-local backdrop_
+---@type LoadingFx|nil
+local fx_
 ---@type LoadingBar|nil
 local bar_
 ---@type Label|nil
@@ -456,13 +393,13 @@ end
 ---@return { root: Panel, label: Label, text: string }
 local function MakeChip(text)
     local label = UI.Label {
-        text = text, fontSize = 11.5, fontWeight = "bold", fontColor = TEXT_HINT,
+        text = text, fontSize = 12, fontWeight = "bold", fontColor = TEXT_HINT,
         pointerEvents = "none",
     }
     local root = UI.Panel {
         flexDirection = "row", alignItems = "center",
-        paddingHorizontal = 11, paddingVertical = 5,
-        borderRadius = 14, borderWidth = 2, borderColor = PANEL_BORDER,
+        paddingHorizontal = 12, paddingVertical = 6,
+        borderRadius = 16, borderWidth = 2, borderColor = PANEL_BORDER,
         backgroundColor = CHIP_TODO_BG, pointerEvents = "none",
         children = { label },
     }
@@ -473,34 +410,57 @@ local function BuildUI()
     if root_ ~= nil then
         return
     end
-    backdrop_ = LoadingBackdrop {
+    -- 雨夜酒吧插画背景（resources.json 预下载组，启动即可用）
+    local bg = UI.Panel {
+        position = "absolute", top = 0, left = 0, width = "100%", height = "100%",
+        backgroundImage = BG_IMAGE, backgroundFit = "cover",
+        backgroundColor = { 18, 13, 40, 255 }, pointerEvents = "none",
+    }
+    fx_ = LoadingFx {
         position = "absolute", top = 0, left = 0, width = "100%", height = "100%",
         pointerEvents = "none",
-    } --[[@as LoadingBackdrop]]
+    } --[[@as LoadingFx]]
 
-    local badge = UI.Panel {
-        paddingHorizontal = 12, paddingVertical = 4,
-        backgroundColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
-        borderRadius = 12, borderWidth = 2, borderColor = PANEL_BORDER,
-        pointerEvents = "none",
-        boxShadow = AnimeUI.hardShadow(2, 3, 120),
-        children = {
-            UI.Label {
-                text = "夜宵档 · 营业准备中", fontSize = 11, fontWeight = "bold",
-                fontColor = TEXT_MAIN, pointerEvents = "none",
-            },
-        },
+    -- 左侧吉祥物：拟人烤串 + 小炭炉
+    local mascot = UI.Panel {
+        width = 360, height = 360,
+        backgroundImage = MASCOT_IMAGE, backgroundFit = "contain",
+        pointerEvents = "none", marginRight = -64, marginBottom = -12,
     }
+
+    -- 标题 + 烤串小图标
     local title = UI.Label {
-        text = "雨夜烧烤酒吧", fontSize = 38, fontWeight = "bold",
-        fontColor = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 },
-        pointerEvents = "none", textAlign = "center", marginTop = 8,
+        text = "雨夜烧烤酒吧", fontSize = 42, fontWeight = "bold",
+        fontColor = CORAL_DEEP,
+        pointerEvents = "none", textAlign = "center",
         textStroke = { width = 3, color = { 255, 255, 255, 255 } },
         textShadow = { offsetX = 2, offsetY = 3, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 110 } },
     }
-    local subtitle = UI.Label {
-        text = "炭火烧烤 · 铁锅炒饭", fontSize = 13.5, fontWeight = "bold",
-        fontColor = TEXT_HINT, pointerEvents = "none", marginTop = 1,
+    local skewerIcon = UI.Panel {
+        width = 48, height = 48,
+        backgroundImage = SKEWER_IMAGE, backgroundFit = "contain",
+        pointerEvents = "none", rotate = 18, marginLeft = 4, marginTop = -8,
+    }
+    local titleRow = UI.Panel {
+        flexDirection = "row", alignItems = "center", justifyContent = "center",
+        pointerEvents = "none", children = { title, skewerIcon },
+    }
+
+    -- 副标题木牌
+    local subBanner = UI.Panel {
+        flexDirection = "row", alignItems = "center", gap = 8,
+        paddingHorizontal = 16, paddingVertical = 5, marginTop = 4,
+        backgroundColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
+        borderRadius = 12, borderWidth = 3, borderColor = PANEL_BORDER,
+        pointerEvents = "none", boxShadow = AnimeUI.hardShadow(2, 3, 100),
+        children = {
+            UI.Label { text = "★", fontSize = 13, fontColor = AMBER_TEXT, pointerEvents = "none" },
+            UI.Label {
+                text = "炭火烧烤 · 铁锅炒饭", fontSize = 14.5, fontWeight = "bold",
+                fontColor = TEXT_MAIN, pointerEvents = "none",
+            },
+            UI.Label { text = "★", fontSize = 13, fontColor = AMBER_TEXT, pointerEvents = "none" },
+        },
     }
 
     chips_ = {
@@ -510,85 +470,97 @@ local function BuildUI()
     }
     local chipsRow = UI.Panel {
         width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "center",
-        gap = 8, marginTop = 14, pointerEvents = "none",
+        gap = 8, marginTop = 12, pointerEvents = "none",
         children = { chips_[1].root, chips_[2].root, chips_[3].root },
     }
 
     bar_ = LoadingBar {
-        width = "100%", height = 36, marginTop = 14, pointerEvents = "none",
+        width = "100%", height = 38, marginTop = 12, pointerEvents = "none",
     } --[[@as LoadingBar]]
 
-    phaseLabel_ = UI.Label {
-        text = "正在准备资源…", fontSize = 13.5, fontWeight = "bold", fontColor = TEXT_MAIN,
-        pointerEvents = "none",
-    }
     percentLabel_ = UI.Label {
-        text = "0%", fontSize = 21, fontWeight = "bold",
-        fontColor = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 },
+        text = "0%", fontSize = 32, fontWeight = "bold",
+        fontColor = CORAL_DEEP,
         pointerEvents = "none",
-        textStroke = { width = 1.5, color = { 255, 255, 255, 255 } },
-        textShadow = { offsetX = 1, offsetY = 2, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 80 } },
+        textStroke = { width = 2.5, color = { 255, 255, 255, 255 } },
+        textShadow = { offsetX = 2, offsetY = 3, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 90 } },
+    }
+    phaseLabel_ = UI.Label {
+        text = "正在准备资源…", fontSize = 14, fontWeight = "bold", fontColor = TEXT_MAIN,
+        pointerEvents = "none",
     }
     detailLabel_ = UI.Label {
         text = "", fontSize = 11.5, fontColor = TEXT_HINT, pointerEvents = "none",
-        width = "100%", textAlign = "left", marginTop = 1,
+        marginTop = 1,
+    }
+    local statusRow = UI.Panel {
+        width = "100%", flexDirection = "row", alignItems = "center", gap = 14,
+        marginTop = 6, pointerEvents = "none",
+        children = {
+            percentLabel_,
+            UI.Panel {
+                flexGrow = 1, flexShrink = 1, flexDirection = "column", alignItems = "flex-start",
+                pointerEvents = "none", children = { phaseLabel_, detailLabel_ },
+            },
+        },
     }
 
-    local divider = UI.Panel {
-        width = "100%", height = 2, borderRadius = 1,
-        backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 36 },
-        marginTop = 12, marginBottom = 10, pointerEvents = "none",
-    }
+    -- 小提示条
     local tipBadge = UI.Panel {
-        paddingHorizontal = 8, paddingVertical = 3,
+        paddingHorizontal = 9, paddingVertical = 4,
         backgroundColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
-        borderRadius = 9, borderWidth = 2, borderColor = PANEL_BORDER,
+        borderRadius = 10, borderWidth = 2, borderColor = PANEL_BORDER,
         pointerEvents = "none", flexShrink = 0,
+        boxShadow = AnimeUI.hardShadow(1.5, 2, 90),
         children = {
             UI.Label {
-                text = "小提示", fontSize = 10.5, fontWeight = "bold", fontColor = TEXT_MAIN,
+                text = "小提示", fontSize = 11, fontWeight = "bold", fontColor = TEXT_MAIN,
                 pointerEvents = "none",
             },
         },
     }
     local tipText = UI.Label {
         text = "烤串要等进度进入绿区 / 金区再翻面、起串；顾客等不及会离开，口碑掉光就提前打烊。",
-        fontSize = 11.5, fontColor = TEXT_HINT, pointerEvents = "none",
+        fontSize = 12, fontColor = TEXT_SOFT, pointerEvents = "none",
         whiteSpace = "normal", lineHeight = 1.35, flexShrink = 1, flexGrow = 1,
     }
-    local tipRow = UI.Panel {
-        width = "100%", flexDirection = "row", alignItems = "center", gap = 9,
-        pointerEvents = "none",
+    local tipBar = UI.Panel {
+        width = "100%", flexDirection = "row", alignItems = "center", gap = 10,
+        paddingHorizontal = 12, paddingVertical = 9, marginTop = 12,
+        backgroundColor = { 255, 246, 224, 255 }, borderRadius = 16,
+        borderWidth = 3, borderColor = PANEL_BORDER, pointerEvents = "none",
+        boxShadow = AnimeUI.hardShadow(2, 3, 90),
         children = { tipBadge, tipText },
     }
 
     local card = UI.Panel {
-        width = "86%", maxWidth = 580,
+        width = 540,
         flexDirection = "column", alignItems = "center",
-        paddingHorizontal = 26, paddingVertical = 22,
+        paddingHorizontal = 26, paddingVertical = 20,
         backgroundColor = PANEL_BG, borderRadius = 28,
         borderWidth = 4, borderColor = PANEL_BORDER, pointerEvents = "auto",
         boxShadow = AnimeUI.stickerShadow(6, 8, 160),
         children = {
-            badge, title, subtitle,
+            titleRow,
+            subBanner,
             chipsRow,
             bar_,
-            UI.Panel {
-                width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
-                marginTop = 6, pointerEvents = "none",
-                children = { phaseLabel_, percentLabel_ },
-            },
-            detailLabel_,
-            divider,
-            tipRow,
+            statusRow,
+            tipBar,
         },
+    }
+
+    local content = UI.Panel {
+        width = "100%", height = "100%",
+        flexDirection = "row", alignItems = "center", justifyContent = "center",
+        pointerEvents = "box-none",
+        children = { mascot, card },
     }
 
     root_ = UI.Panel {
         width = "100%", height = "100%",
-        justifyContent = "center", alignItems = "center",
         pointerEvents = "auto",
-        children = { backdrop_, card },
+        children = { bg, fx_, content },
     }
     UI.SetRoot(root_)
 end
@@ -786,8 +758,8 @@ function LoadingScreen.Update(dt)
         end
     end
 
-    if backdrop_ ~= nil then
-        backdrop_:SetTime(elapsed_)
+    if fx_ ~= nil then
+        fx_:SetTime(elapsed_)
     end
     if bar_ ~= nil then
         bar_:SetValues(shownRatio_, phase_ == "build", elapsed_)
@@ -824,7 +796,7 @@ function LoadingScreen.Hide()
         UI.SetRoot(nil)
     end
     root_ = nil
-    backdrop_ = nil
+    fx_ = nil
     bar_ = nil
     phaseLabel_ = nil
     percentLabel_ = nil

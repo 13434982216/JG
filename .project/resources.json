@@ -2,12 +2,17 @@
   "$schema": "../schemas/resources.schema.json",
 
   "preload_groups": [
-
+    "loading"
   ],
 
   "groups": {
     "default": [
       "**"
+    ],
+    "loading": [
+      "image/loading/bg.jpg",
+      "image/loading/mascot.png",
+      "image/loading/skewer.png"
     ]
   }
 }
