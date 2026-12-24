@@ -613,8 +613,8 @@ local function MakeTicketCard(index)
         pointerEvents = "none", children = { numLabel, statusPill },
     }
     local itemsLabel = UI.Label {
-        text = "", fontSize = 9.8, fontColor = LANE_TEXT[1], pointerEvents = "none",
-        whiteSpace = "normal", marginTop = 2,
+        text = "", width = "100%", fontSize = 9.6, fontColor = LANE_TEXT[1], pointerEvents = "none",
+        whiteSpace = "normal", lineHeight = 1.2, marginTop = 2,
     }
     local footLabel = UI.Label {
         text = "", fontSize = 10.2, fontWeight = "bold", fontColor = ACCENT, pointerEvents = "none",
@@ -636,7 +636,7 @@ local function MakeTicketCard(index)
         pointerEvents = "none", children = { headerRow, itemsLabel, footerRow },
     }
     local root = UI.Panel {
-        width = 216, height = 112, flexDirection = "row",
+        width = 216, height = 116, flexDirection = "row",
         backgroundColor = PANEL_BG, borderRadius = 16,
         borderWidth = 3, borderColor = PANEL_BORDER,
         pointerEvents = "none", visible = false,
