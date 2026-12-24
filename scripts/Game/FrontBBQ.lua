@@ -2368,25 +2368,29 @@ local function UpdateGuide()
         string.format("%s 口 · %s", LANE_LETTERS[t.lane], ItemsSummary(t)), rows, footer, showGuide)
 end
 
--- ===== 下一步指引：做完当前操作后，箭头指向下一步该去的目标 =====
+-- ===== 下一步指引：屏幕中央方向箭头指向下一步该去的目标 =====
 ---@param kind string
 ---@param index integer
----@return Vector3|nil
-local function GuideArrowPoint(kind, index)
+---@return number|nil x
+---@return number|nil z
+---@return string label
+local function GuideArrowTarget(kind, index)
     if kind == "start" then
-        return Vector3(START_X, FLOOR_Y + 0.03 + 0.62, START_Z)
+        return START_X, START_Z, "开烤光圈"
     elseif kind == "box" then
-        return Vector3(RAW_X[index], TIER_TOP + 0.235 + 0.34, RAW_Z)
+        return RAW_X[index], RAW_Z, "生串盒 " .. LANE_LETTERS[index] .. " 口"
     elseif kind == "slot" then
-        return Vector3(SLOT_X[index], GRILL_Y + 0.015 + 0.34, SLOT_Z)
+        return SLOT_X[index], SLOT_Z, string.format("烤炉 %d 号位", index)
     elseif kind == "pass" then
-        return Vector3(PASS_X[index], TIER_TOP + 0.048 + 0.36, PASS_Z)
+        return PASS_X[index], PASS_Z, "装盘位 " .. LANE_LETTERS[index] .. " 口"
     elseif kind == "bay" then
-        return Vector3(BAY_X[index], BAY_TOP + 0.01 + 0.28, BAY_Z)
+        return BAY_X[index], BAY_Z, "取餐口 " .. LANE_LETTERS[index] .. " 口"
     elseif kind == "drink" then
-        return Vector3(DRINK_X[index], DRINK_TOP + 0.14 + 0.30, DRINK_Z)
+        local st = drinkStations_[index]
+        local name = (st ~= nil) and DRINK_DEFS[st.kind].name or "酒水"
+        return DRINK_X[index], DRINK_Z, name .. "台"
     end
-    return nil
+    return nil, nil, ""
 end
 
 --- 计算当前最该做的下一步（按紧急度与流程顺序）
@@ -2664,19 +2668,32 @@ local function BuildMarkers()
             items[#items + 1] = { kind = "bubble", u = u, v = v, text = "站进光圈 · 按 E 开烤", lane = 2, style = "dark" }
         end
     end
-    -- 下一步指引：小号朝下箭头指向“做完当前操作后下一步该去的地方”
+    -- 下一步指引：屏幕中央方向箭头，指向“做完当前操作后下一步该去的地方”
     local gKind, gIdx = "none", 0
     if mode_ == "playing" then
         gKind, gIdx = NextGuideTarget()
     elseif mode_ == "idle" and (NearBar(lastPx_, lastPz_) or IsBehindBar(lastPx_, lastPz_)) then
         gKind, gIdx = "start", 0
     end
-    local ap = GuideArrowPoint(gKind, gIdx)
-    if ap ~= nil then
-        local u, v = ProjectPoint(ap.x, ap.y, ap.z)
-        if u ~= nil and v ~= nil then
-            items[#items + 1] = { kind = "arrow", u = u, v = v }
+    local gx, gz, gLabel = GuideArrowTarget(gKind, gIdx)
+    local arrowShown = false
+    if gx ~= nil and gz ~= nil then
+        local dx, dz = gx - lastPx_, gz - lastPz_
+        local dist = math.sqrt(dx * dx + dz * dz)
+        if dist >= 0.35 then
+            local yaw = Player.GetYaw()
+            local fx, fz = -math.sin(yaw), -math.cos(yaw)
+            -- 与 Player.Update 的相机右向量保持一致（左手系朝 -Z 时屏幕右 = -X）
+            local rx, rz = -math.cos(yaw), math.sin(yaw)
+            local fwdComp = dx * fx + dz * fz
+            local rightComp = dx * rx + dz * rz
+            local angle = math.atan2(rightComp, fwdComp)
+            CookingHUD.SetArrow(true, 0.5, 0.5, angle, false, gLabel, dist)
+            arrowShown = true
         end
+    end
+    if not arrowShown then
+        CookingHUD.SetArrow(false, 0.5, 0.5, 0.0, false, "", 0.0)
     end
     FrontBBQHUD.SetMarkers(items)
 end
@@ -2773,6 +2790,10 @@ local function UpdateHUD(dt)
                 BuildMarkers()
             end
         end
+    end
+    -- 营业中 HouseScene 会跳过 Cooking.Update，这里补一次让屏幕中央方向箭头保持脉动
+    if mode_ ~= "idle" then
+        CookingHUD.Update(dt)
     end
     FrontBBQHUD.Update(dt)
 end

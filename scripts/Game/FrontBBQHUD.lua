@@ -331,54 +331,6 @@ function FrontMarkers:Render(nvg)
             nvgStrokeWidth(nvg, 2.2)
             nvgStroke(nvg)
             nvgRestore(nvg)
-        elseif it.kind == "arrow" then
-            -- 下一步指引：小号朝下箭头（明黄渐变 + 粗描边 + 高光）
-            local scw = 20 * k
-            local bx = math.max(scw * 0.5 + 6, math.min(l.w - scw * 0.5 - 6, ux))
-            local bob = 2.5 * math.sin(time * 5.0)
-            local by = math.max(56.0, math.min(l.h - 36.0, uy + bob))
-            nvgSave(nvg)
-            nvgTranslate(nvg, bx, by)
-            nvgScale(nvg, k, k)
-            local function ArrowPath(scale)
-                nvgBeginPath(nvg)
-                nvgMoveTo(nvg, -5 * scale, -13 * scale)
-                nvgLineTo(nvg, 5 * scale, -13 * scale)
-                nvgLineTo(nvg, 5 * scale, 0)
-                nvgLineTo(nvg, 10.5 * scale, 0)
-                nvgLineTo(nvg, 0, 11.5 * scale)
-                nvgLineTo(nvg, -10.5 * scale, 0)
-                nvgLineTo(nvg, -5 * scale, 0)
-                nvgClosePath(nvg)
-            end
-            -- 漫画硬投影
-            nvgSave(nvg)
-            nvgTranslate(nvg, 1.5, 2)
-            ArrowPath(1.0)
-            nvgFillColor(nvg, AnimeUI.rgba(C.ink, 70))
-            nvgFill(nvg)
-            nvgRestore(nvg)
-            -- 柔光
-            ArrowPath(1.32)
-            nvgFillColor(nvg, AnimeUI.rgba(C.sunny, 60))
-            nvgFill(nvg)
-            -- 深靛粗描边
-            ArrowPath(1.0)
-            nvgStrokeColor(nvg, AnimeUI.rgba(C.ink))
-            nvgStrokeWidth(nvg, 4.2)
-            nvgStroke(nvg)
-            -- 明黄→橙渐变主体
-            local grad = nvgLinearGradient(nvg, 0, -13, 0, 11.5,
-                AnimeUI.rgba(C.sunny), AnimeUI.rgba(C.sunnyDeep))
-            ArrowPath(1.0)
-            nvgFillPaint(nvg, grad)
-            nvgFill(nvg)
-            -- 白色高光
-            nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, -2.2, -11, 4.4, 7, 2.2)
-            nvgFillColor(nvg, nvgRGBA(255, 255, 255, 190))
-            nvgFill(nvg)
-            nvgRestore(nvg)
         elseif it.kind == "bubble" then
             local text = it.text or ""
             nvgFontFace(nvg, "sans")
