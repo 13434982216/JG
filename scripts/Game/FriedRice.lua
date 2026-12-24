@@ -606,11 +606,22 @@ local function BuildWok()
         { castShadows = false })
     PropBuilder.Attach(flameNode_, fb:Build(), materials_)
     flameTongues_ = {}
+    -- 内圈：贴着炉头的矮火舌（在锅底正下方）
     for i = 0, 11 do
         local a = i * math.pi / 6.0
         local node = NewNode(flameNode_, "FlameTongue" .. i,
             Vector3(math.cos(a) * 0.092, 0.008, math.sin(a) * 0.092))
         AddModel(node, ConeGeometry(0.015, 0.032, 6):Translate(0, 0.016, 0):ToModel(),
+            materials_["cookFlame"], false)
+        flameTongues_[#flameTongues_ + 1] = node
+    end
+    -- 外圈：旺火舔着锅底外壁蹿起的一圈火舌。轴线半径 0.225 在锅外壁之外
+    -- （火舌顶 1.568 处锅外壁仅 r≈0.197，内侧仍留 8mm 空隙），从正面可见且不穿进锅壁。
+    for i = 0, 11 do
+        local a = i * math.pi / 6.0 + math.pi / 12.0
+        local node = NewNode(flameNode_, "SideFlameTongue" .. i,
+            Vector3(math.cos(a) * 0.225, 0.010, math.sin(a) * 0.225))
+        AddModel(node, ConeGeometry(0.020, 0.075, 6):Translate(0, 0.0375, 0):ToModel(),
             materials_["cookFlame"], false)
         flameTongues_[#flameTongues_ + 1] = node
     end
@@ -637,14 +648,14 @@ local function BuildWok()
     -- 米粒材质随颠锅次数由生白渐变到金黄（ApplyGrainTint）
     riceMoundNode_ = BuildGrainMound(wokNode_, "CookWokRiceMound", 0.158, 0.154,
         0.038, Vector3(0, 0, 0), 0.0, {
-            seed = 20261224, count = 560,
+            seed = 20261224, count = 640,
             surface = WokSurfaceY,
             grainMats = { "cookWokGrainA", "cookWokGrainA", "cookWokGrainB", "cookWokGrainEgg" },
             grainLength = 0.009, grainWidth = 0.0055, grainHeight = 0.0035,
             extras = {
-                { mat = "cookEggCooked", count = 46, w = 0.016, h = 0.007, d = 0.012 },
-                { mat = "ktScallion", count = 16, w = 0.011, h = 0.005, d = 0.007 },
-                { mat = "cookCarrot", count = 18, w = 0.008, h = 0.006, d = 0.008 },
+                { mat = "cookEggCooked", count = 64, w = 0.011, h = 0.004, d = 0.008 },
+                { mat = "ktScallion", count = 20, w = 0.010, h = 0.004, d = 0.006 },
+                { mat = "cookCarrot", count = 22, w = 0.006, h = 0.004, d = 0.006 },
             },
         })
     riceMoundNode_:SetDeepEnabled(false)
@@ -807,9 +818,9 @@ local function CreateFriedRicePlate(spot)
             grainMats = { "cookGrainGoldA", "cookGrainGoldA", "cookGrainGoldB", "cookGrainEgg" },
             grainLength = 0.0085, grainWidth = 0.0052, grainHeight = 0.0034,
             extras = {
-                { mat = "cookEggCooked", count = 26, w = 0.015, h = 0.007, d = 0.011 },
-                { mat = "ktScallion", count = 15, w = 0.011, h = 0.005, d = 0.007 },
-                { mat = "cookCarrot", count = 10, w = 0.008, h = 0.006, d = 0.008 },
+                { mat = "cookEggCooked", count = 36, w = 0.010, h = 0.004, d = 0.007 },
+                { mat = "ktScallion", count = 16, w = 0.010, h = 0.004, d = 0.006 },
+                { mat = "cookCarrot", count = 12, w = 0.006, h = 0.004, d = 0.006 },
             },
         })
     local puffs = BuildSteam(node, "PlateSteam", Vector3(0, 0.07, 0), 4, 0.035, 0.28)
@@ -1308,6 +1319,10 @@ local function UpdateLoading(dt)
         end
         if spatulaNode_ ~= nil then
             spatulaNode_:SetDeepEnabled(true)
+        end
+        -- 米饭倒进来后蛋饼被翻散混进米粒，撤掉锅底那张整片蛋饼
+        if eggInWokNode_ ~= nil then
+            eggInWokNode_:SetDeepEnabled(false)
         end
         SetSteam(wokSteam_, true)
         CookingHUD.Toast("米饭下锅！看准绿区颠锅", 1.6)
