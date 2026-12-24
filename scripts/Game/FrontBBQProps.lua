@@ -552,7 +552,9 @@ end
 
 ---@param scene Scene
 ---@param root Node
-function FrontBBQProps.Build(scene, root)
+---@param opts? table 酒架酒瓶复用选项：decalMaterial（酒标图集材质）/ addBottle(builder,x,baseY,z,kind)
+function FrontBBQProps.Build(scene, root, opts)
+    local _ = scene
     state_ = {
         root = root,
         mats = {},
@@ -609,6 +611,16 @@ function FrontBBQProps.Build(scene, root)
     mats["labelRed"] = SolidMat("labelRed", Color(0.55, 0.08, 0.08, 1.0), 0.55, 0.0)
     mats["labelCream"] = SolidMat("labelCream", Color(0.88, 0.80, 0.62, 1.0), 0.60, 0.0)
     mats["capRed"] = SolidMat("capRed", Color(0.62, 0.08, 0.06, 1.0), 0.35, 0.0)
+    -- 酒架同款酒瓶材质（与 HouseScene 酒柜一致；瓶型与酒标贴花直接复用酒架的构建器）
+    mats["bottleDark"] = SolidMat("bottleDark", Color(0.014, 0.022, 0.018, 1.0), 0.06, 0.0)
+    mats["foilWine"] = SolidMat("foilWine", Color(0.20, 0.03, 0.04, 1.0), 0.40, 0.0)
+    mats["bottleBrown"] = SolidMat("bottleBrown", Color(0.14, 0.055, 0.016, 1.0), 0.07, 0.0)
+    mats["grillBody"] = SolidMat("grillBody", Color(0.075, 0.065, 0.065, 1.0), 0.38, 0.62)
+    mats["bottleClear"] = SolidMat("bottleClear", Color(0.72, 0.80, 0.76, 0.30), 0.06, 0.0, nil, true)
+    mats["foilGold"] = SolidMat("foilGold", Color(0.72, 0.55, 0.22, 1.0), 0.30, 0.0)
+    if opts ~= nil and opts.decalMaterial ~= nil then
+        mats["decal"] = opts.decalMaterial
+    end
     BuildDrinkProps(mats)
 
     -- 生串贴图材质（生串盒用，cook=0 显示生串贴图）
@@ -756,7 +768,13 @@ function FrontBBQProps.Build(scene, root)
             AddBeerTapParts(sb, x - 0.055, DTop + 0.016, DZ - 0.005)
             AddDrinkGlassParts(sb, "beer", x + 0.085, DTop + 0.016, DZ + 0.005)
         else
-            AddDrinkBottleParts(sb, kind, x - 0.055, DTop + 0.016, DZ - 0.005)
+            -- 瓶装酒直接复用墙上酒架同款酒瓶（瓶型 + 酒标贴花）
+            local shelfKind = ({ wine = "red", baijiu = "baijiu", whiskey = "whiskey" })[kind]
+            if opts ~= nil and opts.addBottle ~= nil then
+                opts.addBottle(sb, x - 0.055, DTop + 0.016, DZ - 0.005, shelfKind)
+            else
+                AddDrinkBottleParts(sb, kind, x - 0.055, DTop + 0.016, DZ - 0.005)
+            end
             AddDrinkGlassParts(sb, kind, x + 0.085, DTop + 0.016, DZ + 0.005)
         end
     end

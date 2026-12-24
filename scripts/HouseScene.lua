@@ -1271,7 +1271,16 @@ function HouseScene.Start()
     })
     SetupCamera()
     Cooking.Build(scene_, materials_)
-    FrontBBQ.Build(scene_, materials_)
+    -- 前台酒水台直接复用墙上酒架的酒瓶造型与酒标贴花（与酒柜同款）
+    FrontBBQ.Build(scene_, materials_, {
+        decalMaterial = materials_["decal"],
+        addBottle = function(builder, x, baseY, z, kind)
+            local def = BOTTLE_KINDS[kind]
+            if def ~= nil then
+                AddLiquorBottle(builder, x, baseY, z, def)
+            end
+        end,
+    })
     Fireworks.Build(scene_)
 
     SubscribeToEvent("Update", HandleUpdate)

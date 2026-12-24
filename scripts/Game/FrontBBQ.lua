@@ -2985,11 +2985,12 @@ end
 
 ---@param scene Scene
 ---@param materials table<string, Material>
-function FrontBBQ.Build(scene, materials)
+---@param opts? table 酒架酒瓶复用选项（decalMaterial / addBottle）
+function FrontBBQ.Build(scene, materials, opts)
     local _ = materials
     root_ = scene:CreateChild("FrontBBQDynamics")
     cameraNode_ = Player.GetCameraNode()
-    FrontBBQProps.Build(scene, root_)
+    FrontBBQProps.Build(scene, root_, opts)
     FrontBBQHUD.Init()
     FrontBBQHUD.SetSummaryHandlers(function()
         if mode_ == "summary" then
