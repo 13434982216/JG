@@ -370,10 +370,10 @@ local function CreateCookingMaterials()
     AddSolid("cookWokSeasoned", Color(0.105, 0.088, 0.072, 1.0), 0.30, 0.35)
     AddSolid("cookWokHandle", Color(0.30, 0.19, 0.11, 1.0), 0.72)
     AddSolid("cookSpatula", Color(0.62, 0.65, 0.68, 1.0), 0.32, 0.75)
-    AddSolid("cookFlame", Color(0.30, 0.58, 1.0, 1.0), 0.40, 0.0,
-        Color(0.75, 1.7, 3.4, 1.0))
-    AddSolid("cookFlameCore", Color(0.55, 0.80, 1.0, 1.0), 0.40, 0.0,
-        Color(1.4, 2.4, 3.6, 1.0))
+    AddSolid("cookFlame", Color(0.18, 0.46, 1.0, 1.0), 0.40, 0.0,
+        Color(0.42, 1.25, 3.1, 1.0))
+    AddSolid("cookFlameCore", Color(0.45, 0.75, 1.0, 1.0), 0.40, 0.0,
+        Color(1.0, 2.0, 3.4, 1.0))
     AddSolid("cookEggShell", Color(0.92, 0.87, 0.76, 1.0), 0.55)
     AddSolid("cookEggLiquid", Color(0.98, 0.74, 0.10, 1.0), 0.12)
     AddSolid("cookEggYolk", Color(0.99, 0.70, 0.10, 1.0), 0.26)
@@ -615,13 +615,18 @@ local function BuildWok()
             materials_["cookFlame"], false)
         flameTongues_[#flameTongues_ + 1] = node
     end
-    -- 外圈：旺火舔着锅底外壁蹿起的一圈火舌。轴线半径 0.225 在锅外壁之外
-    -- （火舌顶 1.568 处锅外壁仅 r≈0.197，内侧仍留 8mm 空隙），从正面可见且不穿进锅壁。
+    -- 外圈：旺火舔着锅底外壁向外上方蹿起的火舌。沿锅外壁的斜度（下窄上宽）布置：
+    -- 根部在 r=0.17（锅底外沿下方），尖端到 r=0.285、世界 y≈1.595（低于锅沿 1.633），
+    -- 整条轴线始终在锅外壁外侧数厘米处，正面看得到火又不穿进锅壁。
+    local SIDE_R0, SIDE_Y0, SIDE_DR, SIDE_DY = 0.17, 0.036, 0.115, 0.085
     for i = 0, 11 do
         local a = i * math.pi / 6.0 + math.pi / 12.0
+        local dir = Vector3(math.cos(a) * SIDE_DR, SIDE_DY, math.sin(a) * SIDE_DR)
+        local len = dir:Length()
         local node = NewNode(flameNode_, "SideFlameTongue" .. i,
-            Vector3(math.cos(a) * 0.225, 0.010, math.sin(a) * 0.225))
-        AddModel(node, ConeGeometry(0.020, 0.075, 6):Translate(0, 0.0375, 0):ToModel(),
+            Vector3(math.cos(a) * SIDE_R0, SIDE_Y0, math.sin(a) * SIDE_R0))
+        node.rotation = Quaternion(Vector3.UP, dir / len)
+        AddModel(node, ConeGeometry(0.021, len, 6):Translate(0, len * 0.5, 0):ToModel(),
             materials_["cookFlame"], false)
         flameTongues_[#flameTongues_ + 1] = node
     end
