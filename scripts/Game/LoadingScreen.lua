@@ -13,11 +13,13 @@ local PANEL_BG = { C.paper[1], C.paper[2], C.paper[3], 255 }
 local PANEL_BORDER = { C.ink[1], C.ink[2], C.ink[3], 255 }
 local TEXT_MAIN = { 46, 34, 78, 255 }
 local TEXT_HINT = { 120, 102, 150, 255 }
-local TEXT_SOFT = { 96, 78, 126, 255 }
 local ACCENT = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 }
 local GREEN = { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 }
-local CHIP_TODO_BG = { C.paper3[1], C.paper3[2], C.paper3[3], 255 }
-local AMBER_TEXT = { C.amberDeep[1], C.amberDeep[2], C.amberDeep[3], 255 }
+local CHIP_GRAY_BORDER = { 176, 166, 196, 255 }
+local CHIP_GRAY_DOT = { 214, 206, 228, 255 }
+local CHIP_GRAY_DOT_BORDER = { 172, 162, 194, 255 }
+local CHIP_DONE_TEXT = { 28, 120, 68, 255 }
+local CHIP_BG = { 255, 252, 244, 255 }
 local CORAL_DEEP = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 }
 
 -- 加载页美术资源（在 resources.json 的 loading 预下载组中，启动即可用）
@@ -257,9 +259,7 @@ local bar_
 local phaseLabel_
 ---@type Label|nil
 local percentLabel_
----@type Label|nil
-local detailLabel_
----@type { root: Panel, label: Label, text: string }[]
+---@type { root: Panel, label: Label, dot: Panel, dotLabel: Label, text: string }[]
 local chips_ = {}
 local lastChipPhase_ = ""
 
@@ -269,13 +269,13 @@ local totalResources_ = 0
 local nextLoadIndex_ = 1
 local downloaded_ = false
 local downloadRatio_ = 0.0
+local downloadCompleted_ = 0
+local downloadTotal_ = 0
 local preloadRatio_ = 0.0
 local shownRatio_ = 0.0
 local phase_ = "download"
 local elapsed_ = 0.0
 local buildFrames_ = 0
-local dotsTimer_ = 0.0
-local dots_ = 0
 local finished_ = false
 ---@type function|nil
 local onDone_ = nil
@@ -389,21 +389,32 @@ local function EnsureUI()
     end
 end
 
+--- 阶段标签：白底圆角胶囊 + 左侧圆形图标（完成绿 ✓ / 当前黄 ▶ / 未开始灰）
 ---@param text string
----@return { root: Panel, label: Label, text: string }
+---@return { root: Panel, label: Label, dot: Panel, dotLabel: Label, text: string }
 local function MakeChip(text)
+    local dotLabel = UI.Label {
+        text = "", fontSize = 10, fontWeight = "bold", fontColor = { 255, 255, 255, 255 },
+        pointerEvents = "none", textAlign = "center",
+    }
+    local dot = UI.Panel {
+        width = 20, height = 20, borderRadius = 10,
+        alignItems = "center", justifyContent = "center",
+        backgroundColor = { 214, 206, 228, 255 }, borderWidth = 2, borderColor = { 172, 162, 194, 255 },
+        pointerEvents = "none", children = { dotLabel },
+    }
     local label = UI.Label {
-        text = text, fontSize = 12, fontWeight = "bold", fontColor = TEXT_HINT,
+        text = text, fontSize = 14, fontWeight = "bold", fontColor = TEXT_HINT,
         pointerEvents = "none",
     }
     local root = UI.Panel {
-        flexDirection = "row", alignItems = "center",
-        paddingHorizontal = 12, paddingVertical = 6,
-        borderRadius = 16, borderWidth = 2, borderColor = PANEL_BORDER,
-        backgroundColor = CHIP_TODO_BG, pointerEvents = "none",
-        children = { label },
+        flexDirection = "row", alignItems = "center", gap = 7,
+        paddingHorizontal = 13, paddingVertical = 5,
+        borderRadius = 18, borderWidth = 2.5, borderColor = { 176, 166, 196, 255 },
+        backgroundColor = { 255, 252, 244, 255 }, pointerEvents = "none",
+        children = { dot, label },
     }
-    return { root = root, label = label, text = text }
+    return { root = root, label = label, dot = dot, dotLabel = dotLabel, text = text }
 end
 
 local function BuildUI()
@@ -421,25 +432,25 @@ local function BuildUI()
         pointerEvents = "none",
     } --[[@as LoadingFx]]
 
-    -- 左侧吉祥物：拟人烤串 + 小炭炉
+    -- 左侧吉祥物：拟人烤串 + 小炭炉（叠在卡片左边缘）
     local mascot = UI.Panel {
-        width = 360, height = 360,
+        width = 400, height = 400,
         backgroundImage = MASCOT_IMAGE, backgroundFit = "contain",
-        pointerEvents = "none", marginRight = -64, marginBottom = -12,
+        pointerEvents = "none", marginRight = -84, marginBottom = -18,
     }
 
-    -- 标题 + 烤串小图标
+    -- 标题（略倾斜）+ 烤串小图标
     local title = UI.Label {
-        text = "雨夜烧烤酒吧", fontSize = 42, fontWeight = "bold",
-        fontColor = CORAL_DEEP,
+        text = "雨夜烧烤酒吧", fontSize = 50, fontWeight = "bold",
+        fontColor = CORAL_DEEP, rotate = -3,
         pointerEvents = "none", textAlign = "center",
-        textStroke = { width = 3, color = { 255, 255, 255, 255 } },
-        textShadow = { offsetX = 2, offsetY = 3, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 110 } },
+        textStroke = { width = 4, color = { 255, 255, 255, 255 } },
+        textShadow = { offsetX = 3, offsetY = 4, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 120 } },
     }
     local skewerIcon = UI.Panel {
-        width = 48, height = 48,
+        width = 60, height = 60,
         backgroundImage = SKEWER_IMAGE, backgroundFit = "contain",
-        pointerEvents = "none", rotate = 18, marginLeft = 4, marginTop = -8,
+        pointerEvents = "none", rotate = 20, marginLeft = 2, marginTop = -10,
     }
     local titleRow = UI.Panel {
         flexDirection = "row", alignItems = "center", justifyContent = "center",
@@ -448,18 +459,26 @@ local function BuildUI()
 
     -- 副标题木牌
     local subBanner = UI.Panel {
-        flexDirection = "row", alignItems = "center", gap = 8,
-        paddingHorizontal = 16, paddingVertical = 5, marginTop = 4,
-        backgroundColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
-        borderRadius = 12, borderWidth = 3, borderColor = PANEL_BORDER,
-        pointerEvents = "none", boxShadow = AnimeUI.hardShadow(2, 3, 100),
+        flexDirection = "row", alignItems = "center", gap = 9,
+        paddingHorizontal = 18, paddingVertical = 6, marginTop = 6,
+        backgroundColor = { 230, 172, 104, 255 },
+        borderRadius = 14, borderWidth = 3, borderColor = PANEL_BORDER,
+        pointerEvents = "none", boxShadow = AnimeUI.hardShadow(2, 3, 110),
         children = {
-            UI.Label { text = "★", fontSize = 13, fontColor = AMBER_TEXT, pointerEvents = "none" },
             UI.Label {
-                text = "炭火烧烤 · 铁锅炒饭", fontSize = 14.5, fontWeight = "bold",
+                text = "★", fontSize = 15, fontColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
+                pointerEvents = "none",
+                textStroke = { width = 1.5, color = PANEL_BORDER },
+            },
+            UI.Label {
+                text = "炭火烧烤 · 铁锅炒饭", fontSize = 17, fontWeight = "bold",
                 fontColor = TEXT_MAIN, pointerEvents = "none",
             },
-            UI.Label { text = "★", fontSize = 13, fontColor = AMBER_TEXT, pointerEvents = "none" },
+            UI.Label {
+                text = "★", fontSize = 15, fontColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
+                pointerEvents = "none",
+                textStroke = { width = 1.5, color = PANEL_BORDER },
+            },
         },
     }
 
@@ -470,76 +489,66 @@ local function BuildUI()
     }
     local chipsRow = UI.Panel {
         width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "center",
-        gap = 8, marginTop = 12, pointerEvents = "none",
+        gap = 10, marginTop = 14, pointerEvents = "none",
         children = { chips_[1].root, chips_[2].root, chips_[3].root },
     }
 
     bar_ = LoadingBar {
-        width = "100%", height = 38, marginTop = 12, pointerEvents = "none",
+        width = "100%", height = 46, marginTop = 14, pointerEvents = "none",
     } --[[@as LoadingBar]]
 
     percentLabel_ = UI.Label {
-        text = "0%", fontSize = 32, fontWeight = "bold",
+        text = "0%", fontSize = 46, fontWeight = "bold",
         fontColor = CORAL_DEEP,
         pointerEvents = "none",
-        textStroke = { width = 2.5, color = { 255, 255, 255, 255 } },
-        textShadow = { offsetX = 2, offsetY = 3, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 90 } },
+        textStroke = { width = 3.5, color = { 255, 255, 255, 255 } },
+        textShadow = { offsetX = 2.5, offsetY = 3.5, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 100 } },
     }
     phaseLabel_ = UI.Label {
-        text = "正在准备资源…", fontSize = 14, fontWeight = "bold", fontColor = TEXT_MAIN,
-        pointerEvents = "none",
-    }
-    detailLabel_ = UI.Label {
-        text = "", fontSize = 11.5, fontColor = TEXT_HINT, pointerEvents = "none",
-        marginTop = 1,
+        text = "正在准备资源…", fontSize = 17, fontWeight = "bold", fontColor = TEXT_MAIN,
+        pointerEvents = "none", flexShrink = 1,
     }
     local statusRow = UI.Panel {
-        width = "100%", flexDirection = "row", alignItems = "center", gap = 14,
+        width = "100%", flexDirection = "row", alignItems = "center", gap = 12,
         marginTop = 6, pointerEvents = "none",
-        children = {
-            percentLabel_,
-            UI.Panel {
-                flexGrow = 1, flexShrink = 1, flexDirection = "column", alignItems = "flex-start",
-                pointerEvents = "none", children = { phaseLabel_, detailLabel_ },
-            },
-        },
+        children = { percentLabel_, phaseLabel_ },
     }
 
     -- 小提示条
     local tipBadge = UI.Panel {
-        paddingHorizontal = 9, paddingVertical = 4,
+        paddingHorizontal = 12, paddingVertical = 5,
         backgroundColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
-        borderRadius = 10, borderWidth = 2, borderColor = PANEL_BORDER,
+        borderRadius = 12, borderWidth = 3, borderColor = PANEL_BORDER,
         pointerEvents = "none", flexShrink = 0,
         boxShadow = AnimeUI.hardShadow(1.5, 2, 90),
         children = {
             UI.Label {
-                text = "小提示", fontSize = 11, fontWeight = "bold", fontColor = TEXT_MAIN,
+                text = "小提示", fontSize = 14, fontWeight = "bold", fontColor = TEXT_MAIN,
                 pointerEvents = "none",
             },
         },
     }
     local tipText = UI.Label {
-        text = "烤串要等进度进入绿区 / 金区再翻面、起串；顾客等不及会离开，口碑掉光就提前打烊。",
-        fontSize = 12, fontColor = TEXT_SOFT, pointerEvents = "none",
+        text = "烤串时记得翻面哦，味道更棒！",
+        fontSize = 15, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
         whiteSpace = "normal", lineHeight = 1.35, flexShrink = 1, flexGrow = 1,
     }
     local tipBar = UI.Panel {
-        width = "100%", flexDirection = "row", alignItems = "center", gap = 10,
-        paddingHorizontal = 12, paddingVertical = 9, marginTop = 12,
-        backgroundColor = { 255, 246, 224, 255 }, borderRadius = 16,
+        width = "100%", flexDirection = "row", alignItems = "center", gap = 12,
+        paddingHorizontal = 14, paddingVertical = 10, marginTop = 14,
+        backgroundColor = { 255, 240, 208, 255 }, borderRadius = 18,
         borderWidth = 3, borderColor = PANEL_BORDER, pointerEvents = "none",
         boxShadow = AnimeUI.hardShadow(2, 3, 90),
         children = { tipBadge, tipText },
     }
 
     local card = UI.Panel {
-        width = 540,
+        width = "56%", minWidth = 560, maxWidth = 720,
         flexDirection = "column", alignItems = "center",
-        paddingHorizontal = 26, paddingVertical = 20,
-        backgroundColor = PANEL_BG, borderRadius = 28,
+        paddingHorizontal = 30, paddingVertical = 24,
+        backgroundColor = PANEL_BG, borderRadius = 30,
         borderWidth = 4, borderColor = PANEL_BORDER, pointerEvents = "auto",
-        boxShadow = AnimeUI.stickerShadow(6, 8, 160),
+        boxShadow = AnimeUI.stickerShadow(7, 9, 170),
         children = {
             titleRow,
             subBanner,
@@ -583,6 +592,8 @@ local function StartDownloads()
                 print(string.format("[LoadingScreen] 资源下载完成，%d 项失败", failedCount))
             end
         end, function(completed, total, downloadedBytes, totalBytes)
+            downloadCompleted_ = completed or 0
+            downloadTotal_ = total or 0
             local p = 0.0
             if totalBytes ~= nil and totalBytes > 0 then
                 p = downloadedBytes / totalBytes
@@ -657,17 +668,23 @@ local function UpdateChips()
     end
     for i, chip in ipairs(chips_) do
         if i < cur then
-            SetText(chip.label, "✓ " .. chip.text)
-            chip.root:SetStyle({ backgroundColor = GREEN, borderColor = PANEL_BORDER })
-            chip.label:SetStyle({ fontColor = { 255, 255, 255, 255 } })
+            SetText(chip.label, chip.text)
+            chip.label:SetStyle({ fontColor = CHIP_DONE_TEXT })
+            chip.root:SetStyle({ backgroundColor = CHIP_BG, borderColor = GREEN })
+            chip.dot:SetStyle({ backgroundColor = GREEN, borderColor = GREEN })
+            SetText(chip.dotLabel, "✓")
         elseif i == cur then
             SetText(chip.label, chip.text)
-            chip.root:SetStyle({ backgroundColor = ACCENT, borderColor = PANEL_BORDER })
             chip.label:SetStyle({ fontColor = TEXT_MAIN })
+            chip.root:SetStyle({ backgroundColor = CHIP_BG, borderColor = ACCENT })
+            chip.dot:SetStyle({ backgroundColor = ACCENT, borderColor = ACCENT })
+            SetText(chip.dotLabel, "▶")
         else
             SetText(chip.label, chip.text)
-            chip.root:SetStyle({ backgroundColor = CHIP_TODO_BG, borderColor = PANEL_BORDER })
             chip.label:SetStyle({ fontColor = TEXT_HINT })
+            chip.root:SetStyle({ backgroundColor = CHIP_BG, borderColor = CHIP_GRAY_BORDER })
+            chip.dot:SetStyle({ backgroundColor = CHIP_GRAY_DOT, borderColor = CHIP_GRAY_DOT_BORDER })
+            SetText(chip.dotLabel, "")
         end
     end
 end
@@ -679,10 +696,10 @@ function LoadingScreen.Show(onDone)
     onDone_ = onDone
     elapsed_ = 0.0
     buildFrames_ = 0
-    dotsTimer_ = 0.0
-    dots_ = 0
     downloaded_ = false
     downloadRatio_ = 0.0
+    downloadCompleted_ = 0
+    downloadTotal_ = 0
     preloadRatio_ = 0.0
     shownRatio_ = 0.0
     nextLoadIndex_ = 1
@@ -720,11 +737,6 @@ function LoadingScreen.Update(dt)
         return
     end
     elapsed_ = elapsed_ + dt
-    dotsTimer_ = dotsTimer_ + dt
-    if dotsTimer_ >= 0.35 then
-        dotsTimer_ = dotsTimer_ - 0.35
-        dots_ = (dots_ + 1) % 4
-    end
 
     if phase_ == "download" then
         if downloaded_ or elapsed_ >= DOWNLOAD_TIMEOUT then
@@ -768,16 +780,15 @@ function LoadingScreen.Update(dt)
     local pct = math.floor(shownRatio_ * 100 + 0.5)
     SetText(percentLabel_, string.format("%d%%", pct))
 
-    local dots = string.rep("·", dots_)
     if phase_ == "download" then
-        SetText(phaseLabel_, "正在下载图片与音效" .. dots)
-        SetText(detailLabel_, string.format("图片 / 模型贴图 / 音效 · 共 %d 项", totalResources_))
+        local total = (downloadTotal_ > 0) and downloadTotal_ or totalResources_
+        SetText(phaseLabel_, string.format("正在下载图片与音效… %d/%d",
+            math.min(downloadCompleted_, total), total))
     elseif phase_ == "preload" then
-        SetText(phaseLabel_, "正在加载贴图与音效" .. dots)
-        SetText(detailLabel_, string.format("已载入 %d / %d 项资源", nextLoadIndex_ - 1, totalResources_))
+        SetText(phaseLabel_, string.format("正在加载贴图与音效… %d/%d",
+            math.min(nextLoadIndex_ - 1, totalResources_), totalResources_))
     else
-        SetText(phaseLabel_, "正在搭建场景" .. dots)
-        SetText(detailLabel_, "马上就好…")
+        SetText(phaseLabel_, "正在搭建场景…")
     end
 
     if phase_ == "build" and buildFrames_ >= BUILD_WAIT_FRAMES and elapsed_ >= MIN_SHOW_TIME then
@@ -800,7 +811,6 @@ function LoadingScreen.Hide()
     bar_ = nil
     phaseLabel_ = nil
     percentLabel_ = nil
-    detailLabel_ = nil
     chips_ = {}
     lastChipPhase_ = ""
 end
