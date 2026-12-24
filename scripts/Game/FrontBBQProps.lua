@@ -315,78 +315,74 @@ local function SolidMat(name, color, rough, metallic, emissive, transparent)
     return m
 end
 
--- ===== 烤串几何（局部：签子沿 Z 轴，签柄在 -Z，肉在中间）=====
-local SKEWER_TEX = {
-    lamb = "image/front_bbq/bbq_meat_lamb.png",
-    wing = "image/front_bbq/bbq_meat_wing.png",
-    bun = "image/front_bbq/bbq_bun.png",
+-- ===== 烤串贴图（局部：签子沿 Z 轴，签柄在 -Z，签尖在 +Z）=====
+-- 生串 / 熟串两张写实照片贴图，由 BBQSkewer.shader 按 cook 参数混合，平面镂空显示
+local SKEWER_RAW_TEX = {
+    lamb = "image/front_bbq/edited_bbq_skewer_lamb_raw_20261224104959.png",
+    wing = "image/front_bbq/edited_bbq_skewer_wing_raw_20261224105024.png",
+    bun = "image/front_bbq/edited_bbq_skewer_bun_raw_20261224105048.png",
+}
+local SKEWER_COOKED_TEX = {
+    lamb = "image/front_bbq/bbq_skewer_lamb_cooked_20261224104911.png",
+    wing = "image/front_bbq/bbq_skewer_wing_cooked_20261224104911.png",
+    bun = "image/front_bbq/bbq_skewer_bun_cooked_20261224104912.png",
 }
 local KINDS = { "lamb", "wing", "bun" }
+local SKEWER_PLANE_W = 0.326
+local SKEWER_PLANE_H = 0.58
 
----@param pb PropBuilder
----@param kind string
----@param matStick string
----@param matMeat string
----@param color? Color
-local function AddSkewerParts(pb, kind, matStick, matMeat, color)
-    local c = color or Color.WHITE
-    -- 竹签 + 签尖 + 签柄小环
-    pb:Add(matStick, CylinderGeometry(0.0042, 0.0042, 0.50, 8)
-        :ApplyQuaternion(QX(90)):Translate(0, 0, -0.035), { color = c, castShadows = true })
-    pb:Add(matStick, ConeGeometry(0.0065, 0.04, 8)
-        :ApplyQuaternion(QX(90)):Translate(0, 0, 0.235), { color = c, castShadows = false })
-    pb:Add(matStick, TorusGeometry(0.012, 0.0035, 6, 12)
-        :Translate(0, 0, -0.292), { color = c, castShadows = false })
-    if kind == "lamb" then
-        local zs = { -0.108, -0.036, 0.036, 0.108 }
-        for i, z in ipairs(zs) do
-            local sx = (i % 2 == 0) and 0.003 or -0.002
-            pb:Add(matMeat, SphereGeometry(1, 12, 8)
-                :Scale(0.031, 0.021, 0.033):Translate(sx, 0, z),
-                { color = c, castShadows = true })
-        end
-        -- 两小块肥肉，烤起来更油亮
-        pb:Add(matMeat, SphereGeometry(1, 10, 6):Scale(0.018, 0.014, 0.020):Translate(-0.004, 0.004, -0.072),
-            { color = c, castShadows = false })
-    elseif kind == "wing" then
-        pb:Add(matMeat, SphereGeometry(1, 14, 10):Scale(0.036, 0.023, 0.058):Translate(-0.004, 0, -0.056),
-            { color = c, castShadows = true })
-        pb:Add(matMeat, SphereGeometry(1, 14, 10):Scale(0.032, 0.022, 0.052):Translate(0.004, 0.002, 0.072),
-            { color = c, castShadows = true })
-        pb:Add(matMeat, SphereGeometry(1, 10, 8):Scale(0.020, 0.016, 0.038):Translate(0.010, 0.002, 0.150),
-            { color = c, castShadows = false })
-    else
-        local zs = { -0.076, 0.0, 0.076 }
-        for i, z in ipairs(zs) do
-            pb:Add(matMeat, ChamferBoxGeometry(0.062, 0.022, 0.054, 0.008):Translate(0, 0, z),
-                { color = c, castShadows = true })
-        end
+--- 烤串贴图材质：生/熟两张贴图 + 镂空，支持烤制进度与烤焦染色
+---@param rawPath string
+---@param cookedPath string
+---@param rough number
+---@param emissive? Color
+---@param cook? number 0 生 ~ 1 熟
+---@return Material
+local function SkewerMat(rawPath, cookedPath, rough, emissive, cook)
+    local m = Material:new()
+    if not m:SetSurfaceShader("Shaders/BLGL/BBQSkewer.shader") then
+        -- 兜底：shader 加载失败时退回普通贴图材质
+        return TexturedMat(cookedPath, rough, emissive)
     end
+    local rawTex = cache:GetResource("Texture2D", rawPath)
+    local cookedTex = cache:GetResource("Texture2D", cookedPath)
+    m:SetSurfaceTexture("raw_map", rawTex or cookedTex)
+    m:SetSurfaceTexture("cooked_map", cookedTex or rawTex)
+    m:SetShaderParameter("cook", Variant(cook or 0.0))
+    m:SetShaderParameter("tint", Variant(Color(1, 1, 1, 1)))
+    local e = emissive or Color(0, 0, 0, 1)
+    m:SetShaderParameter("emission", Variant(Vector3(e.r, e.g, e.b)))
+    m:SetShaderParameter("roughness_value", Variant(rough or 0.55))
+    m:SetShaderParameter("alpha_threshold", Variant(0.35))
+    return m
 end
 
--- ===== 每类烤串的共享模型（供炉位 / 托盘 / 手中重复使用）=====
----@type table<string, PropBuilderProp>
-local skewerProps_ = {}
+-- ===== 每类烤串的共享平面模型（供炉位 / 托盘 / 生串盒重复使用）=====
+---@type table<string, Model>
+local skewerModels_ = {}
 
 ---@param root Node
 local function BuildSkewerProps(root)
+    local _ = root
     for _, kind in ipairs(KINDS) do
-        local pb = PropBuilder.new()
-        AddSkewerParts(pb, kind, "stick", "meat")
-        skewerProps_[kind] = pb:Build()
+        -- PlaneGeometry 默认朝 -Z：绕 X 转 +90° 平躺朝上，图片顶端（签尖）朝 +Z
+        skewerModels_[kind] = PlaneGeometry(SKEWER_PLANE_W, SKEWER_PLANE_H)
+            :ApplyQuaternion(QX(90)):ToModel()
     end
 end
 
---- 给节点挂一根指定种类的烤串（stick + 传入的肉材质）
+--- 给节点挂一根指定种类的烤串（贴图材质）
 ---@param node Node
 ---@param kind string
----@param stickMat Material
----@param meatMat Material
+---@param mat Material
 ---@return Node
-local function AttachSkewer(node, kind, stickMat, meatMat)
-    local prop = skewerProps_[kind]
-    if prop ~= nil then
-        PropBuilder.Attach(node, prop, { stick = stickMat, meat = meatMat })
+local function AttachSkewer(node, kind, mat)
+    local mdl = skewerModels_[kind]
+    if mdl ~= nil then
+        local sm = node:CreateComponent("StaticModel")
+        sm:SetModel(mdl)
+        sm:SetMaterial(mat)
+        sm.castShadows = true
     end
     return node
 end
@@ -472,13 +468,10 @@ function FrontBBQProps.Build(scene, root)
     mats["printerLed"] = SolidMat("printerLed", Color(0.3, 0.95, 0.6, 1.0), 0.4, 0.0, Color(0.5, 2.2, 1.0, 1.0))
     mats["paper"] = SolidMat("paper", Color(0.92, 0.86, 0.72, 1.0), 0.86, 0.0)
 
-    -- 生串 / 熟串的贴图材质
-    mats["rawLamb"] = TexturedMat(SKEWER_TEX.lamb, 0.62, Color(0.06, 0.02, 0.01, 1.0))
-    mats["rawWing"] = TexturedMat(SKEWER_TEX.wing, 0.58, Color(0.06, 0.03, 0.01, 1.0))
-    mats["rawBun"] = TexturedMat(SKEWER_TEX.bun, 0.78, Color(0.05, 0.04, 0.02, 1.0))
-    mats["rawLamb"]:SetShaderParameter("MatDiffColor", Variant(Color(0.92, 0.80, 0.76, 1.0)))
-    mats["rawWing"]:SetShaderParameter("MatDiffColor", Variant(Color(0.90, 0.78, 0.70, 1.0)))
-    mats["rawBun"]:SetShaderParameter("MatDiffColor", Variant(Color(0.88, 0.82, 0.72, 1.0)))
+    -- 生串贴图材质（生串盒用，cook=0 显示生串贴图）
+    mats["rawLamb"] = SkewerMat(SKEWER_RAW_TEX.lamb, SKEWER_COOKED_TEX.lamb, 0.62, Color(0.05, 0.02, 0.01, 1.0), 0.0)
+    mats["rawWing"] = SkewerMat(SKEWER_RAW_TEX.wing, SKEWER_COOKED_TEX.wing, 0.58, Color(0.05, 0.02, 0.01, 1.0), 0.0)
+    mats["rawBun"] = SkewerMat(SKEWER_RAW_TEX.bun, SKEWER_COOKED_TEX.bun, 0.78, Color(0.04, 0.03, 0.02, 1.0), 0.0)
 
     -- 标牌 / 标签 / 托盘纸（带贴图 + 轻微自发光保证在暗处能看清）
     -- PlaneGeometry 的 UV V 方向与图片相反：
@@ -546,7 +539,9 @@ function FrontBBQProps.Build(scene, root)
             local oz = ((k % 2 == 0) and 0.05 or -0.05)
             sb:Push(Vector3(x + ox, TIER_TOP + 0.255, z + oz),
                 QY((k - 2) * 16) * QX(-66 + (k - 2) * 5) * QZ((k - 2) * 8))
-            AddSkewerParts(sb, kind, "stick", ({ lamb = "rawLamb", wing = "rawWing", bun = "rawBun" })[kind])
+            sb:Add(({ lamb = "rawLamb", wing = "rawWing", bun = "rawBun" })[kind],
+                PlaneGeometry(SKEWER_PLANE_W, SKEWER_PLANE_H):ApplyQuaternion(QX(90)),
+                { color = Color.WHITE, castShadows = true })
             sb:Pop()
         end
     end
@@ -653,14 +648,13 @@ function FrontBBQProps.Build(scene, root)
     end
 
     -- ===== 动态：8 个炉位 × 3 种串，每个炉位可放一摞同种串（最多 4 支）=====
-    local stickMat = mats["stick"]
     for si = 1, #FrontBBQProps.SLOT_X do
         st.slotNodes[si] = {}
         st.slotSkewers[si] = {}
         st.slotMeatMats[si] = {}
         for _, kind in ipairs(KINDS) do
-            local mat = TexturedMat(SKEWER_TEX[kind], 0.52, Color(0.06, 0.022, 0.008, 1.0))
-            mat:SetShaderParameter("MatDiffColor", Variant(Color(0.88, 0.78, 0.72, 1.0)))
+            local mat = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], 0.62,
+                Color(0.05, 0.02, 0.01, 1.0), 0.0)
             st.slotMeatMats[si][kind] = mat
             local container = root:CreateChild(string.format("Slot%d_%s", si, kind))
             container.position = Vector3(FrontBBQProps.SLOT_X[si], GRILL_Y, TIER_Z)
@@ -668,7 +662,7 @@ function FrontBBQProps.Build(scene, root)
             for j = 1, SLOT_BATCH_VISUAL do
                 local sn = container:CreateChild(string.format("Skewer%d", j))
                 sn.position = Vector3((j - (SLOT_BATCH_VISUAL + 1) * 0.5) * SLOT_BATCH_SPACING, 0, 0)
-                AttachSkewer(sn, kind, stickMat, mat)
+                AttachSkewer(sn, kind, mat)
                 sn:SetDeepEnabled(false)
                 skewers[j] = sn
             end
@@ -707,9 +701,9 @@ function FrontBBQProps.Build(scene, root)
                 local sn = node:CreateChild(string.format("TraySkewer%d_%s", pos, kind))
                 local xoff = (pos - (TRAY_SKEWER_SLOTS + 1) * 0.5) * TRAY_SKEWER_SPACING
                 sn.position = Vector3(xoff, 0.052 + (pos % 2) * 0.004, -0.02 + ((pos % 3) - 1) * 0.012)
-                local cmat = TexturedMat(SKEWER_TEX[kind], 0.46, Color(0.10, 0.04, 0.015, 1.0))
-                cmat:SetShaderParameter("MatDiffColor", Variant(Color(0.96, 0.88, 0.76, 1.0)))
-                AttachSkewer(sn, kind, stickMat, cmat)
+                local cmat = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], 0.46,
+                    Color(0.10, 0.04, 0.015, 1.0), 1.0)
+                AttachSkewer(sn, kind, cmat)
                 sn:SetDeepEnabled(false)
                 skewers[pos][kind] = sn
             end
@@ -869,14 +863,18 @@ end
 ---@param tint Color
 ---@param roughness number
 ---@param emissive Color
-function FrontBBQProps.SetSlotTint(slotIndex, kind, tint, roughness, emissive)
+---@param cook? number 0 生 ~ 1 熟
+function FrontBBQProps.SetSlotTint(slotIndex, kind, tint, roughness, emissive, cook)
     local st = S()
     if st == nil then return end
     local mat = st.slotMeatMats[slotIndex] and st.slotMeatMats[slotIndex][kind]
     if mat == nil then return end
-    mat:SetShaderParameter("MatDiffColor", Variant(tint))
-    mat:SetShaderParameter("Roughness", Variant(roughness))
-    mat:SetShaderParameter("MatEmissiveColor", Variant(emissive))
+    mat:SetShaderParameter("tint", Variant(Color(tint.r, tint.g, tint.b, 1.0)))
+    mat:SetShaderParameter("roughness_value", Variant(roughness))
+    mat:SetShaderParameter("emission", Variant(Vector3(emissive.r, emissive.g, emissive.b)))
+    if cook ~= nil then
+        mat:SetShaderParameter("cook", Variant(cook))
+    end
 end
 
 ---@param lane integer

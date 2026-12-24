@@ -946,7 +946,7 @@ local function PlaceOnSlot(slotIndex, item)
     slot.animT = 0.0
     slot.burnT = 0.0
     FrontBBQProps.ShowSlotSkewer(slotIndex, item.kind, slot.count)
-    FrontBBQProps.SetSlotTint(slotIndex, item.kind, Color(0.88, 0.78, 0.72, 1.0), 0.62, Color(0.06, 0.022, 0.008, 1.0))
+    FrontBBQProps.SetSlotTint(slotIndex, item.kind, Color(1.0, 1.0, 1.0, 1.0), 0.62, Color(0.05, 0.02, 0.01, 1.0), 0.0)
 end
 
 --- 把手里所有生串一次性上炉：从目标炉位向两侧找最近空位
@@ -1097,7 +1097,7 @@ local function DoBurn(slotIndex)
     slot.state = "burnt"
     slot.burnT = BURN_TIME
     slot.anim = nil
-    FrontBBQProps.SetSlotTint(slotIndex, slot.kind, Color(0.20, 0.17, 0.15, 1.0), 0.95, Color(0.0, 0.0, 0.0, 1.0))
+    FrontBBQProps.SetSlotTint(slotIndex, slot.kind, Color(0.22, 0.18, 0.15, 1.0), 0.95, Color(0.0, 0.0, 0.0, 1.0), 1.0)
 end
 
 -- ===== 生串盒 / 餐盘 / 取餐口 =====
@@ -1246,23 +1246,16 @@ local function UpdateSlots(dt)
                 end
             end
             local total = (slot.stage == 1) and (slot.t / kd.t1 * 0.5) or (0.5 + slot.t / kd.t2 * 0.5)
-            local tintR, tintG, tintB = 1.0, 0.94, 0.86
-            local rough = 0.50
-            if total <= 0.5 then
-                local u = Clamp(total / 0.5, 0.0, 1.0)
-                tintR = Lerp(0.88, 0.96, u); tintG = Lerp(0.78, 0.87, u); tintB = Lerp(0.72, 0.76, u)
-                rough = Lerp(0.66, 0.48, u)
-            elseif total <= 1.0 then
-                local u = Clamp((total - 0.5) / 0.5, 0.0, 1.0)
-                tintR = Lerp(0.96, 0.84, u); tintG = Lerp(0.87, 0.68, u); tintB = Lerp(0.76, 0.52, u)
-                rough = Lerp(0.48, 0.58, u)
-            else
-                local u = Clamp((total - 1.0) / 0.3, 0.0, 1.0)
-                tintR = Lerp(0.86, 0.28, u); tintG = Lerp(0.72, 0.22, u); tintB = Lerp(0.56, 0.18, u)
-                rough = Lerp(0.58, 0.92, u)
-            end
-            local ek = 0.07 + 0.06 * Clamp(total, 0.0, 1.0)
-            FrontBBQProps.SetSlotTint(i, slot.kind, Color(tintR, tintG, tintB, 1.0), rough, Color(ek, ek * 0.38, ek * 0.12, 1.0))
+            -- 生串贴图 → 熟串贴图按烤制进度混合；超出烤制时间后逐渐烤焦变暗
+            local cook = Clamp(total, 0.0, 1.0)
+            local burn = Clamp((total - 1.0) / 0.3, 0.0, 1.0)
+            local tintR = 1.0 - 0.58 * burn
+            local tintG = 1.0 - 0.64 * burn
+            local tintB = 1.0 - 0.72 * burn
+            local rough = Lerp(0.62, 0.42, cook) + 0.48 * burn
+            local ek = 0.05 * (1.0 - burn) * cook
+            FrontBBQProps.SetSlotTint(i, slot.kind, Color(tintR, tintG, tintB, 1.0), rough,
+                Color(ek, ek * 0.4, ek * 0.15, 1.0), cook)
             if slot.t >= dur + GRACE then
                 DoBurn(i)
             end
