@@ -10,9 +10,7 @@
       "**"
     ],
     "loading": [
-      "image/loading/bg.jpg",
-      "image/loading/mascot.png",
-      "image/loading/skewer.png"
+      "image/loading/frame_b.jpg"
     ]
   }
 }

@@ -1,31 +1,18 @@
 -- 加载页：进入游戏前先下载并预加载全部图片 / 模型贴图 / 音效，完成后再搭建 3D 场景。
 -- 流程：下载 DWP 媒体资源 → 逐帧预载进 ResourceCache → 搭建场景（HouseScene.Start）。
--- 视觉（方案 B）：雨夜酒吧插画背景 + 左侧烤串吉祥物 + 中央奶白贴纸卡片 + 粗描边进度条。
+-- 视觉：严格按 1280×720 方案 B 原型图（image/loading/frame_b.jpg）同坐标系绘制动态层，
+-- 包含三枚阶段标签、深蓝底槽横向渐变进度条与前端斜星芒、立体双描边百分比、单行状态文字与飘升火星。
 local UI = require("urhox-libs/UI")
 local Widget = require("urhox-libs/UI/Core/Widget")
-local AnimeUI = require("Game.AnimeUI")
-local C = AnimeUI.C
+local ImageCache = require("urhox-libs/UI/Core/ImageCache")
 
 local LoadingScreen = {}
 
--- 动漫画风配色（与 FrontBBQHUD 一致）
-local PANEL_BG = { C.paper[1], C.paper[2], C.paper[3], 255 }
-local PANEL_BORDER = { C.ink[1], C.ink[2], C.ink[3], 255 }
-local TEXT_MAIN = { 46, 34, 78, 255 }
-local TEXT_HINT = { 120, 102, 150, 255 }
-local ACCENT = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 }
-local GREEN = { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 }
-local CHIP_GRAY_BORDER = { 176, 166, 196, 255 }
-local CHIP_GRAY_DOT = { 214, 206, 228, 255 }
-local CHIP_GRAY_DOT_BORDER = { 172, 162, 194, 255 }
-local CHIP_DONE_TEXT = { 28, 120, 68, 255 }
-local CHIP_BG = { 255, 252, 244, 255 }
-local CORAL_DEEP = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 }
+local DESIGN_W = 1280.0
+local DESIGN_H = 720.0
 
 -- 加载页美术资源（在 resources.json 的 loading 预下载组中，启动即可用）
-local BG_IMAGE = "image/loading/bg.jpg"
-local MASCOT_IMAGE = "image/loading/mascot.png"
-local SKEWER_IMAGE = "image/loading/skewer.png"
+local FRAME_IMAGE = "image/loading/frame_b.jpg"
 
 -- 进度权重与节奏
 local DOWNLOAD_WEIGHT = 0.50
@@ -37,231 +24,452 @@ local BUILD_WAIT_FRAMES = 3
 local MIN_SHOW_TIME = 0.6
 
 -- =====================================================================
--- 前景特效层：暗角 + 飘升火星（叠在插画背景上）
+-- 绘制辅助（严格对齐 1280×720 原型坐标）
 -- =====================================================================
-local LoadingFx = Widget:Extend("LoadingFx")
----@class LoadingFxProps : WidgetProps
----@class LoadingFx : Widget
+---@param nvg NVGContextWrapper
+---@param x number
+---@param y number
+---@param text string
+---@param radius number
+---@param steps integer
+---@param color NVGcolor
+local function StrokeRingText(nvg, x, y, text, radius, steps, color)
+    nvgFillColor(nvg, color)
+    for i = 0, steps - 1 do
+        local a = (i / steps) * math.pi * 2.0
+        nvgText(nvg, x + math.cos(a) * radius, y + math.sin(a) * radius, text, nil)
+    end
+end
+
+---@param nvg NVGContextWrapper
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param state string "done" | "active" | "todo"
+---@param label string
+---@param t number
+local function DrawPhaseChip(nvg, x, y, w, h, state, label, t)
+    local r = h * 0.5
+    local cy = y + r
+
+    -- 轻微底影
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y + 2.5, w, h, r)
+    nvgFillColor(nvg, nvgRGBA(35, 24, 68, 36))
+    nvgFill(nvg)
+
+    -- 胶囊底色与描边
+    local bgTop, bgBot, borderCol
+    if state == "done" then
+        bgTop = nvgRGBA(246, 253, 238, 255)
+        bgBot = nvgRGBA(228, 246, 212, 255)
+        borderCol = nvgRGBA(92, 166, 62, 255)
+    elseif state == "active" then
+        bgTop = nvgRGBA(255, 253, 238, 255)
+        bgBot = nvgRGBA(254, 236, 196, 255)
+        borderCol = nvgRGBA(232, 142, 32, 255)
+    else
+        bgTop = nvgRGBA(250, 249, 248, 255)
+        bgBot = nvgRGBA(236, 233, 232, 255)
+        borderCol = nvgRGBA(180, 173, 178, 255)
+    end
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, r)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h, bgTop, bgBot))
+    nvgFill(nvg)
+    nvgStrokeColor(nvg, borderCol)
+    nvgStrokeWidth(nvg, 2.8)
+    nvgStroke(nvg)
+
+    -- 左侧状态圆标
+    local cx = x + 26
+    local cr = 17.0
+    if state == "done" then
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, cr)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - cr, cx, cy + cr,
+            nvgRGBA(106, 224, 48, 255), nvgRGBA(38, 166, 28, 255)))
+        nvgFill(nvg)
+        nvgStrokeColor(nvg, nvgRGBA(36, 126, 26, 255))
+        nvgStrokeWidth(nvg, 2.0)
+        nvgStroke(nvg)
+        -- 顶部高光
+        nvgBeginPath(nvg)
+        nvgEllipse(nvg, cx, cy - cr * 0.42, cr * 0.55, cr * 0.26)
+        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 115))
+        nvgFill(nvg)
+        -- 粗白勾选矢量路径
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, cx - 7.5, cy + 0.5)
+        nvgLineTo(nvg, cx - 2.0, cy + 6.5)
+        nvgLineTo(nvg, cx + 8.5, cy - 6.0)
+        nvgLineCap(nvg, NVG_ROUND)
+        nvgLineJoin(nvg, NVG_ROUND)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 255))
+        nvgStrokeWidth(nvg, 4.0)
+        nvgStroke(nvg)
+    elseif state == "active" then
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, cr)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - cr, cx, cy + cr,
+            nvgRGBA(255, 214, 62, 255), nvgRGBA(244, 134, 24, 255)))
+        nvgFill(nvg)
+        nvgStrokeColor(nvg, nvgRGBA(186, 92, 16, 255))
+        nvgStrokeWidth(nvg, 2.0)
+        nvgStroke(nvg)
+        -- 顶部高光
+        nvgBeginPath(nvg)
+        nvgEllipse(nvg, cx, cy - cr * 0.42, cr * 0.55, cr * 0.26)
+        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 115))
+        nvgFill(nvg)
+        -- 旋转白色进度弧
+        local a0 = t * 4.5
+        nvgBeginPath(nvg)
+        nvgArc(nvg, cx, cy, 8.0, a0, a0 + math.pi * 1.35, NVG_CW)
+        nvgLineCap(nvg, NVG_ROUND)
+        nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 245))
+        nvgStrokeWidth(nvg, 3.4)
+        nvgStroke(nvg)
+    else
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, cx, cy, cr)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, cx, cy - cr, cx, cy + cr,
+            nvgRGBA(220, 217, 216, 255), nvgRGBA(202, 198, 197, 255)))
+        nvgFill(nvg)
+        nvgStrokeColor(nvg, nvgRGBA(170, 163, 168, 255))
+        nvgStrokeWidth(nvg, 2.0)
+        nvgStroke(nvg)
+    end
+
+    -- 粗体深靛标签文字（以 0.65px 细描边模拟粗黑字体）
+    local tx = x + 52 + (w - 64) * 0.5
+    nvgFontFace(nvg, "sans")
+    nvgFontSize(nvg, 27)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    local textCol = nvgRGBA(35, 26, 68, 255)
+    StrokeRingText(nvg, tx, cy + 0.5, label, 0.7, 6, textCol)
+    nvgFillColor(nvg, textCol)
+    nvgText(nvg, tx, cy + 0.5, label, nil)
+end
+
+---@param nvg NVGContextWrapper
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param progress number
+---@param t number
+local function DrawProgressBar(nvg, x, y, w, h, progress, t)
+    local r = h * 0.5
+    local p = math.max(0.0, math.min(1.0, progress))
+
+    -- 底部柔和硬投影
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y + 4, w, h, r)
+    nvgFillColor(nvg, nvgRGBA(26, 18, 58, 55))
+    nvgFill(nvg)
+
+    -- 外框深靛底
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, r)
+    nvgFillColor(nvg, nvgRGBA(26, 22, 68, 255))
+    nvgFill(nvg)
+
+    -- 内层深蓝靛底槽（严格对照原型图）
+    local pad = 5.5
+    local ix, iy, iw, ih = x + pad, y + pad, w - pad * 2, h - pad * 2
+    local ir = ih * 0.5
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, ix, iy, iw, ih, ir)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, ix, iy, ix, iy + ih,
+        nvgRGBA(46, 48, 112, 255), nvgRGBA(62, 62, 130, 255)))
+    nvgFill(nvg)
+    -- 内槽顶部微暗边
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, ix + 1, iy + 1, iw - 2, ih - 2, ir - 1)
+    nvgStrokeColor(nvg, nvgRGBA(20, 18, 56, 140))
+    nvgStrokeWidth(nvg, 2.5)
+    nvgStroke(nvg)
+
+    -- 填充条（横向金黄 → 暖橙 → 橘红渐变 + 顶部圆润亮白高光 + 前端斜星芒）
+    if p > 0.005 then
+        local fw = math.min(iw, math.max(ih, iw * p))
+        nvgSave(nvg)
+        -- 用圆角路径画横向渐变填充（随当前填充长度从金黄过渡到热辣橘红）
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, ix, iy, fw, ih, ir)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, ix, iy, ix + math.max(fw, 140), iy,
+            nvgRGBA(255, 220, 62, 255), nvgRGBA(254, 74, 34, 255)))
+        nvgFill(nvg)
+
+        -- 中段叠加一层柔暖橙过渡，更饱满
+        nvgBeginPath(nvg)
+        nvgRoundedRect(nvg, ix, iy, fw, ih, ir)
+        nvgFillPaint(nvg, nvgLinearGradient(nvg, ix, iy, ix, iy + ih,
+            nvgRGBA(255, 245, 160, 75), nvgRGBA(210, 48, 20, 55)))
+        nvgFill(nvg)
+
+        -- 顶部亮白反光高光带
+        local hw = math.max(0, fw - 16)
+        if hw > 4 then
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, ix + 8, iy + 4, hw, ih * 0.28, ih * 0.14)
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, ix, iy + 4, ix, iy + 4 + ih * 0.28,
+                nvgRGBA(255, 255, 255, 155), nvgRGBA(255, 255, 255, 20)))
+            nvgFill(nvg)
+        end
+
+        -- 流动高光
+        if p < 0.995 and fw > 48 then
+            local sweep = (t * 0.42) % 1.0
+            local sx = ix + 10 + sweep * (fw - 36)
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, sx, iy + 3, 18, ih - 6, 9)
+            nvgFillColor(nvg, nvgRGBA(255, 255, 240, 65))
+            nvgFill(nvg)
+        end
+        nvgRestore(nvg)
+
+        -- 前端斜向金色星芒闪光（还原原型图那道斜切闪光）
+        local fx = ix + fw - ir * 0.45
+        local fy = iy + ir
+        local pulse = 0.85 + 0.15 * math.sin(t * 7.0)
+        -- 径向暖光晕
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, fx, fy, 36 * pulse)
+        nvgFillPaint(nvg, nvgRadialGradient(nvg, fx, fy, 0, 36 * pulse,
+            nvgRGBA(255, 232, 130, 175), nvgRGBA(255, 180, 60, 0)))
+        nvgFill(nvg)
+        -- 倾斜 15° 的细长菱形光束（竖长 + 横短）
+        nvgSave(nvg)
+        nvgTranslate(nvg, fx, fy)
+        nvgRotate(nvg, math.rad(16))
+        -- 竖向斜光束（上下略微探出进度条边框，和原型图一致）
+        local lenV = 42 * pulse
+        local widV = 4.6
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, 0, -lenV)
+        nvgLineTo(nvg, widV, 0)
+        nvgLineTo(nvg, 0, lenV)
+        nvgLineTo(nvg, -widV, 0)
+        nvgClosePath(nvg)
+        nvgFillColor(nvg, nvgRGBA(255, 248, 200, 235))
+        nvgFill(nvg)
+        -- 横向短光束
+        local lenH = 18 * pulse
+        local widH = 3.8
+        nvgBeginPath(nvg)
+        nvgMoveTo(nvg, -lenH, 0)
+        nvgLineTo(nvg, 0, widH)
+        nvgLineTo(nvg, lenH, 0)
+        nvgLineTo(nvg, 0, -widH)
+        nvgClosePath(nvg)
+        nvgFillColor(nvg, nvgRGBA(255, 250, 220, 225))
+        nvgFill(nvg)
+        -- 中心纯白亮核
+        nvgBeginPath(nvg)
+        nvgCircle(nvg, 0, 0, 5.2 * pulse)
+        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 250))
+        nvgFill(nvg)
+        nvgRestore(nvg)
+    end
+
+    -- 外框粗深靛描边
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x, y, w, h, r)
+    nvgStrokeColor(nvg, nvgRGBA(24, 18, 62, 255))
+    nvgStrokeWidth(nvg, 4.5)
+    nvgStroke(nvg)
+end
+
+---@param nvg NVGContextWrapper
+---@param rightX number
+---@param cy number
+---@param pctText string
+local function DrawPercentBadge(nvg, rightX, cy, pctText)
+    nvgFontFace(nvg, "sans")
+    nvgFontSize(nvg, 66)
+    nvgTextLetterSpacing(nvg, 2.5)
+    nvgTextAlign(nvg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
+
+    -- 1) 底部漫画硬投影
+    StrokeRingText(nvg, rightX + 2.0, cy + 5.0, pctText, 8.6, 16, nvgRGBA(28, 16, 56, 115))
+    -- 2) 最外层厚深靛轮廓
+    StrokeRingText(nvg, rightX, cy, pctText, 8.4, 20, nvgRGBA(34, 20, 62, 255))
+    -- 3) 粗白贴纸内轮廓（直接衬托红字，还原原型图无黑内圈的胖润立体字）
+    StrokeRingText(nvg, rightX, cy, pctText, 4.6, 16, nvgRGBA(255, 255, 255, 255))
+    -- 4) 加粗珊瑚红填充（用同色小半径描边撑胖笔画）
+    local redFill = nvgRGBA(253, 68, 66, 255)
+    StrokeRingText(nvg, rightX, cy, pctText, 1.8, 14, redFill)
+    nvgFillColor(nvg, redFill)
+    nvgText(nvg, rightX, cy, pctText, nil)
+    -- 5) 顶部微妙亮红高光感
+    nvgFillColor(nvg, nvgRGBA(255, 134, 116, 105))
+    nvgText(nvg, rightX, cy - 1.5, pctText, nil)
+    nvgTextLetterSpacing(nvg, 0)
+end
+
+-- =====================================================================
+-- 全屏自绘控件：同坐标系绘制原型底图 + 动态加载区 + 柔和火星
+-- =====================================================================
+local LoadingCanvas = Widget:Extend("LoadingCanvas")
+---@class LoadingCanvasProps : WidgetProps
+---@class LoadingCanvas : Widget
+---@field progress_ number
+---@field phase_ string
+---@field statusText_ string
 ---@field time_ number
----@field SetTime fun(self: LoadingFx, time: number)
-function LoadingFx:Init(props)
+---@field SetState fun(self: LoadingCanvas, progress: number, phase: string, statusText: string, time: number)
+function LoadingCanvas:Init(props)
     props = props or {}
     props.width = props.width or "100%"
     props.height = props.height or "100%"
     Widget.Init(self, props)
-    self.time_ = 0.0
-end
-
----@param time number
-function LoadingFx:SetTime(time)
-    self.time_ = time
-end
-
----@param nvg NVGContextWrapper
-function LoadingFx:Render(nvg)
-    local l = self:GetAbsoluteLayout()
-    if l.w <= 0 or l.h <= 0 then
-        return
-    end
-    local x, y, w, h = l.x, l.y, l.w, l.h
-    local t = self.time_
-
-    -- 四周轻微暗角，让中央卡片更聚焦
-    local vig = nvgRadialGradient(nvg, x + w * 0.55, y + h * 0.5, math.min(w, h) * 0.34, math.max(w, h) * 0.78,
-        nvgRGBA(0, 0, 0, 0), nvgRGBA(10, 8, 24, 110))
-    nvgBeginPath(nvg)
-    nvgRect(nvg, x, y, w, h)
-    nvgFillPaint(nvg, vig)
-    nvgFill(nvg)
-
-    -- 飘升火星
-    for i = 1, 22 do
-        local speed = 0.05 + (i % 5) * 0.014
-        local phase = (t * speed + i * 0.137) % 1.0
-        local ex = x + (((i * 53.7) % 100) / 100) * w + math.sin(t * 0.9 + i * 1.3) * 12
-        local ey = y + h * (1.02 - phase * 0.9)
-        local fade = (1.0 - phase) * (0.55 + 0.45 * math.sin(t * 5.0 + i * 2.1))
-        local a = math.floor(190 * math.max(0.0, fade))
-        local er = 1.4 + (i % 4) * 0.7
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, ex, ey, er * 4.0)
-        nvgFillColor(nvg, nvgRGBA(255, 160, 70, math.floor(a * 0.28)))
-        nvgFill(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, ex, ey, er)
-        nvgFillColor(nvg, nvgRGBA(255, 206, 120, a))
-        nvgFill(nvg)
-    end
-end
-
--- =====================================================================
--- 进度条：深靛粗外框 + 奶油内轨 + 明黄→珊瑚渐变填充 + 流光 + 火花
--- =====================================================================
-local LoadingBar = Widget:Extend("LoadingBar")
----@class LoadingBarProps : WidgetProps
----@class LoadingBar : Widget
----@field progress_ number
----@field done_ boolean
----@field time_ number
----@field SetValues fun(self: LoadingBar, progress: number, done: boolean, time: number)
-function LoadingBar:Init(props)
-    props = props or {}
-    props.width = props.width or 100
-    props.height = props.height or 38
-    Widget.Init(self, props)
     self.progress_ = 0.0
-    self.done_ = false
+    self.phase_ = "download"
+    self.statusText_ = "正在准备资源…"
     self.time_ = 0.0
 end
 
 ---@param progress number
----@param done boolean
+---@param phase string
+---@param statusText string
 ---@param time number
-function LoadingBar:SetValues(progress, done, time)
+function LoadingCanvas:SetState(progress, phase, statusText, time)
     self.progress_ = math.max(0.0, math.min(1.0, progress))
-    self.done_ = done
+    self.phase_ = phase
+    self.statusText_ = statusText
     self.time_ = time
 end
 
 ---@param nvg NVGContextWrapper
-function LoadingBar:Render(nvg)
+function LoadingCanvas:Render(nvg)
     local l = self:GetAbsoluteLayout()
     if l.w <= 0 or l.h <= 0 then
         return
     end
     local x, y, w, h = l.x, l.y, l.w, l.h
     local t = self.time_
-    local p = math.max(0.0, math.min(1.0, self.progress_))
-    local done = self.done_
-    local r = h * 0.5
 
-    -- 漫画硬投影
+    -- 底层夜空→暖地渐变兜底（极端屏比超出 16:9 画布时自然衔接）
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x + 2.5, y + 3.5, w, h, r)
-    nvgFillColor(nvg, nvgRGBA(0, 0, 0, 70))
+    nvgRect(nvg, x, y, w, h)
+    nvgFillPaint(nvg, nvgLinearGradient(nvg, x, y, x, y + h,
+        nvgRGBA(18, 16, 54, 255), nvgRGBA(44, 24, 42, 255)))
     nvgFill(nvg)
 
-    -- 深靛外框
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x, y, w, h, r)
-    nvgFillColor(nvg, AnimeUI.rgba(C.ink))
-    nvgFill(nvg)
+    -- 在 16:9 ~ 20:9（桌面与主流手机横屏）尽量 cover 铺满，同时保证安全区（标题 / 吉祥物 / 小提示）绝不被裁
+    local coverScale = math.max(w / DESIGN_W, h / DESIGN_H)
+    local scale = math.min(coverScale, h / 580.0, w / 1160.0)
+    local ox = x + (w - DESIGN_W * scale) * 0.5
+    local oy = y + (h - DESIGN_H * scale) * 0.5
 
-    -- 奶油内轨
-    local pad = 4
-    local ix, iy, iw, ih = x + pad, y + pad, w - pad * 2, h - pad * 2
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, ix, iy, iw, ih, ih * 0.5)
-    nvgFillColor(nvg, AnimeUI.rgba(C.paper3))
-    nvgFill(nvg)
-    nvgStrokeColor(nvg, AnimeUI.rgba(C.ink, 160))
-    nvgStrokeWidth(nvg, 1.5)
-    nvgStroke(nvg)
+    nvgSave(nvg)
+    nvgTranslate(nvg, ox, oy)
+    nvgScale(nvg, scale, scale)
 
-    -- 刻度
-    for _, f in ipairs({ 0.25, 0.5, 0.75 }) do
+    -- 1) 原型图 B 底图（动态区已无缝清空为干净奶白卡片纸面）
+    local frameHandle = ImageCache.Get(FRAME_IMAGE)
+    if frameHandle and frameHandle > 0 then
         nvgBeginPath(nvg)
-        nvgRect(nvg, ix + iw * f - 1, iy + ih * 0.25, 2, ih * 0.5)
-        nvgFillColor(nvg, AnimeUI.rgba(C.ink, 34))
+        nvgRect(nvg, 0, 0, DESIGN_W, DESIGN_H)
+        nvgFillPaint(nvg, nvgImagePattern(nvg, 0, 0, DESIGN_W, DESIGN_H, 0, frameHandle, 1.0))
         nvgFill(nvg)
-    end
-
-    -- 进度填充
-    if p > 0.01 then
-        local fw = math.min(iw, math.max(ih, iw * p))
-        local fill
-        if done then
-            fill = nvgLinearGradient(nvg, ix, iy, ix, iy + ih,
-                nvgRGBA(150, 240, 160, 255), nvgRGBA(34, 158, 88, 255))
-        else
-            fill = nvgLinearGradient(nvg, ix, iy, ix, iy + ih,
-                nvgRGBA(255, 226, 116, 255), nvgRGBA(255, 122, 84, 255))
-        end
-        -- 外发光
-        local glowPulse = 0.5 + 0.5 * math.sin(t * 5.0)
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, ix - 2, iy - 2, fw + 4, ih + 4, ih * 0.5 + 2)
-        if done then
-            nvgFillColor(nvg, nvgRGBA(110, 230, 140, math.floor(40 + 40 * glowPulse)))
-        else
-            nvgFillColor(nvg, nvgRGBA(255, 168, 80, 46))
-        end
-        nvgFill(nvg)
-        -- 主体渐变
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, ix, iy, fw, ih, ih * 0.5)
-        nvgFillPaint(nvg, fill)
-        nvgFill(nvg)
-        -- 顶部高光
-        nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, ix + 7, iy + 3, math.max(0, fw - 14), ih * 0.30, ih * 0.15)
-        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 120))
-        nvgFill(nvg)
-        -- 流动高光（未完成时）
-        if not done and fw > 34 then
-            local sweep = (t * 0.45) % 1.0
-            local sx = ix + 8 + sweep * (fw - 26)
+        -- 若画布边缘落在屏幕内部（如 iPad 4:3 或超长屏），给露出的边加柔化过渡避免硬切线
+        if ox > x + 1 then
             nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, sx, iy + 2.5, 12, ih - 5, 6)
-            nvgFillColor(nvg, nvgRGBA(255, 255, 255, 95))
+            nvgRect(nvg, 0, 0, 36, DESIGN_H)
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, 0, 0, 36, 0,
+                nvgRGBA(24, 18, 52, 220), nvgRGBA(24, 18, 52, 0)))
+            nvgFill(nvg)
+            nvgBeginPath(nvg)
+            nvgRect(nvg, DESIGN_W - 36, 0, 36, DESIGN_H)
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, DESIGN_W - 36, 0, DESIGN_W, 0,
+                nvgRGBA(24, 18, 52, 0), nvgRGBA(24, 18, 52, 220)))
             nvgFill(nvg)
         end
-        -- 前端火花：径向光晕 + 旋转星芒
-        local cx = ix + fw - ih * 0.5
-        local cy = iy + ih * 0.5
-        local sparkCol = done and nvgRGBA(190, 255, 200, 235) or nvgRGBA(255, 250, 220, 235)
-        local sparkGlow = nvgRadialGradient(nvg, cx, cy, 0, ih * 1.5,
-            done and nvgRGBA(150, 255, 170, 150) or nvgRGBA(255, 236, 150, 160),
-            done and nvgRGBA(150, 255, 170, 0) or nvgRGBA(255, 236, 150, 0))
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy, ih * 1.5)
-        nvgFillPaint(nvg, sparkGlow)
-        nvgFill(nvg)
-        local spin = t * 1.6
-        local arm = ih * (done and 0.55 or 0.62)
-        nvgSave(nvg)
-        nvgTranslate(nvg, cx, cy)
-        nvgRotate(nvg, spin)
-        for k = 0, 1 do
-            nvgRotate(nvg, math.pi * 0.5 * k)
+        if oy > y + 1 then
             nvgBeginPath(nvg)
-            nvgMoveTo(nvg, -arm, 0)
-            nvgLineTo(nvg, arm, 0)
-            nvgStrokeColor(nvg, sparkCol)
-            nvgStrokeWidth(nvg, 2.4)
-            nvgStroke(nvg)
+            nvgRect(nvg, 0, 0, DESIGN_W, 36)
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, 0, 0, 0, 36,
+                nvgRGBA(18, 16, 54, 220), nvgRGBA(18, 16, 54, 0)))
+            nvgFill(nvg)
+            nvgBeginPath(nvg)
+            nvgRect(nvg, 0, DESIGN_H - 36, DESIGN_W, 36)
+            nvgFillPaint(nvg, nvgLinearGradient(nvg, 0, DESIGN_H - 36, 0, DESIGN_H,
+                nvgRGBA(44, 24, 42, 0), nvgRGBA(44, 24, 42, 220)))
+            nvgFill(nvg)
         end
-        nvgRestore(nvg)
-        nvgBeginPath(nvg)
-        nvgCircle(nvg, cx, cy, ih * 0.24)
-        nvgFillColor(nvg, nvgRGBA(255, 255, 255, 240))
-        nvgFill(nvg)
     end
 
-    -- 外框粗描边
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, x, y, w, h, r)
-    nvgStrokeColor(nvg, AnimeUI.rgba(C.ink))
-    nvgStrokeWidth(nvg, 3)
-    nvgStroke(nvg)
+    -- 2) 三枚阶段标签（精确对齐原型坐标 y = 313..365）
+    local curIdx = 1
+    if self.phase_ == "preload" then
+        curIdx = 2
+    elseif self.phase_ == "build" then
+        curIdx = 3
+    end
+    local function chipState(i)
+        if i < curIdx then return "done" end
+        if i == curIdx then return "active" end
+        return "todo"
+    end
+    DrawPhaseChip(nvg, 471, 313, 182, 52, chipState(1), "下载资源", t)
+    DrawPhaseChip(nvg, 673, 313, 228, 52, chipState(2), "载入贴图音效", t)
+    DrawPhaseChip(nvg, 920, 313, 175, 52, chipState(3), "搭建场景", t)
+
+    -- 3) 进度条（精确对齐原型坐标 x = 446..1108, y = 385..443）
+    DrawProgressBar(nvg, 446, 385, 662, 58, self.progress_, t)
+
+    -- 4) 超大立体百分比 + 右侧单行状态文字（精确对齐原型坐标 y ≈ 486）
+    local pct = math.floor(self.progress_ * 100 + 0.5)
+    DrawPercentBadge(nvg, 658, 486, string.format("%d%%", pct))
+
+    nvgFontFace(nvg, "sans")
+    nvgFontSize(nvg, 31)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    local statusCol = nvgRGBA(35, 26, 68, 255)
+    StrokeRingText(nvg, 680, 489, self.statusText_, 0.75, 6, statusCol)
+    nvgFillColor(nvg, statusCol)
+    nvgText(nvg, 680, 489, self.statusText_, nil)
+
+    -- 5) 柔和飘升火星（点缀在烤炉火焰和夜空周围，不挡卡片内容）
+    for i = 1, 14 do
+        local speed = 0.09 + (i % 4) * 0.025
+        local ph = (t * speed + i * 0.19) % 1.0
+        local ex = (i <= 7)
+            and (130 + ((i * 37) % 140) + math.sin(t * 2.2 + i) * 14)
+            or (60 + ((i * 193) % 1160) + math.sin(t * 1.1 + i) * 16)
+        local ey = (i <= 7)
+            and (400 - ph * 260)
+            or (690 - ph * 640)
+        -- 避开卡片右侧文字区
+        if not (ex > 450 and ex < 1120 and ey > 150 and ey < 610) then
+            local fade = (1.0 - ph) * (0.55 + 0.45 * math.sin(t * 5.0 + i * 1.7))
+            local a = math.floor(200 * math.max(0.0, fade))
+            local er = 1.8 + (i % 3) * 0.9
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, ex, ey, er * 3.8)
+            nvgFillColor(nvg, nvgRGBA(255, 170, 70, math.floor(a * 0.30)))
+            nvgFill(nvg)
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, ex, ey, er)
+            nvgFillColor(nvg, nvgRGBA(255, 224, 140, a))
+            nvgFill(nvg)
+        end
+    end
+
+    nvgRestore(nvg)
 end
 
 -- =====================================================================
--- 加载状态
+-- 加载状态与资源清单
 -- =====================================================================
 ---@type Panel|nil
 local root_
----@type LoadingFx|nil
-local fx_
----@type LoadingBar|nil
-local bar_
----@type Label|nil
-local phaseLabel_
----@type Label|nil
-local percentLabel_
----@type { root: Panel, label: Label, dot: Panel, dotLabel: Label, text: string }[]
-local chips_ = {}
-local lastChipPhase_ = ""
+---@type LoadingCanvas|nil
+local canvas_
 
 ---@type string[]
 local resources_ = {}
@@ -279,12 +487,6 @@ local buildFrames_ = 0
 local finished_ = false
 ---@type function|nil
 local onDone_ = nil
-
-local function SetText(label, text)
-    if label ~= nil and label:GetText() ~= text then
-        label:SetText(text)
-    end
-end
 
 --- 当前场景实际用到的 DWP 媒体资源清单（图片 / 模型贴图 / 音效）。
 --- 模型 .mdl 与材质等属于引擎启动前预载的 render-blocking 资源，无需列入。
@@ -389,187 +591,18 @@ local function EnsureUI()
     end
 end
 
---- 阶段标签：白底圆角胶囊 + 左侧圆形图标（完成绿 ✓ / 当前黄 ▶ / 未开始灰）
----@param text string
----@return { root: Panel, label: Label, dot: Panel, dotLabel: Label, text: string }
-local function MakeChip(text)
-    local dotLabel = UI.Label {
-        text = "", fontSize = 10, fontWeight = "bold", fontColor = { 255, 255, 255, 255 },
-        pointerEvents = "none", textAlign = "center",
-    }
-    local dot = UI.Panel {
-        width = 20, height = 20, borderRadius = 10,
-        alignItems = "center", justifyContent = "center",
-        backgroundColor = { 214, 206, 228, 255 }, borderWidth = 2, borderColor = { 172, 162, 194, 255 },
-        pointerEvents = "none", children = { dotLabel },
-    }
-    local label = UI.Label {
-        text = text, fontSize = 14, fontWeight = "bold", fontColor = TEXT_HINT,
-        pointerEvents = "none",
-    }
-    local root = UI.Panel {
-        flexDirection = "row", alignItems = "center", gap = 7,
-        paddingHorizontal = 13, paddingVertical = 5,
-        borderRadius = 18, borderWidth = 2.5, borderColor = { 176, 166, 196, 255 },
-        backgroundColor = { 255, 252, 244, 255 }, pointerEvents = "none",
-        children = { dot, label },
-    }
-    return { root = root, label = label, dot = dot, dotLabel = dotLabel, text = text }
-end
-
 local function BuildUI()
     if root_ ~= nil then
         return
     end
-    -- 雨夜酒吧插画背景（resources.json 预下载组，启动即可用）
-    local bg = UI.Panel {
-        position = "absolute", top = 0, left = 0, width = "100%", height = "100%",
-        backgroundImage = BG_IMAGE, backgroundFit = "cover",
-        backgroundColor = { 18, 13, 40, 255 }, pointerEvents = "none",
-    }
-    fx_ = LoadingFx {
-        position = "absolute", top = 0, left = 0, width = "100%", height = "100%",
-        pointerEvents = "none",
-    } --[[@as LoadingFx]]
-
-    -- 左侧吉祥物：拟人烤串 + 小炭炉（叠在卡片左边缘）
-    local mascot = UI.Panel {
-        width = 400, height = 400,
-        backgroundImage = MASCOT_IMAGE, backgroundFit = "contain",
-        pointerEvents = "none", marginRight = -84, marginBottom = -18,
-    }
-
-    -- 标题（略倾斜）+ 烤串小图标
-    local title = UI.Label {
-        text = "雨夜烧烤酒吧", fontSize = 50, fontWeight = "bold",
-        fontColor = CORAL_DEEP, rotate = -3,
-        pointerEvents = "none", textAlign = "center",
-        textStroke = { width = 4, color = { 255, 255, 255, 255 } },
-        textShadow = { offsetX = 3, offsetY = 4, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 120 } },
-    }
-    local skewerIcon = UI.Panel {
-        width = 60, height = 60,
-        backgroundImage = SKEWER_IMAGE, backgroundFit = "contain",
-        pointerEvents = "none", rotate = 20, marginLeft = 2, marginTop = -10,
-    }
-    local titleRow = UI.Panel {
-        flexDirection = "row", alignItems = "center", justifyContent = "center",
-        pointerEvents = "none", children = { title, skewerIcon },
-    }
-
-    -- 副标题木牌
-    local subBanner = UI.Panel {
-        flexDirection = "row", alignItems = "center", gap = 9,
-        paddingHorizontal = 18, paddingVertical = 6, marginTop = 6,
-        backgroundColor = { 230, 172, 104, 255 },
-        borderRadius = 14, borderWidth = 3, borderColor = PANEL_BORDER,
-        pointerEvents = "none", boxShadow = AnimeUI.hardShadow(2, 3, 110),
-        children = {
-            UI.Label {
-                text = "★", fontSize = 15, fontColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
-                pointerEvents = "none",
-                textStroke = { width = 1.5, color = PANEL_BORDER },
-            },
-            UI.Label {
-                text = "炭火烧烤 · 铁锅炒饭", fontSize = 17, fontWeight = "bold",
-                fontColor = TEXT_MAIN, pointerEvents = "none",
-            },
-            UI.Label {
-                text = "★", fontSize = 15, fontColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
-                pointerEvents = "none",
-                textStroke = { width = 1.5, color = PANEL_BORDER },
-            },
-        },
-    }
-
-    chips_ = {
-        MakeChip("下载资源"),
-        MakeChip("载入贴图音效"),
-        MakeChip("搭建场景"),
-    }
-    local chipsRow = UI.Panel {
-        width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "center",
-        gap = 10, marginTop = 14, pointerEvents = "none",
-        children = { chips_[1].root, chips_[2].root, chips_[3].root },
-    }
-
-    bar_ = LoadingBar {
-        width = "100%", height = 46, marginTop = 14, pointerEvents = "none",
-    } --[[@as LoadingBar]]
-
-    percentLabel_ = UI.Label {
-        text = "0%", fontSize = 46, fontWeight = "bold",
-        fontColor = CORAL_DEEP,
-        pointerEvents = "none",
-        textStroke = { width = 3.5, color = { 255, 255, 255, 255 } },
-        textShadow = { offsetX = 2.5, offsetY = 3.5, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 100 } },
-    }
-    phaseLabel_ = UI.Label {
-        text = "正在准备资源…", fontSize = 17, fontWeight = "bold", fontColor = TEXT_MAIN,
-        pointerEvents = "none", flexShrink = 1,
-    }
-    local statusRow = UI.Panel {
-        width = "100%", flexDirection = "row", alignItems = "center", gap = 12,
-        marginTop = 6, pointerEvents = "none",
-        children = { percentLabel_, phaseLabel_ },
-    }
-
-    -- 小提示条
-    local tipBadge = UI.Panel {
-        paddingHorizontal = 12, paddingVertical = 5,
-        backgroundColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
-        borderRadius = 12, borderWidth = 3, borderColor = PANEL_BORDER,
-        pointerEvents = "none", flexShrink = 0,
-        boxShadow = AnimeUI.hardShadow(1.5, 2, 90),
-        children = {
-            UI.Label {
-                text = "小提示", fontSize = 14, fontWeight = "bold", fontColor = TEXT_MAIN,
-                pointerEvents = "none",
-            },
-        },
-    }
-    local tipText = UI.Label {
-        text = "烤串时记得翻面哦，味道更棒！",
-        fontSize = 15, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
-        whiteSpace = "normal", lineHeight = 1.35, flexShrink = 1, flexGrow = 1,
-    }
-    local tipBar = UI.Panel {
-        width = "100%", flexDirection = "row", alignItems = "center", gap = 12,
-        paddingHorizontal = 14, paddingVertical = 10, marginTop = 14,
-        backgroundColor = { 255, 240, 208, 255 }, borderRadius = 18,
-        borderWidth = 3, borderColor = PANEL_BORDER, pointerEvents = "none",
-        boxShadow = AnimeUI.hardShadow(2, 3, 90),
-        children = { tipBadge, tipText },
-    }
-
-    local card = UI.Panel {
-        width = "56%", minWidth = 560, maxWidth = 720,
-        flexDirection = "column", alignItems = "center",
-        paddingHorizontal = 30, paddingVertical = 24,
-        backgroundColor = PANEL_BG, borderRadius = 30,
-        borderWidth = 4, borderColor = PANEL_BORDER, pointerEvents = "auto",
-        boxShadow = AnimeUI.stickerShadow(7, 9, 170),
-        children = {
-            titleRow,
-            subBanner,
-            chipsRow,
-            bar_,
-            statusRow,
-            tipBar,
-        },
-    }
-
-    local content = UI.Panel {
+    canvas_ = LoadingCanvas {
         width = "100%", height = "100%",
-        flexDirection = "row", alignItems = "center", justifyContent = "center",
-        pointerEvents = "box-none",
-        children = { mascot, card },
-    }
-
+        pointerEvents = "none",
+    } --[[@as LoadingCanvas]]
     root_ = UI.Panel {
         width = "100%", height = "100%",
         pointerEvents = "auto",
-        children = { bg, fx_, content },
+        children = { canvas_ },
     }
     UI.SetRoot(root_)
 end
@@ -655,40 +688,6 @@ local function TargetRatio()
     return 0.0
 end
 
-local function UpdateChips()
-    if lastChipPhase_ == phase_ then
-        return
-    end
-    lastChipPhase_ = phase_
-    local cur = 1
-    if phase_ == "preload" then
-        cur = 2
-    elseif phase_ == "build" then
-        cur = 3
-    end
-    for i, chip in ipairs(chips_) do
-        if i < cur then
-            SetText(chip.label, chip.text)
-            chip.label:SetStyle({ fontColor = CHIP_DONE_TEXT })
-            chip.root:SetStyle({ backgroundColor = CHIP_BG, borderColor = GREEN })
-            chip.dot:SetStyle({ backgroundColor = GREEN, borderColor = GREEN })
-            SetText(chip.dotLabel, "✓")
-        elseif i == cur then
-            SetText(chip.label, chip.text)
-            chip.label:SetStyle({ fontColor = TEXT_MAIN })
-            chip.root:SetStyle({ backgroundColor = CHIP_BG, borderColor = ACCENT })
-            chip.dot:SetStyle({ backgroundColor = ACCENT, borderColor = ACCENT })
-            SetText(chip.dotLabel, "▶")
-        else
-            SetText(chip.label, chip.text)
-            chip.label:SetStyle({ fontColor = TEXT_HINT })
-            chip.root:SetStyle({ backgroundColor = CHIP_BG, borderColor = CHIP_GRAY_BORDER })
-            chip.dot:SetStyle({ backgroundColor = CHIP_GRAY_DOT, borderColor = CHIP_GRAY_DOT_BORDER })
-            SetText(chip.dotLabel, "")
-        end
-    end
-end
-
 --- 显示加载页并开始预加载；全部完成后回调 onDone（用于搭建场景并进入游戏）。
 ---@param onDone function
 function LoadingScreen.Show(onDone)
@@ -704,11 +703,9 @@ function LoadingScreen.Show(onDone)
     shownRatio_ = 0.0
     nextLoadIndex_ = 1
     phase_ = "download"
-    lastChipPhase_ = ""
 
     EnsureUI()
     BuildUI()
-    UpdateChips()
 
     -- 过滤掉清单里不存在的资源，避免下载任务无谓失败
     resources_ = {}
@@ -757,11 +754,9 @@ function LoadingScreen.Update(dt)
     elseif phase_ == "build" then
         buildFrames_ = buildFrames_ + 1
     end
-    UpdateChips()
 
     local target = TargetRatio()
     if phase_ == "build" then
-        -- 进入搭建阶段直接显示满格，避免场景搭建前百分比还停在 9x%
         shownRatio_ = 1.0
     else
         shownRatio_ = shownRatio_ + (target - shownRatio_) * math.min(1.0, dt * 10.0)
@@ -770,25 +765,20 @@ function LoadingScreen.Update(dt)
         end
     end
 
-    if fx_ ~= nil then
-        fx_:SetTime(elapsed_)
-    end
-    if bar_ ~= nil then
-        bar_:SetValues(shownRatio_, phase_ == "build", elapsed_)
-    end
-
-    local pct = math.floor(shownRatio_ * 100 + 0.5)
-    SetText(percentLabel_, string.format("%d%%", pct))
-
+    local statusText
     if phase_ == "download" then
         local total = (downloadTotal_ > 0) and downloadTotal_ or totalResources_
-        SetText(phaseLabel_, string.format("正在下载图片与音效… %d/%d",
-            math.min(downloadCompleted_, total), total))
+        statusText = string.format("正在下载图片与音效… %d/%d",
+            math.min(downloadCompleted_, total), total)
     elseif phase_ == "preload" then
-        SetText(phaseLabel_, string.format("正在加载贴图与音效… %d/%d",
-            math.min(nextLoadIndex_ - 1, totalResources_), totalResources_))
+        statusText = string.format("正在加载贴图与音效… %d/%d",
+            math.min(nextLoadIndex_ - 1, totalResources_), totalResources_)
     else
-        SetText(phaseLabel_, "正在搭建场景…")
+        statusText = "正在搭建场景…"
+    end
+
+    if canvas_ ~= nil then
+        canvas_:SetState(shownRatio_, phase_, statusText, elapsed_)
     end
 
     if phase_ == "build" and buildFrames_ >= BUILD_WAIT_FRAMES and elapsed_ >= MIN_SHOW_TIME then
@@ -807,12 +797,7 @@ function LoadingScreen.Hide()
         UI.SetRoot(nil)
     end
     root_ = nil
-    fx_ = nil
-    bar_ = nil
-    phaseLabel_ = nil
-    percentLabel_ = nil
-    chips_ = {}
-    lastChipPhase_ = ""
+    canvas_ = nil
 end
 
 return LoadingScreen
