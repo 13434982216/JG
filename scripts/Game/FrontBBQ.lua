@@ -118,16 +118,20 @@ local ORDERS = {
 local LANE_LETTERS = { "A", "B", "C" }
 
 -- 目标营业额：今晚前 TARGET_SERVED 单的基础价合计（全部出餐即可达标，小费另计）
-local TARGET_REVENUE = 0
-for i = 1, math.min(TARGET_SERVED, #ORDERS) do
-    local def = ORDERS[i]
-    for _, item in ipairs(def.items) do
-        TARGET_REVENUE = TARGET_REVENUE + item.count * KINDS[item.kind].price
+-- 用匿名函数计算，避免在主 chunk 里新增局部变量（Lua 单函数局部变量上限 200）
+FrontBBQ.TARGET_REVENUE = (function()
+    local total = 0
+    for i = 1, math.min(TARGET_SERVED, #ORDERS) do
+        local def = ORDERS[i]
+        for _, item in ipairs(def.items) do
+            total = total + item.count * KINDS[item.kind].price
+        end
+        for _, drink in ipairs(def.drinks or {}) do
+            total = total + drink.count * DRINK_DEFS[drink.kind].price
+        end
     end
-    for _, drink in ipairs(def.drinks or {}) do
-        TARGET_REVENUE = TARGET_REVENUE + drink.count * DRINK_DEFS[drink.kind].price
-    end
-end
+    return total
+end)()
 local LANE_RGB = {
     { 0.86, 0.34, 0.25 },
     { 0.92, 0.67, 0.24 },
@@ -793,7 +797,7 @@ local function BeginShift()
     endTimer_ = 0.0
     FrontBBQProps.SetOpenRingVisible(false)
     FrontBBQHUD.HideSummary()
-    FrontBBQHUD.SetStats(0, TARGET_SERVED, 0, 3, TARGET_REVENUE)
+    FrontBBQHUD.SetStats(0, TARGET_SERVED, 0, 3, FrontBBQ.TARGET_REVENUE)
     Say("开烤！今晚 8 单，烤串配酒，顾客自己端餐盘", 2.6, C_AMBER)
     print("[FrontBBQ] 开始营业：8 单 / 3 颗口碑 / 4 种酒水")
 end
@@ -2688,7 +2692,7 @@ local function UpdateHUD(dt)
     prevShowBBQ_ = show
     FrontBBQHUD.SetVisible(show)
     if show then
-        FrontBBQHUD.SetStats(served_, TARGET_SERVED, coins_, reputation_, TARGET_REVENUE)
+        FrontBBQHUD.SetStats(served_, TARGET_SERVED, coins_, reputation_, FrontBBQ.TARGET_REVENUE)
         if mode_ == "playing" then
             local cards = {}
             for l = 1, 3 do
@@ -3125,7 +3129,7 @@ function FrontBBQ.GetState()
         guideKind, guideIdx = NextGuideTarget()
     end
     return {
-        mode = mode_, served = served_, targetServed = TARGET_SERVED, coins = coins_, targetRevenue = TARGET_REVENUE, reputation = reputation_,
+        mode = mode_, served = served_, targetServed = TARGET_SERVED, coins = coins_, targetRevenue = FrontBBQ.TARGET_REVENUE, reputation = reputation_,
         perfect = perfectTotal_, normal = normalTotal_, burnt = burntTotal_, active = lanes,
         perfectDrinks = perfectDrinks_, normalDrinks = normalDrinks_, spilled = spilledDrinks_,
         slots = slotStates, stations = stationStates,
