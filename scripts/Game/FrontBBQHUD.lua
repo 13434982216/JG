@@ -333,60 +333,69 @@ function FrontMarkers:Render(nvg)
             nvgRestore(nvg)
         elseif it.kind == "tag" then
             -- 摆位常驻小标签：奶黄贴纸 + 细描边 + 小尾巴 + 可选色点
+            -- 字号按 UI 点值等效像素（15px ≈ 11pt），并单独保底缩放，避免小屏上文字过小发虚
             local text = it.text or ""
+            local fs = 15
             nvgFontFace(nvg, "sans")
-            nvgFontSize(nvg, 11.5)
+            nvgFontSize(nvg, fs)
             local _, bounds = nvgTextBounds(nvg, 0, 0, text, nil)
-            local tw = bounds and (bounds[3] - bounds[1]) or (#text * 11.5)
+            local tw = bounds and (bounds[3] - bounds[1]) or (#text * fs)
             local hasDot = (it.accent ~= nil)
-            local bw = tw + (hasDot and 26 or 16)
-            local bh = 22
-            local scw = bw * k
+            local bw = tw + (hasDot and 34 or 22)
+            local bh = 27
+            local tk = math.max(0.85, k)
+            local scw = bw * tk
             local bx = math.max(scw * 0.5 + 8, math.min(l.w - scw * 0.5 - 8, ux))
             -- 与气泡一样避开顶部统计 / 订单票区域
-            local by = math.max(170.0, math.min(l.h - 26.0, uy - 16.0))
+            local by = math.max(170.0, math.min(l.h - 32.0, uy - 18.0))
+            -- 对齐到设备像素，避免文字发虚
+            local uiScale = UI.GetScale()
+            if uiScale and uiScale > 0 then
+                bx = math.floor(bx * uiScale + 0.5) / uiScale
+                by = math.floor(by * uiScale + 0.5) / uiScale
+            end
             local bg = it.bg or C.paper2
             nvgSave(nvg)
             nvgTranslate(nvg, bx, by)
-            nvgScale(nvg, k, k)
+            nvgScale(nvg, tk, tk)
             local hw, hh = bw * 0.5, bh * 0.5
             -- 小尾巴（指向摆位）
             nvgBeginPath(nvg)
-            nvgMoveTo(nvg, -5, hh - 0.5)
-            nvgLineTo(nvg, 5, hh - 0.5)
-            nvgLineTo(nvg, 0, hh + 6)
+            nvgMoveTo(nvg, -6, hh - 0.5)
+            nvgLineTo(nvg, 6, hh - 0.5)
+            nvgLineTo(nvg, 0, hh + 7)
             nvgClosePath(nvg)
             nvgFillColor(nvg, AnimeUI.rgba(bg))
             nvgFill(nvg)
             nvgStrokeColor(nvg, AnimeUI.rgba(C.ink, 200))
-            nvgStrokeWidth(nvg, 1.6)
+            nvgStrokeWidth(nvg, 1.8)
             nvgStroke(nvg)
             -- 漫画硬投影
             nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, -hw + 2, -hh + 2.5, bw, bh, 11)
+            nvgRoundedRect(nvg, -hw + 2.5, -hh + 3, bw, bh, 13.5)
             nvgFillColor(nvg, AnimeUI.rgba(C.ink, 55))
             nvgFill(nvg)
             -- 贴纸主体
             nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, -hw, -hh, bw, bh, 11)
+            nvgRoundedRect(nvg, -hw, -hh, bw, bh, 13.5)
             nvgFillColor(nvg, AnimeUI.rgba(bg))
             nvgFill(nvg)
-            nvgStrokeColor(nvg, AnimeUI.rgba(C.ink, 220))
-            nvgStrokeWidth(nvg, 1.8)
+            nvgStrokeColor(nvg, AnimeUI.rgba(C.ink, 225))
+            nvgStrokeWidth(nvg, 2.2)
             nvgStroke(nvg)
             -- 盖住尾巴接缝
             nvgBeginPath(nvg)
-            nvgRect(nvg, -5, hh - 1.5, 10, 3)
+            nvgRect(nvg, -6, hh - 2, 12, 4)
             nvgFillColor(nvg, AnimeUI.rgba(bg))
             nvgFill(nvg)
             if hasDot then
                 nvgBeginPath(nvg)
-                nvgCircle(nvg, -hw + 9.5, 0, 4.2)
+                nvgCircle(nvg, -hw + 12.5, 0, 5)
                 nvgFillColor(nvg, AnimeUI.rgba(it.accent))
                 nvgFill(nvg)
-                AnimeUI.text(nvg, -hw + 16, 0, text, 11.5, C.ink, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+                AnimeUI.text(nvg, -hw + 21, 0, text, fs, C.ink, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
             else
-                AnimeUI.text(nvg, 0, 0, text, 11.5, C.ink)
+                AnimeUI.text(nvg, 0, 0, text, fs, C.ink)
             end
             nvgRestore(nvg)
         elseif it.kind == "bubble" then
