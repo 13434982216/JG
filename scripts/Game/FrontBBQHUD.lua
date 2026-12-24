@@ -331,6 +331,63 @@ function FrontMarkers:Render(nvg)
             nvgStrokeWidth(nvg, 2.2)
             nvgStroke(nvg)
             nvgRestore(nvg)
+        elseif it.kind == "tag" then
+            -- 摆位常驻小标签：奶黄贴纸 + 细描边 + 小尾巴 + 可选色点
+            local text = it.text or ""
+            nvgFontFace(nvg, "sans")
+            nvgFontSize(nvg, 11.5)
+            local _, bounds = nvgTextBounds(nvg, 0, 0, text, nil)
+            local tw = bounds and (bounds[3] - bounds[1]) or (#text * 11.5)
+            local hasDot = (it.accent ~= nil)
+            local bw = tw + (hasDot and 26 or 16)
+            local bh = 22
+            local scw = bw * k
+            local bx = math.max(scw * 0.5 + 8, math.min(l.w - scw * 0.5 - 8, ux))
+            local by = math.max(58.0, math.min(l.h - 26.0, uy - 16.0))
+            local bg = it.bg or C.paper2
+            nvgSave(nvg)
+            nvgTranslate(nvg, bx, by)
+            nvgScale(nvg, k, k)
+            local hw, hh = bw * 0.5, bh * 0.5
+            -- 小尾巴（指向摆位）
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, -5, hh - 0.5)
+            nvgLineTo(nvg, 5, hh - 0.5)
+            nvgLineTo(nvg, 0, hh + 6)
+            nvgClosePath(nvg)
+            nvgFillColor(nvg, AnimeUI.rgba(bg))
+            nvgFill(nvg)
+            nvgStrokeColor(nvg, AnimeUI.rgba(C.ink, 200))
+            nvgStrokeWidth(nvg, 1.6)
+            nvgStroke(nvg)
+            -- 漫画硬投影
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, -hw + 2, -hh + 2.5, bw, bh, 11)
+            nvgFillColor(nvg, AnimeUI.rgba(C.ink, 55))
+            nvgFill(nvg)
+            -- 贴纸主体
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, -hw, -hh, bw, bh, 11)
+            nvgFillColor(nvg, AnimeUI.rgba(bg))
+            nvgFill(nvg)
+            nvgStrokeColor(nvg, AnimeUI.rgba(C.ink, 220))
+            nvgStrokeWidth(nvg, 1.8)
+            nvgStroke(nvg)
+            -- 盖住尾巴接缝
+            nvgBeginPath(nvg)
+            nvgRect(nvg, -5, hh - 1.5, 10, 3)
+            nvgFillColor(nvg, AnimeUI.rgba(bg))
+            nvgFill(nvg)
+            if hasDot then
+                nvgBeginPath(nvg)
+                nvgCircle(nvg, -hw + 9.5, 0, 4.2)
+                nvgFillColor(nvg, AnimeUI.rgba(it.accent))
+                nvgFill(nvg)
+                AnimeUI.text(nvg, -hw + 16, 0, text, 11.5, C.ink, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+            else
+                AnimeUI.text(nvg, 0, 0, text, 11.5, C.ink)
+            end
+            nvgRestore(nvg)
         elseif it.kind == "bubble" then
             local text = it.text or ""
             nvgFontFace(nvg, "sans")
