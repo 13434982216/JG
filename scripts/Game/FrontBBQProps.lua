@@ -631,10 +631,10 @@ function FrontBBQProps.Build(scene, root)
     mats["boxLabelAFlip"] = SignMat("image/front_bbq/bbq_box_A_flipv.png", 0.6, Color(0.08, 0.055, 0.04, 1.0))
     mats["boxLabelBFlip"] = SignMat("image/front_bbq/bbq_box_B_flipv.png", 0.6, Color(0.08, 0.06, 0.04, 1.0))
     mats["boxLabelCFlip"] = SignMat("image/front_bbq/bbq_box_C_flipv.png", 0.6, Color(0.055, 0.08, 0.07, 1.0))
-    -- 酒水台标牌（朝玩家 +Z：Plane 正视图 UV 上下颠倒，用 flipv 图）与餐盘回收牌（朝 -Z：同样 flipv）
+    -- 酒水台标牌（平贴台面朝上，自发光稍强保证暗处可读）与餐盘回收牌（朝 -Z：同样 flipv）
     for _, kind in ipairs(DRINK_KINDS) do
         mats["drinkSign_" .. kind] = SignMat("image/front_bbq/drink_sign_" .. kind .. "_flipv.png", 0.55,
-            Color(0.09, 0.07, 0.05, 1.0))
+            Color(0.42, 0.34, 0.22, 1.0))
     end
     mats["trayReturnSign"] = SignMat("image/front_bbq/tray_return_sign_flipv.png", 0.55,
         Color(0.07, 0.09, 0.08, 1.0))
@@ -747,16 +747,16 @@ function FrontBBQProps.Build(scene, root)
     local DTop = FrontBBQProps.DRINK_TOP
     for i, kind in ipairs(DRINK_KINDS) do
         local x = DX[i]
-        -- 不锈钢滴水盘 + 车道色细条
-        CBox(sb, "steel", x, DTop + 0.008, DZ, 0.46, 0.016, 0.26, 0.004)
+        -- 不锈钢滴水盘 + 车道色细条（靠后放，给台面最前缘留出标牌位置）
+        CBox(sb, "steel", x, DTop + 0.008, DZ - 0.05, 0.46, 0.016, 0.14, 0.004)
         local accent = ({ beer = "laneB", baijiu = "laneC", wine = "laneA", whiskey = "brass" })[kind]
-        Box(sb, accent, x, DTop + 0.017, DZ + 0.118, 0.42, 0.004, 0.018)
+        Box(sb, accent, x, DTop + 0.017, DZ - 0.05 + 0.071, 0.42, 0.004, 0.016)
         if kind == "beer" then
-            AddBeerTapParts(sb, x - 0.06, DTop + 0.016, DZ - 0.01)
-            AddDrinkGlassParts(sb, "beer", x + 0.11, DTop + 0.016, DZ + 0.03)
+            AddBeerTapParts(sb, x - 0.06, DTop + 0.016, DZ - 0.055)
+            AddDrinkGlassParts(sb, "beer", x + 0.11, DTop + 0.016, DZ - 0.035)
         else
-            AddDrinkBottleParts(sb, kind, x - 0.07, DTop + 0.016, DZ - 0.01)
-            AddDrinkGlassParts(sb, kind, x + 0.11, DTop + 0.016, DZ + 0.03)
+            AddDrinkBottleParts(sb, kind, x - 0.07, DTop + 0.016, DZ - 0.055)
+            AddDrinkGlassParts(sb, kind, x + 0.11, DTop + 0.016, DZ - 0.035)
         end
     end
 
@@ -828,11 +828,15 @@ function FrontBBQProps.Build(scene, root)
         holder.position = Vector3(FrontBBQProps.RAW_X[i], TIER_TOP + 0.105, FrontBBQProps.RAW_Z - 0.240)
         AddSignPlane(holder, "Front", mats["boxLabel" .. L .. "Flip"], 0.30, 0.17, 0, 0, 0, false)
     end
-    -- 酒水台标牌：贴在后墙、酒瓶与酒头后上方，不遮挡台面上的道具
+    -- 酒水台标牌：平贴在台面最前缘（文字朝上、顶端朝后），不遮挡酒瓶与酒头
     for i, kind in ipairs(DRINK_KINDS) do
-        local holder = root:CreateChild("DrinkSign_" .. kind)
-        holder.position = Vector3(FrontBBQProps.DRINK_X[i], 1.875, -9.592)
-        AddSignPlane(holder, "Front", mats["drinkSign_" .. kind], 0.38, 0.214, 0, 0, 0, true)
+        local node = root:CreateChild("DrinkSign_" .. kind)
+        node.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP + 0.004, -9.360)
+        node.rotation = QY(180) * QX(90)
+        local sm = node:CreateComponent("StaticModel")
+        sm:SetModel(PlaneGeometry(0.38, 0.118):ToModel())
+        sm:SetMaterial(mats["drinkSign_" .. kind])
+        sm.castShadows = false
     end
     -- 餐盘回收台标牌（顾客从南侧看：朝 -Z，用 flipv 图）
     do
@@ -983,8 +987,8 @@ function FrontBBQProps.Build(scene, root)
         local pb = PropBuilder.new()
         pb:Add("glow", BoxGeometry(0.42, 0.016, 0.012), { castShadows = false })
         local node = root:CreateChild("DrinkGlow" .. i)
-        node.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP + 0.022,
-            FrontBBQProps.DRINK_Z + 0.126)
+        node.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP + 0.020,
+            FrontBBQProps.DRINK_Z - 0.05 + 0.072)
         PropBuilder.Attach(node, pb:Build(), { glow = gm })
         st.drinkGlowNodes[i] = node
     end
