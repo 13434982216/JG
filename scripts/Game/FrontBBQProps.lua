@@ -17,7 +17,7 @@ FrontBBQProps.FLOOR_Y = FLOOR_Y
 FrontBBQProps.TIER_TOP = TIER_TOP
 FrontBBQProps.BAR_TOP = BAR_TOP
 FrontBBQProps.GRILL_Y = GRILL_Y
-FrontBBQProps.SLOT_X = { -1.10, -0.66, -0.22, 0.22, 0.66, 1.10 }
+FrontBBQProps.SLOT_X = { -1.05, -0.75, -0.45, -0.15, 0.15, 0.45, 0.75, 1.05 }
 FrontBBQProps.SLOT_Z = TIER_Z
 FrontBBQProps.RAW_X = { -2.68, -2.25, -1.82 }
 FrontBBQProps.RAW_Z = TIER_Z
@@ -103,6 +103,13 @@ local CUSTOMER_IDS = {
     "30c94588db7a4e5785ea51070113566e",
 }
 local CUSTOMER_HEIGHTS = { 1.76, 1.62 }
+
+-- 一个炉位可同时烤一摞同种串（最多显示 4 支），一单的串一起上炉一起翻/起
+local SLOT_BATCH_VISUAL = 4
+local SLOT_BATCH_SPACING = 0.055
+-- 餐盘最多显示 6 支烤好的串（对应一单最多 6 支）
+local TRAY_SKEWER_SLOTS = 6
+local TRAY_SKEWER_SPACING = 0.045
 
 -- PropBuilder / StaticModel 通用小工具
 ---@param b PropBuilder
@@ -299,6 +306,7 @@ end
 ---@field root Node
 ---@field mats table<string, Material>
 ---@field slotNodes table<integer, table<string, Node>>
+---@field slotSkewers table<integer, table<string, Node[]>>
 ---@field slotMeatMats table<integer, table<string, Material>>
 ---@field trayNodes table<integer, { node: Node, skewers: table<integer, table<string, Node>> }>
 ---@field flagNodes table<integer, Node>
@@ -336,6 +344,7 @@ function FrontBBQProps.Build(scene, root)
         root = root,
         mats = {},
         slotNodes = {},
+        slotSkewers = {},
         slotMeatMats = {},
         trayNodes = {},
         flagNodes = {},
@@ -551,20 +560,28 @@ function FrontBBQProps.Build(scene, root)
         AddSignPlane(holder, "Front", mats["boxLabel" .. L .. "Flip"], 0.30, 0.17, 0, 0, 0, false)
     end
 
-    -- ===== 动态：6 个炉位 × 3 种串 =====
+    -- ===== 动态：8 个炉位 × 3 种串，每个炉位可放一摞同种串（最多 4 支）=====
     local stickMat = mats["stick"]
-    for si = 1, 6 do
+    for si = 1, #FrontBBQProps.SLOT_X do
         st.slotNodes[si] = {}
+        st.slotSkewers[si] = {}
         st.slotMeatMats[si] = {}
         for _, kind in ipairs(KINDS) do
             local mat = TexturedMat(SKEWER_TEX[kind], 0.52, Color(0.06, 0.022, 0.008, 1.0))
             mat:SetShaderParameter("MatDiffColor", Variant(Color(0.88, 0.78, 0.72, 1.0)))
             st.slotMeatMats[si][kind] = mat
-            local node = root:CreateChild(string.format("Slot%d_%s", si, kind))
-            node.position = Vector3(FrontBBQProps.SLOT_X[si], GRILL_Y, TIER_Z)
-            AttachSkewer(node, kind, stickMat, mat)
-            node:SetDeepEnabled(false)
-            st.slotNodes[si][kind] = node
+            local container = root:CreateChild(string.format("Slot%d_%s", si, kind))
+            container.position = Vector3(FrontBBQProps.SLOT_X[si], GRILL_Y, TIER_Z)
+            local skewers = {} ---@type Node[]
+            for j = 1, SLOT_BATCH_VISUAL do
+                local sn = container:CreateChild(string.format("Skewer%d", j))
+                sn.position = Vector3((j - (SLOT_BATCH_VISUAL + 1) * 0.5) * SLOT_BATCH_SPACING, 0, 0)
+                AttachSkewer(sn, kind, stickMat, mat)
+                sn:SetDeepEnabled(false)
+                skewers[j] = sn
+            end
+            st.slotNodes[si][kind] = container
+            st.slotSkewers[si][kind] = skewers
         end
     end
 
@@ -584,12 +601,12 @@ function FrontBBQProps.Build(scene, root)
         PropBuilder.Attach(node, pb:Build(), { woodLight = st.trayWoodMat, paper = st.trayPaperMat, laneA = mats["laneA"], laneB = mats["laneB"], laneC = mats["laneC"], [laneMat] = mats[laneMat] })
         node:SetDeepEnabled(false)
         local skewers = {}
-        for pos = 1, 3 do
+        for pos = 1, TRAY_SKEWER_SLOTS do
             skewers[pos] = {}
             for _, kind in ipairs(KINDS) do
                 local sn = node:CreateChild(string.format("TraySkewer%d_%s", pos, kind))
-                local xoff = (pos - 2) * 0.078
-                sn.position = Vector3(xoff, 0.052 + (pos % 2) * 0.004, -0.02)
+                local xoff = (pos - (TRAY_SKEWER_SLOTS + 1) * 0.5) * TRAY_SKEWER_SPACING
+                sn.position = Vector3(xoff, 0.052 + (pos % 2) * 0.004, -0.02 + ((pos % 3) - 1) * 0.012)
                 local cmat = TexturedMat(SKEWER_TEX[kind], 0.46, Color(0.10, 0.04, 0.015, 1.0))
                 cmat:SetShaderParameter("MatDiffColor", Variant(Color(0.96, 0.88, 0.76, 1.0)))
                 AttachSkewer(sn, kind, stickMat, cmat)
@@ -685,26 +702,45 @@ function FrontBBQProps.Build(scene, root)
         st.customerNodes[i] = node
     end
 
-    print("[FrontBBQProps] 3D 道具与贴图材质已就绪：生串盒 / 6 炉位串模型 / 装盘位 / A-B-C 自取窗 / 按铃 / 3D 顾客")
+    print("[FrontBBQProps] 3D 道具与贴图材质已就绪：生串盒 / 8 炉位串模型（每炉位最多 4 支） / 装盘位 / A-B-C 自取窗 / 按铃 / 3D 顾客")
 end
 
 -- ===== 对外操作接口 =====
 
 ---@param slotIndex integer
 ---@param kind string|nil
-function FrontBBQProps.ShowSlotSkewer(slotIndex, kind)
+---@param count? integer 这一炉位放的串数（1..4，默认 1）
+function FrontBBQProps.ShowSlotSkewer(slotIndex, kind, count)
     local st = S()
     if st == nil then return end
     local set = st.slotNodes[slotIndex]
     if set == nil then return end
+    local skewerSet = st.slotSkewers[slotIndex]
+    local n = math.max(1, math.min(SLOT_BATCH_VISUAL, count or 1))
     for k, node in pairs(set) do
+        local children = skewerSet and skewerSet[k] or nil
         if k == kind then
             node.position = Vector3(FrontBBQProps.SLOT_X[slotIndex], GRILL_Y, FrontBBQProps.SLOT_Z)
             node.rotation = Quaternion.IDENTITY
             node.scale = Vector3(1.0, 1.0, 1.0)
-            node:SetDeepEnabled(true)
-        else
-            node:SetDeepEnabled(false)
+            if children ~= nil then
+                for j = 1, SLOT_BATCH_VISUAL do
+                    local sn = children[j]
+                    if sn ~= nil then
+                        if j <= n then
+                            sn.position = Vector3((j - (n + 1) * 0.5) * SLOT_BATCH_SPACING, 0, 0)
+                            sn:SetDeepEnabled(true)
+                        else
+                            sn:SetDeepEnabled(false)
+                        end
+                    end
+                end
+            end
+        elseif children ~= nil then
+            for j = 1, SLOT_BATCH_VISUAL do
+                local sn = children[j]
+                if sn ~= nil then sn:SetDeepEnabled(false) end
+            end
         end
     end
 end
@@ -735,13 +771,13 @@ function FrontBBQProps.SetSlotTint(slotIndex, kind, tint, roughness, emissive)
 end
 
 ---@param lane integer
----@param kinds string[] 已起串的串种类顺序（最多 3 个）
+---@param kinds string[] 已起串的串种类顺序（最多 6 个）
 function FrontBBQProps.SetTraySkewers(lane, kinds)
     local st = S()
     if st == nil then return end
     local tray = st.trayNodes[lane]
     if tray == nil then return end
-    for pos = 1, 3 do
+    for pos = 1, TRAY_SKEWER_SLOTS do
         local want = kinds[pos]
         for kind, node in pairs(tray.skewers[pos]) do
             node:SetDeepEnabled(kind == want)
