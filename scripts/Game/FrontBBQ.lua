@@ -117,6 +117,7 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field tipsOk boolean
 ---@field called boolean
 ---@field confused boolean
+---@field pendingBay boolean
 ---@field custState string 'toWait'|'waiting'|'toBay'|'pickup'|'confused'
 ---@field cx number
 ---@field cz number
@@ -611,7 +612,7 @@ local function SpawnTicket(orderId)
         need = need, done = done, activeRaw = activeRaw, total = total, doneCount = 0, doneKinds = {},
         perfectSkewers = 0, normalSkewers = 0, flips = 0, rawTaken = 0, complete = false,
         trayLoc = "none", trayBay = nil, heat = 0.0, cold = false, warnedHeat = false, tipsOk = true,
-        called = false, confused = false, custState = "toWait",
+        called = false, confused = false, pendingBay = false, custState = "toWait",
         cx = start.x, cz = start.z, cy = start.y, sx = start.x, sz = start.z, tx = spot.x, tz = spot.z,
         ct = 0.0, cdur = Clamp(pathLen / CUSTOMER_WALK_SPEED, 1.0, 40.0),
         moveX = 0.0, moveZ = 0.0, path = path, pathLen = pathLen,
@@ -659,6 +660,11 @@ end
 ---@param t BBQTicket
 local function SendToBay(t)
     if t.custState == "toBay" then return end
+    -- 还在从店外走进来的顾客：先走到等餐位，再转身去取餐口，避免穿墙/穿门
+    if t.custState == "toWait" then
+        t.pendingBay = true
+        return
+    end
     local sx, sz = t.cx, t.cz
     local tx, tz = BAY_X[t.lane], BAY_STAND_Z
     t.custState = "toBay"
@@ -1036,6 +1042,10 @@ local function UpdateTicket(t, dt)
         if u >= 1.0 then
             t.cx, t.cz, t.cy = t.tx, t.tz, FLOOR_Y
             t.custState = "waiting"
+            if t.pendingBay then
+                t.pendingBay = false
+                SendToBay(t)
+            end
         end
     elseif t.custState == "toBay" then
         t.ct = t.ct + dt
