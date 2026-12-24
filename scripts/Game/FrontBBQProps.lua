@@ -157,23 +157,23 @@ local function AddSkewerParts(pb, kind, matStick, matMeat, color)
         for i, z in ipairs(zs) do
             local sx = (i % 2 == 0) and 0.003 or -0.002
             pb:Add(matMeat, SphereGeometry(1, 12, 8)
-                :Scale(0.036, 0.023, 0.037):Translate(sx, 0, z),
+                :Scale(0.031, 0.021, 0.033):Translate(sx, 0, z),
                 { color = c, castShadows = true })
         end
         -- 两小块肥肉，烤起来更油亮
-        pb:Add(matMeat, SphereGeometry(1, 10, 6):Scale(0.020, 0.015, 0.022):Translate(-0.004, 0.004, -0.072),
+        pb:Add(matMeat, SphereGeometry(1, 10, 6):Scale(0.018, 0.014, 0.020):Translate(-0.004, 0.004, -0.072),
             { color = c, castShadows = false })
     elseif kind == "wing" then
-        pb:Add(matMeat, SphereGeometry(1, 14, 10):Scale(0.046, 0.028, 0.074):Translate(-0.004, 0, -0.056),
+        pb:Add(matMeat, SphereGeometry(1, 14, 10):Scale(0.036, 0.023, 0.058):Translate(-0.004, 0, -0.056),
             { color = c, castShadows = true })
-        pb:Add(matMeat, SphereGeometry(1, 14, 10):Scale(0.040, 0.026, 0.066):Translate(0.004, 0.002, 0.072),
+        pb:Add(matMeat, SphereGeometry(1, 14, 10):Scale(0.032, 0.022, 0.052):Translate(0.004, 0.002, 0.072),
             { color = c, castShadows = true })
-        pb:Add(matMeat, SphereGeometry(1, 10, 8):Scale(0.024, 0.019, 0.045):Translate(0.010, 0.002, 0.158),
+        pb:Add(matMeat, SphereGeometry(1, 10, 8):Scale(0.020, 0.016, 0.038):Translate(0.010, 0.002, 0.150),
             { color = c, castShadows = false })
     else
         local zs = { -0.076, 0.0, 0.076 }
         for i, z in ipairs(zs) do
-            pb:Add(matMeat, ChamferBoxGeometry(0.074, 0.028, 0.062, 0.009):Translate(0, 0, z),
+            pb:Add(matMeat, ChamferBoxGeometry(0.062, 0.022, 0.054, 0.008):Translate(0, 0, z),
                 { color = c, castShadows = true })
         end
     end
@@ -215,6 +215,7 @@ end
 ---@field trayNodes table<integer, { node: Node, skewers: table<integer, table<string, Node>> }>
 ---@field flagNodes table<integer, Node>
 ---@field flagMats table<string, table<integer, Material>>
+---@field flagMatsFlip table<string, table<integer, Material>>
 ---@field bellNodes table<integer, Node>
 ---@field bayGlowNodes table<integer, Node>
 ---@field bayGlowMats table<integer, Material>
@@ -248,6 +249,7 @@ function FrontBBQProps.Build(scene, root)
         trayNodes = {},
         flagNodes = {},
         flagMats = {},
+        flagMatsFlip = {},
         bellNodes = {},
         bayGlowNodes = {},
         bayGlowMats = {},
@@ -279,27 +281,38 @@ function FrontBBQProps.Build(scene, root)
     mats["rawLamb"] = TexturedMat(SKEWER_TEX.lamb, 0.62, Color(0.06, 0.02, 0.01, 1.0))
     mats["rawWing"] = TexturedMat(SKEWER_TEX.wing, 0.58, Color(0.06, 0.03, 0.01, 1.0))
     mats["rawBun"] = TexturedMat(SKEWER_TEX.bun, 0.78, Color(0.05, 0.04, 0.02, 1.0))
-    mats["rawLamb"]:SetShaderParameter("MatDiffColor", Variant(Color(1.05, 0.98, 0.95, 1.0)))
-    mats["rawWing"]:SetShaderParameter("MatDiffColor", Variant(Color(1.04, 0.96, 0.90, 1.0)))
-    mats["rawBun"]:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.97, 0.90, 1.0)))
+    mats["rawLamb"]:SetShaderParameter("MatDiffColor", Variant(Color(0.92, 0.80, 0.76, 1.0)))
+    mats["rawWing"]:SetShaderParameter("MatDiffColor", Variant(Color(0.90, 0.78, 0.70, 1.0)))
+    mats["rawBun"]:SetShaderParameter("MatDiffColor", Variant(Color(0.88, 0.82, 0.72, 1.0)))
 
     -- 标牌 / 标签 / 托盘纸（带贴图 + 轻微自发光保证在暗处能看清）
-    mats["signA"] = TexturedMat("image/front_bbq/bbq_sign_A.png", 0.55, Color(0.45, 0.30, 0.20, 1.0))
-    mats["signB"] = TexturedMat("image/front_bbq/bbq_sign_B.png", 0.55, Color(0.45, 0.34, 0.20, 1.0))
-    mats["signC"] = TexturedMat("image/front_bbq/bbq_sign_C.png", 0.55, Color(0.30, 0.42, 0.38, 1.0))
-    mats["header"] = TexturedMat("image/front_bbq/bbq_header.png", 0.55, Color(0.42, 0.32, 0.20, 1.0))
-    mats["boxLabelA"] = TexturedMat("image/front_bbq/bbq_box_A.png", 0.6, Color(0.32, 0.22, 0.16, 1.0))
-    mats["boxLabelB"] = TexturedMat("image/front_bbq/bbq_box_B.png", 0.6, Color(0.32, 0.25, 0.16, 1.0))
-    mats["boxLabelC"] = TexturedMat("image/front_bbq/bbq_box_C.png", 0.6, Color(0.22, 0.30, 0.28, 1.0))
+    mats["signA"] = TexturedMat("image/front_bbq/bbq_sign_A.png", 0.55, Color(0.10, 0.07, 0.05, 1.0))
+    mats["signB"] = TexturedMat("image/front_bbq/bbq_sign_B.png", 0.55, Color(0.10, 0.075, 0.05, 1.0))
+    mats["signC"] = TexturedMat("image/front_bbq/bbq_sign_C.png", 0.55, Color(0.07, 0.10, 0.09, 1.0))
+    mats["header"] = TexturedMat("image/front_bbq/bbq_header.png", 0.55, Color(0.10, 0.08, 0.055, 1.0))
+    mats["boxLabelA"] = TexturedMat("image/front_bbq/bbq_box_A.png", 0.6, Color(0.08, 0.055, 0.04, 1.0))
+    mats["boxLabelB"] = TexturedMat("image/front_bbq/bbq_box_B.png", 0.6, Color(0.08, 0.06, 0.04, 1.0))
+    mats["boxLabelC"] = TexturedMat("image/front_bbq/bbq_box_C.png", 0.6, Color(0.055, 0.08, 0.07, 1.0))
+    -- 玩家侧（Plane 朝 -Z）使用水平翻转后的贴图，文字才能正读
+    mats["signAFlip"] = TexturedMat("image/front_bbq/bbq_sign_A_flip.png", 0.55, Color(0.10, 0.07, 0.05, 1.0))
+    mats["signBFlip"] = TexturedMat("image/front_bbq/bbq_sign_B_flip.png", 0.55, Color(0.10, 0.075, 0.05, 1.0))
+    mats["signCFlip"] = TexturedMat("image/front_bbq/bbq_sign_C_flip.png", 0.55, Color(0.07, 0.10, 0.09, 1.0))
+    mats["headerFlip"] = TexturedMat("image/front_bbq/bbq_header_flip.png", 0.55, Color(0.10, 0.08, 0.055, 1.0))
+    mats["boxLabelAFlip"] = TexturedMat("image/front_bbq/bbq_box_A_flip.png", 0.6, Color(0.08, 0.055, 0.04, 1.0))
+    mats["boxLabelBFlip"] = TexturedMat("image/front_bbq/bbq_box_B_flip.png", 0.6, Color(0.08, 0.06, 0.04, 1.0))
+    mats["boxLabelCFlip"] = TexturedMat("image/front_bbq/bbq_box_C_flip.png", 0.6, Color(0.055, 0.08, 0.07, 1.0))
     st.trayPaperMat = TexturedMat("image/front_bbq/bbq_tray_paper.png", 0.82, Color(0.06, 0.05, 0.04, 1.0))
     st.trayWoodMat = mats["woodLight"]
 
     -- 每号每车道的取餐号码牌
     for li, L in ipairs({ "A", "B", "C" }) do
         st.flagMats[L] = {}
+        st.flagMatsFlip[L] = {}
         for n = 1, 8 do
             st.flagMats[L][n] = TexturedMat(string.format("image/front_bbq/flags/flag_%s_%02d.png", L, n), 0.62,
-                Color(0.26, 0.24, 0.20, 1.0))
+                Color(0.07, 0.06, 0.05, 1.0))
+            st.flagMatsFlip[L][n] = TexturedMat(string.format("image/front_bbq/flags/flag_%s_%02d_flip.png", L, n), 0.62,
+                Color(0.07, 0.06, 0.05, 1.0))
         end
     end
 
@@ -366,20 +379,20 @@ function FrontBBQProps.Build(scene, root)
         CBox(sb, "steel", dx, BTop + 0.006, BZ, 0.024, 0.028, 0.60, 0.003)
     end
     -- 靠顾客一侧的挡板 + 顶部横梁 + 招牌底板
-    CBox(sb, "wood", 3.50, 1.86, BZ + 0.335, 1.66, 0.44, 0.05, 0.012)
-    CBox(sb, "steel", 3.50, 2.09, BZ + 0.335, 1.70, 0.032, 0.09, 0.006)
-    CBox(sb, "wood", 3.50, 2.215, BZ + 0.335, 1.10, 0.22, 0.04, 0.010)
+    CBox(sb, "wood", 3.50, 1.88, BZ + 0.335, 1.66, 0.47, 0.05, 0.012)
+    CBox(sb, "steel", 3.50, 2.115, BZ + 0.335, 1.70, 0.030, 0.08, 0.006)
+    CBox(sb, "wood", 3.50, 2.24, BZ + 0.335, 1.10, 0.20, 0.04, 0.010)
     -- 保温灯：吊臂 + 伞形灯罩 + 发光灯泡
     for i = 1, 3 do
         local lx = BX[i]
         local lz = BZ - 0.02
         sb:Add("steelDark", CylinderGeometry(0.011, 0.011, 0.36, 10)
-            :ApplyQuaternion(QX(90)):Translate(lx, 2.055, BZ + 0.14), { castShadows = true })
-        Cyl(sb, "steelDark", 0.020, 0.020, 0.07, 10, lx, 2.055, lz)
+            :ApplyQuaternion(QX(90)):Translate(lx, 1.875, BZ + 0.14), { castShadows = true })
+        Cyl(sb, "steelDark", 0.020, 0.020, 0.055, 10, lx, 1.875, lz)
         sb:Add("steelDark", ConeGeometry(0.105, 0.075, 18)
-            :Translate(lx, 2.005, lz), { castShadows = true })
+            :Translate(lx, 1.833, lz), { castShadows = true })
         sb:Add("bulb", SphereGeometry(0.036, 12, 8)
-            :Translate(lx, 1.975, lz), { castShadows = false })
+            :Translate(lx, 1.803, lz), { castShadows = false })
     end
     -- 左边：出票机
     CBox(sb, "steelDark", -4.12, BAR_TOP + 0.11, BAR_Z, 0.32, 0.22, 0.28, 0.016)
@@ -392,36 +405,56 @@ function FrontBBQProps.Build(scene, root)
     PropBuilder.Attach(staticNode, sb:Build(), mats)
     st.staticNode = staticNode
 
-    -- ===== 贴图标牌（薄盒，正反两面同图）=====
+    -- ===== 贴图标牌：用单面 Plane 做正反两面，避免薄盒背面左右镜像 =====
+    ---@param parent Node
     ---@param name string
     ---@param mat Material
     ---@param w number
     ---@param h number
-    ---@param d number
-    ---@param x number
-    ---@param y number
-    ---@param z number
-    ---@param rx? number
-    ---@return Node
-    local function AddPanel(name, mat, w, h, d, x, y, z, rx)
-        local node = root:CreateChild(name)
-        node.position = Vector3(x, y, z)
-        if rx then node.rotation = QX(rx) end
+    ---@param lx number
+    ---@param ly number
+    ---@param lz number
+    ---@param facePlusZ boolean true = 朝 +Z（顾客侧），false = 朝 -Z（玩家侧）
+    local function AddSignPlane(parent, name, mat, w, h, lx, ly, lz, facePlusZ)
+        local node = parent:CreateChild(name)
+        node.position = Vector3(lx, ly, lz)
+        -- PlaneGeometry 正面朝 -Z；从 -Z 侧看原图会左右反，所以玩家侧用预先水平翻转的贴图，
+        -- 顾客侧把 Plane 绕 Y 转 180° 朝 +Z，用原图。
+        if facePlusZ then node.rotation = QY(180) end
         local sm = node:CreateComponent("StaticModel")
-        sm:SetModel(BoxGeometry(w, h, d):ToModel())
+        sm:SetModel(PlaneGeometry(w, h):ToModel())
         sm:SetMaterial(mat)
         sm.castShadows = false
         return node
     end
-    -- 三块 A/B/C 取餐口大牌（挡板朝向顾客，也方便玩家从背面读）
-    for i, L in ipairs({ "A", "B", "C" }) do
-        AddPanel("BaySign" .. L, mats["sign" .. L], 0.36, 0.225, 0.012, BX[i], 1.935, BZ + 0.305)
+
+    ---@param name string
+    ---@param mat Material
+    ---@param w number
+    ---@param h number
+    ---@param x number
+    ---@param y number
+    ---@param z number
+    ---@param gap number 两面各离中心多远
+    ---@param parent? Node
+    local function AddDoubleSign(name, matFront, matBack, w, h, x, y, z, gap, parent)
+        local holder = (parent or root):CreateChild(name)
+        holder.position = Vector3(x, y, z)
+        AddSignPlane(holder, "Front", matFront, w, h, 0, 0, -gap, false) -- 朝 -Z：吧内的玩家看（翻转图）
+        AddSignPlane(holder, "Back", matBack, w, h, 0, 0, gap, true)    -- 朝 +Z：顾客看（原图）
+        return holder
     end
-    AddPanel("PickupHeader", mats["header"], 0.98, 0.185, 0.012, 3.50, 2.215, BZ + 0.31)
-    -- 生串盒标签
+
+    local boardZ = BZ + 0.335
     for i, L in ipairs({ "A", "B", "C" }) do
-        AddPanel("RawBoxLabel" .. L, mats["boxLabel" .. L], 0.30, 0.17, 0.010,
-            FrontBBQProps.RAW_X[i], TIER_TOP + 0.105, FrontBBQProps.RAW_Z - 0.238)
+        AddDoubleSign("BaySign" .. L, mats["sign" .. L .. "Flip"], mats["sign" .. L], 0.36, 0.225, BX[i], 1.985, boardZ, 0.033)
+    end
+    AddDoubleSign("PickupHeader", mats["headerFlip"], mats["header"], 0.96, 0.18, 3.50, 2.24, boardZ, 0.025)
+    -- 生串盒标签（只朝玩家，用翻转图）
+    for i, L in ipairs({ "A", "B", "C" }) do
+        local holder = root:CreateChild("RawBoxLabel" .. L)
+        holder.position = Vector3(FrontBBQProps.RAW_X[i], TIER_TOP + 0.105, FrontBBQProps.RAW_Z - 0.240)
+        AddSignPlane(holder, "Front", mats["boxLabel" .. L .. "Flip"], 0.30, 0.17, 0, 0, 0, false)
     end
 
     -- ===== 动态：6 个炉位 × 3 种串 =====
@@ -430,7 +463,8 @@ function FrontBBQProps.Build(scene, root)
         st.slotNodes[si] = {}
         st.slotMeatMats[si] = {}
         for _, kind in ipairs(KINDS) do
-            local mat = TexturedMat(SKEWER_TEX[kind], 0.52, Color(0.10, 0.035, 0.012, 1.0))
+            local mat = TexturedMat(SKEWER_TEX[kind], 0.52, Color(0.06, 0.022, 0.008, 1.0))
+            mat:SetShaderParameter("MatDiffColor", Variant(Color(0.88, 0.78, 0.72, 1.0)))
             st.slotMeatMats[si][kind] = mat
             local node = root:CreateChild(string.format("Slot%d_%s", si, kind))
             node.position = Vector3(FrontBBQProps.SLOT_X[si], GRILL_Y, TIER_Z)
@@ -463,7 +497,7 @@ function FrontBBQProps.Build(scene, root)
                 local xoff = (pos - 2) * 0.078
                 sn.position = Vector3(xoff, 0.052 + (pos % 2) * 0.004, -0.02)
                 local cmat = TexturedMat(SKEWER_TEX[kind], 0.46, Color(0.10, 0.04, 0.015, 1.0))
-                cmat:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.95, 0.86, 1.0)))
+                cmat:SetShaderParameter("MatDiffColor", Variant(Color(0.96, 0.88, 0.76, 1.0)))
                 AttachSkewer(sn, kind, stickMat, cmat)
                 sn:SetDeepEnabled(false)
                 skewers[pos][kind] = sn
@@ -472,17 +506,16 @@ function FrontBBQProps.Build(scene, root)
         st.trayNodes[lane] = { node = node, skewers = skewers }
     end
 
-    -- ===== 动态：取餐口号码牌 =====
+    -- ===== 动态：取餐口号码牌（双面 Plane，换单时同时换两面贴图）=====
     for i = 1, 3 do
-        local node = root:CreateChild("BayFlag" .. i)
-        node.position = Vector3(BX[i], 1.728, BZ + 0.275)
-        node.rotation = QX(-8)
-        local sm = node:CreateComponent("StaticModel")
-        sm:SetModel(BoxGeometry(0.175, 0.115, 0.010):ToModel())
-        sm:SetMaterial(st.flagMats["A"][1])
-        sm.castShadows = false
-        node:SetDeepEnabled(false)
-        st.flagNodes[i] = node
+        local holder = root:CreateChild("BayFlag" .. i)
+        holder.position = Vector3(BX[i], 1.745, BZ + 0.292)
+        holder.rotation = QX(-8)
+        local front = AddSignPlane(holder, "Front", st.flagMatsFlip["A"][1], 0.175, 0.115, 0, 0, -0.004, false)
+        AddSignPlane(holder, "Back", st.flagMats["A"][1], 0.175, 0.115, 0, 0, 0.004, true)
+        local _ = front
+        holder:SetDeepEnabled(false)
+        st.flagNodes[i] = holder
     end
 
     -- ===== 动态：三个按铃 =====
@@ -517,7 +550,7 @@ function FrontBBQProps.Build(scene, root)
     end
 
     -- ===== 动态：选中框 / 开局光圈 =====
-    local selMat = SolidMat(nil, Color(1.0, 0.82, 0.42, 1.0), 0.4, 0.0, Color(2.6, 1.45, 0.36, 1.0))
+    local selMat = SolidMat(nil, Color(0.95, 0.72, 0.30, 1.0), 0.45, 0.0, Color(1.15, 0.62, 0.14, 1.0))
     st.selectorMat = selMat
     do
         local pb = PropBuilder.new()
@@ -649,9 +682,13 @@ function FrontBBQProps.SetBayFlag(bayIndex, lane, orderNum)
         return
     end
     local L = ({ "A", "B", "C" })[lane]
-    local sm = node:GetComponent("StaticModel")
-    if sm ~= nil and st.flagMats[L] ~= nil then
-        sm:SetMaterial(st.flagMats[L][orderNum])
+    if st.flagMats[L] ~= nil then
+        local flip = node:GetChild("Front")
+        local back = node:GetChild("Back")
+        local smF = flip and flip:GetComponent("StaticModel") or nil
+        local smB = back and back:GetComponent("StaticModel") or nil
+        if smF ~= nil then smF:SetMaterial(st.flagMatsFlip[L][orderNum]) end
+        if smB ~= nil then smB:SetMaterial(st.flagMats[L][orderNum]) end
     end
     node:SetDeepEnabled(true)
 end
@@ -667,7 +704,8 @@ function FrontBBQProps.SetBayGlow(bayIndex, r, g, b, power)
     local mat = st.bayGlowMats[bayIndex]
     if mat == nil then return end
     mat:SetShaderParameter("MatDiffColor", Variant(Color(0.25 + 0.75 * r, 0.25 + 0.75 * g, 0.25 + 0.75 * b, 1.0)))
-    mat:SetShaderParameter("MatEmissiveColor", Variant(Color(r * power, g * power, b * power, 1.0)))
+    local k = power * 0.55
+    mat:SetShaderParameter("MatEmissiveColor", Variant(Color(r * k, g * k, b * k, 1.0)))
 end
 
 ---@param x number

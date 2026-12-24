@@ -1269,9 +1269,19 @@ function HouseScene.Start()
     if os ~= nil and os.getenv ~= nil then
         local view = os.getenv("FRONT_BBQ_VIEW")
         if view == "bar" then
-            Player.Teleport(0.0, -8.38, math.pi, -0.62)
+            Player.Teleport(0.95, -8.88, math.pi - 0.26, -0.34)
+        elseif view == "prep" then
+            Player.Teleport(-1.20, -8.70, math.pi + 0.25, -0.38)
         elseif view == "pickup" then
-            Player.Teleport(3.45, -8.25, math.pi, -0.36)
+            Player.Teleport(3.45, -8.55, math.pi, -0.32)
+        elseif view == "demo" then
+            Player.Teleport(0.42, -8.95, math.pi - 0.24, -0.33)
+        elseif view == "bay" then
+            Player.Teleport(2.98, -8.45, math.pi, -0.26)
+        end
+        local demo = os.getenv("FRONT_BBQ_DEMO")
+        if demo ~= nil and demo ~= "" then
+            FrontBBQ.DebugDemo(demo)
         end
     end
 

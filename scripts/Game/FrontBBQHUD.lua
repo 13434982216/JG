@@ -202,35 +202,42 @@ function FrontMarkers:Render(nvg)
         return
     end
     local time = self.time_
+    -- 按界面宽度自适应缩放：手机/小窗上浮标和气泡缩小，避免互相遮挡
+    local k = math.max(0.68, math.min(1.0, l.w / 1280.0))
     for _, it in ipairs(self.items_) do
         local ux = l.x + it.u * l.w
         local uy = l.y + it.v * l.h
         if it.kind == "chip" then
             local lane = it.lane or 1
             local lc = LANE_COL[lane]
-            local llc = LANE_LIGHT[lane]
             local state = it.state or "cook"
             local accent = { 150, 132, 108 }
             if state == "flip" then accent = { 128, 208, 130 }
             elseif state == "pull" then accent = { 255, 214, 130 }
             elseif state == "grace" then accent = { 244, 100, 78 }
             elseif state == "empty" then accent = { 98, 82, 64 } end
-            local cw, ch = (state == "empty") and 106 or 142, (state == "empty") and 36 or 66
-            local cx = math.max(78, math.min(l.w - 78, ux))
-            local cy = math.max(ch * 0.5 + 118, math.min(l.h - 62, uy - ch * 0.5))
+            local bw = (state == "empty") and 106 or 142
+            local bh = (state == "empty") and 36 or 66
+            local cw, ch = bw * k, bh * k
+            local leftGuard = (l.w >= 760) and 236 or 6
+            local cx = math.max(leftGuard + cw * 0.5, math.min(l.w - cw * 0.5 - 8, ux))
+            local cy = math.max(116 + ch * 0.5, math.min(l.h - ch * 0.5 - 30, uy - ch * 0.5))
+            nvgSave(nvg)
+            nvgTranslate(nvg, cx, cy)
+            nvgScale(nvg, k, k)
+            local hw, hh = bw * 0.5, bh * 0.5
             if it.target then
-                -- 目标提示：外发光 + 粗金边 + 顶部小标
                 nvgBeginPath(nvg)
-                nvgRoundedRect(nvg, cx - cw * 0.5 - 5, cy - ch * 0.5 - 5, cw + 10, ch + 10, 14)
+                nvgRoundedRect(nvg, -hw - 5, -hh - 5, bw + 10, bh + 10, 14)
                 nvgFillColor(nvg, nvgRGBA(255, 190, 86, 44 + math.floor(24 * math.sin(time * 6.0))))
                 nvgFill(nvg)
             end
             nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, cx - cw * 0.5, cy - ch * 0.5, cw, ch, 11)
+            nvgRoundedRect(nvg, -hw, -hh, bw, bh, 11)
             nvgFillColor(nvg, nvgRGBA(24, 16, 11, 232))
             nvgFill(nvg)
             nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, cx - cw * 0.5, cy - ch * 0.5, cw, ch, 11)
+            nvgRoundedRect(nvg, -hw, -hh, bw, bh, 11)
             if it.target then
                 nvgStrokeColor(nvg, nvgRGBA(255, 214, 130, 245))
                 nvgStrokeWidth(nvg, 2.4)
@@ -240,60 +247,50 @@ function FrontMarkers:Render(nvg)
             end
             nvgStroke(nvg)
             if state == "empty" then
-                DrawText(nvg, cx, cy, "空位 · 可上炉", 12, 150, 130, 108, 235)
-                if it.target then
-                    nvgBeginPath(nvg)
-                    nvgRoundedRect(nvg, cx - 30, cy - ch * 0.5 - 20, 60, 18, 9)
-                    nvgFillColor(nvg, RGBA(ACCENT, 240))
-                    nvgFill(nvg)
-                    DrawText(nvg, cx, cy - ch * 0.5 - 11, "当前目标", 10.5, 38, 22, 8, 255)
-                end
+                DrawText(nvg, 0, 0, "空位 · 可上炉", 12, 150, 130, 108, 235)
             else
-                -- 车道圆标
                 nvgBeginPath(nvg)
-                nvgCircle(nvg, cx - cw * 0.5 + 18, cy - ch * 0.5 + 18, 11)
+                nvgCircle(nvg, -hw + 18, -hh + 18, 11)
                 nvgFillColor(nvg, RGBA(lc, 255))
                 nvgFill(nvg)
-                DrawText(nvg, cx - cw * 0.5 + 18, cy - ch * 0.5 + 17, it.laneLetter or "A", 12.5, 32, 18, 10, 255)
-                -- 名称 / 当前面
-                DrawText(nvg, cx - cw * 0.5 + 35, cy - ch * 0.5 + 18, it.name or "", 13.5, 250, 238, 214, 255, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-                DrawText(nvg, cx + cw * 0.5 - 10, cy - ch * 0.5 + 18, it.stage or "", 10.5, 176, 154, 124, 255, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
-                -- 迷你火候条
-                local bx, by, bw, bh = cx - cw * 0.5 + 12, cy - 12, cw - 24, 14
+                DrawText(nvg, -hw + 18, -hh + 17, it.laneLetter or "A", 12.5, 32, 18, 10, 255)
+                DrawText(nvg, -hw + 35, -hh + 18, it.name or "", 13.5, 250, 238, 214, 255, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+                DrawText(nvg, hw - 10, -hh + 18, it.stage or "", 10.5, 176, 154, 124, 255, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
+                local gx, gy, gw, gh = -hw + 12, -12, bw - 24, 14
                 nvgBeginPath(nvg)
-                nvgRoundedRect(nvg, bx, by, bw, bh, bh * 0.5)
+                nvgRoundedRect(nvg, gx, gy, gw, gh, gh * 0.5)
                 nvgFillColor(nvg, nvgRGBA(12, 8, 6, 245))
                 nvgFill(nvg)
                 local z0 = it.z0 or 0.55
                 local z1 = it.z1 or 0.85
                 nvgBeginPath(nvg)
-                nvgRoundedRect(nvg, bx + bw * z0, by + 2, bw * (z1 - z0), bh - 4, (bh - 4) * 0.5)
+                nvgRoundedRect(nvg, gx + gw * z0, gy + 2, gw * (z1 - z0), gh - 4, (gh - 4) * 0.5)
                 nvgFillColor(nvg, nvgRGBA(accent[1], accent[2], accent[3], 235))
                 nvgFill(nvg)
                 local pr = math.max(0.0, math.min(1.0, it.prog or 0))
-                local px = bx + bw * pr
+                local px = gx + gw * pr
                 nvgBeginPath(nvg)
-                nvgRoundedRect(nvg, px - 2.4, by - 3, 4.8, bh + 6, 2.4)
+                nvgRoundedRect(nvg, px - 2.4, gy - 3, 4.8, gh + 6, 2.4)
                 nvgFillColor(nvg, nvgRGBA(255, 242, 206, 255))
                 nvgFill(nvg)
-                -- 状态文字
-                DrawText(nvg, cx, cy + ch * 0.5 - 12, it.status or "", 12, accent[1], accent[2], accent[3], 255)
-                if it.target then
-                    nvgBeginPath(nvg)
-                    nvgRoundedRect(nvg, cx - 34, cy - ch * 0.5 - 22, 68, 19, 9.5)
-                    nvgFillColor(nvg, RGBA(ACCENT, 242))
-                    nvgFill(nvg)
-                    DrawText(nvg, cx, cy - ch * 0.5 - 12, "当前目标", 10.5, 38, 22, 8, 255)
-                end
+                DrawText(nvg, 0, hh - 12, it.status or "", 12, accent[1], accent[2], accent[3], 255)
+            end
+            if it.target then
+                nvgBeginPath(nvg)
+                nvgRoundedRect(nvg, -34, -hh - 22, 68, 19, 9.5)
+                nvgFillColor(nvg, RGBA(ACCENT, 242))
+                nvgFill(nvg)
+                DrawText(nvg, 0, -hh - 12, "当前目标", 10.5, 38, 22, 8, 255)
             end
             -- 指向烤串的小三角
             nvgBeginPath(nvg)
-            nvgMoveTo(nvg, cx - 6, cy + ch * 0.5 + 1)
-            nvgLineTo(nvg, cx + 6, cy + ch * 0.5 + 1)
-            nvgLineTo(nvg, cx, cy + ch * 0.5 + 9)
+            nvgMoveTo(nvg, -6, hh + 1)
+            nvgLineTo(nvg, 6, hh + 1)
+            nvgLineTo(nvg, 0, hh + 9)
             nvgClosePath(nvg)
             nvgFillColor(nvg, nvgRGBA(24, 16, 11, 225))
             nvgFill(nvg)
+            nvgRestore(nvg)
         elseif it.kind == "bubble" then
             local text = it.text or ""
             nvgFontFace(nvg, "sans")
@@ -302,47 +299,52 @@ function FrontMarkers:Render(nvg)
             local tw = bounds and (bounds[3] - bounds[1]) or (#text * 13)
             local bw = tw + 26
             local bh = 30
+            local scw, sch = bw * k, bh * k
+            local bx = math.max(scw * 0.5 + 8, math.min(l.w - scw * 0.5 - 8, ux))
+            local by = math.max(140.0, math.min(l.h - 8.0, uy))
             local lc = LANE_COL[it.lane or 1]
-            local bx = math.max(bw * 0.5 + 8, math.min(l.w - bw * 0.5 - 8, ux))
-            local by = math.max(140, uy)
             local cream = (it.style ~= "dark")
+            nvgSave(nvg)
+            nvgTranslate(nvg, bx, by)
+            nvgScale(nvg, k, k)
             if cream then
                 nvgBeginPath(nvg)
-                nvgRoundedRect(nvg, bx - bw * 0.5 + 2, by - bh - 2, bw, bh, 13)
+                nvgRoundedRect(nvg, -bw * 0.5 + 2, -bh - 2, bw, bh, 13)
                 nvgFillColor(nvg, nvgRGBA(0, 0, 0, 90))
                 nvgFill(nvg)
                 nvgBeginPath(nvg)
-                nvgRoundedRect(nvg, bx - bw * 0.5, by - bh, bw, bh, 13)
+                nvgRoundedRect(nvg, -bw * 0.5, -bh, bw, bh, 13)
                 nvgFillColor(nvg, nvgRGBA(252, 240, 216, 248))
                 nvgFill(nvg)
                 nvgStrokeColor(nvg, nvgRGBA(lc[1], lc[2], lc[3], 235))
                 nvgStrokeWidth(nvg, 2.0)
                 nvgStroke(nvg)
                 nvgBeginPath(nvg)
-                nvgMoveTo(nvg, bx - 7, by - 1)
-                nvgLineTo(nvg, bx + 7, by - 1)
-                nvgLineTo(nvg, bx, by + 10)
+                nvgMoveTo(nvg, -7, -1)
+                nvgLineTo(nvg, 7, -1)
+                nvgLineTo(nvg, 0, 10)
                 nvgClosePath(nvg)
                 nvgFillColor(nvg, nvgRGBA(252, 240, 216, 248))
                 nvgFill(nvg)
-                DrawText(nvg, bx, by - bh * 0.5 - 0.5, text, 13.5, 40, 24, 14, 255)
+                DrawText(nvg, 0, -bh * 0.5 - 0.5, text, 13.5, 40, 24, 14, 255)
             else
                 nvgBeginPath(nvg)
-                nvgRoundedRect(nvg, bx - bw * 0.5, by - bh, bw, bh, 11)
+                nvgRoundedRect(nvg, -bw * 0.5, -bh, bw, bh, 11)
                 nvgFillColor(nvg, nvgRGBA(24, 16, 11, 235))
                 nvgFill(nvg)
                 nvgStrokeColor(nvg, nvgRGBA(lc[1], lc[2], lc[3], 230))
                 nvgStrokeWidth(nvg, 1.8)
                 nvgStroke(nvg)
                 nvgBeginPath(nvg)
-                nvgMoveTo(nvg, bx - 5, by - 1)
-                nvgLineTo(nvg, bx + 5, by - 1)
-                nvgLineTo(nvg, bx, by + 8)
+                nvgMoveTo(nvg, -5, -1)
+                nvgLineTo(nvg, 5, -1)
+                nvgLineTo(nvg, 0, 8)
                 nvgClosePath(nvg)
                 nvgFillColor(nvg, nvgRGBA(24, 16, 11, 235))
                 nvgFill(nvg)
-                DrawText(nvg, bx, by - bh * 0.5 - 0.5, text, 13, 252, 238, 210, 255)
+                DrawText(nvg, 0, -bh * 0.5 - 0.5, text, 13, 252, 238, 210, 255)
             end
+            nvgRestore(nvg)
         end
     end
 end
@@ -432,26 +434,26 @@ end
 -- =====================================================================
 local function MakeTicketCard(index)
     local laneLabel = UI.Label {
-        text = "A", fontSize = 22, fontWeight = "bold",
+        text = "A", fontSize = 19, fontWeight = "bold",
         fontColor = { 32, 18, 10, 255 }, pointerEvents = "none",
     }
     local laneSub = UI.Label {
-        text = "口", fontSize = 11, fontWeight = "bold",
+        text = "口", fontSize = 10, fontWeight = "bold",
         fontColor = { 32, 18, 10, 235 }, pointerEvents = "none", marginTop = -3,
     }
     local strip = UI.Panel {
-        width = 40, alignSelf = "stretch", justifyContent = "center", alignItems = "center",
+        width = 32, alignSelf = "stretch", justifyContent = "center", alignItems = "center",
         backgroundColor = LANE_COL[1], pointerEvents = "none", borderRadius = 10,
         children = { laneLabel, laneSub },
     }
     local numLabel = UI.Label {
-        text = "", fontSize = 18, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
+        text = "", fontSize = 16, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
     }
     local statusLabel = UI.Label {
-        text = "", fontSize = 10.5, fontWeight = "bold", fontColor = ACCENT, pointerEvents = "none",
+        text = "", fontSize = 9.5, fontWeight = "bold", fontColor = ACCENT, pointerEvents = "none",
     }
     local statusPill = UI.Panel {
-        paddingHorizontal = 7, paddingVertical = 2, borderRadius = 8,
+        paddingHorizontal = 5, paddingVertical = 2, borderRadius = 7,
         backgroundColor = { 70, 46, 18, 255 }, pointerEvents = "none",
         children = { statusLabel },
     }
@@ -460,17 +462,17 @@ local function MakeTicketCard(index)
         pointerEvents = "none", children = { numLabel, statusPill },
     }
     local itemsLabel = UI.Label {
-        text = "", fontSize = 12.2, fontColor = TEXT_STEP, pointerEvents = "none",
+        text = "", fontSize = 10.1, fontColor = TEXT_STEP, pointerEvents = "none",
         whiteSpace = "normal", marginTop = 2,
     }
     local footLabel = UI.Label {
-        text = "", fontSize = 11.5, fontColor = ACCENT, pointerEvents = "none",
+        text = "", fontSize = 10.2, fontColor = ACCENT, pointerEvents = "none",
     }
     local barFill = UI.Panel {
-        width = "50%", height = 6, borderRadius = 3, backgroundColor = ACCENT, pointerEvents = "none",
+        width = "50%", height = 5, borderRadius = 2.5, backgroundColor = ACCENT, pointerEvents = "none",
     }
     local barOuter = UI.Panel {
-        width = 96, height = 6, borderRadius = 3, backgroundColor = { 14, 9, 7, 255 },
+        width = 58, height = 5, borderRadius = 2.5, backgroundColor = { 14, 9, 7, 255 },
         borderWidth = 1, borderColor = { 92, 66, 42, 170 }, pointerEvents = "none",
         children = { barFill },
     }
@@ -479,11 +481,11 @@ local function MakeTicketCard(index)
         marginTop = "auto", pointerEvents = "none", children = { footLabel, barOuter },
     }
     local content = UI.Panel {
-        flexGrow = 1, flexShrink = 1, flexDirection = "column", paddingHorizontal = 9, paddingVertical = 7,
+        flexGrow = 1, flexShrink = 1, flexDirection = "column", paddingHorizontal = 6, paddingVertical = 5,
         pointerEvents = "none", children = { headerRow, itemsLabel, footerRow },
     }
     local root = UI.Panel {
-        width = 286, height = 98, flexDirection = "row",
+        width = 202, height = 96, flexDirection = "row",
         backgroundColor = { 32, 21, 14, 236 }, borderRadius = 12,
         borderWidth = 1.3, borderColor = { 92, 64, 38, 235 },
         pointerEvents = "none", visible = false,
@@ -509,24 +511,24 @@ function FrontBBQHUD.Init()
     built_ = true
 
     titleLabel_ = UI.Label {
-        text = "444 号烧烤摊", fontSize = 18, fontWeight = "bold", fontColor = ACCENT, pointerEvents = "none",
+        text = "444 号烧烤摊", fontSize = 16.5, fontWeight = "bold", fontColor = ACCENT, pointerEvents = "none",
     }
     subTitleLabel_ = UI.Label {
-        text = "前台自取 · 第 1 晚", fontSize = 11.5, fontColor = TEXT_HINT, pointerEvents = "none", marginTop = 1,
+        text = "前台自取 · 第 1 晚", fontSize = 10.5, fontColor = TEXT_HINT, pointerEvents = "none", marginTop = 1,
     }
     servedLabel_ = UI.Label {
-        text = "已出餐 0/8", fontSize = 12.5, fontColor = TEXT_MAIN, pointerEvents = "none",
+        text = "已出餐 0/8", fontSize = 11.8, fontColor = TEXT_MAIN, pointerEvents = "none",
     }
     coinsLabel_ = UI.Label {
-        text = "¥0", fontSize = 13.5, fontWeight = "bold", fontColor = ACCENT, pointerEvents = "none",
+        text = "¥0", fontSize = 12.8, fontWeight = "bold", fontColor = ACCENT, pointerEvents = "none",
     }
     repLabel_ = UI.Label {
-        text = "口碑 ♥♥♥", fontSize = 12.5, fontColor = RED, pointerEvents = "none",
+        text = "口碑 ♥♥♥", fontSize = 11.8, fontColor = RED, pointerEvents = "none",
     }
     statsPanel_ = UI.Panel {
-        position = "absolute", top = 14, left = 14, width = 244,
+        position = "absolute", top = 12, left = 12, width = 226,
         flexDirection = "column", alignItems = "flex-start",
-        paddingHorizontal = 14, paddingVertical = 10,
+        paddingHorizontal = 11, paddingVertical = 8,
         backgroundColor = PANEL_BG, borderRadius = 14, borderWidth = 1.3,
         borderColor = PANEL_BORDER, pointerEvents = "none", visible = false,
         boxShadow = { { x = 0, y = 4, blur = 10, color = { 0, 0, 0, 100 } } },
@@ -551,31 +553,31 @@ function FrontBBQHUD.Init()
         cardChildren[i] = cards_[i].root
     end
     railPanel_ = UI.Panel {
-        position = "absolute", top = 14, left = 0, right = 0,
-        flexDirection = "row", justifyContent = "center", gap = 10,
+        position = "absolute", top = 12, right = 12,
+        flexDirection = "row", justifyContent = "flex-end", gap = 8,
         pointerEvents = "none", visible = false,
         children = cardChildren,
     }
 
     -- 目标火候条
     gaugeTitle_ = UI.Label {
-        text = "", fontSize = 15, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
+        text = "", fontSize = 13.5, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
     }
     gaugeTag_ = UI.Label {
-        text = "", fontSize = 11.5, fontWeight = "bold", fontColor = GREEN, pointerEvents = "none",
+        text = "", fontSize = 10.5, fontWeight = "bold", fontColor = GREEN, pointerEvents = "none",
     }
     gaugeHint_ = UI.Label {
-        text = "", fontSize = 11.5, fontColor = TEXT_HINT, pointerEvents = "none", marginTop = 1,
+        text = "", fontSize = 10.5, fontColor = TEXT_HINT, pointerEvents = "none", marginTop = 1,
     }
     gauge_ = FrontGauge {
-        width = "100%", height = 24, marginTop = 2, pointerEvents = "none",
+        width = "100%", height = 22, marginTop = 2, pointerEvents = "none",
     } --[[@as FrontGauge]]
     gaugePanel_ = UI.Panel {
-        position = "absolute", top = 122, left = 0, right = 0, alignItems = "center",
+        position = "absolute", top = 116, right = 12,
         pointerEvents = "none", visible = false,
         children = {
             UI.Panel {
-                width = 480, flexDirection = "column", paddingHorizontal = 14, paddingVertical = 8,
+                width = 384, flexDirection = "column", paddingHorizontal = 11, paddingVertical = 7,
                 backgroundColor = PANEL_BG, borderRadius = 12, borderWidth = 1.5, borderColor = ACCENT,
                 pointerEvents = "none", boxShadow = { { x = 0, y = 4, blur = 10, color = { 0, 0, 0, 100 } } },
                 children = {
@@ -592,10 +594,10 @@ function FrontBBQHUD.Init()
 
     -- 左侧本单指引
     guideTitle_ = UI.Label {
-        text = "前台炭火烧烤", fontSize = 16.5, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
+        text = "前台炭火烧烤", fontSize = 15, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
     }
     guideSub_ = UI.Label {
-        text = "", fontSize = 12, fontColor = ACCENT, pointerEvents = "none", marginTop = 2,
+        text = "", fontSize = 11, fontColor = ACCENT, pointerEvents = "none", marginTop = 2,
     }
     local guideChildren = {
         guideTitle_, guideSub_,
@@ -603,21 +605,21 @@ function FrontBBQHUD.Init()
     }
     for i = 1, GUIDE_ROW_COUNT do
         local row = UI.Label {
-            text = "", fontSize = 12.8, fontColor = TEXT_MAIN, pointerEvents = "none",
-            marginTop = 4, visible = false, whiteSpace = "normal",
+            text = "", fontSize = 11.8, fontColor = TEXT_MAIN, pointerEvents = "none",
+            marginTop = 3, visible = false, whiteSpace = "normal",
         }
         guideRows_[i] = row
         guideChildren[#guideChildren + 1] = row
     end
     guideFooter_ = UI.Label {
-        text = "", fontSize = 11.2, fontColor = TEXT_HINT, pointerEvents = "none",
-        marginTop = 7, visible = false, whiteSpace = "normal",
+        text = "", fontSize = 10.6, fontColor = TEXT_HINT, pointerEvents = "none",
+        marginTop = 6, visible = false, whiteSpace = "normal",
     }
     guideChildren[#guideChildren + 1] = guideFooter_
     guidePanel_ = UI.Panel {
-        position = "absolute", top = 146, left = 14, width = 244,
+        position = "absolute", top = 132, left = 12, width = 222,
         flexDirection = "column", alignItems = "flex-start",
-        paddingHorizontal = 13, paddingVertical = 10,
+        paddingHorizontal = 11, paddingVertical = 9,
         backgroundColor = PANEL_BG, borderRadius = 13, borderWidth = 1.2,
         borderColor = PANEL_BORDER, pointerEvents = "none", visible = false,
         boxShadow = { { x = 0, y = 4, blur = 9, color = { 0, 0, 0, 95 } } },
@@ -626,11 +628,11 @@ function FrontBBQHUD.Init()
 
     -- 飘字
     toastLabel_ = UI.Label {
-        text = "", fontSize = 16.5, fontWeight = "bold", fontColor = ACCENT,
+        text = "", fontSize = 15, fontWeight = "bold", fontColor = ACCENT,
         textAlign = "center", pointerEvents = "none",
     }
     toastPanel_ = UI.Panel {
-        position = "absolute", top = 214, left = 0, right = 0,
+        position = "absolute", top = 202, left = 0, right = 0,
         alignItems = "center", justifyContent = "center", pointerEvents = "none", visible = false,
         children = {
             UI.Panel {
@@ -729,6 +731,7 @@ end
 ---@param revenue integer
 ---@param reputation integer
 function FrontBBQHUD.SetStats(served, target, revenue, reputation)
+    SetVisible(statsPanel_, true)
     SetText(servedLabel_, string.format("已出餐 %d/%d", served, target))
     SetText(coinsLabel_, string.format("¥%d", revenue))
     local hearts = ""
@@ -791,6 +794,7 @@ end
 ---@param footer string
 function FrontBBQHUD.SetGuide(title, sub, lines, footer)
     if guidePanel_ == nil then return end
+    SetVisible(guidePanel_, true)
     SetText(guideTitle_, title)
     SetText(guideSub_, sub or "")
     SetVisible(guideSub_, sub ~= nil and sub ~= "")

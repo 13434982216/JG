@@ -57,6 +57,7 @@ local KINDS = {
     bun = { name = "烤馒头片", t1 = 2.2, f0 = 0.60, f1 = 0.90, t2 = 2.4, p0 = 0.65, p1 = 0.95, price = 3, tip = 2 },
 }
 local KIND_ORDER = { "wing", "lamb", "bun" }
+local SHORT_NAMES = { wing = "鸡翅", lamb = "羊肉串", bun = "馒头片" }
 
 ---@class BBQOrderDef
 ---@field patience number
@@ -188,6 +189,7 @@ local mode_ = "idle"
 local shiftSuccess_ = true
 local endTimer_ = 0.0
 local prevShowBBQ_ = false
+local debugFreeze_ = false
 local time_ = 0.0
 local lastPx_, lastPz_ = 0.0, 0.0
 
@@ -332,11 +334,23 @@ end
 ---@return string
 local function ItemsSummary(t)
     local parts = {}
+    local allOne = true
+    for _, kind in ipairs(KIND_ORDER) do
+        local n = t.need[kind] or 0
+        if n > 1 then allOne = false end
+    end
     for _, kind in ipairs(KIND_ORDER) do
         local n = t.need[kind] or 0
         if n > 0 then
-            parts[#parts + 1] = string.format("%s×%d", KINDS[kind].name, n)
+            if allOne then
+                parts[#parts + 1] = SHORT_NAMES[kind]
+            else
+                parts[#parts + 1] = string.format("%s×%d", SHORT_NAMES[kind], n)
+            end
         end
+    end
+    if allOne and #parts > 1 then
+        return table.concat(parts, "、") .. " 各1"
     end
     return table.concat(parts, " · ")
 end
@@ -467,6 +481,7 @@ local function BeginShift()
     mode_ = "playing"
     shiftSuccess_ = true
     endTimer_ = 0.0
+    debugFreeze_ = false
     FrontBBQProps.SetOpenRingVisible(false)
     FrontBBQHUD.HideSummary()
     FrontBBQHUD.SetStats(0, TARGET_SERVED, 0, 3)
@@ -679,7 +694,7 @@ local function PlaceOnSlot(slotIndex, item)
     slot.animT = 0.0
     slot.burnT = 0.0
     FrontBBQProps.ShowSlotSkewer(slotIndex, item.kind)
-    FrontBBQProps.SetSlotTint(slotIndex, item.kind, Color(1.08, 1.0, 0.96, 1.0), 0.62, Color(0.10, 0.035, 0.012, 1.0))
+    FrontBBQProps.SetSlotTint(slotIndex, item.kind, Color(0.88, 0.78, 0.72, 1.0), 0.62, Color(0.06, 0.022, 0.008, 1.0))
 end
 
 ---@param slotIndex integer
@@ -885,18 +900,18 @@ local function UpdateSlots(dt)
             local rough = 0.50
             if total <= 0.5 then
                 local u = Clamp(total / 0.5, 0.0, 1.0)
-                tintR = Lerp(1.10, 1.0, u); tintG = Lerp(1.0, 0.94, u); tintB = Lerp(0.96, 0.86, u)
+                tintR = Lerp(0.88, 0.96, u); tintG = Lerp(0.78, 0.87, u); tintB = Lerp(0.72, 0.76, u)
                 rough = Lerp(0.66, 0.48, u)
             elseif total <= 1.0 then
                 local u = Clamp((total - 0.5) / 0.5, 0.0, 1.0)
-                tintR = Lerp(1.0, 0.90, u); tintG = Lerp(0.94, 0.76, u); tintB = Lerp(0.86, 0.58, u)
+                tintR = Lerp(0.96, 0.84, u); tintG = Lerp(0.87, 0.68, u); tintB = Lerp(0.76, 0.52, u)
                 rough = Lerp(0.48, 0.58, u)
             else
                 local u = Clamp((total - 1.0) / 0.3, 0.0, 1.0)
-                tintR = Lerp(0.90, 0.28, u); tintG = Lerp(0.76, 0.22, u); tintB = Lerp(0.58, 0.18, u)
+                tintR = Lerp(0.86, 0.28, u); tintG = Lerp(0.72, 0.22, u); tintB = Lerp(0.56, 0.18, u)
                 rough = Lerp(0.58, 0.92, u)
             end
-            local ek = 0.10 + 0.08 * Clamp(total, 0.0, 1.0)
+            local ek = 0.07 + 0.06 * Clamp(total, 0.0, 1.0)
             FrontBBQProps.SetSlotTint(i, slot.kind, Color(tintR, tintG, tintB, 1.0), rough, Color(ek, ek * 0.38, ek * 0.12, 1.0))
             if slot.t >= dur + GRACE then
                 DoBurn(i)
@@ -1376,10 +1391,9 @@ local function UpdateGuide()
     if mode_ == "idle" then
         FrontBBQHUD.SetGuide("前台炭火烧烤", "自取档口 · 站到烤炉前开烤", {
             { text = "从吧台右端绕进吧内", state = "current" },
-            { text = "站到烤炉前的发光光圈，按 E 开烤", state = "current" },
-            { text = "一次最多 3 单、6 个炉位同时烤", state = "todo" },
-            { text = "烤好放对 A/B/C 取餐口，按铃叫顾客", state = "todo" },
-        }, "顾客会自己走到取餐口，不用端出吧台")
+            { text = "站到烤炉前的光圈按 E 开烤", state = "current" },
+            { text = "8 单 · 3 口碑 · 顾客自己取餐", state = "todo" },
+        }, "烤串、装盘、按铃都在吧内完成")
         return
     end
     if mode_ ~= "playing" then
@@ -1649,30 +1663,32 @@ local function FrameUpdate(dt)
     sizzleCooldown_ = math.max(0.0, sizzleCooldown_ - dt)
 
     if mode_ == "playing" then
-        -- 出票
-        local active = 0
-        for l = 1, 3 do if laneTickets_[l] ~= nil then active = active + 1 end end
-        if nextOrder_ <= TARGET_SERVED and active < MAX_ACTIVE then
-            spawnTimer_ = spawnTimer_ - dt
-            if spawnTimer_ <= 0.0 then
-                if SpawnTicket(nextOrder_) then
-                    nextOrder_ = nextOrder_ + 1
+        if not debugFreeze_ then
+            -- 出票
+            local active = 0
+            for l = 1, 3 do if laneTickets_[l] ~= nil then active = active + 1 end end
+            if nextOrder_ <= TARGET_SERVED and active < MAX_ACTIVE then
+                spawnTimer_ = spawnTimer_ - dt
+                if spawnTimer_ <= 0.0 then
+                    if SpawnTicket(nextOrder_) then
+                        nextOrder_ = nextOrder_ + 1
+                    end
+                    spawnTimer_ = 4.0
                 end
-                spawnTimer_ = 4.0
             end
-        end
-        -- 活动订单更新（快照防止中途删除）
-        local list = {}
-        for l = 1, 3 do
-            local t = laneTickets_[l]
-            if t ~= nil then list[#list + 1] = t end
-        end
-        for _, t in ipairs(list) do
-            if ticketById_[t.id] ~= nil then
-                UpdateTicket(t, dt)
+            -- 活动订单更新（快照防止中途删除）
+            local list = {}
+            for l = 1, 3 do
+                local t = laneTickets_[l]
+                if t ~= nil then list[#list + 1] = t end
             end
+            for _, t in ipairs(list) do
+                if ticketById_[t.id] ~= nil then
+                    UpdateTicket(t, dt)
+                end
+            end
+            UpdateSlots(dt)
         end
-        UpdateSlots(dt)
         for l = 1, 3 do
             local t = laneTickets_[l]
             if t ~= nil and ticketById_[t.id] ~= nil then
@@ -1829,7 +1845,7 @@ function FrontBBQ.GetState()
         mode = mode_, served = served_, targetServed = TARGET_SERVED, coins = coins_, reputation = reputation_,
         perfect = perfectTotal_, normal = normalTotal_, burnt = burntTotal_, active = lanes,
         slots = slotStates, handCount = #hand_, carried = carriedTicket_, bayTray = { bayTray_[1], bayTray_[2], bayTray_[3] },
-        target = target_ and { kind = target_.kind, index = target_.index, action = target_.action, label = target_.label, enabled = target_.enabled } or nil,
+        target = target_ and { kind = target_.kind, index = target_.index, action = target_.action, label = target_.label, enabled = target_.enabled, warning = target_.warning } or nil,
         nextOrder = nextOrder_, spawnTimer = spawnTimer_,
     }
 end
@@ -1837,6 +1853,133 @@ end
 ---@return boolean
 function FrontBBQ.IsShiftActive()
     return mode_ == "playing" or mode_ == "ending" or mode_ == "summary"
+end
+
+--- 自动化验证用：解除/恢复调试局面的时间冻结
+---@param frozen boolean
+function FrontBBQ.DebugSetFreeze(frozen)
+    debugFreeze_ = frozen == true
+end
+
+-- 调试 / 截图用：直接摆出一个进行中的局面（验证后保留为自动化测试入口）
+---@param scenario string "mid" | "bay"
+function FrontBBQ.DebugDemo(scenario)
+    BeginShift()
+    if scenario == "final" then
+        -- 第 8 单已放进 A 口，按铃后顾客端走即打烊
+        served_ = 7
+        coins_ = 118
+        nextOrder_ = 9
+        spawnTimer_ = 99.0
+        SpawnTicket(8)
+        local t8 = laneTickets_[1]
+        if t8 ~= nil then
+            t8.custState = "waiting"
+            t8.cx, t8.cz = t8.tx, t8.tz
+            t8.done["wing"] = 1
+            t8.done["lamb"] = 2
+            t8.doneCount = 3
+            t8.doneKinds = { "wing", "lamb", "lamb" }
+            t8.activeRaw["wing"] = 0
+            t8.activeRaw["lamb"] = 0
+            t8.rawTaken = 3
+            t8.complete = true
+            t8.trayLoc = "bay"
+            t8.trayBay = 1
+            bayTray_[1] = 8
+            t8.heat = 3.0
+            t8.patience = t8.patienceMax * 0.8
+            SyncTray(t8)
+        end
+        debugFreeze_ = true
+        FrontBBQHUD.HideSummary()
+        return
+    end
+    served_ = 3
+    coins_ = 108
+    nextOrder_ = 7
+    spawnTimer_ = 4.0
+    for id = 4, 6 do
+        SpawnTicket(id)
+    end
+    for id = 4, 6 do
+        local t = ticketById_[id]
+        if t ~= nil then
+            t.custState = "waiting"
+            t.cx, t.cz = t.tx, t.tz
+            t.patience = t.patienceMax * 0.78
+        end
+    end
+    local function Put(slotIdx, id, kind, stage, tt, perfect)
+        local t = ticketById_[id]
+        if t == nil then return end
+        t.activeRaw[kind] = (t.activeRaw[kind] or 0) + 1
+        t.rawTaken = t.rawTaken + 1
+        PlaceOnSlot(slotIdx, { ticketId = id, lane = t.lane, kind = kind })
+        local s = slots_[slotIdx]
+        if stage == 2 then t.flips = t.flips + 1 end
+        s.stage = stage
+        s.t = tt
+        s.perfectFlip = perfect
+        if stage == 2 then
+            local node = FrontBBQProps.GetSlotNode(slotIdx, kind)
+            if node ~= nil then node.rotation = Quaternion(180.0, Vector3(0, 0, 1)) end
+        end
+    end
+    -- 04 号（A 口）：羊肉串×2 + 馒头片×1
+    Put(2, 4, "lamb", 1, 2.05, false)     -- 第一面 68%：翻面窗口
+    Put(4, 4, "lamb", 2, 2.95, true)      -- 第二面 82%：金区可完美起串（目标）
+    -- 05 号（B 口）：鸡翅×1 + 羊肉串×1
+    Put(3, 5, "wing", 1, 1.28, false)     -- 第一面 32%：烤制中
+    -- 06 号（C 口）：羊肉串×1 + 鸡翅×1 + 馒头片×1；羊肉串已起串放在装盘台
+    local t6 = ticketById_[6]
+    if t6 ~= nil then
+        t6.done["lamb"] = 1
+        t6.doneCount = 1
+        t6.doneKinds[#t6.doneKinds + 1] = "lamb"
+        t6.trayLoc = "pass"
+        t6.rawTaken = 1
+        SyncTray(t6)
+    end
+    Put(5, 6, "bun", 2, 1.10, true)       -- 第二面 46%：继续烤
+    if scenario == "bay" or scenario == "wrong" or scenario == "cold" then
+        -- 04 号烤齐：bay=已在 A 口待按铃；wrong=放错到 B 口；cold=在 A 口放太久快凉
+        local t4 = ticketById_[4]
+        if t4 ~= nil then
+            t4.done["lamb"] = 2
+            t4.done["bun"] = 1
+            t4.doneCount = 3
+            t4.total = 3
+            t4.doneKinds = { "lamb", "lamb", "bun" }
+            t4.activeRaw["lamb"] = 0
+            t4.activeRaw["bun"] = 0
+            t4.complete = true
+            t4.rawTaken = 3
+            t4.heat = (scenario == "cold") and 24.8 or 4.0
+            if scenario == "wrong" then
+                t4.trayLoc = "bay"
+                t4.trayBay = 2
+                bayTray_[2] = 4
+                t4.tipsOk = false
+                t4.confused = true
+                wrongCount_ = 1
+                t4.cx, t4.cz = t4.sx, t4.sz
+                SendToBay(t4)
+            else
+                t4.trayLoc = "bay"
+                t4.trayBay = 1
+                bayTray_[1] = 4
+            end
+            SyncTray(t4)
+        end
+        -- 清掉 04 号炉位
+        FrontBBQProps.ShowSlotSkewer(2, nil)
+        FrontBBQProps.ShowSlotSkewer(4, nil)
+        slots_[2] = MakeEmptySlot(2)
+        slots_[4] = MakeEmptySlot(4)
+    end
+    debugFreeze_ = true
+    FrontBBQHUD.HideSummary()
 end
 
 ---@param scene Scene
