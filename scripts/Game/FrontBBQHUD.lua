@@ -343,7 +343,8 @@ function FrontMarkers:Render(nvg)
             local bh = 22
             local scw = bw * k
             local bx = math.max(scw * 0.5 + 8, math.min(l.w - scw * 0.5 - 8, ux))
-            local by = math.max(58.0, math.min(l.h - 26.0, uy - 16.0))
+            -- 与气泡一样避开顶部统计 / 订单票区域
+            local by = math.max(170.0, math.min(l.h - 26.0, uy - 16.0))
             local bg = it.bg or C.paper2
             nvgSave(nvg)
             nvgTranslate(nvg, bx, by)
@@ -939,14 +940,22 @@ end
 -- =====================================================================
 -- 对外接口
 -- =====================================================================
+--- 只控制 HUD 面板（统计 / 订单票 / 火候条 / 飘字 / 结账单）的显示；
+--- 3D 投影层（摆位总体标签）始终保留，不随靠近/远离隐藏。
 ---@param visible boolean
 function FrontBBQHUD.SetVisible(visible)
     if root_ == nil then return end
-    if root_:IsVisible() ~= visible then
-        root_:SetVisible(visible)
+    if not root_:IsVisible() then
+        root_:SetVisible(true)
     end
-    if not visible and markers_ ~= nil then
-        markers_:SetItems({})
+    if not visible then
+        SetVisible(statsPanel_, false)
+        SetVisible(railPanel_, false)
+        SetVisible(gaugePanel_, false)
+        SetVisible(toastPanel_, false)
+        SetVisible(summaryOverlay_, false)
+        SetVisible(guidePanel_, false)
+        toastTimer_ = 0.0
     end
 end
 

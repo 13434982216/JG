@@ -2494,88 +2494,50 @@ local function NextGuideTarget()
     return "none", 0
 end
 
-local function BuildMarkers()
+-- 所有摆位的总体悬浮标签（只标区域用途，不逐个标 A/B/C 或炉位编号）
+FrontBBQ.StationLabels = function()
     local items = {}
-    -- 所有摆位的常驻悬浮标签：让玩家知道每个位置是干嘛的
-    local drinkAccent = {
-        beer = C_LANE_UI[2], baijiu = { 186, 214, 244, 255 },
-        wine = C_LANE_UI[1], whiskey = C_AMBER,
-    }
-    -- 生串盒（A/B/C 口）
-    for i = 1, 3 do
-        local u, v = ProjectPoint(RAW_X[i], TIER_TOP + 0.21 + 0.52, RAW_Z)
-        if u ~= nil and v ~= nil then
-            items[#items + 1] = {
-                kind = "tag", u = u, v = v,
-                text = LANE_LETTERS[i] .. "口生串盒", accent = C_LANE_UI[i],
-            }
-        end
+    -- 生串盒（A/B/C 三个盒子中间）
+    local u, v = ProjectPoint(RAW_X[2], TIER_TOP + 0.21 + 0.52, RAW_Z)
+    if u ~= nil and v ~= nil then
+        items[#items + 1] = { kind = "tag", u = u, v = v, text = "生串盒", accent = C_AMBER }
     end
-    -- 炉位（空位显示编号；烤制中由 chip 显示详情；选中的空位由“空位 · 可上炉”提示）
-    for i = 1, SLOT_COUNT do
-        local slot = slots_[i]
-        local isTarget = (target_ ~= nil and target_.kind == "slot" and target_.index == i)
-        if slot.state == "empty" and not isTarget then
-            local u, v = ProjectPoint(SLOT_X[i], GRILL_Y + 0.24, SLOT_Z - 0.02)
-            if u ~= nil and v ~= nil then
-                items[#items + 1] = { kind = "tag", u = u, v = v, text = string.format("%d号炉", i) }
-            end
-        end
+    -- 炭火烤炉（炉排左中上方，避开顶部订单票、飘字与屏幕中央方向箭头）
+    u, v = ProjectPoint(-0.45, GRILL_Y + 0.24, SLOT_Z - 0.02)
+    if u ~= nil and v ~= nil then
+        items[#items + 1] = { kind = "tag", u = u, v = v, text = "炭火烤炉", accent = C_RED }
     end
-    -- 装盘位（A/B/C 口）
-    for i = 1, 3 do
-        local u, v = ProjectPoint(PASS_X[i], TIER_TOP + 0.048 + 0.42, PASS_Z)
-        if u ~= nil and v ~= nil then
-            items[#items + 1] = {
-                kind = "tag", u = u, v = v,
-                text = LANE_LETTERS[i] .. "口装盘位", accent = C_LANE_UI[i],
-            }
-        end
+    -- 装盘位（A/B/C 三个装盘位中间）
+    u, v = ProjectPoint(PASS_X[2], TIER_TOP + 0.048 + 0.42, PASS_Z)
+    if u ~= nil and v ~= nil then
+        items[#items + 1] = { kind = "tag", u = u, v = v, text = "装盘位", accent = C_AMBER }
     end
-    -- 取餐口（A/B/C 口；有餐盘提醒气泡时由气泡替代）
-    for bay = 1, 3 do
-        local bid = bayTray_[bay]
-        local t = (bid ~= nil) and ticketById_[bid] or nil
-        local alert = (t ~= nil and not (t.lane == bay and (t.called or t.confused)))
-        if not alert then
-            local u, v = ProjectPoint(BAY_X[bay], 2.28, BAY_Z + 0.25)
-            if u ~= nil and v ~= nil then
-                items[#items + 1] = {
-                    kind = "tag", u = u, v = v,
-                    text = LANE_LETTERS[bay] .. "口取餐口", accent = C_LANE_UI[bay],
-                }
-            end
-        end
+    -- 取餐口（A/B/C 三个取餐口中间，高于餐盘提醒气泡）
+    u, v = ProjectPoint(BAY_X[2], 2.55, BAY_Z + 0.25)
+    if u ~= nil and v ~= nil then
+        items[#items + 1] = { kind = "tag", u = u, v = v, text = "取餐口", accent = C_AMBER }
     end
-    -- 酒水台（有接酒/倒酒/选中气泡时由气泡替代）
-    for i = 1, #drinkStations_ do
-        local station = drinkStations_[i]
-        local dd = DRINK_DEFS[station.kind]
-        local isTarget = (target_ ~= nil and target_.kind == "drink" and target_.index == i)
-        local hasBubble = (station.state == "pouring" or station.state == "spilled"
-            or PeekDrinkTicket(i) ~= nil or isTarget)
-        if not hasBubble then
-            local u, v = ProjectPoint(DRINK_X[i], DRINK_TOP + 0.62, DRINK_Z + 0.02)
-            if u ~= nil and v ~= nil then
-                items[#items + 1] = {
-                    kind = "tag", u = u, v = v,
-                    text = dd.short .. "台", accent = drinkAccent[station.kind],
-                }
-            end
-        end
+    -- 酒水台（4 个酒水台中间，高于接酒/倒酒气泡）
+    local drinkMidX = (DRINK_X[1] + DRINK_X[#DRINK_X]) * 0.5
+    u, v = ProjectPoint(drinkMidX, DRINK_TOP + 0.85, DRINK_Z + 0.02)
+    if u ~= nil and v ~= nil then
+        items[#items + 1] = { kind = "tag", u = u, v = v, text = "酒水台", accent = C_AMBER }
     end
-    -- 开烤光圈（空闲且已站进光圈时显示标签；未站进去时由引导气泡替代）
-    if mode_ == "idle" and InStartZone(lastPx_, lastPz_) then
-        local u, v = ProjectPoint(START_X, FLOOR_Y + 1.05, START_Z)
-        if u ~= nil and v ~= nil then
-            items[#items + 1] = { kind = "tag", u = u, v = v, text = "开烤光圈" }
-        end
+    -- 开烤光圈
+    u, v = ProjectPoint(START_X, FLOOR_Y + 1.05, START_Z)
+    if u ~= nil and v ~= nil then
+        items[#items + 1] = { kind = "tag", u = u, v = v, text = "开烤光圈", accent = C_AMBER }
     end
-    -- 餐盘回收台（顾客吃完端回空盘的位置）
-    local ru, rv = ProjectPoint(FrontBBQProps.TRAY_RETURN_X, FrontBBQProps.TRAY_RETURN_TOP + 0.55, FrontBBQProps.TRAY_RETURN_Z)
-    if ru ~= nil and rv ~= nil then
-        items[#items + 1] = { kind = "tag", u = ru, v = rv, text = "餐盘回收台" }
+    -- 餐盘回收台
+    u, v = ProjectPoint(FrontBBQProps.TRAY_RETURN_X, FrontBBQProps.TRAY_RETURN_TOP + 0.55, FrontBBQProps.TRAY_RETURN_Z)
+    if u ~= nil and v ~= nil then
+        items[#items + 1] = { kind = "tag", u = u, v = v, text = "餐盘回收台", accent = C_AMBER }
     end
+    return items
+end
+
+local function BuildMarkers()
+    local items = FrontBBQ.StationLabels()
     if mode_ == "playing" or mode_ == "ending" then
         -- 炉位浮标
         for i = 1, SLOT_COUNT do
@@ -2862,7 +2824,7 @@ local function UpdateHUD(dt)
         else
             FrontBBQHUD.SetTickets({})
             FrontBBQHUD.SetGauge(false, "", "", "", 0, 0, 0, 1, false, false)
-            FrontBBQHUD.SetMarkers({})
+            FrontBBQHUD.SetMarkers(FrontBBQ.StationLabels())
             if mode_ == "ending" or mode_ == "summary" then
                 UpdateGuide()
             else
@@ -2870,6 +2832,9 @@ local function UpdateHUD(dt)
                 BuildMarkers()
             end
         end
+    else
+        -- 远离吧台时 HUD 面板收起，但摆位总体标签始终显示
+        FrontBBQHUD.SetMarkers(FrontBBQ.StationLabels())
     end
     -- 营业中 HouseScene 会跳过 Cooking.Update，这里补一次让屏幕中央方向箭头保持脉动
     if mode_ ~= "idle" then
