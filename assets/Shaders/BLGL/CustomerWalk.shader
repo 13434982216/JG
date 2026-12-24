@@ -65,9 +65,8 @@ void vertex() {
         );
         p = mix(p, armP, armMask);
 
-        // ---- 身体：重心上下起伏（迈步最大时最低），只作用于髋部以上 ----
-        float bodyMask = smoothstep(HIP_Y - 0.06, HIP_Y + 0.06, p.y);
-        p.y += 0.010 * cos(2.0 * walk_phase) * amt * bodyMask;
+        // ---- 重心：迈步时腿绕髋旋转会抬脚，整体下沉相同高度让脚掌贴地 ----
+        p.y -= 0.48 * (1.0 - cos(legAngle));
 
         VERTEX = p;
 
