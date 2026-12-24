@@ -1219,10 +1219,24 @@ local function SetupCamera()
     Player.Start(cameraNode_)
 end
 
+local walkDebug_ = nil ---@type { frame: integer }|nil
+
 ---@param eventType string
 ---@param eventData UpdateEventData
 local function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
+    if walkDebug_ ~= nil then
+        walkDebug_.frame = walkDebug_.frame + 1
+        local f = walkDebug_.frame
+        if f == 3 then
+            Player.Teleport(0.0, -8.25, math.pi, -0.30)
+        elseif f == 8 then
+            local ok = FrontBBQ.Press()
+            print("[walkdebug] press=" .. tostring(ok) .. " mode=" .. tostring(FrontBBQ.GetState().mode))
+        elseif f == 12 then
+            Player.Teleport(-1.2, -2.4, 0.0, -0.12)
+        end
+    end
     Player.Update(dt)
     local px, pz = Player.GetPosition()
     AutoDoor.Update(dt, px, pz)
@@ -1269,6 +1283,9 @@ function HouseScene.Start()
     FrontBBQ.Build(scene_, materials_)
     Fireworks.Build(scene_)
 
+    if os ~= nil and os.getenv ~= nil and os.getenv("WALK_TEST") ~= nil then
+        walkDebug_ = { frame = 0 }
+    end
     SubscribeToEvent("Update", HandleUpdate)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、5 张吧凳、"
         .. "吧台离墙留 1.5 m 玩家操作通道（矮台阶 6 炉位炭火烤炉）、后部水池工作台、墙上酒柜；"
