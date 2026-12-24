@@ -2,15 +2,18 @@
 -- 只负责显示（pointerEvents 全部穿透），实际点击由 VirtualControls 的圆形动作按钮处理。
 local UI = require("urhox-libs/UI")
 local Widget = require("urhox-libs/UI/Core/Widget")
+local AnimeUI = require("Game.AnimeUI")
+local C = AnimeUI.C
 
 local CookingHUD = {}
 
-local PANEL_BG = { 24, 16, 11, 216 }
-local PANEL_BORDER = { 206, 162, 84, 140 }
-local TEXT_MAIN = { 250, 238, 214, 255 }
-local TEXT_STEP = { 232, 206, 160, 255 }
-local TEXT_HINT = { 178, 156, 124, 255 }
-local ACCENT = { 246, 192, 90, 255 }
+-- 动漫画风配色：奶白纸面 + 深靛粗描边 + 高饱和糖果色
+local PANEL_BG = { C.paper[1], C.paper[2], C.paper[3], 255 }
+local PANEL_BORDER = { C.ink[1], C.ink[2], C.ink[3], 255 }
+local TEXT_MAIN = { 46, 34, 78, 255 }
+local TEXT_STEP = { 96, 78, 126, 255 }
+local TEXT_HINT = { 136, 118, 160, 255 }
+local ACCENT = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 }
 
 -- ===== 节奏条（绿区 + 往返指针） =====
 local CookingGauge = Widget:Extend("CookingGauge")
@@ -55,69 +58,94 @@ function CookingGauge:Render(nvg)
     if l.w <= 0 or l.h <= 0 then
         return
     end
-    local padX, padY = 4, 3
+    local padX, padY = 4, 4
     local x, y = l.x + padX, l.y + padY
     local w, h = l.w - padX * 2, l.h - padY * 2
     local r = h * 0.5
     local flash = math.max(0.0, math.min(1.0, self.flash_))
 
-    -- 底槽
+    -- 漫画硬投影
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, x + 2, y + 3, w, h, r)
+    nvgFillColor(nvg, AnimeUI.rgba(C.ink, 70))
+    nvgFill(nvg)
+    -- 深靛底槽
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x, y, w, h, r)
-    nvgFillColor(nvg, nvgRGBA(12, 9, 7, 240))
+    nvgFillColor(nvg, AnimeUI.rgba(C.ink))
     nvgFill(nvg)
+    -- 内层奶油轨
+    local ix, iy, iw, ih = x + 4, y + 4, w - 8, h - 8
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, ix, iy, iw, ih, ih * 0.5)
+    nvgFillColor(nvg, AnimeUI.rgba(C.paper3))
+    nvgFill(nvg)
+    nvgStrokeColor(nvg, AnimeUI.rgba(C.ink, 200))
+    nvgStrokeWidth(nvg, 1.5)
+    nvgStroke(nvg)
     -- 刻度线（25% / 75%）
     for _, f in ipairs({ 0.25, 0.75 }) do
         nvgBeginPath(nvg)
-        nvgRect(nvg, x + w * f - 0.5, y + h * 0.28, 1.0, h * 0.44)
-        nvgFillColor(nvg, nvgRGBA(206, 162, 84, 70))
+        nvgRect(nvg, ix + iw * f - 0.75, iy + ih * 0.25, 1.5, ih * 0.5)
+        nvgFillColor(nvg, AnimeUI.rgba(C.ink, 40))
         nvgFill(nvg)
     end
-    -- 绿色火候区（命中时提亮）
-    local cx = x + w * 0.5
-    local half = w * self.zoneHalf_
-    local gTop = nvgLinearGradient(nvg, 0, y + 3, 0, y + h - 3,
-        nvgRGBA(math.floor(126 + 70 * flash), math.floor(206 + 30 * flash), 128, 245),
-        nvgRGBA(math.floor(62 + 50 * flash), math.floor(146 + 40 * flash), 76, 245))
+    -- 绿色火候区（高饱和渐变 + 描边 + 高光）
+    local cx = ix + iw * 0.5
+    local half = iw * self.zoneHalf_
+    local zh = ih - 4
+    local zy = iy + 2
+    local gTop = nvgLinearGradient(nvg, 0, zy, 0, zy + zh,
+        nvgRGBA(math.floor(180 + 60 * flash), math.floor(246 + 10 * flash), math.floor(184 + 40 * flash), 255),
+        nvgRGBA(math.floor(58 + 60 * flash), math.floor(196 + 30 * flash), math.floor(108 + 20 * flash), 255))
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, cx - half, y + 3, half * 2, h - 6, (h - 6) * 0.5)
+    nvgRoundedRect(nvg, cx - half, zy, half * 2, zh, zh * 0.5)
     nvgFillPaint(nvg, gTop)
+    nvgFill(nvg)
+    nvgStrokeColor(nvg, AnimeUI.rgba(C.greenDeep))
+    nvgStrokeWidth(nvg, 2)
+    nvgStroke(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, cx - half + 4, zy + 2.5, math.max(0, half * 2 - 8), zh * 0.32, zh * 0.16)
+    nvgFillColor(nvg, nvgRGBA(255, 255, 255, 130))
     nvgFill(nvg)
     if flash > 0.01 then
         nvgBeginPath(nvg)
-        nvgRoundedRect(nvg, cx - half - 2, y + 1, half * 2 + 4, h - 2, (h - 2) * 0.5)
-        nvgStrokeColor(nvg, nvgRGBA(255, 240, 180, math.floor(210 * flash)))
-        nvgStrokeWidth(nvg, 2)
+        nvgRoundedRect(nvg, x - 2, y - 2, w + 4, h + 4, r + 2)
+        nvgStrokeColor(nvg, nvgRGBA(255, 236, 150, math.floor(230 * flash)))
+        nvgStrokeWidth(nvg, 3)
         nvgStroke(nvg)
     end
     -- 中心线
     nvgBeginPath(nvg)
-    nvgRect(nvg, cx - 1, y + 5, 2, h - 10)
-    nvgFillColor(nvg, nvgRGBA(232, 248, 204, 150))
+    nvgRect(nvg, cx - 1, iy + 3, 2, ih - 6)
+    nvgFillColor(nvg, nvgRGBA(255, 255, 255, 170))
     nvgFill(nvg)
 
-    -- 指针
+    -- 指针：白芯橙色胶囊 + 粗描边
     local p = math.max(0.0, math.min(1.0, self.pointer_))
-    local px = x + w * p
+    local px = ix + iw * p
     nvgBeginPath(nvg)
-    nvgCircle(nvg, px, y + h * 0.5, 11 + 4 * flash)
-    nvgFillColor(nvg, nvgRGBA(255, 196, 92, math.floor(70 + 60 * flash)))
+    nvgCircle(nvg, px, y + h * 0.5, 13 + 4 * flash)
+    nvgFillColor(nvg, AnimeUI.rgba(C.sunnyDeep, math.floor(70 + 70 * flash)))
     nvgFill(nvg)
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, px - 4.5, y - 4, 9, h + 8, 4.5)
-    nvgFillColor(nvg, nvgRGBA(255, 242, 202, 255))
+    nvgRoundedRect(nvg, px - 6, y - 5, 12, h + 10, 6)
+    nvgFillColor(nvg, AnimeUI.rgba(C.white))
     nvgFill(nvg)
-    nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, px - 4.5, y - 4, 9, h + 8, 4.5)
-    nvgStrokeColor(nvg, nvgRGBA(120, 74, 22, 200))
-    nvgStrokeWidth(nvg, 1.2)
+    nvgStrokeColor(nvg, AnimeUI.rgba(C.ink))
+    nvgStrokeWidth(nvg, 3)
     nvgStroke(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, px - 2.5, y + 1, 5, h - 2, 2.5)
+    nvgFillColor(nvg, AnimeUI.rgba(C.sunnyDeep))
+    nvgFill(nvg)
 
-    -- 外框
+    -- 外框粗描边
     nvgBeginPath(nvg)
     nvgRoundedRect(nvg, x, y, w, h, r)
-    nvgStrokeColor(nvg, nvgRGBA(206, 162, 84, 170))
-    nvgStrokeWidth(nvg, 1.5)
+    nvgStrokeColor(nvg, AnimeUI.rgba(C.ink))
+    nvgStrokeWidth(nvg, 3)
     nvgStroke(nvg)
 end
 
@@ -212,23 +240,23 @@ function CookingArrow:Render(nvg)
     ax = math.max(l.x + 64, math.min(l.x + l.w - 64, ax))
     ay = math.max(l.y + 78, math.min(l.y + l.h - 90, ay))
 
-    -- 箭头（暖光发光 + 深色描边 + 琥珀渐变填充）
-    local scale = 1.15 * (1.0 + 0.05 * pulse)
+    -- 箭头（动漫画风：明黄渐变 + 深靛粗描边 + 白色高光）
+    local scale = 1.0 * (1.0 + 0.05 * pulse)
     nvgSave(nvg)
     nvgTranslate(nvg, ax, ay + bob)
     nvgRotate(nvg, self.angle_)
     -- 外发光轮廓
     DrawGuideArrowShape(nvg, 0, 0, scale * (1.22 + 0.06 * pulse))
-    nvgFillColor(nvg, nvgRGBA(255, 188, 84, math.floor(34 + 26 * pulse)))
+    nvgFillColor(nvg, AnimeUI.rgba(C.sunny, math.floor(40 + 30 * pulse)))
     nvgFill(nvg)
-    -- 深色描边打底
+    -- 深靛粗描边打底
     DrawGuideArrowShape(nvg, 0, 0, scale)
-    nvgStrokeColor(nvg, nvgRGBA(24, 14, 8, 235))
+    nvgStrokeColor(nvg, AnimeUI.rgba(C.ink))
     nvgStrokeWidth(nvg, 7)
     nvgStroke(nvg)
     -- 主体渐变
     local grad = nvgLinearGradient(nvg, 0, -30 * scale, 0, 24 * scale,
-        nvgRGBA(255, 236, 170, 255), nvgRGBA(238, 154, 48, 255))
+        AnimeUI.rgba(C.sunny), AnimeUI.rgba(C.sunnyDeep))
     DrawGuideArrowShape(nvg, 0, 0, scale)
     nvgFillPaint(nvg, grad)
     nvgFill(nvg)
@@ -236,31 +264,33 @@ function CookingArrow:Render(nvg)
     nvgBeginPath(nvg)
     nvgMoveTo(nvg, 0, -25 * scale)
     nvgLineTo(nvg, 8 * scale, -2 * scale)
-    nvgStrokeColor(nvg, nvgRGBA(255, 250, 226, 170))
-    nvgStrokeWidth(nvg, 2)
+    nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 190))
+    nvgStrokeWidth(nvg, 2.5)
     nvgStroke(nvg)
     nvgRestore(nvg)
 
-    -- 目标名称 + 距离胶囊（贴在箭头下方）
+    -- 目标名称 + 距离胶囊（奶白贴纸 + 深靛描边 + 墨色字）
     nvgFontFace(nvg, "sans")
     nvgFontSize(nvg, 15)
     local text = string.format("%s · %d m", self.label_, math.floor(self.distance_ + 0.5))
     local _, bounds = nvgTextBounds(nvg, 0, 0, text, nil)
     local tw = bounds and (bounds[3] - bounds[1]) or 0
-    local pw, ph = tw + 24, 27
+    local pw, ph = tw + 26, 29
     local px = math.max(l.x + 6, math.min(l.x + l.w - pw - 6, ax - pw * 0.5))
     local py = math.min(l.y + l.h - ph - 6, ay + 44)
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, px, py, pw, ph, 13)
-    nvgFillColor(nvg, nvgRGBA(24, 16, 11, 215))
+    nvgRoundedRect(nvg, px + 2, py + 3, pw, ph, 14)
+    nvgFillColor(nvg, AnimeUI.rgba(C.ink, 70))
     nvgFill(nvg)
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, px, py, pw, ph, 13)
-    nvgStrokeColor(nvg, nvgRGBA(206, 162, 84, 170))
-    nvgStrokeWidth(nvg, 1)
+    nvgRoundedRect(nvg, px, py, pw, ph, 14)
+    nvgFillColor(nvg, AnimeUI.rgba(C.paper))
+    nvgFill(nvg)
+    nvgStrokeColor(nvg, AnimeUI.rgba(C.ink))
+    nvgStrokeWidth(nvg, 2.2)
     nvgStroke(nvg)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-    nvgFillColor(nvg, nvgRGBA(250, 238, 214, 255))
+    nvgFillColor(nvg, AnimeUI.rgba(C.ink))
     nvgText(nvg, px + pw * 0.5, py + ph * 0.5, text, nil)
 end
 
@@ -305,10 +335,10 @@ local gaugeFlash_ = 0.0
 local built_ = false
 
 local GUIDE_COLORS = {
-    done = { 146, 204, 134, 255 },
-    current = { 255, 228, 160, 255 },
-    todo = { 158, 144, 122, 255 },
-    info = { 236, 222, 196, 255 },
+    done = { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 },
+    current = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 },
+    todo = { C.ink3[1], C.ink3[2], C.ink3[3], 255 },
+    info = { C.ink2[1], C.ink2[2], C.ink2[3], 255 },
 }
 local GUIDE_PREFIX = {
     done = "✓ ",
@@ -333,10 +363,12 @@ function CookingHUD.Init()
 
     titleLabel_ = UI.Label {
         text = "后厨备餐", fontSize = 18, fontWeight = "bold",
-        fontColor = ACCENT, pointerEvents = "none",
+        fontColor = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 }, pointerEvents = "none",
+        textStroke = { width = 1.5, color = { 255, 255, 255, 255 } },
+        textShadow = { offsetX = 1.5, offsetY = 2.5, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 90 } },
     }
     stepLabel_ = UI.Label {
-        text = "", fontSize = 15, fontColor = TEXT_STEP,
+        text = "", fontSize = 15, fontWeight = "bold", fontColor = TEXT_STEP,
         pointerEvents = "none",
     }
     hintLabel_ = UI.Label {
@@ -348,15 +380,15 @@ function CookingHUD.Init()
         pointerEvents = "none",
     } --[[@as CookingGauge]]
     gaugeLabel_ = UI.Label {
-        text = "", fontSize = 12, fontColor = ACCENT,
+        text = "", fontSize = 12, fontWeight = "bold", fontColor = ACCENT,
         pointerEvents = "none", marginTop = 1, visible = false,
     }
     card_ = UI.Panel {
         flexDirection = "column", alignItems = "center",
-        paddingHorizontal = 16, paddingVertical = 7,
-        backgroundColor = PANEL_BG, borderRadius = 12, borderWidth = 1,
+        paddingHorizontal = 18, paddingVertical = 9,
+        backgroundColor = PANEL_BG, borderRadius = 18, borderWidth = 3,
         borderColor = PANEL_BORDER, pointerEvents = "none",
-        boxShadow = { { x = 0, y = 4, blur = 10, color = { 0, 0, 0, 80 } } },
+        boxShadow = AnimeUI.stickerShadow(4, 5, 130),
         children = {
             UI.Panel {
                 flexDirection = "row", alignItems = "center", gap = 8,
@@ -364,7 +396,7 @@ function CookingHUD.Init()
                 children = {
                     titleLabel_,
                     UI.Panel {
-                        width = 1, height = 12, backgroundColor = { 206, 162, 84, 120 },
+                        width = 2, height = 14, borderRadius = 1, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 },
                         pointerEvents = "none",
                     },
                     stepLabel_,
@@ -377,30 +409,32 @@ function CookingHUD.Init()
     }
 
     servedLabel_ = UI.Label {
-        text = "出餐 0/5", fontSize = 14, fontColor = TEXT_MAIN, pointerEvents = "none",
+        text = "出餐 0/5", fontSize = 14, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
     }
     coinsLabel_ = UI.Label {
         text = "¥0", fontSize = 14, fontWeight = "bold", fontColor = ACCENT,
         pointerEvents = "none",
+        textStroke = { width = 1.5, color = { 255, 255, 255, 255 } },
     }
     statsPanel_ = UI.Panel {
         position = "absolute", top = 14, left = 14,
         flexDirection = "row", alignItems = "center", gap = 10,
-        paddingHorizontal = 12, paddingVertical = 6,
-        backgroundColor = PANEL_BG, borderRadius = 10, borderWidth = 1,
+        paddingHorizontal = 14, paddingVertical = 8,
+        backgroundColor = PANEL_BG, borderRadius = 16, borderWidth = 3,
         borderColor = PANEL_BORDER, pointerEvents = "none",
-        boxShadow = { { x = 0, y = 3, blur = 8, color = { 0, 0, 0, 70 } } },
+        boxShadow = AnimeUI.stickerShadow(4, 5, 130),
         children = {
             servedLabel_,
-            UI.Panel { width = 1, height = 12, backgroundColor = { 206, 162, 84, 120 } },
+            UI.Panel { width = 2, height = 14, borderRadius = 1, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 } },
             coinsLabel_,
         },
     }
 
     -- 右侧操作指引面板：列出当前菜品的全部步骤，高亮当前步骤
     guideTitle_ = UI.Label {
-        text = "后厨做菜", fontSize = 14, fontWeight = "bold",
-        fontColor = ACCENT, pointerEvents = "none",
+        text = "后厨做菜", fontSize = 15, fontWeight = "bold",
+        fontColor = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 }, pointerEvents = "none",
+        textStroke = { width = 1.5, color = { 255, 255, 255, 255 } },
     }
     local guideChildren = { guideTitle_ }
     for i = 1, GUIDE_ROW_COUNT do
@@ -419,17 +453,17 @@ function CookingHUD.Init()
     }
     guideChildren[#guideChildren + 1] = guideFooter_
     guidePanel_ = UI.Panel {
-        position = "absolute", top = 14, right = 14, width = 236,
+        position = "absolute", top = 14, right = 14, width = 240,
         flexDirection = "column", alignItems = "flex-start",
-        paddingHorizontal = 12, paddingVertical = 9,
-        backgroundColor = PANEL_BG, borderRadius = 12, borderWidth = 1,
+        paddingHorizontal = 14, paddingVertical = 11,
+        backgroundColor = PANEL_BG, borderRadius = 18, borderWidth = 3,
         borderColor = PANEL_BORDER, pointerEvents = "none",
-        boxShadow = { { x = 0, y = 3, blur = 8, color = { 0, 0, 0, 70 } } },
+        boxShadow = AnimeUI.stickerShadow(4, 5, 130),
         children = guideChildren,
     }
 
     toastLabel_ = UI.Label {
-        text = "", fontSize = 20, fontWeight = "bold", fontColor = ACCENT,
+        text = "", fontSize = 20, fontWeight = "bold", fontColor = TEXT_MAIN,
         textAlign = "center", pointerEvents = "none",
     }
     toastPanel_ = UI.Panel {
@@ -438,10 +472,10 @@ function CookingHUD.Init()
         pointerEvents = "none", visible = false,
         children = {
             UI.Panel {
-                paddingHorizontal = 20, paddingVertical = 8,
-                backgroundColor = { 20, 13, 9, 228 }, borderRadius = 10,
-                borderWidth = 1, borderColor = PANEL_BORDER, pointerEvents = "none",
-                boxShadow = { { x = 0, y = 3, blur = 10, color = { 0, 0, 0, 80 } } },
+                paddingHorizontal = 20, paddingVertical = 9,
+                backgroundColor = PANEL_BG, borderRadius = 16,
+                borderWidth = 3, borderColor = PANEL_BORDER, pointerEvents = "none",
+                boxShadow = AnimeUI.stickerShadow(3, 4, 130),
                 children = { toastLabel_ },
             },
         },

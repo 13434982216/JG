@@ -120,19 +120,21 @@ local LANE_RGB = {
     { 0.92, 0.67, 0.24 },
     { 0.29, 0.66, 0.60 },
 }
-local C_GREEN = { 128, 208, 130, 255 }
-local C_AMBER = { 246, 192, 90, 255 }
-local C_RED = { 228, 100, 78, 255 }
-local C_CREAM = { 250, 238, 214, 255 }
-local C_MUTED = { 226, 206, 170, 255 }
+local C_GREEN = { 46, 178, 104, 255 }
+local C_AMBER = { 214, 128, 30, 255 }
+local C_RED = { 226, 64, 84, 255 }
+local C_CREAM = { 240, 140, 60, 255 }
+local C_MUTED = { 150, 138, 172, 255 }
+local C_WHITE = { 255, 255, 255, 255 }
 local C_LANE_UI = {
-    { 255, 186, 160, 255 },
-    { 255, 226, 158, 255 },
-    { 176, 238, 228, 255 },
+    { 214, 58, 68, 255 },
+    { 186, 112, 20, 255 },
+    { 24, 136, 132, 255 },
 }
-local STATUS_BG_GREEN = { 34, 64, 42, 255 }
-local STATUS_BG_AMBER = { 70, 46, 18, 255 }
-local STATUS_BG_RED = { 74, 28, 22, 255 }
+-- 状态胶囊底色（动漫画风高饱和糖果色，配白字 + 深靛描边）
+local STATUS_BG_GREEN = { 76, 204, 118, 255 }
+local STATUS_BG_AMBER = { 250, 160, 44, 255 }
+local STATUS_BG_RED = { 255, 86, 96, 255 }
 
 -- ===== 运行时类型 =====
 ---@class BBQTicket
@@ -2205,29 +2207,29 @@ end
 ---@return table
 local function TicketCardData(t, highlight)
     local lane = t.lane
-    local statusText, statusColor, statusBg = "烤制中", C_AMBER, STATUS_BG_AMBER
+    local statusText, statusColor, statusBg = "烤制中", C_WHITE, STATUS_BG_AMBER
     local inBayCorrect = (t.trayLoc == "bay" and t.trayBay == t.lane)
     local inBayWrong = (t.trayLoc == "bay" and t.trayBay ~= t.lane)
     if inBayWrong then
-        statusText, statusColor, statusBg = "放错口", C_RED, STATUS_BG_RED
+        statusText, statusColor, statusBg = "放错口", C_WHITE, STATUS_BG_RED
     elseif inBayCorrect then
         if t.called then
             if t.custState == "pickup" then
-                statusText, statusColor, statusBg = "取餐中", C_GREEN, STATUS_BG_GREEN
+                statusText, statusColor, statusBg = "取餐中", C_WHITE, STATUS_BG_GREEN
             elseif t.confused then
-                statusText, statusColor, statusBg = "等餐中", C_RED, STATUS_BG_RED
+                statusText, statusColor, statusBg = "等餐中", C_WHITE, STATUS_BG_RED
             else
-                statusText, statusColor, statusBg = "已叫号", C_GREEN, STATUS_BG_GREEN
+                statusText, statusColor, statusBg = "已叫号", C_WHITE, STATUS_BG_GREEN
             end
         elseif t.confused then
-            statusText, statusColor, statusBg = "等餐中", C_RED, STATUS_BG_RED
+            statusText, statusColor, statusBg = "等餐中", C_WHITE, STATUS_BG_RED
         else
-            statusText, statusColor, statusBg = "待按铃", C_AMBER, STATUS_BG_AMBER
+            statusText, statusColor, statusBg = "待按铃", C_WHITE, STATUS_BG_AMBER
         end
     elseif t.trayLoc == "carried" then
-        statusText, statusColor, statusBg = "端盘中", C_AMBER, STATUS_BG_AMBER
+        statusText, statusColor, statusBg = "端盘中", C_WHITE, STATUS_BG_AMBER
     elseif t.complete then
-        statusText, statusColor, statusBg = "请端盘", C_AMBER, STATUS_BG_AMBER
+        statusText, statusColor, statusBg = "请端盘", C_WHITE, STATUS_BG_AMBER
     else
         statusText = string.format("制作中 %d/%d", t.doneCount + t.drinkDone, t.total + t.drinkTotal)
     end
@@ -2908,34 +2910,52 @@ local function StyleActionButton(btn)
         local pressed = self.isModernPressed
         local enabled = not self.softDisabled
         local warning = self.warning == true
-        local c1 = { 255, 216, 132 }
-        local c2 = { 222, 142, 44 }
-        local textCol = { 58, 32, 12 }
+        -- 动漫画风：高饱和糖果色 + 深靛粗描边 + 硬投影 + 白色高光
+        local c1 = { 255, 222, 104 }
+        local c2 = { 250, 150, 48 }
+        local ring = { 36, 28, 62 }
         if warning then
-            c1 = { 255, 152, 128 }; c2 = { 204, 74, 54 }; textCol = { 56, 14, 10 }
+            c1 = { 255, 128, 120 }
+            c2 = { 226, 62, 82 }
         elseif not enabled then
-            c1 = { 126, 110, 92 }; c2 = { 84, 72, 60 }; textCol = { 46, 36, 28 }
+            c1 = { 206, 198, 222 }
+            c2 = { 150, 140, 174 }
         end
+        local sink = pressed and 3 or 0
+        -- 漫画硬投影
         nvgBeginPath(ctx)
-        nvgCircle(ctx, x, y, r + 8)
-        nvgFillColor(ctx, nvgRGBA(c1[1], c1[2], c1[3], math.floor(alpha * (pressed and 0.24 or 0.15))))
+        nvgCircle(ctx, x + 5, y + 6, r)
+        nvgFillColor(ctx, nvgRGBA(ring[1], ring[2], ring[3], math.floor(alpha * 0.42)))
         nvgFill(ctx)
-        local grad = nvgLinearGradient(ctx, x, y - r, x, y + r,
+        -- 外圈深靛粗描边
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, x, y + sink, r + 6)
+        nvgFillColor(ctx, nvgRGBA(ring[1], ring[2], ring[3], alpha))
+        nvgFill(ctx)
+        -- 主体渐变
+        local grad = nvgLinearGradient(ctx, x, y - r + sink, x, y + r + sink,
             nvgRGBA(c1[1], c1[2], c1[3], alpha), nvgRGBA(c2[1], c2[2], c2[3], alpha))
         nvgBeginPath(ctx)
-        nvgCircle(ctx, x, y, r)
+        nvgCircle(ctx, x, y + sink, r)
         nvgFillPaint(ctx, grad)
         nvgFill(ctx)
+        -- 顶部白色高光弧 + 高光点
         nvgBeginPath(ctx)
-        nvgCircle(ctx, x, y, r - 1.5)
-        nvgStrokeColor(ctx, nvgRGBA(74, 42, 14, 225))
-        nvgStrokeWidth(ctx, 3)
+        nvgArc(ctx, x, y + sink, r * 0.78, -math.pi * 0.88, -math.pi * 0.25, NVG_CW)
+        nvgStrokeColor(ctx, nvgRGBA(255, 255, 255, enabled and 170 or 70))
+        nvgStrokeWidth(ctx, r * 0.10)
         nvgStroke(ctx)
         nvgBeginPath(ctx)
-        nvgArc(ctx, x, y, r - 9, -math.pi * 0.86, -math.pi * 0.22, NVG_CW)
-        nvgStrokeColor(ctx, nvgRGBA(255, 250, 226, enabled and 120 or 40))
-        nvgStrokeWidth(ctx, 3)
+        nvgCircle(ctx, x - r * 0.42, y + sink - r * 0.48, r * 0.075)
+        nvgFillColor(ctx, nvgRGBA(255, 255, 255, enabled and 200 or 80))
+        nvgFill(ctx)
+        -- 内圈亮边
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, x, y + sink, r - 5)
+        nvgStrokeColor(ctx, nvgRGBA(255, 255, 255, enabled and 95 or 40))
+        nvgStrokeWidth(ctx, 2.5)
         nvgStroke(ctx)
+        -- 粗描边白字
         nvgFontFace(ctx, "vcfont")
         local label = self.label or "操作"
         local baseSize = r * 0.46
@@ -2946,8 +2966,14 @@ local function StyleActionButton(btn)
             nvgFontSize(ctx, baseSize * (r * 1.55 / textW))
         end
         nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
-        nvgFillColor(ctx, nvgRGBA(textCol[1], textCol[2], textCol[3], alpha))
-        nvgText(ctx, x, y - 1, label, nil)
+        local sw = math.max(2.5, r * 0.055)
+        nvgFillColor(ctx, nvgRGBA(ring[1], ring[2], ring[3], alpha))
+        for i = 1, 8 do
+            local a = (i - 1) * math.pi / 4
+            nvgText(ctx, x + math.cos(a) * sw, y + sink - 1 + math.sin(a) * sw, label, nil)
+        end
+        nvgFillColor(ctx, nvgRGBA(255, 255, 255, alpha))
+        nvgText(ctx, x, y + sink - 1, label, nil)
     end
 end
 

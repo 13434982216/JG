@@ -8,6 +8,8 @@ require "urhox-libs.UI.VirtualControls" -- 设置全局 VirtualControls
 
 local AutoDoor = require("Game.AutoDoor")
 local BarKitchen = require("Game.BarKitchen")
+local AnimeUI = require("Game.AnimeUI")
+local C = AnimeUI.C
 
 local Player = {}
 
@@ -191,6 +193,118 @@ function Player.HasFocus()
     return focusTarget_ ~= nil
 end
 
+--- 动漫画风虚拟摇杆 / WASD 键帽（覆盖默认渲染）
+---@param joy VirtualJoystick
+local function StyleJoystick(joy)
+    joy.render = function(self, ctx)
+        if not self._shouldShow then
+            return
+        end
+        local alpha = math.floor(self.currentOpacity * 255)
+        local scale = self.currentScale
+        local isMobile = VirtualControls.IsMobile()
+        local showGraphics = isMobile or not self.keyBindingMap
+        local baseX, baseY
+        if self.isActive then
+            baseX, baseY = self.pressStartX, self.pressStartY
+        else
+            baseX, baseY = self:getCenter()
+        end
+        local baseR = self.baseRadius * scale
+        local knobR = self.knobRadius * scale
+        if showGraphics then
+            -- 漫画硬投影 + 深靛粗描边 + 奶白底盘
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, baseX + 4, baseY + 5, baseR + 5)
+            nvgFillColor(ctx, AnimeUI.rgba(C.ink, math.floor(alpha * 0.35)))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, baseX, baseY, baseR + 5)
+            nvgFillColor(ctx, AnimeUI.rgba(C.ink, math.floor(alpha * 0.85)))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, baseX, baseY, baseR)
+            nvgFillColor(ctx, nvgRGBA(255, 251, 240, math.floor(alpha * 0.55)))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, baseX, baseY, baseR * 0.5)
+            nvgStrokeColor(ctx, AnimeUI.rgba(C.ink, math.floor(alpha * 0.35)))
+            nvgStrokeWidth(ctx, 2)
+            nvgStroke(ctx)
+        end
+        if self.keyLabels and self.showKeyHints and not isMobile then
+            -- 键帽位置与内置布局一致：左下角 W / A S D
+            local sw, sh = VirtualControls.GetScreenSize()
+            local dw, dh = VirtualControls.GetDesignSize()
+            local sf = VirtualControls.GetScaleFactor()
+            local offX = (sw - dw * sf) / 2
+            local offY = (sh - dh * sf) / 2
+            local screenLeft = -offX / sf
+            local screenBottom = (sh - offY) / sf
+            local keySize = self.baseRadius * 0.26
+            local rowGap = keySize * 1.15
+            local colGap = keySize * 1.1
+            local fontSize = keySize * 0.58
+            local keyAlpha = math.floor(self.opacity * 255)
+            local keysCenterX = screenLeft + 150
+            local row2Y = screenBottom - 100
+            local row1Y = row2Y - rowGap
+            local keys = {
+                { key = "up", x = keysCenterX, y = row1Y, label = self.keyLabels.up or "W" },
+                { key = "left", x = keysCenterX - colGap, y = row2Y, label = self.keyLabels.left or "A" },
+                { key = "down", x = keysCenterX, y = row2Y, label = self.keyLabels.down or "S" },
+                { key = "right", x = keysCenterX + colGap, y = row2Y, label = self.keyLabels.right or "D" },
+            }
+            for _, k in ipairs(keys) do
+                local pressed = self.keyStates[k.key]
+                local hs = keySize * 0.5
+                -- 硬投影
+                nvgBeginPath(ctx)
+                nvgRoundedRect(ctx, k.x - hs + 2.5, k.y - hs + 3, keySize, keySize, keySize * 0.24)
+                nvgFillColor(ctx, AnimeUI.rgba(C.ink, math.floor(keyAlpha * 0.45)))
+                nvgFill(ctx)
+                -- 键帽
+                nvgBeginPath(ctx)
+                nvgRoundedRect(ctx, k.x - hs, k.y - hs, keySize, keySize, keySize * 0.24)
+                nvgFillColor(ctx, pressed and AnimeUI.rgba(C.sunny, math.floor(keyAlpha * 0.95))
+                    or nvgRGBA(255, 251, 240, math.floor(keyAlpha * 0.78)))
+                nvgFill(ctx)
+                nvgStrokeColor(ctx, AnimeUI.rgba(C.ink, math.floor(keyAlpha * 0.95)))
+                nvgStrokeWidth(ctx, 2.2)
+                nvgStroke(ctx)
+                nvgFontFace(ctx, "vcfont")
+                nvgFontSize(ctx, fontSize)
+                nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+                nvgFillColor(ctx, AnimeUI.rgba(C.ink, keyAlpha))
+                nvgText(ctx, k.x, k.y, k.label)
+            end
+        end
+        if showGraphics then
+            local active = self.isActive or self.isKeyboardActive or self.isAccelActive
+            local knobX = active and self.knobX or baseX
+            local knobY = active and self.knobY or baseY
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, knobX + 3, knobY + 4, knobR)
+            nvgFillColor(ctx, AnimeUI.rgba(C.ink, math.floor(alpha * 0.35)))
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, knobX, knobY, knobR + 3)
+            nvgFillColor(ctx, AnimeUI.rgba(C.ink, alpha))
+            nvgFill(ctx)
+            local kg = nvgLinearGradient(ctx, knobX, knobY - knobR, knobX, knobY + knobR,
+                AnimeUI.rgba(C.sunny, alpha), AnimeUI.rgba(C.sunnyDeep, alpha))
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, knobX, knobY, knobR)
+            nvgFillPaint(ctx, kg)
+            nvgFill(ctx)
+            nvgBeginPath(ctx)
+            nvgCircle(ctx, knobX - knobR * 0.3, knobY - knobR * 0.35, knobR * 0.24)
+            nvgFillColor(ctx, nvgRGBA(255, 255, 255, math.floor(alpha * 0.7)))
+            nvgFill(ctx)
+        end
+    end
+end
+
 ---@param camNode Node 场景相机节点(由 HouseScene 创建)
 function Player.Start(camNode)
     cameraNode_ = camNode
@@ -281,6 +395,7 @@ function Player.Start(camNode)
         keyBinding = "WASD",
         alwaysShow = true,
     })
+    StyleJoystick(joystick_)
     -- 视角:手机右半屏拖动;灵敏度 0.12 度/设计像素(FPS 常规值,过高会晕)。
     VirtualControls.CreateTouchLookArea({
         regionPreset = "right_half",
