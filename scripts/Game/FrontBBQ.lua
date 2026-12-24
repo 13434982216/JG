@@ -52,9 +52,11 @@ local GAME_OVER_DELAY = 0.9
 ---@field price integer
 ---@field tip integer
 local KINDS = {
-    wing = { name = "烤鸡翅", t1 = 4.0, f0 = 0.50, f1 = 0.80, t2 = 4.8, p0 = 0.65, p1 = 0.95, price = 9, tip = 2 },
-    lamb = { name = "羊肉串", t1 = 3.0, f0 = 0.55, f1 = 0.85, t2 = 3.6, p0 = 0.65, p1 = 0.95, price = 6, tip = 2 },
-    bun = { name = "烤馒头片", t1 = 2.2, f0 = 0.60, f1 = 0.90, t2 = 2.4, p0 = 0.65, p1 = 0.95, price = 3, tip = 2 },
+    -- f0/f1、p0/p1 已按整单批量操作调过：不同食材的翻面/起串完美区有重叠，
+    -- 同一单的串一起翻、一起起时也能全部落在完美区。
+    wing = { name = "烤鸡翅", t1 = 4.0, f0 = 0.45, f1 = 0.80, t2 = 4.8, p0 = 0.42, p1 = 0.95, price = 9, tip = 2 },
+    lamb = { name = "羊肉串", t1 = 3.0, f0 = 0.55, f1 = 0.85, t2 = 3.6, p0 = 0.60, p1 = 0.95, price = 6, tip = 2 },
+    bun = { name = "烤馒头片", t1 = 2.2, f0 = 0.60, f1 = 0.90, t2 = 2.4, p0 = 0.65, p1 = 1.00, price = 3, tip = 2 },
 }
 local KIND_ORDER = { "wing", "lamb", "bun" }
 local SHORT_NAMES = { wing = "鸡翅", lamb = "羊肉串", bun = "馒头片" }
@@ -1589,7 +1591,7 @@ local function UpdateGuide()
         FrontBBQHUD.SetGuide("前台炭火烧烤", "自取档口 · 站到烤炉前开烤", {
             { text = "从吧台右端绕进吧内", state = "current" },
             { text = "站到烤炉前的光圈按 E 开烤", state = "current" },
-            { text = "8 单 · 3 口碑 · 顾客自取", state = "todo" },
+            { text = "整单取串，一次上炉 · 翻面 · 起串", state = "todo" },
         }, "烤串、装盘、按铃都在吧内完成")
         return
     end
