@@ -109,6 +109,17 @@ local function TexturedMat(path, rough, emissive)
     return m
 end
 
+--- 标牌用双面贴图材质（Plane 正反都能看见，避免背面被剔除后只剩另一面）
+---@param path string
+---@param rough number
+---@param emissive? Color
+---@return Material
+local function SignMat(path, rough, emissive)
+    local m = TexturedMat(path, rough, emissive)
+    m.cullMode = CULL_NONE
+    return m
+end
+
 ---@param name string
 ---@param color Color
 ---@param rough number
@@ -286,21 +297,20 @@ function FrontBBQProps.Build(scene, root)
     mats["rawBun"]:SetShaderParameter("MatDiffColor", Variant(Color(0.88, 0.82, 0.72, 1.0)))
 
     -- 标牌 / 标签 / 托盘纸（带贴图 + 轻微自发光保证在暗处能看清）
-    mats["signA"] = TexturedMat("image/front_bbq/bbq_sign_A.png", 0.55, Color(0.10, 0.07, 0.05, 1.0))
-    mats["signB"] = TexturedMat("image/front_bbq/bbq_sign_B.png", 0.55, Color(0.10, 0.075, 0.05, 1.0))
-    mats["signC"] = TexturedMat("image/front_bbq/bbq_sign_C.png", 0.55, Color(0.07, 0.10, 0.09, 1.0))
-    mats["header"] = TexturedMat("image/front_bbq/bbq_header.png", 0.55, Color(0.10, 0.08, 0.055, 1.0))
-    mats["boxLabelA"] = TexturedMat("image/front_bbq/bbq_box_A.png", 0.6, Color(0.08, 0.055, 0.04, 1.0))
-    mats["boxLabelB"] = TexturedMat("image/front_bbq/bbq_box_B.png", 0.6, Color(0.08, 0.06, 0.04, 1.0))
-    mats["boxLabelC"] = TexturedMat("image/front_bbq/bbq_box_C.png", 0.6, Color(0.055, 0.08, 0.07, 1.0))
-    -- 玩家侧（Plane 朝 -Z）使用水平翻转后的贴图，文字才能正读
-    mats["signAFlip"] = TexturedMat("image/front_bbq/bbq_sign_A_flip.png", 0.55, Color(0.10, 0.07, 0.05, 1.0))
-    mats["signBFlip"] = TexturedMat("image/front_bbq/bbq_sign_B_flip.png", 0.55, Color(0.10, 0.075, 0.05, 1.0))
-    mats["signCFlip"] = TexturedMat("image/front_bbq/bbq_sign_C_flip.png", 0.55, Color(0.07, 0.10, 0.09, 1.0))
-    mats["headerFlip"] = TexturedMat("image/front_bbq/bbq_header_flip.png", 0.55, Color(0.10, 0.08, 0.055, 1.0))
-    mats["boxLabelAFlip"] = TexturedMat("image/front_bbq/bbq_box_A_flip.png", 0.6, Color(0.08, 0.055, 0.04, 1.0))
-    mats["boxLabelBFlip"] = TexturedMat("image/front_bbq/bbq_box_B_flip.png", 0.6, Color(0.08, 0.06, 0.04, 1.0))
-    mats["boxLabelCFlip"] = TexturedMat("image/front_bbq/bbq_box_C_flip.png", 0.6, Color(0.055, 0.08, 0.07, 1.0))
+    -- PlaneGeometry 的 UV V 方向与图片相反：
+    --   玩家侧（朝 -Z，不旋转）用上下翻转图 _flipv；
+    --   顾客侧（绕 Y 转 180°）用旋转 180° 图 _rot180。
+    mats["signAFlip"] = SignMat("image/front_bbq/bbq_sign_A_flipv.png", 0.55, Color(0.10, 0.07, 0.05, 1.0))
+    mats["signBFlip"] = SignMat("image/front_bbq/bbq_sign_B_flipv.png", 0.55, Color(0.10, 0.075, 0.05, 1.0))
+    mats["signCFlip"] = SignMat("image/front_bbq/bbq_sign_C_flipv.png", 0.55, Color(0.07, 0.10, 0.09, 1.0))
+    mats["signARot"] = SignMat("image/front_bbq/bbq_sign_A_rot180.png", 0.55, Color(0.10, 0.07, 0.05, 1.0))
+    mats["signBRot"] = SignMat("image/front_bbq/bbq_sign_B_rot180.png", 0.55, Color(0.10, 0.075, 0.05, 1.0))
+    mats["signCRot"] = SignMat("image/front_bbq/bbq_sign_C_rot180.png", 0.55, Color(0.07, 0.10, 0.09, 1.0))
+    mats["headerFlip"] = SignMat("image/front_bbq/bbq_header_flipv.png", 0.55, Color(0.10, 0.08, 0.055, 1.0))
+    mats["headerRot"] = SignMat("image/front_bbq/bbq_header_rot180.png", 0.55, Color(0.10, 0.08, 0.055, 1.0))
+    mats["boxLabelAFlip"] = SignMat("image/front_bbq/bbq_box_A_flipv.png", 0.6, Color(0.08, 0.055, 0.04, 1.0))
+    mats["boxLabelBFlip"] = SignMat("image/front_bbq/bbq_box_B_flipv.png", 0.6, Color(0.08, 0.06, 0.04, 1.0))
+    mats["boxLabelCFlip"] = SignMat("image/front_bbq/bbq_box_C_flipv.png", 0.6, Color(0.055, 0.08, 0.07, 1.0))
     st.trayPaperMat = TexturedMat("image/front_bbq/bbq_tray_paper.png", 0.82, Color(0.06, 0.05, 0.04, 1.0))
     st.trayWoodMat = mats["woodLight"]
 
@@ -309,9 +319,9 @@ function FrontBBQProps.Build(scene, root)
         st.flagMats[L] = {}
         st.flagMatsFlip[L] = {}
         for n = 1, 8 do
-            st.flagMats[L][n] = TexturedMat(string.format("image/front_bbq/flags/flag_%s_%02d.png", L, n), 0.62,
+            st.flagMatsFlip[L][n] = SignMat(string.format("image/front_bbq/flags/flag_%s_%02d_flipv.png", L, n), 0.62,
                 Color(0.07, 0.06, 0.05, 1.0))
-            st.flagMatsFlip[L][n] = TexturedMat(string.format("image/front_bbq/flags/flag_%s_%02d_flip.png", L, n), 0.62,
+            st.flagMats[L][n] = SignMat(string.format("image/front_bbq/flags/flag_%s_%02d_rot180.png", L, n), 0.62,
                 Color(0.07, 0.06, 0.05, 1.0))
         end
     end
@@ -418,8 +428,8 @@ function FrontBBQProps.Build(scene, root)
     local function AddSignPlane(parent, name, mat, w, h, lx, ly, lz, facePlusZ)
         local node = parent:CreateChild(name)
         node.position = Vector3(lx, ly, lz)
-        -- PlaneGeometry 正面朝 -Z；从 -Z 侧看原图会左右反，所以玩家侧用预先水平翻转的贴图，
-        -- 顾客侧把 Plane 绕 Y 转 180° 朝 +Z，用原图。
+        -- 双面材质：玩家侧 Plane 不旋转（朝 -Z，用预先水平翻转的贴图正读）；
+        -- 顾客侧绕 Y 转 180° 朝 +Z（用原图）。
         if facePlusZ then node.rotation = QY(180) end
         local sm = node:CreateComponent("StaticModel")
         sm:SetModel(PlaneGeometry(w, h):ToModel())
@@ -447,9 +457,9 @@ function FrontBBQProps.Build(scene, root)
 
     local boardZ = BZ + 0.335
     for i, L in ipairs({ "A", "B", "C" }) do
-        AddDoubleSign("BaySign" .. L, mats["sign" .. L .. "Flip"], mats["sign" .. L], 0.36, 0.225, BX[i], 1.985, boardZ, 0.033)
+        AddDoubleSign("BaySign" .. L, mats["sign" .. L .. "Flip"], mats["sign" .. L .. "Rot"], 0.36, 0.225, BX[i], 1.985, boardZ, 0.033)
     end
-    AddDoubleSign("PickupHeader", mats["headerFlip"], mats["header"], 0.96, 0.18, 3.50, 2.24, boardZ, 0.025)
+    AddDoubleSign("PickupHeader", mats["headerFlip"], mats["headerRot"], 0.96, 0.18, 3.50, 2.24, boardZ, 0.025)
     -- 生串盒标签（只朝玩家，用翻转图）
     for i, L in ipairs({ "A", "B", "C" }) do
         local holder = root:CreateChild("RawBoxLabel" .. L)
