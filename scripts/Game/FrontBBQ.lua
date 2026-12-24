@@ -794,7 +794,7 @@ local function BeginToBay(t)
     local sx, sz = t.cx, t.cz
     local tx, tz = BAY_X[t.lane], BAY_STAND_Z
     local wasTable = t.seatIsTable
-    ReleaseTicketSeat(t)
+    -- 座位继续保留：顾客取完餐还要端回自己的座位吃
     local path = FrontBBQProps.BuildSeatToBayPath(sx, sz, tx, tz, wasTable)
     local pathLen = PathLength(path)
     t.custState = "toBay"
