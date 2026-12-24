@@ -11,7 +11,6 @@ uniform float walk_amount = 0.0;
 const float HIP_Y = -0.02;
 const float KNEE_Y = -0.27;
 const float SHOULDER_Y = 0.27;
-const float PI = 3.14159265;
 
 void vertex() {
     float amt = clamp(walk_amount, 0.0, 1.0);
