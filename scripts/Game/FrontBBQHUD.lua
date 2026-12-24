@@ -765,7 +765,8 @@ function FrontBBQHUD.Init()
         position = "absolute", top = 12, left = 12, width = 226,
         flexDirection = "column", alignItems = "stretch", gap = 8,
         pointerEvents = "none",
-        children = { statsPanel_, guidePanel_ },
+        -- 本单步骤指引面板已移除（太挡视线），左上只保留营业统计
+        children = { statsPanel_ },
     }
     rightColumn_ = UI.Panel {
         position = "absolute", top = 12, right = 12,
@@ -868,32 +869,12 @@ end
 ---@param footer string
 ---@param visible? boolean 是否显示指引面板（默认 true；有可用操作时可由调用方隐藏）
 function FrontBBQHUD.SetGuide(title, sub, lines, footer, visible)
-    if guidePanel_ == nil then return end
-    SetVisible(guidePanel_, visible ~= false)
-    SetText(guideTitle_, title)
-    SetText(guideSub_, sub or "")
-    SetVisible(guideSub_, sub ~= nil and sub ~= "")
-    local colors = {
-        done = { 146, 204, 134, 255 },
-        current = { 255, 228, 160, 255 },
-        todo = { 158, 144, 122, 255 },
-        info = { 236, 222, 196, 255 },
-    }
-    local prefixes = { done = "✓ ", current = "▶ ", todo = "○ ", info = "· " }
-    for i = 1, GUIDE_ROW_COUNT do
-        local row = guideRows_[i]
-        local item = lines[i]
-        if item ~= nil then
-            local state = item.state or "todo"
-            row:SetText((prefixes[state] or "· ") .. item.text)
-            row:SetStyle({ fontColor = colors[state] or colors.todo })
-            SetVisible(row, true)
-        else
-            SetVisible(row, false)
-        end
+    -- 本单步骤指引面板已从界面移除（挡住 3D 视线），保留空实现兼容调用方
+    local _ = title, sub, lines, footer, visible
+    if guidePanel_ ~= nil then
+        SetVisible(guidePanel_, false)
     end
-    SetText(guideFooter_, footer or "")
-    SetVisible(guideFooter_, footer ~= nil and footer ~= "")
+    return
 end
 
 ---@param visible boolean
