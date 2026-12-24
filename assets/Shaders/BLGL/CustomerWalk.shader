@@ -1,0 +1,88 @@
+// 顾客走路动画：顾客是静态三视图模型（无骨骼），用顶点形变做摆腿、摆臂和身体起伏。
+// 模型局部空间：y ∈ [-0.5, 0.5]（脚底 -0.5，头顶 +0.5），正面朝 -X，左右沿 Z 轴。
+shader_type spatial;
+render_mode shading_model_pbr, cull_back;
+
+uniform sampler2D albedo_map : source_color, filter_linear_mipmap, repeat_enable;
+uniform float roughness_value : hint_range(0.0, 1.0, 0.01) = 0.82;
+uniform float walk_phase = 0.0;
+uniform float walk_amount = 0.0;
+
+const float HIP_Y = -0.02;
+const float KNEE_Y = -0.27;
+const float SHOULDER_Y = 0.27;
+const float PI = 3.14159265;
+
+void vertex() {
+    float amt = clamp(walk_amount, 0.0, 1.0);
+    if (amt > 0.001) {
+        vec3 p = VERTEX;
+        float s = sin(walk_phase);
+        float c = cos(walk_phase);
+
+        // z > 0 为左腿 / 左臂，z < 0 为右腿 / 右臂；裆部平滑过渡避免撕裂
+        float sideSign = smoothstep(-0.025, 0.025, p.z) * 2.0 - 1.0;
+
+        // ---- 腿：绕髋关节前后摆动，膝盖在向前迈步时弯曲 ----
+        float legMask = smoothstep(HIP_Y + 0.02, HIP_Y - 0.06, p.y);
+        float legAngle = -s * sideSign * 0.42 * amt; // 负角 = 向前（-X）
+        float ca = cos(legAngle);
+        float sa = sin(legAngle);
+        float dy = p.y - HIP_Y;
+        vec3 legP = vec3(
+            p.x * ca - dy * sa,
+            p.x * sa + dy * ca + HIP_Y,
+            p.z
+        );
+        // 膝盖位置（随大腿一起摆动后的坐标）
+        float kneeDy = KNEE_Y - HIP_Y;
+        float kneeX = -kneeDy * sa;
+        float kneeY = kneeDy * ca + HIP_Y;
+        float kneeMask = smoothstep(KNEE_Y + 0.05, KNEE_Y - 0.05, p.y);
+        float kneeBend = max(0.0, c * sideSign) * 0.55 * amt * kneeMask;
+        float cb = cos(kneeBend);
+        float sb = sin(kneeBend);
+        float kdx = legP.x - kneeX;
+        float kdy = legP.y - kneeY;
+        legP.x = kdx * cb - kdy * sb + kneeX;
+        legP.y = kdx * sb + kdy * cb + kneeY;
+
+        p = mix(p, legP, legMask);
+
+        // ---- 手臂：肩部以下、身体两侧（|z| 较大）的顶点绕肩前后摆动 ----
+        float armSideMask = smoothstep(0.105, 0.135, abs(p.z));
+        float armYMask = smoothstep(SHOULDER_Y + 0.04, SHOULDER_Y - 0.02, p.y)
+            * smoothstep(-0.22, -0.13, p.y);
+        float armMask = armSideMask * armYMask;
+        // 手臂与同侧腿反相：左腿向前时左臂向后
+        float armAngle = s * sideSign * 0.34 * amt;
+        float aa = cos(armAngle);
+        float ab = sin(armAngle);
+        float ady = p.y - SHOULDER_Y;
+        vec3 armP = vec3(
+            p.x * aa - ady * ab,
+            p.x * ab + ady * aa + SHOULDER_Y,
+            p.z
+        );
+        p = mix(p, armP, armMask);
+
+        // ---- 身体：重心上下起伏（迈步最大时最低），只作用于髋部以上 ----
+        float bodyMask = smoothstep(HIP_Y - 0.06, HIP_Y + 0.06, p.y);
+        p.y += 0.010 * cos(2.0 * walk_phase) * amt * bodyMask;
+
+        VERTEX = p;
+
+        // 同步旋转法线，避免摆动后明暗方向错位
+        float na = legMask * legAngle + armMask * armAngle;
+        float cna = cos(na);
+        float sna = sin(na);
+        NORMAL = vec3(NORMAL.x * cna - NORMAL.y * sna, NORMAL.x * sna + NORMAL.y * cna, NORMAL.z);
+    }
+}
+
+void fragment() {
+    ALBEDO = texture(albedo_map, UV).rgb;
+    ROUGHNESS = roughness_value;
+    METALLIC = 0.0;
+    AO = 0.9;
+}

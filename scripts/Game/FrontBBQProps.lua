@@ -109,6 +109,24 @@ local function TexturedMat(path, rough, emissive)
     return m
 end
 
+--- 带顶点走路动画的顾客材质（静态模型无骨骼，由 CustomerWalk.shader 做摆腿摆臂）
+---@param path string
+---@param rough number
+---@return Material|nil
+local function CustomerWalkMat(path, rough)
+    local m = Material:new()
+    if not m:SetSurfaceShader("Shaders/BLGL/CustomerWalk.shader") then
+        return nil
+    end
+    if not m:SetSurfaceTexture("albedo_map", cache:GetResource("Texture2D", path)) then
+        return nil
+    end
+    m:SetShaderParameter("roughness_value", Variant(rough or 0.82))
+    m:SetShaderParameter("walk_phase", Variant(0.0))
+    m:SetShaderParameter("walk_amount", Variant(0.0))
+    return m
+end
+
 --- 标牌用双面贴图材质（Plane 正反都能看见，避免背面被剔除后只剩另一面）
 ---@param path string
 ---@param rough number
@@ -233,6 +251,9 @@ end
 ---@field customerNodes table<integer, Node>
 ---@field customerModels table<integer, Model>
 ---@field customerMats table<integer, Material>
+---@field customerSlotMats table<integer, Material|nil>
+---@field customerSlotGender table<integer, integer>
+---@field customerTexPaths table<integer, string>
 ---@field selectorNode Node
 ---@field openRing Node
 ---@field selectorMat Material
@@ -267,6 +288,9 @@ function FrontBBQProps.Build(scene, root)
         customerNodes = {},
         customerModels = {},
         customerMats = {},
+        customerSlotMats = {},
+        customerSlotGender = {},
+        customerTexPaths = {},
         bellRest = {},
     }
     local st = state_
@@ -331,8 +355,9 @@ function FrontBBQProps.Build(scene, root)
         local id = CUSTOMER_IDS[gi]
         local mdl = cache:GetResource("Model", "model/" .. id .. "/Meshes/" .. id .. ".mdl")
         st.customerModels[gi] = mdl --[[@as Model]]
-        st.customerMats[gi] = TexturedMat("model/" .. id .. "/Textures/" .. id .. "_00_D.jpg", 0.82,
-            Color(0.06, 0.05, 0.045, 1.0))
+        local texPath = "model/" .. id .. "/Textures/" .. id .. "_00_D.jpg"
+        st.customerTexPaths[gi] = texPath
+        st.customerMats[gi] = TexturedMat(texPath, 0.82, Color(0.06, 0.05, 0.045, 1.0))
     end
 
     -- ===== 静态结构合并 =====
@@ -590,8 +615,12 @@ function FrontBBQProps.Build(scene, root)
     for i = 1, 4 do
         local node = root:CreateChild("Customer" .. i)
         local sm = node:CreateComponent("StaticModel")
+        -- 每个槽位一份独立材质，便于分别驱动走路相位
+        local walkMat = CustomerWalkMat(st.customerTexPaths[1], 0.82)
+        st.customerSlotMats[i] = walkMat
+        st.customerSlotGender[i] = 1
         sm:SetModel(st.customerModels[1])
-        sm:SetMaterial(st.customerMats[1])
+        sm:SetMaterial(walkMat or st.customerMats[1])
         sm.castShadows = true
         node:SetDeepEnabled(false)
         st.customerNodes[i] = node
@@ -762,7 +791,9 @@ end
 ---@param visible boolean
 ---@param bob number 走路上下起伏
 ---@param lean number 走路左右微晃（弧度）
-function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, lean)
+---@param walkPhase? number 走路循环相位（弧度）
+---@param walkAmount? number 走路动画权重 0..1
+function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, lean, walkPhase, walkAmount)
     local st = S()
     if st == nil then return end
     local node = st.customerNodes[poolIndex]
@@ -775,7 +806,22 @@ function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, l
     local g = (gender == 2) and 2 or 1
     local sm = node:GetComponent("StaticModel")
     if sm ~= nil then
-        if sm.model ~= st.customerModels[g] then
+        local walkMat = st.customerSlotMats[poolIndex]
+        if walkMat ~= nil then
+            if st.customerSlotGender[poolIndex] ~= g then
+                st.customerSlotGender[poolIndex] = g
+                walkMat:SetSurfaceTexture("albedo_map",
+                    cache:GetResource("Texture2D", st.customerTexPaths[g]))
+            end
+            if sm.model ~= st.customerModels[g] then
+                sm:SetModel(st.customerModels[g])
+            end
+            if sm:GetMaterial(0) ~= walkMat then
+                sm:SetMaterial(walkMat)
+            end
+            walkMat:SetShaderParameter("walk_phase", Variant(walkPhase or 0.0))
+            walkMat:SetShaderParameter("walk_amount", Variant(walkAmount or 0.0))
+        elseif sm.model ~= st.customerModels[g] then
             sm:SetModel(st.customerModels[g])
             sm:SetMaterial(st.customerMats[g])
         end
@@ -784,7 +830,7 @@ function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, l
     local y = FLOOR_Y + h * 0.5 + (bob or 0.0)
     node.position = Vector3(x, y, z)
     node.scale = Vector3(h, h, h)
-    node.rotation = QY(math.deg(yaw)) * QZ(math.deg(math.deg(lean or 0.0)))
+    node.rotation = QY(math.deg(yaw)) * QZ(math.deg(lean or 0.0))
 end
 
 --- 模型默认正面朝 -X；把朝向 (dx, dz) 转为 Y 轴旋转角（弧度）。

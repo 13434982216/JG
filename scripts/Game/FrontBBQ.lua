@@ -130,6 +130,8 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field gender integer
 ---@field yaw number
 ---@field pickupT number
+---@field walkPhase number
+---@field walkAmt number
 
 ---@class BBQSlot
 ---@field state string 'empty'|'cooking'|'burnt'
@@ -163,6 +165,8 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field yaw number
 ---@field bubble string
 ---@field bubbleT number
+---@field walkPhase number
+---@field walkAmt number
 
 ---@class BBQTarget
 ---@field kind string 'none'|'start'|'box'|'slot'|'pass'|'bay'
@@ -565,7 +569,7 @@ local function SpawnTicket(orderId)
         called = false, confused = false, custState = "toWait",
         cx = ground.x, cz = ground.z, sx = ground.x, sz = ground.z, tx = spot.x, tz = spot.z,
         ct = 0.0, cdur = 1.7, pool = pool, gender = (orderId % 2 == 1) and 1 or 2,
-        yaw = math.pi * 0.35, pickupT = 0.0,
+        yaw = math.pi * 0.35, pickupT = 0.0, walkPhase = 0.0, walkAmt = 0.0,
     }
     laneTickets_[lane] = t
     ticketById_[orderId] = t
@@ -630,6 +634,7 @@ local function StartReturning(t, bubble, dur)
         x = t.cx, z = t.cz, sx = t.cx, sz = t.cz,
         tx = CUSTOMER_EXIT.x, tz = CUSTOMER_EXIT.z,
         t = 0.0, dur = dur, yaw = t.yaw, bubble = bubble, bubbleT = dur,
+        walkPhase = 0.0, walkAmt = 0.0,
     }
     returning_[#returning_ + 1] = r
 end
@@ -1017,9 +1022,11 @@ local function UpdateReturning(dt)
         r.z = Lerp(r.sz, r.tz, u)
         local want = FrontBBQProps.FaceDir(r.tx - r.sx, r.tz - r.sz)
         r.yaw = TurnToward(r.yaw, want, 7.0 * dt)
-        local phase = time_ * 9.0 + r.pool
+        r.walkPhase = r.walkPhase + dt * 9.5
+        r.walkAmt = math.min(1.0, r.walkAmt + dt * 5.0)
+        local lean = 0.035 * math.sin(r.walkPhase) * r.walkAmt
         FrontBBQProps.SetCustomer(r.pool, r.gender, r.x, r.z, r.yaw, true,
-            0.018 * math.abs(math.sin(phase)), 0.04 * math.sin(phase))
+            0.0, lean, r.walkPhase, r.walkAmt)
         r.bubbleT = math.max(0.0, r.bubbleT - dt)
         if r.t >= r.dur then
             FrontBBQProps.SetCustomer(r.pool, r.gender, r.x, r.z, r.yaw, false, 0, 0)
@@ -1041,15 +1048,21 @@ local function UpdateCustomerVisual(t, dt)
         want = FrontBBQProps.FaceDir(0.0 - t.cx, -6.9 - t.cz)
     end
     t.yaw = TurnToward(t.yaw, want, (moving and 7.0 or 3.0) * dt)
-    local phase = time_ * 9.0 + t.id * 1.7
-    local bob, lean = 0.003 * math.sin(time_ * 2.0 + t.id), 0.0
+    -- 走路动画：移动时推进相位，停下时权重平滑收住，避免腿瞬间弹回
     if moving then
-        bob = 0.018 * math.abs(math.sin(phase))
-        lean = 0.04 * math.sin(phase)
-    elseif t.custState == "pickup" then
+        t.walkPhase = t.walkPhase + dt * 9.5
+    end
+    local step = dt * (moving and 8.0 or 10.0)
+    t.walkAmt = t.walkAmt + Clamp((moving and 1.0 or 0.0) - t.walkAmt, -step, step)
+    local bob, lean = 0.003 * math.sin(time_ * 2.0 + t.id), 0.0
+    if t.walkAmt > 0.001 then
+        lean = 0.035 * math.sin(t.walkPhase) * t.walkAmt
+    end
+    if t.custState == "pickup" then
         bob = 0.01 * math.abs(math.sin(time_ * 6.0))
     end
-    FrontBBQProps.SetCustomer(t.pool, t.gender, t.cx, t.cz, t.yaw, true, bob, lean)
+    FrontBBQProps.SetCustomer(t.pool, t.gender, t.cx, t.cz, t.yaw, true, bob, lean,
+        t.walkPhase, t.walkAmt)
 end
 
 -- ===== 目标与按钮 =====
