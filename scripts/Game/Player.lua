@@ -384,6 +384,28 @@ function Player.GetPosition()
     return playerX_, playerZ_
 end
 
+--- 相机节点（前台烧烤把端在手里的餐盘挂到相机下做第一人称手持视角）
+---@return Node
+function Player.GetCameraNode()
+    return cameraNode_
+end
+
+--- 直接传送并设置视角（自动化验证 / 截图用，不影响正常操作）
+---@param x number
+---@param z number
+---@param yaw number 弧度：0 朝 -Z，pi 朝 +Z
+---@param pitch number 弧度：正抬头、负低头
+function Player.Teleport(x, z, yaw, pitch)
+    playerX_ = x
+    playerZ_ = z
+    feetY_ = TargetFloorY(x, z)
+    camYaw_ = yaw
+    targetYaw_ = yaw
+    camPitch_ = pitch
+    targetPitch_ = pitch
+    focusTarget_ = nil
+end
+
 --- 当前视线水平朝向（弧度，0 = 朝 -Z），供 HUD 方向指引计算相对方位
 ---@return number
 function Player.GetYaw()

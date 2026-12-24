@@ -478,6 +478,35 @@ function CookingHUD.SetVisible(visible)
     end
 end
 
+--- 共享 UI 根节点，供其他玩法 HUD 挂载叠加层（如前台烧烤）。
+---@return Panel|nil
+function CookingHUD.GetRoot()
+    return root_
+end
+
+--- 一次控制后厨 HUD 的全部面板（统计 / 指引 / 顶部步骤卡 / 箭头），
+--- 前台烧烤接管画面时用它整组隐藏，离开后再整组恢复。
+---@param visible boolean
+function CookingHUD.SetGroupVisible(visible)
+    if card_ ~= nil then
+        card_:SetVisible(visible)
+    end
+    if statsPanel_ ~= nil then
+        statsPanel_:SetVisible(visible)
+    end
+    if guidePanel_ ~= nil then
+        guidePanel_:SetVisible(visible)
+    end
+    if not visible then
+        if guideArrow_ ~= nil then
+            guideArrow_:SetVisible(false)
+        end
+        if toastPanel_ ~= nil then
+            toastPanel_:SetVisible(false)
+        end
+    end
+end
+
 --- 右侧操作指引：标题 + 若干步骤行 + 底部提示
 ---@param title string
 ---@param lines { text: string, state: string }[]

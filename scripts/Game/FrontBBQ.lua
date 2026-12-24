@@ -1,0 +1,1895 @@
+-- 前台炭火烧烤（自取档口）玩法：
+--   顾客点单出票 → 订单盒取生串 → 6 炉位烤串（绿区翻面 / 金区起串）→ 齐单端盘
+--   → 对号放进 A/B/C 取餐口 → 按铃叫号 → 顾客自己走到取餐口端走。
+-- 3D 道具与贴图在 Game/FrontBBQProps.lua，HUD 在 Game/FrontBBQHUD.lua。
+local FrontBBQProps = require("Game.FrontBBQProps")
+local FrontBBQHUD = require("Game.FrontBBQHUD")
+local CookingHUD = require("Game.CookingHUD")
+local Player = require("Game.Player")
+require "urhox-libs.UI.VirtualControls"
+
+local FrontBBQ = {}
+
+local FLOOR_Y = FrontBBQProps.FLOOR_Y
+local TIER_TOP = FrontBBQProps.TIER_TOP
+local GRILL_Y = FrontBBQProps.GRILL_Y
+local SLOT_X = FrontBBQProps.SLOT_X
+local SLOT_Z = FrontBBQProps.SLOT_Z
+local RAW_X = FrontBBQProps.RAW_X
+local RAW_Z = FrontBBQProps.RAW_Z
+local PASS_X = FrontBBQProps.PASS_X
+local PASS_Z = FrontBBQProps.PASS_Z
+local PASS_Y = FrontBBQProps.PASS_Y
+local BAY_X = FrontBBQProps.BAY_X
+local BAY_Z = FrontBBQProps.BAY_Z
+local BAY_TOP = FrontBBQProps.BAY_TOP
+local BAY_STAND_Z = FrontBBQProps.BAY_STAND_Z
+local START_X = FrontBBQProps.START_X
+local START_Z = FrontBBQProps.START_Z
+local WAIT_SPOTS = FrontBBQProps.WAIT_SPOTS
+local CUSTOMER_SPAWN = FrontBBQProps.CUSTOMER_SPAWN
+local CUSTOMER_EXIT = FrontBBQProps.CUSTOMER_EXIT
+
+local TARGET_SERVED = 8
+local MAX_ACTIVE = 3
+local HAND_MAX = 3
+local GRACE = 1.2
+local BURN_TIME = 0.9
+local HEAT_LIMIT = 25.0
+local HEAT_WARN = 15.0
+local FLIP_ANIM = 0.28
+local GAME_OVER_DELAY = 0.9
+
+-- ===== 食材与订单 =====
+---@class BBQKindDef
+---@field name string
+---@field t1 number
+---@field f0 number
+---@field f1 number
+---@field t2 number
+---@field p0 number
+---@field p1 number
+---@field price integer
+---@field tip integer
+local KINDS = {
+    wing = { name = "烤鸡翅", t1 = 4.0, f0 = 0.50, f1 = 0.80, t2 = 4.8, p0 = 0.65, p1 = 0.95, price = 9, tip = 2 },
+    lamb = { name = "羊肉串", t1 = 3.0, f0 = 0.55, f1 = 0.85, t2 = 3.6, p0 = 0.65, p1 = 0.95, price = 6, tip = 2 },
+    bun = { name = "烤馒头片", t1 = 2.2, f0 = 0.60, f1 = 0.90, t2 = 2.4, p0 = 0.65, p1 = 0.95, price = 3, tip = 2 },
+}
+local KIND_ORDER = { "wing", "lamb", "bun" }
+
+---@class BBQOrderDef
+---@field patience number
+---@field items { kind: string, count: integer }[]
+local ORDERS = {
+    { patience = 90, items = { { kind = "lamb", count = 1 } } },
+    { patience = 60, items = { { kind = "lamb", count = 2 } } },
+    { patience = 60, items = { { kind = "bun", count = 2 } } },
+    { patience = 50, items = { { kind = "lamb", count = 2 }, { kind = "bun", count = 1 } } },
+    { patience = 50, items = { { kind = "wing", count = 1 }, { kind = "lamb", count = 1 } } },
+    { patience = 50, items = { { kind = "lamb", count = 1 }, { kind = "wing", count = 1 }, { kind = "bun", count = 1 } } },
+    { patience = 45, items = { { kind = "lamb", count = 2 }, { kind = "wing", count = 1 } } },
+    { patience = 45, items = { { kind = "wing", count = 1 }, { kind = "lamb", count = 2 } } },
+}
+local LANE_LETTERS = { "A", "B", "C" }
+local LANE_RGB = {
+    { 0.86, 0.34, 0.25 },
+    { 0.92, 0.67, 0.24 },
+    { 0.29, 0.66, 0.60 },
+}
+local C_GREEN = { 128, 208, 130, 255 }
+local C_AMBER = { 246, 192, 90, 255 }
+local C_RED = { 228, 100, 78, 255 }
+local C_CREAM = { 250, 238, 214, 255 }
+local C_MUTED = { 226, 206, 170, 255 }
+local C_LANE_UI = {
+    { 255, 186, 160, 255 },
+    { 255, 226, 158, 255 },
+    { 176, 238, 228, 255 },
+}
+local STATUS_BG_GREEN = { 34, 64, 42, 255 }
+local STATUS_BG_AMBER = { 70, 46, 18, 255 }
+local STATUS_BG_RED = { 74, 28, 22, 255 }
+
+-- ===== 运行时类型 =====
+---@class BBQTicket
+---@field id integer
+---@field lane integer
+---@field patienceMax number
+---@field patience number
+---@field need table<string, integer>
+---@field done table<string, integer>
+---@field activeRaw table<string, integer>
+---@field total integer
+---@field doneCount integer
+---@field doneKinds string[]
+---@field perfectSkewers integer
+---@field normalSkewers integer
+---@field flips integer
+---@field rawTaken integer
+---@field complete boolean
+---@field trayLoc string 'none'|'pass'|'carried'|'bay'
+---@field trayBay integer|nil
+---@field heat number
+---@field cold boolean
+---@field warnedHeat boolean
+---@field tipsOk boolean
+---@field called boolean
+---@field confused boolean
+---@field custState string 'toWait'|'waiting'|'toBay'|'pickup'|'confused'
+---@field cx number
+---@field cz number
+---@field sx number
+---@field sz number
+---@field tx number
+---@field tz number
+---@field ct number
+---@field cdur number
+---@field pool integer
+---@field gender integer
+---@field yaw number
+---@field pickupT number
+
+---@class BBQSlot
+---@field state string 'empty'|'cooking'|'burnt'
+---@field lane integer
+---@field ticketId integer|nil
+---@field kind string|nil
+---@field stage integer
+---@field t number
+---@field perfectFlip boolean
+---@field anim string|nil
+---@field animT number
+---@field burnT number
+
+---@class BBQHandItem
+---@field ticketId integer
+---@field lane integer
+---@field kind string
+
+---@class BBQReturning
+---@field pool integer
+---@field gender integer
+---@field lane integer
+---@field x number
+---@field z number
+---@field sx number
+---@field sz number
+---@field tx number
+---@field tz number
+---@field t number
+---@field dur number
+---@field yaw number
+---@field bubble string
+---@field bubbleT number
+
+---@class BBQTarget
+---@field kind string 'none'|'start'|'box'|'slot'|'pass'|'bay'
+---@field index integer
+---@field action string|nil
+---@field label string
+---@field enabled boolean
+---@field warning boolean
+---@field ticket BBQTicket|nil
+---@field x number
+---@field y number
+---@field z number
+---@field w number
+---@field d number
+
+-- ===== 模块状态 =====
+---@type Node|nil
+local root_
+---@type Node|nil
+local cameraNode_
+---@type VirtualButton|nil
+local button_
+local mode_ = "idle"
+local shiftSuccess_ = true
+local endTimer_ = 0.0
+local prevShowBBQ_ = false
+local time_ = 0.0
+local lastPx_, lastPz_ = 0.0, 0.0
+
+local served_ = 0
+local coins_ = 0
+local perfectTotal_ = 0
+local normalTotal_ = 0
+local burntTotal_ = 0
+local wrongCount_ = 0
+local reputation_ = 3
+local nextOrder_ = 1
+local spawnTimer_ = 0.0
+
+---@type table<integer, BBQTicket|nil>
+local laneTickets_ = { nil, nil, nil }
+---@type table<integer, BBQTicket>
+local ticketById_ = {}
+---@type BBQSlot[]
+local slots_ = {}
+---@type BBQHandItem[]
+local hand_ = {}
+---@type table<integer, integer|nil>
+local bayTray_ = { nil, nil, nil }
+local carriedTicket_ = nil ---@type integer|nil
+---@type BBQReturning[]
+local returning_ = {}
+---@type table<integer, boolean>
+local poolUsed_ = {}
+local bellBounce_ = { 0.0, 0.0, 0.0 }
+local target_ = nil ---@type BBQTarget|nil
+
+-- ===== 小工具 =====
+local function Clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+local function Lerp(a, b, t)
+    return a + (b - a) * t
+end
+
+local function Dist(ax, az, bx, bz)
+    local dx, dz = ax - bx, az - bz
+    return math.sqrt(dx * dx + dz * dz)
+end
+
+local function ShortestAngle(from, to)
+    return (to - from + math.pi) % (2.0 * math.pi) - math.pi
+end
+
+---@param from number
+---@param to number
+---@param maxStep number
+---@return number
+local function TurnToward(from, to, maxStep)
+    local d = ShortestAngle(from, to)
+    if math.abs(d) <= maxStep then return to end
+    return from + (d > 0 and maxStep or -maxStep)
+end
+
+---@param px number
+---@param pz number
+---@return boolean
+local function IsBehindBar(px, pz)
+    return px > -4.85 and px < 5.9 and pz < -7.78 and pz > -9.45
+end
+
+---@param px number
+---@param pz number
+---@return boolean
+local function NearBar(px, pz)
+    return px > -5.4 and px < 5.75 and pz > -9.45 and pz < -4.1
+end
+
+---@param px number
+---@param pz number
+---@return boolean
+local function InStartZone(px, pz)
+    return IsBehindBar(px, pz) and Dist(px, pz, START_X, START_Z) <= 0.72
+end
+
+---@param px number
+---@param xs number[]
+---@return integer
+local function NearestIndex(px, xs)
+    local best, bestD = 1, math.huge
+    for i, x in ipairs(xs) do
+        local d = math.abs(px - x)
+        if d < bestD then best, bestD = i, d end
+    end
+    return best
+end
+
+---@param index integer
+---@return BBQSlot
+local function MakeEmptySlot(index)
+    local _ = index
+    return {
+        state = "empty", lane = 0, ticketId = nil, kind = nil, stage = 1, t = 0,
+        perfectFlip = false, anim = nil, animT = 0, burnT = 0,
+    }
+end
+
+---@param t BBQTicket
+---@return integer
+local function OnGrillCount(t)
+    local n = 0
+    for i = 1, 6 do
+        local s = slots_[i]
+        if s.state == "cooking" and s.ticketId == t.id then n = n + 1 end
+    end
+    return n
+end
+
+---@param t BBQTicket
+---@return integer
+local function InHandCount(t)
+    local n = 0
+    for _, it in ipairs(hand_) do
+        if it.ticketId == t.id then n = n + 1 end
+    end
+    return n
+end
+
+---@param t BBQTicket
+---@return string|nil
+local function NextRawKind(t)
+    for _, kind in ipairs(KIND_ORDER) do
+        local need = t.need[kind] or 0
+        if need > 0 then
+            local used = (t.done[kind] or 0) + (t.activeRaw[kind] or 0)
+            if used < need then
+                return kind
+            end
+        end
+    end
+    return nil
+end
+
+---@param t BBQTicket
+---@return string
+local function ItemsSummary(t)
+    local parts = {}
+    for _, kind in ipairs(KIND_ORDER) do
+        local n = t.need[kind] or 0
+        if n > 0 then
+            parts[#parts + 1] = string.format("%s×%d", KINDS[kind].name, n)
+        end
+    end
+    return table.concat(parts, " · ")
+end
+
+---@return integer|nil
+local function AcquirePool()
+    for i = 1, 4 do
+        if not poolUsed_[i] then
+            poolUsed_[i] = true
+            return i
+        end
+    end
+    return nil
+end
+
+---@param pool integer|nil
+local function ReleasePool(pool)
+    if pool ~= nil then
+        poolUsed_[pool] = false
+    end
+end
+
+local function Say(text, duration, color)
+    FrontBBQHUD.Toast(text, duration or 1.5, color)
+end
+
+-- ===== 音效（复用后厨滋滋声）=====
+---@type Sound|nil
+local sizzleSound_
+---@type SoundSource|nil
+local sizzleSource_
+local sizzleCooldown_ = 0.0
+
+local function PlaySizzle(rate, gain)
+    if sizzleSound_ == nil or sizzleSource_ == nil or sizzleCooldown_ > 0 then return end
+    sizzleSource_:Play(sizzleSound_, sizzleSound_:GetFrequency() * (rate or 1.0), gain or 0.65)
+    sizzleCooldown_ = 0.18
+end
+
+-- ===== 餐盘视觉同步 =====
+---@param t BBQTicket
+local function SyncTray(t)
+    local lane = t.lane
+    local trayNode = FrontBBQProps.GetTrayNode(lane)
+    if trayNode == nil then return end
+    if t.trayLoc == "none" or t.doneCount <= 0 then
+        FrontBBQProps.SetTrayVisible(lane, false)
+        return
+    end
+    FrontBBQProps.SetTraySkewers(lane, t.doneKinds)
+    FrontBBQProps.SetTrayVisible(lane, true)
+    if t.trayLoc == "carried" then
+        if cameraNode_ ~= nil then
+            trayNode:SetParent(cameraNode_)
+            trayNode.position = Vector3(0.27, -0.43, -0.82)
+            trayNode.rotation = Quaternion(-8.0, Vector3.UP)
+            trayNode.scale = Vector3(1.0, 1.0, 1.0)
+        end
+    elseif t.trayLoc == "bay" and t.trayBay ~= nil then
+        trayNode:SetParent(root_)
+        trayNode.position = Vector3(BAY_X[t.trayBay], BAY_TOP + 0.004, BAY_Z)
+        trayNode.rotation = Quaternion.IDENTITY
+        trayNode.scale = Vector3(1.0, 1.0, 1.0)
+    else
+        trayNode:SetParent(root_)
+        trayNode.position = Vector3(PASS_X[lane], PASS_Y, PASS_Z)
+        trayNode.rotation = Quaternion.IDENTITY
+        trayNode.scale = Vector3(1.0, 1.0, 1.0)
+    end
+end
+
+---@param lane integer
+local function HideLaneTray(lane)
+    FrontBBQProps.SetTraySkewers(lane, {})
+    FrontBBQProps.SetTrayVisible(lane, false)
+    local node = FrontBBQProps.GetTrayNode(lane)
+    if node ~= nil and root_ ~= nil then
+        node:SetParent(root_)
+    end
+end
+
+-- ===== 对局重置 =====
+local function ResetSession()
+    laneTickets_ = { nil, nil, nil }
+    ticketById_ = {}
+    slots_ = {}
+    for i = 1, 6 do
+        slots_[i] = MakeEmptySlot(i)
+        FrontBBQProps.ShowSlotSkewer(i, nil)
+    end
+    hand_ = {}
+    bayTray_ = { nil, nil, nil }
+    carriedTicket_ = nil
+    returning_ = {}
+    poolUsed_ = {}
+    bellBounce_ = { 0.0, 0.0, 0.0 }
+    for lane = 1, 3 do
+        HideLaneTray(lane)
+        FrontBBQProps.SetBayFlag(lane, nil, nil)
+        FrontBBQProps.SetBellBounce(lane, 0.0)
+        FrontBBQProps.SetBayGlow(lane, 0.45, 0.36, 0.24, 0.16)
+    end
+    for i = 1, 4 do
+        FrontBBQProps.SetCustomer(i, 1, 0, 0, 0, false, 0, 0)
+    end
+    served_ = 0
+    coins_ = 0
+    perfectTotal_ = 0
+    normalTotal_ = 0
+    burntTotal_ = 0
+    wrongCount_ = 0
+    reputation_ = 3
+    nextOrder_ = 1
+    spawnTimer_ = 0.8
+    target_ = nil
+    FrontBBQProps.SetSelector(0, 0, 0, 1, 1, false)
+end
+
+local function HideActionButton()
+    if button_ ~= nil then
+        button_:setEnabled(false)
+        button_:setVisible(false)
+    end
+end
+
+local function BeginShift()
+    ResetSession()
+    mode_ = "playing"
+    shiftSuccess_ = true
+    endTimer_ = 0.0
+    FrontBBQProps.SetOpenRingVisible(false)
+    FrontBBQHUD.HideSummary()
+    FrontBBQHUD.SetStats(0, TARGET_SERVED, 0, 3)
+    Say("开烤！今晚 8 单，顾客会自己来取餐", 2.6, C_AMBER)
+    print("[FrontBBQ] 开始营业：8 单 / 3 颗口碑")
+end
+
+local function ReturnToIdle()
+    ResetSession()
+    mode_ = "idle"
+    shiftSuccess_ = true
+    endTimer_ = 0.0
+    FrontBBQHUD.HideSummary()
+    FrontBBQHUD.SetGauge(false, "", "", "", 0, 0, 0, 1, false, false)
+    FrontBBQHUD.SetTickets({})
+    FrontBBQProps.SetOpenRingVisible(true)
+    HideActionButton()
+end
+
+-- ===== 订单 / 顾客 =====
+---@param t BBQTicket
+local function FreeTicketCore(t)
+    if laneTickets_[t.lane] == t then
+        laneTickets_[t.lane] = nil
+    end
+    ticketById_[t.id] = nil
+    for i = 1, 6 do
+        local s = slots_[i]
+        if s.state == "cooking" and s.ticketId == t.id then
+            FrontBBQProps.ShowSlotSkewer(i, nil)
+            slots_[i] = MakeEmptySlot(i)
+        end
+    end
+    for i = #hand_, 1, -1 do
+        if hand_[i].ticketId == t.id then
+            table.remove(hand_, i)
+        end
+    end
+    for bay = 1, 3 do
+        if bayTray_[bay] == t.id then
+            bayTray_[bay] = nil
+        end
+    end
+    if carriedTicket_ == t.id then
+        carriedTicket_ = nil
+    end
+    if laneTickets_[t.lane] == nil then
+        HideLaneTray(t.lane)
+        FrontBBQProps.SetBayFlag(t.lane, nil, nil)
+        FrontBBQProps.SetBayGlow(t.lane, 0.45, 0.36, 0.24, 0.16)
+    end
+    t.trayLoc = "none"
+    t.trayBay = nil
+end
+
+---@param orderId integer
+---@return boolean
+local function SpawnTicket(orderId)
+    local lane = nil
+    for l = 1, 3 do
+        if laneTickets_[l] == nil then lane = l; break end
+    end
+    if lane == nil then return false end
+    local ground = CUSTOMER_SPAWN
+    local def = ORDERS[orderId]
+    local need, done, activeRaw = {}, {}, {}
+    local total = 0
+    for _, item in ipairs(def.items) do
+        need[item.kind] = item.count
+        done[item.kind] = 0
+        activeRaw[item.kind] = 0
+        total = total + item.count
+    end
+    local pool = AcquirePool()
+    if pool == nil then return false end
+    local spot = WAIT_SPOTS[lane]
+    ---@type BBQTicket
+    local t = {
+        id = orderId, lane = lane, patienceMax = def.patience, patience = def.patience,
+        need = need, done = done, activeRaw = activeRaw, total = total, doneCount = 0, doneKinds = {},
+        perfectSkewers = 0, normalSkewers = 0, flips = 0, rawTaken = 0, complete = false,
+        trayLoc = "none", trayBay = nil, heat = 0.0, cold = false, warnedHeat = false, tipsOk = true,
+        called = false, confused = false, custState = "toWait",
+        cx = ground.x, cz = ground.z, sx = ground.x, sz = ground.z, tx = spot.x, tz = spot.z,
+        ct = 0.0, cdur = 1.7, pool = pool, gender = (orderId % 2 == 1) and 1 or 2,
+        yaw = math.pi * 0.35, pickupT = 0.0,
+    }
+    laneTickets_[lane] = t
+    ticketById_[orderId] = t
+    FrontBBQProps.SetBayFlag(lane, lane, orderId)
+    FrontBBQProps.SetBayGlow(lane, LANE_RGB[lane][1] * 0.6, LANE_RGB[lane][2] * 0.6, LANE_RGB[lane][3] * 0.6, 0.32)
+    HideLaneTray(lane)
+    spawnTimer_ = 4.0
+    Say(string.format("新单：%02d 号 · %s 口 · %s", orderId, LANE_LETTERS[lane], ItemsSummary(t)), 2.0, C_LANE_UI[lane])
+    return true
+end
+
+---@param t BBQTicket
+---@return integer
+local function TicketPerfectBilling(t)
+    if t.cold then return 0 end
+    return t.perfectSkewers
+end
+
+---@param t BBQTicket
+---@return integer
+local function TicketBasePrice(t)
+    local base = 0
+    for _, kind in ipairs(KIND_ORDER) do
+        base = base + (t.need[kind] or 0) * KINDS[kind].price
+    end
+    return base
+end
+
+---@param t BBQTicket
+---@return integer
+local function TicketTips(t)
+    if not t.tipsOk or t.cold then return 0 end
+    local tips = TicketPerfectBilling(t) * 2
+    if t.patience / t.patienceMax > 0.5 then
+        tips = tips + 2
+    end
+    return tips
+end
+
+---@param t BBQTicket
+local function SendToBay(t)
+    if t.custState == "toBay" then return end
+    local sx, sz = t.cx, t.cz
+    local tx, tz = BAY_X[t.lane], BAY_STAND_Z
+    t.custState = "toBay"
+    t.sx, t.sz = sx, sz
+    t.tx, t.tz = tx, tz
+    t.ct = 0.0
+    t.cdur = Clamp(Dist(sx, sz, tx, tz) / 0.72, 2.2, 4.0)
+    t.pickupT = 0.0
+end
+
+---@param t BBQTicket
+---@param bubble string
+---@param dur number
+local function StartReturning(t, bubble, dur)
+    local pool = t.pool
+    t.pool = 0
+    ---@type BBQReturning
+    local r = {
+        pool = pool, gender = t.gender, lane = t.lane,
+        x = t.cx, z = t.cz, sx = t.cx, sz = t.cz,
+        tx = CUSTOMER_EXIT.x, tz = CUSTOMER_EXIT.z,
+        t = 0.0, dur = dur, yaw = t.yaw, bubble = bubble, bubbleT = dur,
+    }
+    returning_[#returning_ + 1] = r
+end
+
+---@param t BBQTicket
+local function CompletePickup(t)
+    local base = TicketBasePrice(t)
+    local tips = TicketTips(t)
+    local perfectBill = TicketPerfectBilling(t)
+    local normalBill = t.total - perfectBill
+    coins_ = coins_ + base + tips
+    perfectTotal_ = perfectTotal_ + perfectBill
+    normalTotal_ = normalTotal_ + normalBill
+    served_ = served_ + 1
+
+    local bay = t.trayBay or t.lane
+    bayTray_[bay] = nil
+    StartReturning(t, "谢谢！", 2.4)
+    local lane = t.lane
+    FreeTicketCore(t)
+    FrontBBQProps.SetBayGlow(bay, 0.45, 0.36, 0.24, 0.16)
+    local tipText = tips > 0 and string.format("（含小费 ¥%d）", tips) or ""
+    Say(string.format("%02d 号取餐！+¥%d%s", t.id, base + tips, tipText), 2.0, C_CREAM)
+    print(string.format("[FrontBBQ] 完成 %02d 号（%s口）：基础 %d 小费 %d，累计 %d/%d，营业额 %d",
+        t.id, LANE_LETTERS[lane], base, tips, served_, TARGET_SERVED, coins_))
+    if served_ >= TARGET_SERVED and mode_ == "playing" then
+        shiftSuccess_ = true
+        mode_ = "ending"
+        endTimer_ = GAME_OVER_DELAY
+    end
+end
+
+---@param t BBQTicket
+local function LeaveAngry(t)
+    reputation_ = math.max(0, reputation_ - 1)
+    Say(string.format("%02d 号等不及走了… 口碑 -1", t.id), 2.4, { 255, 128, 104, 255 })
+    StartReturning(t, "算了，不吃了！", 1.6)
+    FreeTicketCore(t)
+    print(string.format("[FrontBBQ] %02d 号顾客离开，剩余口碑 %d", t.id, reputation_))
+    if reputation_ <= 0 and mode_ == "playing" then
+        shiftSuccess_ = false
+        mode_ = "ending"
+        endTimer_ = GAME_OVER_DELAY
+    end
+end
+
+-- ===== 炉位操作 =====
+---@param slotIndex integer
+---@param item BBQHandItem
+local function PlaceOnSlot(slotIndex, item)
+    local slot = slots_[slotIndex]
+    slot.state = "cooking"
+    slot.lane = item.lane
+    slot.ticketId = item.ticketId
+    slot.kind = item.kind
+    slot.stage = 1
+    slot.t = 0.0
+    slot.perfectFlip = false
+    slot.anim = nil
+    slot.animT = 0.0
+    slot.burnT = 0.0
+    FrontBBQProps.ShowSlotSkewer(slotIndex, item.kind)
+    FrontBBQProps.SetSlotTint(slotIndex, item.kind, Color(1.08, 1.0, 0.96, 1.0), 0.62, Color(0.10, 0.035, 0.012, 1.0))
+end
+
+---@param slotIndex integer
+---@param perfect boolean
+local function DoFlip(slotIndex, perfect)
+    local slot = slots_[slotIndex]
+    if slot.state ~= "cooking" or slot.stage ~= 1 then return end
+    local t = slot.ticketId and ticketById_[slot.ticketId] or nil
+    slot.stage = 2
+    slot.t = 0.0
+    slot.perfectFlip = perfect
+    slot.anim = "flip"
+    slot.animT = 0.0
+    if t ~= nil then t.flips = t.flips + 1 end
+    PlaySizzle(1.0 + (perfect and 0.08 or -0.05), 0.75)
+    if perfect then
+        Say("完美翻面！", 0.8, { 150, 230, 156, 255 })
+        FrontBBQHUD.FlashGauge(1.0)
+    else
+        Say("翻面偏晚，还能吃", 0.9, C_MUTED)
+    end
+end
+
+---@param slotIndex integer
+local function DoPull(slotIndex)
+    local slot = slots_[slotIndex]
+    if slot.state ~= "cooking" or slot.stage ~= 2 then return end
+    local kindDef = KINDS[slot.kind]
+    local t = slot.ticketId and ticketById_[slot.ticketId] or nil
+    local inZone = slot.t <= kindDef.t2 * kindDef.p1
+    local perfect = slot.perfectFlip and inZone
+    if t ~= nil then
+        t.done[slot.kind] = (t.done[slot.kind] or 0) + 1
+        t.doneCount = t.doneCount + 1
+        t.activeRaw[slot.kind] = math.max(0, (t.activeRaw[slot.kind] or 0) - 1)
+        t.doneKinds[#t.doneKinds + 1] = slot.kind
+        if perfect then t.perfectSkewers = t.perfectSkewers + 1 else t.normalSkewers = t.normalSkewers + 1 end
+        if t.trayLoc == "none" then t.trayLoc = "pass" end
+        SyncTray(t)
+        if t.doneCount >= t.total and not t.complete then
+            t.complete = true
+            Say(string.format("%02d 号齐了！端到 %s 口", t.id, LANE_LETTERS[t.lane]), 2.0, { 255, 226, 158, 255 })
+        elseif perfect then
+            Say("完美起串！", 0.7, { 255, 226, 158, 255 })
+        else
+            Say("起串", 0.5, C_MUTED)
+        end
+    end
+    PlaySizzle(1.15, 0.7)
+    FrontBBQProps.ShowSlotSkewer(slotIndex, nil)
+    slots_[slotIndex] = MakeEmptySlot(slotIndex)
+end
+
+---@param slotIndex integer
+local function DoBurn(slotIndex)
+    local slot = slots_[slotIndex]
+    if slot.state ~= "cooking" then return end
+    local t = slot.ticketId and ticketById_[slot.ticketId] or nil
+    if t ~= nil then
+        t.activeRaw[slot.kind] = math.max(0, (t.activeRaw[slot.kind] or 0) - 1)
+    end
+    local kindDef = KINDS[slot.kind]
+    burntTotal_ = burntTotal_ + 1
+    Say(string.format("%s烤焦了！损耗 -¥2", kindDef.name), 1.6, { 255, 122, 96, 255 })
+    PlaySizzle(0.72, 0.8)
+    slot.state = "burnt"
+    slot.burnT = BURN_TIME
+    slot.anim = nil
+    FrontBBQProps.SetSlotTint(slotIndex, slot.kind, Color(0.20, 0.17, 0.15, 1.0), 0.95, Color(0.0, 0.0, 0.0, 1.0))
+end
+
+-- ===== 生串盒 / 餐盘 / 取餐口 =====
+---@param lane integer
+local function TakeRaw(lane)
+    local t = laneTickets_[lane]
+    if t == nil then return end
+    if #hand_ >= HAND_MAX then
+        Say("手里拿不下了，先上炉", 1.1, C_MUTED)
+        return
+    end
+    local kind = NextRawKind(t)
+    if kind == nil then
+        Say("这单的生串都拿完了", 1.1, C_MUTED)
+        return
+    end
+    t.activeRaw[kind] = (t.activeRaw[kind] or 0) + 1
+    t.rawTaken = t.rawTaken + 1
+    hand_[#hand_ + 1] = { ticketId = t.id, lane = lane, kind = kind }
+    Say(string.format("取串：%02d 号 · %s", t.id, KINDS[kind].name), 0.9, C_LANE_UI[lane])
+end
+
+---@param lane integer
+local function CarryTray(lane)
+    local t = laneTickets_[lane]
+    if t == nil or not t.complete or t.trayLoc ~= "pass" then
+        Say("这单还没齐", 1.1, C_MUTED)
+        return
+    end
+    if carriedTicket_ ~= nil then
+        Say("手里已经端着餐盘了", 1.1, C_MUTED)
+        return
+    end
+    t.trayLoc = "carried"
+    carriedTicket_ = t.id
+    SyncTray(t)
+    Say(string.format("端盘：%02d 号 → %s 口", t.id, LANE_LETTERS[t.lane]), 1.4, C_CREAM)
+end
+
+---@param bay integer
+local function PlaceBay(bay)
+    if carriedTicket_ == nil then return end
+    local t = ticketById_[carriedTicket_]
+    if t == nil then carriedTicket_ = nil; return end
+    if bayTray_[bay] ~= nil then
+        Say(string.format("%s 口已经有餐盘了", LANE_LETTERS[bay]), 1.2, C_MUTED)
+        return
+    end
+    local correct = (t.lane == bay)
+    carriedTicket_ = nil
+    bayTray_[bay] = t.id
+    t.trayBay = bay
+    t.trayLoc = "bay"
+    t.heat = 0.0
+    t.cold = false
+    t.warnedHeat = false
+    SyncTray(t)
+    if correct then
+        Say(string.format("已放入 %s 口，记得按铃叫号", LANE_LETTERS[bay]), 1.6, { 150, 230, 156, 255 })
+    else
+        t.tipsOk = false
+        t.confused = true
+        wrongCount_ = wrongCount_ + 1
+        FrontBBQProps.SetBayGlow(bay, 0.95, 0.25, 0.18, 1.0)
+        Say(string.format("放错了！%02d 号应在 %s 口，顾客正走过来…", t.id, LANE_LETTERS[t.lane]), 2.4, { 255, 120, 96, 255 })
+        SendToBay(t)
+    end
+end
+
+---@param bay integer
+local function RingBell(bay)
+    local tid = bayTray_[bay]
+    if tid == nil then return end
+    local t = ticketById_[tid]
+    if t == nil then return end
+    if t.lane ~= bay then
+        Say("这不是它的取餐口，先取回餐盘", 1.4, { 255, 120, 96, 255 })
+        return
+    end
+    if t.called or t.confused then
+        Say("顾客已经在过来了", 1.0, C_MUTED)
+        return
+    end
+    t.called = true
+    bellBounce_[bay] = 0.001
+    SendToBay(t)
+    Say(string.format("叮铃！请 %02d 号到 %s 口取餐", t.id, LANE_LETTERS[bay]), 2.0, { 255, 226, 158, 255 })
+    PlaySizzle(1.45, 0.5)
+    print(string.format("[FrontBBQ] 按铃 %02d 号 → %s 口", t.id, LANE_LETTERS[bay]))
+end
+
+---@param bay integer
+local function RetrieveTray(bay)
+    local tid = bayTray_[bay]
+    if tid == nil or carriedTicket_ ~= nil then return end
+    local t = ticketById_[tid]
+    if t == nil then bayTray_[bay] = nil; return end
+    bayTray_[bay] = nil
+    t.trayBay = nil
+    t.trayLoc = "carried"
+    carriedTicket_ = tid
+    SyncTray(t)
+    Say(string.format("取回 %02d 号餐盘，请放到 %s 口", t.id, LANE_LETTERS[t.lane]), 1.8, C_CREAM)
+end
+
+-- ===== 逐帧逻辑 =====
+---@param dt number
+local function UpdateSlots(dt)
+    for i = 1, 6 do
+        local slot = slots_[i]
+        if slot.state == "cooking" then
+            local kd = KINDS[slot.kind]
+            local dur = (slot.stage == 1) and kd.t1 or kd.t2
+            slot.t = slot.t + dt
+            if slot.anim == "flip" then
+                slot.animT = slot.animT + dt
+                local u = Clamp(slot.animT / FLIP_ANIM, 0.0, 1.0)
+                local node = FrontBBQProps.GetSlotNode(i, slot.kind)
+                if node ~= nil then
+                    local lift = math.sin(math.pi * u) * 0.075
+                    node.position = Vector3(SLOT_X[i], GRILL_Y + lift, SLOT_Z)
+                    node.rotation = Quaternion(180.0 * u, Vector3(0, 0, 1))
+                end
+                if u >= 1.0 then
+                    slot.anim = nil
+                    if node ~= nil then
+                        node.position = Vector3(SLOT_X[i], GRILL_Y, SLOT_Z)
+                        node.rotation = Quaternion(180.0, Vector3(0, 0, 1))
+                    end
+                end
+            end
+            local total = (slot.stage == 1) and (slot.t / kd.t1 * 0.5) or (0.5 + slot.t / kd.t2 * 0.5)
+            local tintR, tintG, tintB = 1.0, 0.94, 0.86
+            local rough = 0.50
+            if total <= 0.5 then
+                local u = Clamp(total / 0.5, 0.0, 1.0)
+                tintR = Lerp(1.10, 1.0, u); tintG = Lerp(1.0, 0.94, u); tintB = Lerp(0.96, 0.86, u)
+                rough = Lerp(0.66, 0.48, u)
+            elseif total <= 1.0 then
+                local u = Clamp((total - 0.5) / 0.5, 0.0, 1.0)
+                tintR = Lerp(1.0, 0.90, u); tintG = Lerp(0.94, 0.76, u); tintB = Lerp(0.86, 0.58, u)
+                rough = Lerp(0.48, 0.58, u)
+            else
+                local u = Clamp((total - 1.0) / 0.3, 0.0, 1.0)
+                tintR = Lerp(0.90, 0.28, u); tintG = Lerp(0.76, 0.22, u); tintB = Lerp(0.58, 0.18, u)
+                rough = Lerp(0.58, 0.92, u)
+            end
+            local ek = 0.10 + 0.08 * Clamp(total, 0.0, 1.0)
+            FrontBBQProps.SetSlotTint(i, slot.kind, Color(tintR, tintG, tintB, 1.0), rough, Color(ek, ek * 0.38, ek * 0.12, 1.0))
+            if slot.t >= dur + GRACE then
+                DoBurn(i)
+            end
+        elseif slot.state == "burnt" then
+            slot.burnT = slot.burnT - dt
+            local node = FrontBBQProps.GetSlotNode(i, slot.kind)
+            if node ~= nil then
+                local s = 1.0 + 0.04 * math.sin(slot.burnT * 40.0)
+                node.scale = Vector3(s, s, s)
+                node.position = Vector3(SLOT_X[i], GRILL_Y + 0.01 * math.sin(slot.burnT * 30.0), SLOT_Z)
+            end
+            if slot.burnT <= 0.0 then
+                FrontBBQProps.ShowSlotSkewer(i, nil)
+                slots_[i] = MakeEmptySlot(i)
+            end
+        end
+    end
+end
+
+---@param t BBQTicket
+---@param dt number
+---@return boolean 是否仍在活动
+local function UpdateTicket(t, dt)
+    -- 耐心
+    local drain = 1.0
+    if t.custState == "pickup" then
+        drain = 0.0
+    elseif t.confused then
+        drain = 2.0
+    elseif t.called then
+        drain = 0.0
+    end
+    if drain > 0.0 then
+        t.patience = t.patience - dt * drain
+        if t.patience <= 0.0 then
+            t.patience = 0.0
+            LeaveAngry(t)
+            return false
+        end
+    end
+
+    -- 保温
+    if t.trayBay ~= nil and not t.cold then
+        t.heat = t.heat + dt
+        if not t.warnedHeat and t.heat >= HEAT_WARN then
+            t.warnedHeat = true
+            Say(string.format("%02d 号餐快凉了，快按铃！", t.id), 1.6, { 255, 206, 120, 255 })
+        end
+        if t.heat >= HEAT_LIMIT then
+            t.cold = true
+            t.tipsOk = false
+            Say(string.format("%02d 号餐凉了…完美串降为普通", t.id), 1.8, { 255, 150, 120, 255 })
+        end
+    end
+
+    -- 顾客移动
+    if t.custState == "toWait" then
+        t.ct = t.ct + dt
+        local u = Clamp(t.ct / t.cdur, 0.0, 1.0)
+        t.cx = Lerp(t.sx, t.tx, u)
+        t.cz = Lerp(t.sz, t.tz, u)
+        if u >= 1.0 then
+            t.custState = "waiting"
+        end
+    elseif t.custState == "toBay" then
+        t.ct = t.ct + dt
+        local u = Clamp(t.ct / t.cdur, 0.0, 1.0)
+        t.cx = Lerp(t.sx, t.tx, u)
+        t.cz = Lerp(t.sz, t.tz, u)
+        if u >= 1.0 then
+            t.cx, t.cz = t.tx, t.tz
+            local hasTray = (t.trayBay ~= nil and t.trayBay == t.lane and bayTray_[t.lane] == t.id)
+            if hasTray and (t.called or t.confused) then
+                t.custState = "pickup"
+                t.pickupT = 0.0
+            else
+                t.custState = "confused"
+            end
+        end
+    elseif t.custState == "pickup" then
+        t.cx, t.cz = t.tx, t.tz
+        t.pickupT = t.pickupT + dt
+        if t.pickupT >= 0.9 then
+            CompletePickup(t)
+            return false
+        end
+    elseif t.custState == "confused" then
+        t.cx, t.cz = t.tx, t.tz
+        if t.trayBay == t.lane and bayTray_[t.lane] == t.id then
+            t.custState = "pickup"
+            t.pickupT = 0.15
+        end
+    end
+    return true
+end
+
+---@param dt number
+local function UpdateReturning(dt)
+    for i = #returning_, 1, -1 do
+        local r = returning_[i]
+        r.t = r.t + dt
+        local u = Clamp(r.t / r.dur, 0.0, 1.0)
+        r.x = Lerp(r.sx, r.tx, u)
+        r.z = Lerp(r.sz, r.tz, u)
+        local want = FrontBBQProps.FaceDir(r.tx - r.sx, r.tz - r.sz)
+        r.yaw = TurnToward(r.yaw, want, 7.0 * dt)
+        local phase = time_ * 9.0 + r.pool
+        FrontBBQProps.SetCustomer(r.pool, r.gender, r.x, r.z, r.yaw, true,
+            0.018 * math.abs(math.sin(phase)), 0.04 * math.sin(phase))
+        r.bubbleT = math.max(0.0, r.bubbleT - dt)
+        if r.t >= r.dur then
+            FrontBBQProps.SetCustomer(r.pool, r.gender, r.x, r.z, r.yaw, false, 0, 0)
+            ReleasePool(r.pool)
+            table.remove(returning_, i)
+        end
+    end
+end
+
+---@param t BBQTicket
+---@param dt number
+local function UpdateCustomerVisual(t, dt)
+    if t.pool <= 0 then return end
+    local moving = (t.custState == "toWait" or t.custState == "toBay")
+    local want
+    if moving then
+        want = FrontBBQProps.FaceDir(t.tx - t.cx, t.tz - t.cz)
+    else
+        want = FrontBBQProps.FaceDir(0.0 - t.cx, -6.9 - t.cz)
+    end
+    t.yaw = TurnToward(t.yaw, want, (moving and 7.0 or 3.0) * dt)
+    local phase = time_ * 9.0 + t.id * 1.7
+    local bob, lean = 0.003 * math.sin(time_ * 2.0 + t.id), 0.0
+    if moving then
+        bob = 0.018 * math.abs(math.sin(phase))
+        lean = 0.04 * math.sin(phase)
+    elseif t.custState == "pickup" then
+        bob = 0.01 * math.abs(math.sin(time_ * 6.0))
+    end
+    FrontBBQProps.SetCustomer(t.pool, t.gender, t.cx, t.cz, t.yaw, true, bob, lean)
+end
+
+-- ===== 目标与按钮 =====
+---@return BBQTarget
+local function MakeTarget(kind, index)
+    return { kind = kind, index = index, action = nil, label = "", enabled = false, warning = false,
+        ticket = nil, x = 0, y = 0, z = 0, w = 0.4, d = 0.6 }
+end
+
+---@param px number
+---@param pz number
+---@return BBQTarget
+local function Evaluate(px, pz)
+    if mode_ == "idle" then
+        if InStartZone(px, pz) then
+            local t = MakeTarget("start", 0)
+            t.action = "start"; t.label = "开烤"; t.enabled = true
+            t.x, t.y, t.z = START_X, FLOOR_Y + 0.03, START_Z
+            return t
+        end
+        return MakeTarget("none", 0)
+    end
+    if mode_ ~= "playing" or not IsBehindBar(px, pz) then
+        return MakeTarget("none", 0)
+    end
+
+    -- 订单盒区
+    if px < -1.5 then
+        if px < -3.15 then return MakeTarget("none", 0) end
+        local idx = NearestIndex(px, RAW_X)
+        local t = MakeTarget("box", idx)
+        t.x, t.y, t.z, t.w, t.d = RAW_X[idx], TIER_TOP + 0.235, RAW_Z, 0.42, 0.50
+        local tk = laneTickets_[idx]
+        t.ticket = tk
+        if tk == nil then
+            t.label = "空盒"
+        elseif #hand_ >= HAND_MAX then
+            t.label = "手满了"
+        elseif NextRawKind(tk) == nil then
+            t.label = "已取完"
+        else
+            t.action = "take"; t.label = "取串"; t.enabled = true
+        end
+        return t
+    end
+    -- 烤炉区
+    if px < 1.5 then
+        local idx = NearestIndex(px, SLOT_X)
+        local t = MakeTarget("slot", idx)
+        local slot = slots_[idx]
+        t.x, t.y, t.z, t.w, t.d = SLOT_X[idx], GRILL_Y + 0.015, SLOT_Z, 0.40, 0.62
+        if slot.state == "empty" then
+            if #hand_ > 0 then
+                local item = hand_[1]
+                t.ticket = ticketById_[item.ticketId]
+                t.action = "place"; t.label = "上炉"; t.enabled = true
+            else
+                t.label = "没生串"
+            end
+        elseif slot.state == "burnt" then
+            t.label = "清炉中"
+        else
+            t.ticket = ticketById_[slot.ticketId]
+            if slot.stage == 1 then
+                t.action = "flip"; t.label = "翻面"; t.enabled = true
+            else
+                t.action = "pull"; t.label = "起串"; t.enabled = true
+            end
+        end
+        return t
+    end
+    -- 装盘区
+    if px < 2.86 then
+        local bestLane, bestD = nil, math.huge
+        for l = 1, 3 do
+            local tk = laneTickets_[l]
+            if tk ~= nil and tk.complete and tk.trayLoc == "pass" then
+                local d = math.abs(px - PASS_X[l])
+                if d < bestD then bestLane, bestD = l, d end
+            end
+        end
+        if bestLane == nil then
+            local laneIdx = NearestIndex(px, PASS_X)
+            local tk = laneTickets_[laneIdx]
+            local t = MakeTarget("pass", laneIdx)
+            t.x, t.y, t.z, t.w, t.d = PASS_X[laneIdx], TIER_TOP + 0.048, PASS_Z, 0.34, 0.48
+            t.ticket = tk
+            if tk ~= nil and tk.trayLoc == "pass" then
+                t.label = "还没齐"
+            else
+                t.label = "空盘位"
+            end
+            return t
+        end
+        local tk = laneTickets_[bestLane]
+        local t = MakeTarget("pass", bestLane)
+        t.ticket = tk
+        t.x, t.y, t.z, t.w, t.d = PASS_X[bestLane], TIER_TOP + 0.048, PASS_Z, 0.34, 0.48
+        if carriedTicket_ ~= nil then
+            t.label = "先送餐"
+        else
+            t.action = "carryTray"; t.label = "端盘"; t.enabled = true
+        end
+        return t
+    end
+    -- 取餐口区
+    if px <= 4.50 then
+        local idx = NearestIndex(px, BAY_X)
+        local t = MakeTarget("bay", idx)
+        t.x, t.y, t.z, t.w, t.d = BAY_X[idx], BAY_TOP + 0.010, BAY_Z, 0.48, 0.60
+        local bid = bayTray_[idx]
+        if carriedTicket_ ~= nil then
+            local ct = ticketById_[carriedTicket_]
+            t.ticket = ct
+            if ct == nil then
+                t.label = "端稳了"
+            elseif bid ~= nil then
+                t.label = "该口有盘"
+            else
+                t.action = "placeBay"
+                t.label = "放入" .. LANE_LETTERS[idx] .. "口"
+                t.enabled = true
+                t.warning = (ct.lane ~= idx)
+            end
+        elseif bid ~= nil then
+            local bt = ticketById_[bid]
+            t.ticket = bt
+            if bt == nil then
+                t.action = "retrieveTray"; t.label = "取回餐盘"; t.enabled = true
+            elseif bt.lane == idx then
+                if not bt.called and not bt.confused then
+                    t.action = "ringBell"; t.label = "按铃叫号"; t.enabled = true
+                elseif bt.confused then
+                    t.label = "马上来取"
+                else
+                    t.label = "已叫号"
+                end
+            else
+                t.action = "retrieveTray"; t.label = "取回餐盘"; t.enabled = true; t.warning = true
+            end
+        else
+            t.label = "空取餐口"
+        end
+        return t
+    end
+    return MakeTarget("none", 0)
+end
+
+local function UpdateActionButton()
+    if button_ == nil then return end
+    if mode_ == "playing" and target_ ~= nil and target_.kind ~= "none" and IsBehindBar(lastPx_, lastPz_) then
+        button_.warning = target_.warning
+        button_.softDisabled = not target_.enabled
+        button_.label = target_.label
+        button_:setEnabled(true)
+        button_:setVisible(true)
+    elseif mode_ == "idle" and target_ ~= nil and target_.kind == "start" then
+        button_.warning = false
+        button_.softDisabled = false
+        button_.label = target_.label
+        button_:setEnabled(true)
+        button_:setVisible(true)
+    else
+        HideActionButton()
+    end
+end
+
+---@return boolean handled
+local function Press()
+    if mode_ == "idle" then
+        if target_ ~= nil and target_.action == "start" then
+            BeginShift()
+            return true
+        end
+        return false
+    end
+    if mode_ ~= "playing" or target_ == nil or target_.action == nil then
+        if target_ ~= nil and target_.label ~= "" and mode_ == "playing" then
+            Say(target_.label, 0.9, C_MUTED)
+        end
+        return false
+    end
+    if not target_.enabled then
+        Say(target_.label, 0.9, C_MUTED)
+        return false
+    end
+    local act = target_.action
+    if act == "take" then
+        TakeRaw(target_.index)
+    elseif act == "place" then
+        local item = table.remove(hand_, 1)
+        if item ~= nil then
+            PlaceOnSlot(target_.index, item)
+        end
+    elseif act == "flip" then
+        local slot = slots_[target_.index]
+        local kd = KINDS[slot.kind]
+        if slot.state ~= "cooking" or slot.stage ~= 1 then return false end
+        if slot.t < kd.f0 * kd.t1 then
+            Say("还没到翻面时机", 0.9, C_MUTED)
+            return false
+        end
+        DoFlip(target_.index, slot.t <= kd.f1 * kd.t1)
+    elseif act == "pull" then
+        local slot = slots_[target_.index]
+        local kd = KINDS[slot.kind]
+        if slot.state ~= "cooking" or slot.stage ~= 2 then return false end
+        if slot.t < kd.p0 * kd.t2 then
+            Say("还没熟透，再烤一会儿", 0.9, C_MUTED)
+            return false
+        end
+        DoPull(target_.index)
+    elseif act == "carryTray" then
+        CarryTray(target_.index)
+    elseif act == "placeBay" then
+        PlaceBay(target_.index)
+    elseif act == "ringBell" then
+        RingBell(target_.index)
+    elseif act == "retrieveTray" then
+        RetrieveTray(target_.index)
+    end
+    return true
+end
+
+-- ===== 投影与 HUD 数据 =====
+---@param wx number
+---@param wy number
+---@param wz number
+---@return number|nil u
+---@return number|nil v
+local function ProjectPoint(wx, wy, wz)
+    local eye = Player.GetCameraPosition()
+    local yaw = Player.GetYaw()
+    local pitch = Player.GetPitch()
+    local cp = math.cos(pitch)
+    local fx, fy, fz = -math.sin(yaw) * cp, math.sin(pitch), -math.cos(yaw) * cp
+    local rx, rz = -math.cos(yaw), math.sin(yaw)
+    local ux, uy, uz = math.sin(pitch) * math.sin(yaw), cp, math.cos(yaw) * math.sin(pitch)
+    local dx, dy, dz = wx - eye.x, wy - eye.y, wz - eye.z
+    local zc = dx * fx + dy * fy + dz * fz
+    if zc <= 0.15 then return nil, nil end
+    local xc = dx * rx + dz * rz
+    local yc = dx * ux + dy * uy + dz * uz
+    local w = graphics:GetWidth()
+    local h = graphics:GetHeight()
+    local aspect = (h > 0) and (w / h) or (16.0 / 9.0)
+    local tanV = math.tan(math.rad(45.0 * 0.5))
+    local tanH = tanV * aspect
+    local u = 0.5 + (xc / (zc * tanH)) * 0.5
+    local v = 0.5 - (yc / (zc * tanV)) * 0.5
+    if u < -0.10 or u > 1.10 or v < -0.10 or v > 1.10 then return nil, nil end
+    return u, v
+end
+
+---@param t BBQTicket
+---@param highlight boolean
+---@return table
+local function TicketCardData(t, highlight)
+    local lane = t.lane
+    local statusText, statusColor, statusBg = "烤制中", C_AMBER, STATUS_BG_AMBER
+    local inBayCorrect = (t.trayLoc == "bay" and t.trayBay == t.lane)
+    local inBayWrong = (t.trayLoc == "bay" and t.trayBay ~= t.lane)
+    if inBayWrong then
+        statusText, statusColor, statusBg = "放错口", C_RED, STATUS_BG_RED
+    elseif inBayCorrect then
+        if t.called then
+            if t.custState == "pickup" then
+                statusText, statusColor, statusBg = "取餐中", C_GREEN, STATUS_BG_GREEN
+            elseif t.confused then
+                statusText, statusColor, statusBg = "等餐中", C_RED, STATUS_BG_RED
+            else
+                statusText, statusColor, statusBg = "已叫号", C_GREEN, STATUS_BG_GREEN
+            end
+        elseif t.confused then
+            statusText, statusColor, statusBg = "等餐中", C_RED, STATUS_BG_RED
+        else
+            statusText, statusColor, statusBg = "待按铃", C_AMBER, STATUS_BG_AMBER
+        end
+    elseif t.trayLoc == "carried" then
+        statusText, statusColor, statusBg = "端盘中", C_AMBER, STATUS_BG_AMBER
+    elseif t.complete then
+        statusText, statusColor, statusBg = "请端盘", C_AMBER, STATUS_BG_AMBER
+    else
+        statusText = string.format("烤制中 %d/%d", t.doneCount, t.total)
+    end
+
+    local footText, footColor, prog, barColor = "", C_AMBER, 0.0, C_AMBER
+    if t.trayLoc == "bay" then
+        if t.cold then
+            footText, footColor, prog, barColor = "已放凉", C_RED, 0.0, C_RED
+        else
+            local left = math.max(0.0, HEAT_LIMIT - t.heat)
+            footText = string.format("保温 %d s", math.ceil(left))
+            footColor = (left <= 10.0) and C_RED or C_GREEN
+            prog = Clamp(t.heat / HEAT_LIMIT, 0.0, 1.0)
+            barColor = footColor
+        end
+    else
+        local pr = Clamp(t.patience / t.patienceMax, 0.0, 1.0)
+        footText = string.format("耐心 %d%%", math.floor(pr * 100.0 + 0.5))
+        footColor = (pr < 0.25) and C_RED or ((pr < 0.5) and C_AMBER or C_GREEN)
+        prog = pr
+        barColor = footColor
+    end
+    return {
+        lane = lane, laneLetter = LANE_LETTERS[lane], numText = string.format("%02d 号", t.id),
+        statusText = statusText, statusColor = statusColor, statusBg = statusBg,
+        itemsText = ItemsSummary(t), footText = footText, footColor = footColor,
+        progress = prog, barColor = barColor, highlight = highlight,
+    }
+end
+
+---@return BBQTicket|nil
+local function GuideTicket()
+    if target_ ~= nil and target_.ticket ~= nil and ticketById_[target_.ticket.id] ~= nil then
+        return target_.ticket
+    end
+    if carriedTicket_ ~= nil and ticketById_[carriedTicket_] ~= nil then
+        return ticketById_[carriedTicket_]
+    end
+    for l = 1, 3 do
+        if laneTickets_[l] ~= nil then return laneTickets_[l] end
+    end
+    return nil
+end
+
+---@param t BBQTicket
+---@return string
+local function GuideTextFor(t)
+    if t.trayLoc == "bay" and t.trayBay ~= t.lane then
+        return string.format("放错口！取回到 %s 口", LANE_LETTERS[t.lane])
+    end
+    return string.format("端盘 → 放入 %s 口", LANE_LETTERS[t.lane])
+end
+
+local function UpdateGuide()
+    if mode_ == "idle" then
+        FrontBBQHUD.SetGuide("前台炭火烧烤", "自取档口 · 站到烤炉前开烤", {
+            { text = "从吧台右端绕进吧内", state = "current" },
+            { text = "站到烤炉前的发光光圈，按 E 开烤", state = "current" },
+            { text = "一次最多 3 单、6 个炉位同时烤", state = "todo" },
+            { text = "烤好放对 A/B/C 取餐口，按铃叫顾客", state = "todo" },
+        }, "顾客会自己走到取餐口，不用端出吧台")
+        return
+    end
+    if mode_ ~= "playing" then
+        FrontBBQHUD.SetGuide("今晚打烊", "", {
+            { text = "正在结算今晚的营业…", state = "info" },
+        }, "")
+        return
+    end
+    local t = GuideTicket()
+    if t == nil then
+        FrontBBQHUD.SetGuide("等顾客点单…", "", {
+            { text = "站到烤炉前等新订单出票", state = "info" },
+            { text = "订单出现后，先去左侧订单盒取生串", state = "todo" },
+        }, "最多同时 3 单，对应 A/B/C 三个取餐口")
+        return
+    end
+    local total = t.total
+    local out = OnGrillCount(t) + InHandCount(t)
+    local placed = math.min(total, out + t.doneCount)
+    local rows = {}
+    rows[1] = { text = string.format("取生串 %d/%d", math.min(t.rawTaken, total), total),
+        state = (t.rawTaken > 0) and "done" or "current" }
+    rows[2] = { text = string.format("上炉 %d/%d", placed, total),
+        state = (placed >= total) and "done" or ((out > 0) and "current" or "todo") }
+    rows[3] = { text = string.format("翻面 %d/%d", math.min(t.flips, total), total),
+        state = (t.flips >= total) and "done" or ((t.flips > 0 or OnGrillCount(t) > 0) and "current" or "todo") }
+    rows[4] = { text = string.format("起串 %d/%d", t.doneCount, total),
+        state = (t.doneCount >= total) and "done" or ((t.flips > 0) and "current" or "todo") }
+    local s5 = "todo"
+    if t.trayLoc == "bay" then
+        s5 = (t.trayBay == t.lane) and "done" or "current"
+    elseif t.complete then
+        s5 = "current"
+    end
+    rows[5] = { text = GuideTextFor(t), state = s5 }
+    local s6 = "todo"
+    if t.called and not t.confused then
+        s6 = "done"
+    elseif t.trayLoc == "bay" and t.trayBay == t.lane and not t.called and not t.confused then
+        s6 = "current"
+    end
+    rows[6] = { text = "按铃叫号", state = s6 }
+    local footer = ""
+    if target_ ~= nil and target_.action ~= nil then
+        footer = "按 E / 空格 或右下按钮：" .. target_.label
+    elseif target_ ~= nil and target_.label ~= "" then
+        footer = target_.label
+    end
+    FrontBBQHUD.SetGuide(string.format("本单 · %02d 号", t.id),
+        string.format("%s 口 · %s", LANE_LETTERS[t.lane], ItemsSummary(t)), rows, footer)
+end
+
+local function BuildMarkers()
+    local items = {}
+    if mode_ == "playing" or mode_ == "ending" then
+        -- 炉位浮标
+        for i = 1, 6 do
+            local slot = slots_[i]
+            local isTarget = (target_ ~= nil and target_.kind == "slot" and target_.index == i)
+            if slot.state == "cooking" and slot.kind ~= nil then
+                local u, v = ProjectPoint(SLOT_X[i], GRILL_Y + 0.24, SLOT_Z - 0.02)
+                if u ~= nil and v ~= nil then
+                    local kd = KINDS[slot.kind]
+                    local dur = (slot.stage == 1) and kd.t1 or kd.t2
+                    local z0 = (slot.stage == 1) and kd.f0 or kd.p0
+                    local z1 = (slot.stage == 1) and kd.f1 or kd.p1
+                    local grace = slot.t >= dur
+                    local inZone = slot.t >= z0 * dur and slot.t <= z1 * dur
+                    local late = slot.t > z1 * dur
+                    local state = "cook"
+                    local status = ""
+                    if grace then
+                        state = "grace"
+                        status = string.format("快焦了！%.1fs", math.max(0.0, dur + GRACE - slot.t))
+                    elseif inZone then
+                        state = (slot.stage == 1) and "flip" or "pull"
+                        status = (slot.stage == 1) and "翻面窗口！" or "起串窗口！"
+                    elseif late then
+                        state = "cook"
+                        status = (slot.stage == 1) and "偏晚 · 可翻面" or "偏晚 · 可起串"
+                    else
+                        status = string.format("再烤 %.1fs", math.max(0.0, z0 * dur - slot.t))
+                    end
+                    items[#items + 1] = {
+                        kind = "chip", u = u, v = v, lane = slot.lane, laneLetter = LANE_LETTERS[slot.lane],
+                        name = kd.name, stage = (slot.stage == 1) and "第一面" or "第二面",
+                        prog = Clamp(slot.t / dur, 0.0, 1.0), z0 = z0, z1 = z1,
+                        state = state, status = status, target = isTarget,
+                    }
+                end
+            elseif slot.state == "empty" and isTarget then
+                local u, v = ProjectPoint(SLOT_X[i], GRILL_Y + 0.24, SLOT_Z - 0.02)
+                if u ~= nil and v ~= nil then
+                    items[#items + 1] = { kind = "chip", u = u, v = v, state = "empty", target = true }
+                end
+            end
+        end
+        -- 顾客气泡
+        for l = 1, 3 do
+            local t = laneTickets_[l]
+            if t ~= nil then
+                local text = nil
+                if t.custState == "waiting" then
+                    if t.patience / t.patienceMax < 0.25 then
+                        text = "还要多久呀…"
+                    else
+                        text = string.format("%02d号 · 等餐", t.id)
+                    end
+                elseif t.custState == "toBay" then
+                    text = t.confused and "我的餐呢？" or string.format("%02d号 · 来取餐", t.id)
+                elseif t.custState == "pickup" then
+                    text = "谢谢！"
+                elseif t.custState == "confused" then
+                    text = "？ 我的餐呢"
+                end
+                if text ~= nil then
+                    local h = FrontBBQProps.CustomerHeight(t.gender)
+                    local u, v = ProjectPoint(t.cx, FLOOR_Y + h + 0.26, t.cz)
+                    if u ~= nil and v ~= nil then
+                        items[#items + 1] = { kind = "bubble", u = u, v = v, text = text, lane = t.lane, style = "cream" }
+                    end
+                end
+            end
+        end
+        -- 返回出口的顾客气泡
+        for _, r in ipairs(returning_) do
+            if r.bubbleT > 0.0 then
+                local h = FrontBBQProps.CustomerHeight(r.gender)
+                local u, v = ProjectPoint(r.x, FLOOR_Y + h + 0.26, r.z)
+                if u ~= nil and v ~= nil then
+                    items[#items + 1] = { kind = "bubble", u = u, v = v, text = r.bubble, lane = r.lane, style = "cream" }
+                end
+            end
+        end
+        -- 取餐口提醒
+        for bay = 1, 3 do
+            local bid = bayTray_[bay]
+            if bid ~= nil then
+                local t = ticketById_[bid]
+                if t ~= nil and not (t.lane == bay and (t.called or t.confused)) then
+                    local u, v = ProjectPoint(BAY_X[bay], 2.28, BAY_Z + 0.25)
+                    if u ~= nil and v ~= nil then
+                        local text
+                        if t.lane ~= bay then
+                            text = string.format("%s口放错！%02d号→%s口", LANE_LETTERS[bay], t.id, LANE_LETTERS[t.lane])
+                        else
+                            text = string.format("%s口 · %02d号待按铃", LANE_LETTERS[bay], t.id)
+                        end
+                        items[#items + 1] = { kind = "bubble", u = u, v = v, text = text, lane = bay, style = "dark" }
+                    end
+                end
+            end
+        end
+    elseif mode_ == "idle" and IsBehindBar(lastPx_, lastPz_) and not InStartZone(lastPx_, lastPz_) then
+        local u, v = ProjectPoint(START_X, FLOOR_Y + 1.05, START_Z)
+        if u ~= nil and v ~= nil then
+            items[#items + 1] = { kind = "bubble", u = u, v = v, text = "站进光圈 · 按 E 开烤", lane = 2, style = "dark" }
+        end
+    end
+    FrontBBQHUD.SetMarkers(items)
+end
+
+local function UpdateHUD(dt)
+    local show = (mode_ ~= "idle") or NearBar(lastPx_, lastPz_)
+    if show then
+        CookingHUD.SetGroupVisible(false)
+        CookingHUD.SetArrow(false, 0.5, 0.5, 0.0, false, "", 0.0)
+    elseif prevShowBBQ_ then
+        CookingHUD.SetGroupVisible(true)
+    end
+    prevShowBBQ_ = show
+    FrontBBQHUD.SetVisible(show)
+    if show then
+        FrontBBQHUD.SetStats(served_, TARGET_SERVED, coins_, reputation_)
+        if mode_ == "playing" then
+            local cards = {}
+            for l = 1, 3 do
+                local t = laneTickets_[l]
+                if t ~= nil then
+                    local hl = (target_ ~= nil and target_.ticket == t)
+                    cards[l] = TicketCardData(t, hl)
+                end
+            end
+            FrontBBQHUD.SetTickets(cards)
+
+            -- 目标火候条
+            if target_ ~= nil and target_.kind == "slot" then
+                local slot = slots_[target_.index]
+                if slot.state == "cooking" and slot.kind ~= nil then
+                    local kd = KINDS[slot.kind]
+                    local stage = slot.stage
+                    local dur = (stage == 1) and kd.t1 or kd.t2
+                    local z0 = (stage == 1) and kd.f0 or kd.p0
+                    local z1 = (stage == 1) and kd.f1 or kd.p1
+                    local grace = slot.t >= dur
+                    local late = slot.t > z1 * dur
+                    local tk = ticketById_[slot.ticketId]
+                    local title = string.format("%02d 号 · %s · %s", tk and tk.id or 0, kd.name,
+                        (stage == 1) and "第一面" or "第二面")
+                    local tag, tagColor
+                    if grace then
+                        tag, tagColor = "宽限！", C_RED
+                    elseif stage == 2 and slot.perfectFlip and slot.t <= z1 * dur then
+                        tag, tagColor = "完美翻面 ✓ · 可完美起串", C_AMBER
+                    elseif stage == 2 and not slot.perfectFlip and slot.t <= z1 * dur then
+                        tag, tagColor = "可起串（普通）", C_AMBER
+                    elseif slot.t < z0 * dur then
+                        tag, tagColor = (stage == 1) and "翻面区未到" or "起串区未到", C_MUTED
+                    else
+                        tag, tagColor = (stage == 1) and "翻面窗口" or "起串窗口", C_GREEN
+                    end
+                    local hint = (stage == 1) and "绿区内按 E 翻面；条末后 1.2 秒内可补救" or "金区内按 E 起串；拖过宽限会焦"
+                    FrontBBQHUD.SetGauge(true, title, hint, tag, Clamp(slot.t / dur, 0.0, 1.0), z0, z1, stage, grace, late, tagColor)
+                else
+                    FrontBBQHUD.SetGauge(false, "", "", "", 0, 0, 0, 1, false, false)
+                end
+            else
+                FrontBBQHUD.SetGauge(false, "", "", "", 0, 0, 0, 1, false, false)
+            end
+            UpdateGuide()
+            BuildMarkers()
+        else
+            FrontBBQHUD.SetTickets({})
+            FrontBBQHUD.SetGauge(false, "", "", "", 0, 0, 0, 1, false, false)
+            FrontBBQHUD.SetMarkers({})
+            if mode_ == "ending" or mode_ == "summary" then
+                UpdateGuide()
+            else
+                UpdateGuide()
+                BuildMarkers()
+            end
+        end
+    end
+    FrontBBQHUD.Update(dt)
+end
+
+-- ===== 结账单 =====
+---@return table
+local function BuildSummary()
+    local hearts = ""
+    for i = 1, 3 do hearts = hearts .. (i <= reputation_ and "♥" or "♡") end
+    local body = string.format(
+        "出餐 %d / %d 单    营业额 ¥%d\n完美串 %d    普通串 %d    焦串 %d\n剩余口碑 %s    放错口 %d 次    损耗 -¥%d",
+        served_, TARGET_SERVED, coins_, perfectTotal_, normalTotal_, burntTotal_, hearts, wrongCount_, burntTotal_ * 2)
+    local rating
+    if not shiftSuccess_ then
+        rating = "提前打烊 · 下次稳住火候"
+    elseif coins_ >= 150 then
+        rating = "评级 S · 炭火一哥"
+    elseif coins_ >= 120 then
+        rating = "评级 A · 熟练烤手"
+    elseif coins_ >= 90 then
+        rating = "评级 B · 还在练手"
+    else
+        rating = "评级 C · 先把串烤熟"
+    end
+    return {
+        success = shiftSuccess_,
+        subtitle = shiftSuccess_ and "8 单全部出餐，顾客都自己取到了餐" or "口碑被等没了，提前打烊",
+        body = body,
+        rating = rating,
+    }
+end
+
+local function FrameUpdate(dt)
+    time_ = time_ + dt
+    sizzleCooldown_ = math.max(0.0, sizzleCooldown_ - dt)
+
+    if mode_ == "playing" then
+        -- 出票
+        local active = 0
+        for l = 1, 3 do if laneTickets_[l] ~= nil then active = active + 1 end end
+        if nextOrder_ <= TARGET_SERVED and active < MAX_ACTIVE then
+            spawnTimer_ = spawnTimer_ - dt
+            if spawnTimer_ <= 0.0 then
+                if SpawnTicket(nextOrder_) then
+                    nextOrder_ = nextOrder_ + 1
+                end
+                spawnTimer_ = 4.0
+            end
+        end
+        -- 活动订单更新（快照防止中途删除）
+        local list = {}
+        for l = 1, 3 do
+            local t = laneTickets_[l]
+            if t ~= nil then list[#list + 1] = t end
+        end
+        for _, t in ipairs(list) do
+            if ticketById_[t.id] ~= nil then
+                UpdateTicket(t, dt)
+            end
+        end
+        UpdateSlots(dt)
+        for l = 1, 3 do
+            local t = laneTickets_[l]
+            if t ~= nil and ticketById_[t.id] ~= nil then
+                UpdateCustomerVisual(t, dt)
+            end
+        end
+        -- 取餐口灯带
+        for bay = 1, 3 do
+            local bid = bayTray_[bay]
+            if bid ~= nil then
+                local t = ticketById_[bid]
+                local pulse = 0.82 + 0.18 * math.sin(time_ * 5.0)
+                if t == nil then
+                    FrontBBQProps.SetBayGlow(bay, 0.45, 0.36, 0.24, 0.16)
+                elseif t.lane ~= bay then
+                    FrontBBQProps.SetBayGlow(bay, 1.0, 0.25, 0.16, 1.0 * pulse)
+                elseif t.called then
+                    FrontBBQProps.SetBayGlow(bay, 0.42, 0.85, 0.46, 1.05)
+                else
+                    FrontBBQProps.SetBayGlow(bay, LANE_RGB[bay][1], LANE_RGB[bay][2], LANE_RGB[bay][3], 1.0 * pulse)
+                end
+            else
+                local tk = laneTickets_[bay]
+                if tk ~= nil and tk.trayLoc ~= "bay" then
+                    FrontBBQProps.SetBayGlow(bay, LANE_RGB[bay][1] * 0.6, LANE_RGB[bay][2] * 0.6, LANE_RGB[bay][3] * 0.6, 0.28)
+                elseif tk == nil then
+                    FrontBBQProps.SetBayGlow(bay, 0.50, 0.38, 0.22, 0.12)
+                end
+            end
+        end
+    elseif mode_ == "ending" then
+        endTimer_ = endTimer_ - dt
+        if endTimer_ <= 0.0 then
+            mode_ = "summary"
+            HideActionButton()
+            FrontBBQHUD.ShowSummary(BuildSummary())
+            print(string.format("[FrontBBQ] 打烊：出餐 %d/%d，营业额 %d，口碑 %d，成功=%s",
+                served_, TARGET_SERVED, coins_, reputation_, tostring(shiftSuccess_)))
+        end
+    end
+
+    UpdateReturning(dt)
+    for bay = 1, 3 do
+        if bellBounce_[bay] > 0.0 then
+            bellBounce_[bay] = bellBounce_[bay] + dt * 4.0
+            if bellBounce_[bay] >= 1.0 then bellBounce_[bay] = 0.0 end
+            FrontBBQProps.SetBellBounce(bay, bellBounce_[bay])
+        end
+    end
+    FrontBBQProps.UpdateAmbient(time_)
+end
+
+-- ===== 动作按钮样式（沿用后厨琥珀圆钮，增加放错警告红 / 禁用灰）=====
+---@param btn VirtualButton
+local function StyleActionButton(btn)
+    btn.render = function(self, ctx)
+        if not self:isVisible() or not self._shouldShow then
+            return
+        end
+        local x, y = self:getCenter()
+        local r = self.radius * self.currentScale
+        local alpha = math.floor(255 * math.max(0.0, math.min(1.0, self.currentOpacity)))
+        local pressed = self.isModernPressed
+        local enabled = not self.softDisabled
+        local warning = self.warning == true
+        local c1 = { 255, 216, 132 }
+        local c2 = { 222, 142, 44 }
+        local textCol = { 58, 32, 12 }
+        if warning then
+            c1 = { 255, 152, 128 }; c2 = { 204, 74, 54 }; textCol = { 56, 14, 10 }
+        elseif not enabled then
+            c1 = { 126, 110, 92 }; c2 = { 84, 72, 60 }; textCol = { 46, 36, 28 }
+        end
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, x, y, r + 8)
+        nvgFillColor(ctx, nvgRGBA(c1[1], c1[2], c1[3], math.floor(alpha * (pressed and 0.24 or 0.15))))
+        nvgFill(ctx)
+        local grad = nvgLinearGradient(ctx, x, y - r, x, y + r,
+            nvgRGBA(c1[1], c1[2], c1[3], alpha), nvgRGBA(c2[1], c2[2], c2[3], alpha))
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, x, y, r)
+        nvgFillPaint(ctx, grad)
+        nvgFill(ctx)
+        nvgBeginPath(ctx)
+        nvgCircle(ctx, x, y, r - 1.5)
+        nvgStrokeColor(ctx, nvgRGBA(74, 42, 14, 225))
+        nvgStrokeWidth(ctx, 3)
+        nvgStroke(ctx)
+        nvgBeginPath(ctx)
+        nvgArc(ctx, x, y, r - 9, -math.pi * 0.86, -math.pi * 0.22, NVG_CW)
+        nvgStrokeColor(ctx, nvgRGBA(255, 250, 226, enabled and 120 or 40))
+        nvgStrokeWidth(ctx, 3)
+        nvgStroke(ctx)
+        nvgFontFace(ctx, "vcfont")
+        local label = self.label or "操作"
+        local baseSize = r * 0.46
+        nvgFontSize(ctx, baseSize)
+        local _, bounds = nvgTextBounds(ctx, 0, 0, label, nil)
+        local textW = bounds and (bounds[3] - bounds[1]) or 0
+        if textW > r * 1.55 then
+            nvgFontSize(ctx, baseSize * (r * 1.55 / textW))
+        end
+        nvgTextAlign(ctx, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+        nvgFillColor(ctx, nvgRGBA(textCol[1], textCol[2], textCol[3], alpha))
+        nvgText(ctx, x, y - 1, label, nil)
+    end
+end
+
+-- ===== 对外接口 =====
+---@param dt number
+---@param px number
+---@param pz number
+function FrontBBQ.Update(dt, px, pz)
+    lastPx_, lastPz_ = px, pz
+    if root_ == nil then
+        return
+    end
+    FrameUpdate(dt)
+    target_ = Evaluate(px, pz)
+    if target_ ~= nil and (target_.kind == "box" or target_.kind == "slot" or target_.kind == "pass" or target_.kind == "bay") then
+        FrontBBQProps.SetSelector(target_.x, target_.y, target_.z, target_.w, target_.d, true)
+    else
+        FrontBBQProps.SetSelector(0, 0, 0, 1, 1, false)
+    end
+    UpdateActionButton()
+    UpdateHUD(dt)
+end
+
+--- 供输入层 / 自动化测试触发（与右下角按钮等价）
+---@return boolean
+function FrontBBQ.Press()
+    return Press()
+end
+
+---@return table
+function FrontBBQ.GetState()
+    local lanes = {}
+    for l = 1, 3 do
+        local t = laneTickets_[l]
+        if t ~= nil then
+            lanes[l] = {
+                id = t.id, lane = l, patience = t.patience, complete = t.complete,
+                trayLoc = t.trayLoc, trayBay = t.trayBay, called = t.called, confused = t.confused,
+                custState = t.custState, done = t.doneCount, total = t.total, heat = t.heat, cold = t.cold,
+            }
+        end
+    end
+    local slotStates = {}
+    for i = 1, 6 do
+        local s = slots_[i]
+        slotStates[i] = { state = s.state, kind = s.kind, stage = s.stage, t = s.t, ticketId = s.ticketId }
+    end
+    return {
+        mode = mode_, served = served_, targetServed = TARGET_SERVED, coins = coins_, reputation = reputation_,
+        perfect = perfectTotal_, normal = normalTotal_, burnt = burntTotal_, active = lanes,
+        slots = slotStates, handCount = #hand_, carried = carriedTicket_, bayTray = { bayTray_[1], bayTray_[2], bayTray_[3] },
+        target = target_ and { kind = target_.kind, index = target_.index, action = target_.action, label = target_.label, enabled = target_.enabled } or nil,
+        nextOrder = nextOrder_, spawnTimer = spawnTimer_,
+    }
+end
+
+---@return boolean
+function FrontBBQ.IsShiftActive()
+    return mode_ == "playing" or mode_ == "ending" or mode_ == "summary"
+end
+
+---@param scene Scene
+---@param materials table<string, Material>
+function FrontBBQ.Build(scene, materials)
+    local _ = materials
+    root_ = scene:CreateChild("FrontBBQDynamics")
+    cameraNode_ = Player.GetCameraNode()
+    FrontBBQProps.Build(scene, root_)
+    FrontBBQHUD.Init()
+    FrontBBQHUD.SetSummaryHandlers(function()
+        if mode_ == "summary" then
+            FrontBBQHUD.HideSummary()
+            BeginShift()
+        end
+    end, function()
+        if mode_ == "summary" then
+            ReturnToIdle()
+        end
+    end)
+
+    sizzleSound_ = cache:GetResource("Sound", "audio/sfx/stir_fry_beef.mp3")
+    local an = root_:CreateChild("FrontBBQSizzleAudio")
+    sizzleSource_ = an:CreateComponent("SoundSource")
+    if sizzleSource_ ~= nil then
+        sizzleSource_.soundType = SOUND_EFFECT
+    end
+
+    button_ = VirtualControls.CreateButton({
+        position = Vector2(-235, -240),
+        alignment = { HA_RIGHT, VA_BOTTOM },
+        radius = 104,
+        label = "操作",
+        keyBinding = { key = KEY_E, label = "E" },
+        keyBindings = { "SPACE" },
+        alwaysShow = true,
+        visible = false,
+        enabled = false,
+        color = { 255, 200, 104 },
+        pressedColor = { 255, 240, 190 },
+        opacity = 0.92,
+        activeOpacity = 1.0,
+        on_press = function()
+            Press()
+        end,
+    })
+    StyleActionButton(button_)
+
+    mode_ = "idle"
+    ResetSession()
+    FrontBBQProps.SetOpenRingVisible(true)
+    FrontBBQHUD.SetVisible(false)
+    print("[FrontBBQ] 前台炭火烧烤已就绪：A/B/C 三车道 · 6 炉位 · 3D 贴图烤串与顾客 · 自取窗")
+end
+
+return FrontBBQ

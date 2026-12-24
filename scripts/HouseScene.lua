@@ -13,6 +13,7 @@ local AutoDoor = require("Game.AutoDoor")
 local Fireworks = require("Game.Fireworks")
 local BarKitchen = require("Game.BarKitchen")
 local Cooking = require("Game.FriedRice")
+local FrontBBQ = require("Game.FrontBBQ")
 
 ---@type Scene
 local scene_
@@ -1079,7 +1080,8 @@ local function CreateInterior()
         AddBeerBottle(interior, 0.45 + i * 0.30, FLOOR_Y + 0.95, BACKCOUNTER_Z)
     end
     AddBBQCounter(interior)
-    for _, x in ipairs({ -3.50, -2.50, -1.50, -0.50, 0.50, 1.50, 2.50, 3.50 }) do
+    -- 前台自取烧烤：撤掉左端 1 张（点单位）与右端 2 张（A/B/C 取餐位）吧凳，保留 5 张。
+    for _, x in ipairs({ -2.50, -1.50, -0.50, 0.50, 1.50 }) do
         AddBarStool(interior, x, STOOL_Z)
     end
     for _, x in ipairs({ -3.00, 0.0, 3.00 }) do
@@ -1225,6 +1227,7 @@ local function HandleUpdate(eventType, eventData)
     local px, pz = Player.GetPosition()
     AutoDoor.Update(dt, px, pz)
     Cooking.Update(dt, px, pz)
+    FrontBBQ.Update(dt, px, pz)
     Fireworks.Update(dt)
     if skyMaterial_ ~= nil then
         skyTime_ = skyTime_ + dt
@@ -1260,7 +1263,17 @@ function HouseScene.Start()
     })
     SetupCamera()
     Cooking.Build(scene_, materials_)
+    FrontBBQ.Build(scene_, materials_)
     Fireworks.Build(scene_)
+    -- 自动验证 / 截图定位：FRONT_BBQ_VIEW=bar 把镜头放到吧内烤炉前
+    if os ~= nil and os.getenv ~= nil then
+        local view = os.getenv("FRONT_BBQ_VIEW")
+        if view == "bar" then
+            Player.Teleport(0.0, -8.38, math.pi, -0.62)
+        elseif view == "pickup" then
+            Player.Teleport(3.45, -8.25, math.pi, -0.36)
+        end
+    end
 
     SubscribeToEvent("Update", HandleUpdate)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、8 吧凳、"
