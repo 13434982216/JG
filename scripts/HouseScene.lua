@@ -964,17 +964,18 @@ local BOTTLE_KINDS = {
 
 -- 酒瓶:剖面旋转成型 + 锡帽 + 环绕酒标贴花。
 ---@param def BottleDef BOTTLE_KINDS 中的一款
-local function AddLiquorBottle(builder, x, baseY, z, def)
+---@param yawDeg? number 酒标正面朝向（绕 Y 轴角度，默认 180 = 朝 +Z 店内/顾客侧；0 = 朝 -Z 吧内玩家侧）
+local function AddLiquorBottle(builder, x, baseY, z, def, yawDeg)
     AddGeometry(builder, def.mat,
         LatheGeometry(def.points, 24):Translate(x, baseY, z))
     AddWoodCylinder(builder, def.cap, def.capR, def.capR, 0.034, 12,
         x, baseY + def.capTop - 0.017, z)
-    -- 瓶身环绕酒标:Wrap 半径比瓶身大 3 mm 防深度冲突,正面转向店内。满排时隔一瓶贴。
+    -- 瓶身环绕酒标:Wrap 半径比瓶身大 3 mm 防深度冲突,正面转向指定方向。满排时隔一瓶贴。
     if atlas_ ~= nil then
         local decalAtlas = atlas_ --[[@as any]]
         AddGeometry(builder, "decal",
             decalAtlas:MapUV(decalAtlas:Wrap(def.label, def.labelRadius, def.labelHeight)
-                :ApplyQuaternion(Quaternion(180.0, Vector3.UP))
+                :ApplyQuaternion(Quaternion(yawDeg or 180.0, Vector3.UP))
                 :Translate(x, baseY + def.labelY, z), def.label),
             nil, false)
     end
@@ -1274,10 +1275,10 @@ function HouseScene.Start()
     -- 前台酒水台直接复用墙上酒架的酒瓶造型与酒标贴花（与酒柜同款）
     FrontBBQ.Build(scene_, materials_, {
         decalMaterial = materials_["decal"],
-        addBottle = function(builder, x, baseY, z, kind)
+        addBottle = function(builder, x, baseY, z, kind, yawDeg)
             local def = BOTTLE_KINDS[kind]
             if def ~= nil then
-                AddLiquorBottle(builder, x, baseY, z, def)
+                AddLiquorBottle(builder, x, baseY, z, def, yawDeg)
             end
         end,
     })

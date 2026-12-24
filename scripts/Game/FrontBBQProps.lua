@@ -768,10 +768,10 @@ function FrontBBQProps.Build(scene, root, opts)
             AddBeerTapParts(sb, x - 0.055, DTop + 0.016, DZ - 0.005)
             AddDrinkGlassParts(sb, "beer", x + 0.085, DTop + 0.016, DZ + 0.005)
         else
-            -- 瓶装酒直接复用墙上酒架同款酒瓶（瓶型 + 酒标贴花）
+            -- 瓶装酒直接复用墙上酒架同款酒瓶（瓶型 + 酒标贴花；酒标朝玩家侧 -Z）
             local shelfKind = ({ wine = "red", baijiu = "baijiu", whiskey = "whiskey" })[kind]
             if opts ~= nil and opts.addBottle ~= nil then
-                opts.addBottle(sb, x - 0.055, DTop + 0.016, DZ - 0.005, shelfKind)
+                opts.addBottle(sb, x - 0.055, DTop + 0.016, DZ - 0.005, shelfKind, 0.0)
             else
                 AddDrinkBottleParts(sb, kind, x - 0.055, DTop + 0.016, DZ - 0.005)
             end
