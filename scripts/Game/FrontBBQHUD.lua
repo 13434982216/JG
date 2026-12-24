@@ -291,6 +291,43 @@ function FrontMarkers:Render(nvg)
             nvgFillColor(nvg, nvgRGBA(24, 16, 11, 225))
             nvgFill(nvg)
             nvgRestore(nvg)
+        elseif it.kind == "arrow" then
+            -- 操作目标上方的小号朝下箭头指引（不遮挡操作区）
+            local scw = 20 * k
+            local bx = math.max(scw * 0.5 + 6, math.min(l.w - scw * 0.5 - 6, ux))
+            local bob = 2.5 * math.sin(time * 5.0)
+            local by = math.max(56.0, math.min(l.h - 36.0, uy + bob))
+            nvgSave(nvg)
+            nvgTranslate(nvg, bx, by)
+            nvgScale(nvg, k, k)
+            -- 朝下箭头路径：竖杆 + 三角头
+            local function ArrowPath(scale)
+                nvgBeginPath(nvg)
+                nvgMoveTo(nvg, -5 * scale, -13 * scale)
+                nvgLineTo(nvg, 5 * scale, -13 * scale)
+                nvgLineTo(nvg, 5 * scale, 0)
+                nvgLineTo(nvg, 10.5 * scale, 0)
+                nvgLineTo(nvg, 0, 11.5 * scale)
+                nvgLineTo(nvg, -10.5 * scale, 0)
+                nvgLineTo(nvg, -5 * scale, 0)
+                nvgClosePath(nvg)
+            end
+            -- 柔和外发光
+            ArrowPath(1.32)
+            nvgFillColor(nvg, nvgRGBA(255, 196, 96, 52))
+            nvgFill(nvg)
+            -- 深色描边打底
+            ArrowPath(1.0)
+            nvgStrokeColor(nvg, nvgRGBA(30, 18, 8, 235))
+            nvgStrokeWidth(nvg, 4.2)
+            nvgStroke(nvg)
+            -- 琥珀渐变主体
+            local grad = nvgLinearGradient(nvg, 0, -13, 0, 11.5,
+                nvgRGBA(255, 238, 178, 255), nvgRGBA(238, 158, 52, 255))
+            ArrowPath(1.0)
+            nvgFillPaint(nvg, grad)
+            nvgFill(nvg)
+            nvgRestore(nvg)
         elseif it.kind == "bubble" then
             local text = it.text or ""
             nvgFontFace(nvg, "sans")
