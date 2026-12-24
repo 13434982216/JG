@@ -439,13 +439,17 @@ local root_
 ---@type Panel|nil
 local statsPanel_
 ---@type Label|nil
-local titleLabel_
----@type Label|nil
 local subTitleLabel_
 ---@type Label|nil
 local servedLabel_
 ---@type Label|nil
-local coinsLabel_
+local targetValueLabel_
+---@type Label|nil
+local progressPctLabel_
+---@type Label|nil
+local progressValueLabel_
+---@type Panel|nil
+local progressFill_
 ---@type Label|nil
 local repLabel_
 ---@type Panel|nil
@@ -661,25 +665,38 @@ function FrontBBQHUD.Init()
     end
     built_ = true
 
-    titleLabel_ = UI.Label {
-        text = "444 号烧烤摊", fontSize = 17, fontWeight = "bold", fontColor = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 },
+    -- 左上营业面板：不显示店名标题，改为目标营业额 + 当前营业进度
+    subTitleLabel_ = UI.Label {
+        text = "前台自取 · 第 1 晚", fontSize = 10.5, fontColor = TEXT_HINT, pointerEvents = "none",
+    }
+    local targetNameLabel = UI.Label {
+        text = "目标营业额", fontSize = 11.8, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
+    }
+    targetValueLabel_ = UI.Label {
+        text = "¥0", fontSize = 17, fontWeight = "bold",
+        fontColor = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 },
         pointerEvents = "none",
         textStroke = { width = 1.5, color = { 255, 255, 255, 255 } },
-        textShadow = { offsetX = 1.5, offsetY = 2.5, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 90 } },
     }
-    subTitleLabel_ = UI.Label {
-        text = "前台自取 · 第 1 晚", fontSize = 10.5, fontColor = TEXT_HINT, pointerEvents = "none", marginTop = 1,
+    progressPctLabel_ = UI.Label {
+        text = "当前营业进度 0%", fontSize = 10.5, fontColor = TEXT_HINT, pointerEvents = "none",
+    }
+    progressValueLabel_ = UI.Label {
+        text = "¥0 / ¥0", fontSize = 10.8, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
+    }
+    progressFill_ = UI.Panel {
+        width = "0%", height = 8, borderRadius = 4, backgroundColor = ACCENT, pointerEvents = "none",
+    }
+    local progressTrack = UI.Panel {
+        width = "100%", height = 14, borderRadius = 7, backgroundColor = PANEL_BORDER,
+        padding = 3, marginTop = 3, pointerEvents = "none",
+        children = { progressFill_ },
     }
     servedLabel_ = UI.Label {
-        text = "已出餐 0/8", fontSize = 11.8, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
-    }
-    coinsLabel_ = UI.Label {
-        text = "¥0", fontSize = 13.5, fontWeight = "bold", fontColor = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 },
-        pointerEvents = "none",
-        textStroke = { width = 1.5, color = { 255, 255, 255, 255 } },
+        text = "已出餐 0/8", fontSize = 11.2, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
     }
     repLabel_ = UI.Label {
-        text = "口碑 ♥♥♥", fontSize = 11.8, fontWeight = "bold", fontColor = RED, pointerEvents = "none",
+        text = "口碑 ♥♥♥", fontSize = 11.2, fontWeight = "bold", fontColor = RED, pointerEvents = "none",
     }
     statsPanel_ = UI.Panel {
         width = "100%",
@@ -689,16 +706,23 @@ function FrontBBQHUD.Init()
         borderColor = PANEL_BORDER, pointerEvents = "none", visible = false,
         boxShadow = AnimeUI.stickerShadow(4, 5, 130),
         children = {
-            titleLabel_, subTitleLabel_,
+            subTitleLabel_,
             UI.Panel {
-                width = "100%", height = 2, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 36 },
-                borderRadius = 1, marginTop = 7, marginBottom = 6, pointerEvents = "none",
+                width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
+                pointerEvents = "none", marginTop = 2,
+                children = { targetNameLabel, targetValueLabel_ },
             },
             UI.Panel {
                 width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
-                pointerEvents = "none", children = { servedLabel_, coinsLabel_ },
+                pointerEvents = "none", marginTop = 6,
+                children = { progressPctLabel_, progressValueLabel_ },
             },
-            repLabel_,
+            progressTrack,
+            UI.Panel {
+                width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
+                pointerEvents = "none", marginTop = 7,
+                children = { servedLabel_, repLabel_ },
+            },
         },
     }
 
@@ -921,10 +945,27 @@ end
 ---@param target integer
 ---@param revenue integer
 ---@param reputation integer
-function FrontBBQHUD.SetStats(served, target, revenue, reputation)
+---@param targetRevenue? integer 目标营业额
+function FrontBBQHUD.SetStats(served, target, revenue, reputation, targetRevenue)
     SetVisible(statsPanel_, true)
+    local goal = targetRevenue or 0
+    local reached = goal > 0 and revenue >= goal
+    local ratio = (goal > 0) and math.max(0.0, math.min(1.0, revenue / goal)) or 0.0
+    local pct = math.floor(ratio * 100 + 0.5)
     SetText(servedLabel_, string.format("已出餐 %d/%d", served, target))
-    SetText(coinsLabel_, string.format("¥%d", revenue))
+    SetText(targetValueLabel_, string.format("¥%d", goal))
+    SetText(progressPctLabel_, string.format("当前营业进度 %d%%", pct))
+    SetText(progressValueLabel_, string.format("¥%d / ¥%d", revenue, goal))
+    if progressFill_ ~= nil then
+        local barKey = string.format("%d:%s", pct, tostring(reached))
+        if last_["bizbar"] ~= barKey then
+            last_["bizbar"] = barKey
+            progressFill_:SetStyle({
+                width = string.format("%d%%", pct),
+                backgroundColor = reached and GREEN or ACCENT,
+            })
+        end
+    end
     local hearts = ""
     for i = 1, 3 do
         hearts = hearts .. (i <= reputation and "♥" or "♡")
