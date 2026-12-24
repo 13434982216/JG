@@ -2349,6 +2349,128 @@ local function UpdateGuide()
         string.format("%s 口 · %s", LANE_LETTERS[t.lane], ItemsSummary(t)), rows, footer, showGuide)
 end
 
+-- ===== 下一步指引：做完当前操作后，箭头指向下一步该去的目标 =====
+---@param kind string
+---@param index integer
+---@return Vector3|nil
+local function GuideArrowPoint(kind, index)
+    if kind == "start" then
+        return Vector3(START_X, FLOOR_Y + 0.03 + 0.62, START_Z)
+    elseif kind == "box" then
+        return Vector3(RAW_X[index], TIER_TOP + 0.235 + 0.34, RAW_Z)
+    elseif kind == "slot" then
+        return Vector3(SLOT_X[index], GRILL_Y + 0.015 + 0.34, SLOT_Z)
+    elseif kind == "pass" then
+        return Vector3(PASS_X[index], TIER_TOP + 0.048 + 0.36, PASS_Z)
+    elseif kind == "bay" then
+        return Vector3(BAY_X[index], BAY_TOP + 0.01 + 0.28, BAY_Z)
+    elseif kind == "drink" then
+        return Vector3(DRINK_X[index], DRINK_TOP + 0.14 + 0.30, DRINK_Z)
+    end
+    return nil
+end
+
+--- 计算当前最该做的下一步（按紧急度与流程顺序）
+---@return string kind
+---@return integer index
+local function NextGuideTarget()
+    -- 1) 手里端着餐盘 → 去对应取餐口
+    if carriedTicket_ ~= nil then
+        local t = ticketById_[carriedTicket_]
+        if t ~= nil then return "bay", t.lane end
+    end
+    -- 2) 正在倒酒 → 去该酒水台停手（防止洒酒）
+    for i = 1, #drinkStations_ do
+        if drinkStations_[i].state == "pouring" then return "drink", i end
+    end
+    -- 3) 放错口的餐盘 → 去取回
+    for bay = 1, 3 do
+        local bid = bayTray_[bay]
+        if bid ~= nil then
+            local t = ticketById_[bid]
+            if t ~= nil and t.lane ~= bay then return "bay", bay end
+        end
+    end
+    -- 4) 正确口已放好、还没按铃 → 去按铃叫号
+    for bay = 1, 3 do
+        local bid = bayTray_[bay]
+        if bid ~= nil then
+            local t = ticketById_[bid]
+            if t ~= nil and t.lane == bay and not t.called and not t.confused then
+                return "bay", bay
+            end
+        end
+    end
+    -- 5) 炉上有串已到翻面/起串窗口（最紧急的优先）
+    local bestSlot, bestRemain = nil, math.huge
+    for i = 1, SLOT_COUNT do
+        local s = slots_[i]
+        if s.state == "cooking" and s.kind ~= nil then
+            local kd = KINDS[s.kind]
+            local ready, remain
+            if s.stage == 1 then
+                ready = s.t >= kd.f0 * kd.t1
+                remain = kd.t1 + GRACE - s.t
+            else
+                ready = s.t >= kd.p0 * kd.t2
+                remain = kd.t2 + GRACE - s.t
+            end
+            if ready and remain < bestRemain then
+                bestSlot, bestRemain = i, remain
+            end
+        end
+    end
+    if bestSlot ~= nil then return "slot", bestSlot end
+    -- 6) 齐单的餐盘在装盘位 → 去端盘
+    for l = 1, 3 do
+        local t = laneTickets_[l]
+        if t ~= nil and t.complete and t.trayLoc == "pass" then return "pass", l end
+    end
+    -- 7) 手里有生串 → 去最近的空炉位上炉
+    if #hand_ > 0 then
+        local emptyIdx, bestD = nil, math.huge
+        for i = 1, SLOT_COUNT do
+            if slots_[i].state == "empty" then
+                local d = math.abs(SLOT_X[i] - lastPx_)
+                if d < bestD then emptyIdx, bestD = i, d end
+            end
+        end
+        if emptyIdx ~= nil then return "slot", emptyIdx end
+    end
+    -- 8) 有待接的酒 → 去对应酒水台
+    for l = 1, 3 do
+        local t = laneTickets_[l]
+        if t ~= nil then
+            for di, kind in ipairs(DRINK_ORDER) do
+                local need = t.needDrinks[kind] or 0
+                local done = t.doneDrinks[kind] or 0
+                if done < need then
+                    local st = drinkStations_[di]
+                    if st ~= nil and st.state == "idle" then return "drink", di end
+                end
+            end
+        end
+    end
+    -- 9) 有单还没取生串 → 去对应生串盒
+    for l = 1, 3 do
+        local t = laneTickets_[l]
+        if t ~= nil and RemainingRawCount(t) > 0 then return "box", l end
+    end
+    -- 10) 炉上还有串在烤（未到窗口）→ 指向最接近窗口的炉位
+    local watchSlot, watchT = nil, math.huge
+    for i = 1, SLOT_COUNT do
+        local s = slots_[i]
+        if s.state == "cooking" and s.kind ~= nil then
+            local kd = KINDS[s.kind]
+            local targetT = (s.stage == 1) and (kd.f0 * kd.t1) or (kd.p0 * kd.t2)
+            local dt = math.max(0.0, targetT - s.t)
+            if dt < watchT then watchSlot, watchT = i, dt end
+        end
+    end
+    if watchSlot ~= nil then return "slot", watchSlot end
+    return "none", 0
+end
+
 local function BuildMarkers()
     local items = {}
     if mode_ == "playing" or mode_ == "ending" then
@@ -2523,20 +2645,16 @@ local function BuildMarkers()
             items[#items + 1] = { kind = "bubble", u = u, v = v, text = "站进光圈 · 按 E 开烤", lane = 2, style = "dark" }
         end
     end
-    -- 当前可操作目标上方的小号朝下箭头指引
-    if (mode_ == "playing" or mode_ == "idle") and target_ ~= nil and target_.kind ~= "none"
-        and target_.action ~= nil and target_.enabled then
-        local off = 0.36
-        if target_.kind == "start" then
-            off = 0.62
-        elseif target_.kind == "drink" then
-            off = 0.30
-        elseif target_.kind == "bay" then
-            off = 0.28
-        elseif target_.kind == "box" or target_.kind == "slot" then
-            off = 0.34
-        end
-        local u, v = ProjectPoint(target_.x, target_.y + off, target_.z)
+    -- 下一步指引：小号朝下箭头指向“做完当前操作后下一步该去的地方”
+    local gKind, gIdx = "none", 0
+    if mode_ == "playing" then
+        gKind, gIdx = NextGuideTarget()
+    elseif mode_ == "idle" and (NearBar(lastPx_, lastPz_) or IsBehindBar(lastPx_, lastPz_)) then
+        gKind, gIdx = "start", 0
+    end
+    local ap = GuideArrowPoint(gKind, gIdx)
+    if ap ~= nil then
+        local u, v = ProjectPoint(ap.x, ap.y, ap.z)
         if u ~= nil and v ~= nil then
             items[#items + 1] = { kind = "arrow", u = u, v = v }
         end
@@ -2963,6 +3081,10 @@ function FrontBBQ.GetState()
             trayDrinks = d.trayDrinks, trayKinds = d.trayKinds,
         }
     end
+    local guideKind, guideIdx = "none", 0
+    if mode_ == "playing" then
+        guideKind, guideIdx = NextGuideTarget()
+    end
     return {
         mode = mode_, served = served_, targetServed = TARGET_SERVED, coins = coins_, reputation = reputation_,
         perfect = perfectTotal_, normal = normalTotal_, burnt = burntTotal_, active = lanes,
@@ -2970,6 +3092,7 @@ function FrontBBQ.GetState()
         slots = slotStates, stations = stationStates,
         handCount = HandSkewerCount(), carried = carriedTicket_, bayTray = { bayTray_[1], bayTray_[2], bayTray_[3] },
         diners = dinerStates,
+        guide = { kind = guideKind, index = guideIdx },
         target = target_ and { kind = target_.kind, index = target_.index, action = target_.action, label = target_.label, enabled = target_.enabled, warning = target_.warning } or nil,
         nextOrder = nextOrder_, spawnTimer = spawnTimer_,
     }
