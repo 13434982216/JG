@@ -1809,7 +1809,8 @@ local function UpdateDiners(dt)
                 0.0, lean, d.walkPhase, d.walkAmt, d.y, 0.0, d.seatTop)
             local bob = 0.004 * math.abs(math.sin(d.walkPhase)) * d.walkAmt
             local hx, hy, hz = HandTrayPos(d.x, d.z, d.y, d.yaw)
-            FrontBBQProps.PlaceDinerTray(d.trayIndex, hx, hy + bob, hz, d.trayKinds, d.trayDrinks, d.yaw)
+            -- 吃完了：端的是空餐盘回回收台
+            FrontBBQProps.PlaceDinerTray(d.trayIndex, hx, hy + bob, hz, {}, {}, d.yaw)
             if u >= 1.0 then
                 -- 到回收台：空餐盘放到台面叠好，顾客转身出店
                 d.x, d.z, d.y = TRAY_RETURN_STAND_X, TRAY_RETURN_STAND_Z, FLOOR_Y
