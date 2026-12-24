@@ -68,6 +68,8 @@ local feetY_ = FLOOR_Y
 -- 做菜聚焦目标（nil = 自由视角）：设置后相机会自动转向该点并暂时锁定拖动视角
 ---@type Vector3|nil
 local focusTarget_ = nil
+-- 软聚焦：玩家拖动视角时自动取消（前台烧烤用）；硬聚焦（后厨）锁定拖动
+local focusSoft_ = false
 ---@type Node
 local cameraNode_
 ---@type Node 玩家碰撞体可视化节点(仅调试模式)
@@ -157,21 +159,36 @@ end
 --- 只累积目标角,实际朝向由 Update 平滑逼近。
 local function OnLook(deltaYaw, deltaPitch)
     if focusTarget_ ~= nil then
-        return -- 做菜聚焦期间锁定视角，离开操作台后自动恢复
+        if not focusSoft_ then
+            return -- 硬聚焦（后厨做菜）锁定视角，离开操作台后自动恢复
+        end
+        -- 软聚焦（前台操作）：玩家主动拖动视角即取消聚焦，以当前朝向为起点继续拖
+        focusTarget_ = nil
+        focusSoft_ = false
+        targetYaw_ = camYaw_
+        targetPitch_ = camPitch_
     end
     targetYaw_ = targetYaw_ + math.rad(deltaYaw)
     targetPitch_ = math.min(math.max(targetPitch_ - math.rad(deltaPitch), PITCH_MIN), PITCH_MAX)
 end
 
---- 做菜聚焦：传入操作台上的观察目标点，相机自动转向并暂时锁定视角；传 nil 恢复自由视角。
+--- 聚焦：传入操作台上的观察目标点，相机自动转向；传 nil 恢复自由视角。
 ---@param target Vector3|nil
-function Player.SetFocus(target)
+---@param soft? boolean true = 玩家拖动视角时自动取消（前台烧烤）；默认硬聚焦
+function Player.SetFocus(target, soft)
     if target == nil and focusTarget_ ~= nil then
         -- 退出聚焦：以当前朝向作为自由视角起点，避免跳变
         targetYaw_ = camYaw_
         targetPitch_ = camPitch_
     end
     focusTarget_ = target
+    focusSoft_ = (target ~= nil) and (soft == true)
+end
+
+--- 当前是否处于聚焦状态
+---@return boolean
+function Player.HasFocus()
+    return focusTarget_ ~= nil
 end
 
 ---@param camNode Node 场景相机节点(由 HouseScene 创建)
@@ -180,6 +197,7 @@ function Player.Start(camNode)
     playerX_ = SPAWN_X
     playerZ_ = SPAWN_Z
     focusTarget_ = nil
+    focusSoft_ = false
     ---@type Octree
     octree_ = cameraNode_.scene:GetComponent("Octree")
 
@@ -404,6 +422,7 @@ function Player.Teleport(x, z, yaw, pitch)
     camPitch_ = pitch
     targetPitch_ = pitch
     focusTarget_ = nil
+    focusSoft_ = false
 end
 
 --- 当前视线水平朝向（弧度，0 = 朝 -Z），供 HUD 方向指引计算相对方位

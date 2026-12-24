@@ -304,18 +304,22 @@ local lastPx_, lastPz_ = 0.0, 0.0
 -- 操作聚焦状态：仅按下操作按钮后才聚焦（owned = 当前相机是否由前台烧烤接管）
 ---@class FrontBBQFocus
 ---@field owned boolean
+---@field applied boolean
 ---@field holdT number
 ---@field point Vector3|nil
+---@field key string|nil
+---@field anchorX number
+---@field anchorZ number
 ---@field pointFor fun(t: BBQTarget|nil): Vector3|nil
 ---@field trigger fun(t: BBQTarget|nil, hold: number)
 ---@field holds table<string, number>
 ---@type FrontBBQFocus
 local Focus = {
-    owned = false, holdT = 0.0, point = nil,
+    owned = false, applied = false, holdT = 0.0, point = nil, key = nil, anchorX = 0.0, anchorZ = 0.0,
     holds = {
-        start = 1.5, take = 0.9, place = 1.3, flip = 1.1, pull = 0.9,
-        carryTray = 1.0, placeBay = 1.3, ringBell = 1.7, retrieveTray = 1.0,
-        pourStart = 0.8, pourStop = 1.0,
+        start = 1.0, take = 0.6, place = 0.9, flip = 0.7, pull = 0.6,
+        carryTray = 0.6, placeBay = 0.9, ringBell = 1.2, retrieveTray = 0.6,
+        pourStart = 0.4, pourStop = 0.6,
     },
 }
 
@@ -2100,7 +2104,10 @@ Focus.trigger = function(t, hold)
     local pt = Focus.pointFor(t)
     if pt == nil then return end
     Focus.point = pt
-    Focus.holdT = math.max(Focus.holdT, hold or 1.2)
+    Focus.key = string.format("%s:%d", tostring(t.kind), t.index or 0)
+    Focus.anchorX = lastPx_
+    Focus.anchorZ = lastPz_
+    Focus.holdT = math.max(Focus.holdT, hold or 0.8)
 end
 
 ---@return boolean handled
@@ -2831,24 +2838,48 @@ Focus.pointFor = function(t)
 end
 
 local function UpdateFocus(dt)
+    -- 玩家拖动视角取消了软聚焦：同步清掉前台聚焦状态
+    if Focus.applied and not Player.HasFocus() then
+        Focus.holdT = 0.0
+        Focus.owned = false
+        Focus.applied = false
+        Focus.point = nil
+        Focus.key = nil
+    end
     Focus.holdT = math.max(0.0, Focus.holdT - dt)
+    -- 玩家一旦走开或目标切走，立刻取消聚焦，避免镜头跟着人转
+    local moved = math.abs(lastPx_ - Focus.anchorX) + math.abs(lastPz_ - Focus.anchorZ) > 0.28
+    local matches
+    if Focus.key == "start:0" then
+        matches = InStartZone(lastPx_, lastPz_)
+    else
+        matches = Focus.key ~= nil and target_ ~= nil and target_.kind ~= "none"
+            and string.format("%s:%d", tostring(target_.kind), target_.index or 0) == Focus.key
+    end
+    if Focus.holdT > 0.0 and (moved or not matches) then
+        Focus.holdT = 0.0
+    end
     local pt = nil
     if Focus.holdT > 0.0 then
         pt = Focus.point
-    elseif mode_ == "playing" and target_ ~= nil and target_.kind == "drink" and target_.action == "pourStop" then
-        -- 倒酒进行中且人还站在该酒水台前：持续聚焦，直到停手或走开
+    elseif Focus.owned and not moved and mode_ == "playing" and target_ ~= nil
+        and target_.kind == "drink" and target_.action == "pourStop" then
+        -- 倒酒进行中且聚焦未被取消：持续聚焦，直到停手、走开或拖动视角
         pt = Focus.pointFor(target_)
     end
     if pt ~= nil then
-        Player.SetFocus(pt)
+        Player.SetFocus(pt, true)
         Focus.owned = true
+        Focus.applied = true
     elseif Focus.owned then
         -- 聚焦结束：恢复自由视角；若已走出吧台区域（可能由后厨接管），不强行清空
         if mode_ ~= "idle" or NearBar(lastPx_, lastPz_) then
             Player.SetFocus(nil)
         end
         Focus.owned = false
+        Focus.applied = false
         Focus.point = nil
+        Focus.key = nil
     end
 end
 
