@@ -4,7 +4,6 @@
 -- 包含三枚阶段标签、深蓝底槽横向渐变进度条与前端斜星芒、立体双描边百分比、单行状态文字与飘升火星。
 local UI = require("urhox-libs/UI")
 local Widget = require("urhox-libs/UI/Core/Widget")
-local ImageCache = require("urhox-libs/UI/Core/ImageCache")
 
 local LoadingScreen = {}
 
@@ -142,13 +141,13 @@ local function DrawPhaseChip(nvg, x, y, w, h, state, label, t)
         nvgStroke(nvg)
     end
 
-    -- 粗体深靛标签文字（以 0.65px 细描边模拟粗黑字体）
+    -- 粗体深靛标签文字（紧致 0.45px 四向微加粗，边缘锐利不发虚）
     local tx = x + 52 + (w - 64) * 0.5
     nvgFontFace(nvg, "sans")
     nvgFontSize(nvg, 27)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     local textCol = nvgRGBA(35, 26, 68, 255)
-    StrokeRingText(nvg, tx, cy + 0.5, label, 0.7, 6, textCol)
+    StrokeRingText(nvg, tx, cy + 0.5, label, 0.45, 4, textCol)
     nvgFillColor(nvg, textCol)
     nvgText(nvg, tx, cy + 0.5, label, nil)
 end
@@ -320,7 +319,9 @@ local LoadingCanvas = Widget:Extend("LoadingCanvas")
 ---@field phase_ string
 ---@field statusText_ string
 ---@field time_ number
+---@field frameHandle_ integer
 ---@field SetState fun(self: LoadingCanvas, progress: number, phase: string, statusText: string, time: number)
+---@field Release fun(self: LoadingCanvas)
 function LoadingCanvas:Init(props)
     props = props or {}
     props.width = props.width or "100%"
@@ -330,6 +331,17 @@ function LoadingCanvas:Init(props)
     self.phase_ = "download"
     self.statusText_ = "正在准备资源…"
     self.time_ = 0.0
+    self.frameHandle_ = 0
+end
+
+function LoadingCanvas:Release()
+    if self.frameHandle_ and self.frameHandle_ > 0 then
+        local nvg = UI.GetNVGContext()
+        if nvg ~= nil then
+            nvgDeleteImage(nvg, self.frameHandle_)
+        end
+        self.frameHandle_ = 0
+    end
 end
 
 ---@param progress number
@@ -369,8 +381,14 @@ function LoadingCanvas:Render(nvg)
     nvgTranslate(nvg, ox, oy)
     nvgScale(nvg, scale, scale)
 
-    -- 1) 原型图 B 底图（动态区已无缝清空为干净奶白卡片纸面）
-    local frameHandle = ImageCache.Get(FRAME_IMAGE)
+    -- 1) 原型图 B 2560×1440 超清底图（带 Mipmap：2K/Retina 1:1 超清，小屏缩小时无锯齿）
+    if self.frameHandle_ <= 0 then
+        local hImg = nvgCreateImage(nvg, FRAME_IMAGE, NVG_IMAGE_GENERATE_MIPMAPS)
+        if hImg ~= nil and hImg > 0 then
+            self.frameHandle_ = math.floor(hImg)
+        end
+    end
+    local frameHandle = self.frameHandle_
     if frameHandle and frameHandle > 0 then
         nvgBeginPath(nvg)
         nvgRect(nvg, 0, 0, DESIGN_W, DESIGN_H)
@@ -430,7 +448,7 @@ function LoadingCanvas:Render(nvg)
     nvgFontSize(nvg, 31)
     nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
     local statusCol = nvgRGBA(35, 26, 68, 255)
-    StrokeRingText(nvg, 680, 489, self.statusText_, 0.75, 6, statusCol)
+    StrokeRingText(nvg, 680, 489, self.statusText_, 0.45, 4, statusCol)
     nvgFillColor(nvg, statusCol)
     nvgText(nvg, 680, 489, self.statusText_, nil)
 
@@ -791,8 +809,11 @@ function LoadingScreen.Update(dt)
     end
 end
 
---- 收起加载页（搭建场景时 CookingHUD 会接管 UI 根节点）。
+--- 收起加载页（搭建场景时 CookingHUD 会接管 UI 根节点，并释放加载页大图显存）。
 function LoadingScreen.Hide()
+    if canvas_ ~= nil then
+        canvas_:Release()
+    end
     if root_ ~= nil and UI.GetRoot() == root_ then
         UI.SetRoot(nil)
     end
