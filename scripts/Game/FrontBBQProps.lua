@@ -31,10 +31,10 @@ FrontBBQProps.BAY_TOP = 1.649
 FrontBBQProps.BAY_STAND_Z = -5.50
 FrontBBQProps.START_X = 0.0
 FrontBBQProps.START_Z = -8.25
--- 酒水台：后部工作台左侧（水池右侧）四个出酒位，玩家站在吧内走道朝北操作
-FrontBBQProps.DRINK_X = { -2.70, -2.05, -1.40, -0.75 }  -- 扎啤 / 白酒 / 红酒 / 威士忌
-FrontBBQProps.DRINK_Z = -9.44
-FrontBBQProps.DRINK_TOP = FLOOR_Y + 0.95   -- 后工作台加厚台面顶面高度（与台面冰啤瓶一致）
+-- 酒水台：前台吧台左端（出票位旁、烤炉同侧），面向顾客与玩家
+FrontBBQProps.DRINK_X = { -4.24, -3.86, -3.48, -3.10 }  -- 扎啤 / 白酒 / 红酒 / 威士忌
+FrontBBQProps.DRINK_Z = -7.08
+FrontBBQProps.DRINK_TOP = BAR_TOP       -- 前台吧台台面顶面高度
 FrontBBQProps.DRINK_KINDS = { "beer", "baijiu", "wine", "whiskey" }
 -- 餐盘回收台：门口右侧靠墙，顾客吃完把餐盘端到这里
 FrontBBQProps.TRAY_RETURN_X = 1.75
@@ -734,29 +734,30 @@ function FrontBBQProps.Build(scene, root)
         sb:Add("bulb", SphereGeometry(0.036, 12, 8)
             :Translate(lx, 1.803, lz), { castShadows = false })
     end
-    -- 左边：出票机
-    CBox(sb, "steelDark", -4.12, BAR_TOP + 0.11, BAR_Z, 0.32, 0.22, 0.28, 0.016)
-    Box(sb, "dark", -4.12, BAR_TOP + 0.135, BAR_Z - 0.142, 0.16, 0.014, 0.012)
-    Box(sb, "printerLed", -4.22, BAR_TOP + 0.205, BAR_Z - 0.13, 0.035, 0.016, 0.014)
-    Box(sb, "paper", -4.12, BAR_TOP + 0.10, BAR_Z - 0.148, 0.11, 0.13, 0.006)
-    Box(sb, "paper", -4.06, BAR_TOP + 0.20, BAR_Z - 0.07, 0.12, 0.008, 0.18)
+    -- 左边：出票机（矮台阶左端，紧邻生串盒；原前台左端让位给酒水台）
+    local PR_X, PR_Z, PR_BASE = -4.02, TIER_Z - 0.04, TIER_TOP
+    CBox(sb, "steelDark", PR_X, PR_BASE + 0.11, PR_Z, 0.32, 0.22, 0.28, 0.016)
+    Box(sb, "dark", PR_X, PR_BASE + 0.135, PR_Z - 0.142, 0.16, 0.014, 0.012)
+    Box(sb, "printerLed", PR_X - 0.10, PR_BASE + 0.205, PR_Z - 0.13, 0.035, 0.016, 0.014)
+    Box(sb, "paper", PR_X, PR_BASE + 0.10, PR_Z - 0.148, 0.11, 0.13, 0.006)
+    Box(sb, "paper", PR_X + 0.06, PR_BASE + 0.20, PR_Z - 0.07, 0.12, 0.008, 0.18)
 
-    -- ---- 后部工作台：酒水台（4 个出酒位）----
+    -- ---- 前台吧台左端：酒水台（4 个出酒位，面向顾客、与烤炉同侧）----
     local DX = FrontBBQProps.DRINK_X
     local DZ = FrontBBQProps.DRINK_Z
     local DTop = FrontBBQProps.DRINK_TOP
     for i, kind in ipairs(DRINK_KINDS) do
         local x = DX[i]
-        -- 不锈钢滴水盘 + 车道色细条（靠后放，给台面最前缘留出标牌位置）
-        CBox(sb, "steel", x, DTop + 0.008, DZ - 0.05, 0.46, 0.016, 0.14, 0.004)
+        -- 不锈钢滴水盘 + 车道色细条（玩家在北侧：靠玩家一侧留给平贴标牌）
+        CBox(sb, "steel", x, DTop + 0.008, DZ, 0.32, 0.016, 0.14, 0.004)
         local accent = ({ beer = "laneB", baijiu = "laneC", wine = "laneA", whiskey = "brass" })[kind]
-        Box(sb, accent, x, DTop + 0.017, DZ - 0.05 + 0.071, 0.42, 0.004, 0.016)
+        Box(sb, accent, x, DTop + 0.017, DZ - 0.068, 0.28, 0.004, 0.012)
         if kind == "beer" then
-            AddBeerTapParts(sb, x - 0.06, DTop + 0.016, DZ - 0.055)
-            AddDrinkGlassParts(sb, "beer", x + 0.11, DTop + 0.016, DZ - 0.035)
+            AddBeerTapParts(sb, x - 0.055, DTop + 0.016, DZ - 0.005)
+            AddDrinkGlassParts(sb, "beer", x + 0.085, DTop + 0.016, DZ + 0.005)
         else
-            AddDrinkBottleParts(sb, kind, x - 0.07, DTop + 0.016, DZ - 0.055)
-            AddDrinkGlassParts(sb, kind, x + 0.11, DTop + 0.016, DZ - 0.035)
+            AddDrinkBottleParts(sb, kind, x - 0.055, DTop + 0.016, DZ - 0.005)
+            AddDrinkGlassParts(sb, kind, x + 0.085, DTop + 0.016, DZ + 0.005)
         end
     end
 
@@ -828,13 +829,14 @@ function FrontBBQProps.Build(scene, root)
         holder.position = Vector3(FrontBBQProps.RAW_X[i], TIER_TOP + 0.105, FrontBBQProps.RAW_Z - 0.240)
         AddSignPlane(holder, "Front", mats["boxLabel" .. L .. "Flip"], 0.30, 0.17, 0, 0, 0, false)
     end
-    -- 酒水台标牌：平贴在台面最前缘（文字朝上、顶端朝后），不遮挡酒瓶与酒头
+    -- 酒水台标牌：平贴在前台台面靠玩家一侧（文字朝上、顶端朝顾客侧 +Z）
     for i, kind in ipairs(DRINK_KINDS) do
         local node = root:CreateChild("DrinkSign_" .. kind)
-        node.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP + 0.004, -9.360)
-        node.rotation = QY(180) * QX(90)
+        node.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP + 0.004,
+            FrontBBQProps.DRINK_Z - 0.215)
+        node.rotation = QX(90)
         local sm = node:CreateComponent("StaticModel")
-        sm:SetModel(PlaneGeometry(0.38, 0.118):ToModel())
+        sm:SetModel(PlaneGeometry(0.32, 0.105):ToModel())
         sm:SetMaterial(mats["drinkSign_" .. kind])
         sm.castShadows = false
     end
@@ -985,10 +987,10 @@ function FrontBBQProps.Build(scene, root)
         local gm = SolidMat(nil, Color(0.5, 0.5, 0.5, 1.0), 0.45, 0.0, Color(0.2, 0.2, 0.2, 1.0))
         st.drinkGlowMats[i] = gm
         local pb = PropBuilder.new()
-        pb:Add("glow", BoxGeometry(0.42, 0.016, 0.012), { castShadows = false })
+        pb:Add("glow", BoxGeometry(0.28, 0.016, 0.012), { castShadows = false })
         local node = root:CreateChild("DrinkGlow" .. i)
         node.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP + 0.020,
-            FrontBBQProps.DRINK_Z - 0.05 + 0.072)
+            FrontBBQProps.DRINK_Z - 0.068)
         PropBuilder.Attach(node, pb:Build(), { glow = gm })
         st.drinkGlowNodes[i] = node
     end

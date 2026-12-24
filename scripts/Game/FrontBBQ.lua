@@ -52,7 +52,6 @@ local FLIP_ANIM = 0.28
 local GAME_OVER_DELAY = 0.9
 local POUR_GRACE = 1.0          -- 倒过绿区后的宽限时间（秒）
 local POUR_SPILL_TIME = 0.8     -- 洒酒后清理时间（秒）
-local BACK_Z_SPLIT = -8.48      -- 吧内走道中线：北侧靠后工作台操作酒水台，南侧操作烤炉/生串盒
 
 -- ===== 食材与订单 =====
 ---@class BBQKindDef
@@ -1915,14 +1914,14 @@ local function Evaluate(px, pz)
         return MakeTarget("none", 0)
     end
 
-    -- 酒水台区（走道北半侧靠后工作台，玩家面朝北接酒）
-    if pz < BACK_Z_SPLIT then
-        if px < -3.05 or px > -0.42 then return MakeTarget("none", 0) end
+    -- 酒水台区（前台吧台左端，与烤炉同侧，面向顾客）
+    if px < -2.95 then
+        if px < -4.70 then return MakeTarget("none", 0) end
         local idx = NearestIndex(px, DRINK_X)
         local t = MakeTarget("drink", idx)
         local station = drinkStations_[idx]
         local dd = DRINK_DEFS[station.kind]
-        t.x, t.y, t.z, t.w, t.d = DRINK_X[idx], DRINK_TOP + 0.18, DRINK_Z, 0.50, 0.30
+        t.x, t.y, t.z, t.w, t.d = DRINK_X[idx], DRINK_TOP + 0.14, DRINK_Z, 0.36, 0.24
         if station.state == "pouring" then
             local tk = station.ticketId and ticketById_[station.ticketId] or nil
             t.ticket = tk
@@ -1947,7 +1946,6 @@ local function Evaluate(px, pz)
 
     -- 订单盒区
     if px < -1.5 then
-        if px < -3.15 then return MakeTarget("none", 0) end
         local idx = NearestIndex(px, RAW_X)
         local t = MakeTarget("box", idx)
         t.x, t.y, t.z, t.w, t.d = RAW_X[idx], TIER_TOP + 0.235, RAW_Z, 0.42, 0.50
