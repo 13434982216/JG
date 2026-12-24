@@ -302,6 +302,7 @@ local endTimer_ = 0.0
 local prevShowBBQ_ = false
 local time_ = 0.0
 local lastPx_, lastPz_ = 0.0, 0.0
+local focusOwned_ = false -- 当前相机聚焦是否由前台烧烤接管（避免覆盖后厨聚焦）
 
 local served_ = 0
 local coins_ = 0
@@ -2781,6 +2782,47 @@ local function StyleActionButton(btn)
     end
 end
 
+-- ===== 操作自动聚焦：走到可操作目标前，镜头自动转向该操作点 =====
+---@param t BBQTarget|nil
+---@return Vector3|nil
+local function FocusPointFor(t)
+    if t == nil or t.action == nil or not t.enabled then return nil end
+    if t.kind == "start" then
+        -- 开烤光圈：看向烤炉，开烤后马上要操作
+        return Vector3(START_X, GRILL_Y + 0.08, SLOT_Z)
+    elseif t.kind == "box" then
+        return Vector3(RAW_X[t.index], TIER_TOP + 0.26, RAW_Z)
+    elseif t.kind == "slot" then
+        return Vector3(SLOT_X[t.index], GRILL_Y + 0.05, SLOT_Z)
+    elseif t.kind == "pass" then
+        return Vector3(PASS_X[t.index], TIER_TOP + 0.07, PASS_Z)
+    elseif t.kind == "bay" then
+        return Vector3(BAY_X[t.index], BAY_TOP + 0.12, BAY_Z)
+    elseif t.kind == "drink" then
+        return Vector3(DRINK_X[t.index], DRINK_TOP + 0.13, DRINK_Z + 0.06)
+    end
+    return nil
+end
+
+local function UpdateFocus()
+    local pt = nil
+    if mode_ == "playing" then
+        pt = FocusPointFor(target_)
+    elseif mode_ == "idle" and target_ ~= nil and target_.kind == "start" then
+        pt = FocusPointFor(target_)
+    end
+    if pt ~= nil then
+        Player.SetFocus(pt)
+        focusOwned_ = true
+    elseif focusOwned_ then
+        -- 离开操作位：恢复自由视角；若已走出吧台区域（可能由后厨接管），不强行清空
+        if mode_ ~= "idle" or NearBar(lastPx_, lastPz_) then
+            Player.SetFocus(nil)
+        end
+        focusOwned_ = false
+    end
+end
+
 -- ===== 对外接口 =====
 ---@param dt number
 ---@param px number
@@ -2798,6 +2840,7 @@ function FrontBBQ.Update(dt, px, pz)
     else
         FrontBBQProps.SetSelector(0, 0, 0, 1, 1, false)
     end
+    UpdateFocus()
     UpdateActionButton()
     UpdateHUD(dt)
 end
