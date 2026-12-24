@@ -32,7 +32,7 @@ local CUSTOMER_EXIT_SPEED = 1.55  -- 顾客离店走路速度（米/秒）
 
 local TARGET_SERVED = 8
 local MAX_ACTIVE = 3
-local HAND_MAX = 3
+local HAND_MAX = 9
 local GRACE = 1.2
 local BURN_TIME = 0.9
 local HEAT_LIMIT = 25.0
@@ -361,19 +361,35 @@ local function InHandCount(t)
     return n
 end
 
+--- 该单还没取的生串总数（一次取串会把剩余全部取走）
 ---@param t BBQTicket
----@return string|nil
-local function NextRawKind(t)
+---@return integer
+local function RemainingRawCount(t)
+    local n = 0
     for _, kind in ipairs(KIND_ORDER) do
         local need = t.need[kind] or 0
-        if need > 0 then
-            local used = (t.done[kind] or 0) + (t.activeRaw[kind] or 0)
-            if used < need then
-                return kind
-            end
+        local used = (t.done[kind] or 0) + (t.activeRaw[kind] or 0)
+        if used < need then
+            n = n + (need - used)
         end
     end
-    return nil
+    return n
+end
+
+--- 某单在炉上指定阶段的串数
+---@param ticketId integer|nil
+---@param stage integer
+---@return integer
+local function CountTicketStage(ticketId, stage)
+    if ticketId == nil then return 0 end
+    local n = 0
+    for i = 1, 6 do
+        local s = slots_[i]
+        if s.state == "cooking" and s.ticketId == ticketId and s.stage == stage then
+            n = n + 1
+        end
+    end
+    return n
 end
 
 ---@param t BBQTicket
@@ -758,9 +774,40 @@ local function PlaceOnSlot(slotIndex, item)
     FrontBBQProps.SetSlotTint(slotIndex, item.kind, Color(0.88, 0.78, 0.72, 1.0), 0.62, Color(0.06, 0.022, 0.008, 1.0))
 end
 
+--- 把手里所有生串一次性上炉：从目标炉位向两侧找最近空位
+---@param targetSlot integer
+local function PlaceHandOnGrill(targetSlot)
+    if #hand_ == 0 then return end
+    local empties = {} ---@type integer[]
+    for i = 1, 6 do
+        if slots_[i].state == "empty" then
+            empties[#empties + 1] = i
+        end
+    end
+    table.sort(empties, function(a, b)
+        local da, db = math.abs(a - targetSlot), math.abs(b - targetSlot)
+        if da ~= db then return da < db end
+        return a < b
+    end)
+    local placed = 0
+    while #hand_ > 0 and placed < #empties do
+        local item = table.remove(hand_, 1)
+        local slotIndex = empties[placed + 1]
+        PlaceOnSlot(slotIndex, item)
+        placed = placed + 1
+    end
+    if placed == 0 then
+        Say("炉位不够，先起串", 1.1, C_MUTED)
+    elseif #hand_ > 0 then
+        Say(string.format("上炉 ×%d，炉位不够还剩 %d 串", placed, #hand_), 1.2, C_MUTED)
+    else
+        Say(string.format("上炉 ×%d", placed), 0.8, C_CREAM)
+    end
+end
+
 ---@param slotIndex integer
 ---@param perfect boolean
-local function DoFlip(slotIndex, perfect)
+local function DoFlipSlot(slotIndex, perfect)
     local slot = slots_[slotIndex]
     if slot.state ~= "cooking" or slot.stage ~= 1 then return end
     local t = slot.ticketId and ticketById_[slot.ticketId] or nil
@@ -770,23 +817,43 @@ local function DoFlip(slotIndex, perfect)
     slot.anim = "flip"
     slot.animT = 0.0
     if t ~= nil then t.flips = t.flips + 1 end
-    PlaySizzle(1.0 + (perfect and 0.08 or -0.05), 0.75)
-    if perfect then
-        Say("完美翻面！", 0.8, { 150, 230, 156, 255 })
+end
+
+--- 一次翻面：把同一单所有第一面的串一起翻掉，各自按自己的火候判完美
+---@param targetSlot integer
+local function FlipBatch(targetSlot)
+    local slot0 = slots_[targetSlot]
+    local tid = slot0.ticketId
+    if tid == nil then return end
+    local count, perfectCount = 0, 0
+    for i = 1, 6 do
+        local s = slots_[i]
+        if s.state == "cooking" and s.ticketId == tid and s.stage == 1 then
+            local kd = KINDS[s.kind]
+            local perfect = s.t >= kd.f0 * kd.t1 and s.t <= kd.f1 * kd.t1
+            DoFlipSlot(i, perfect)
+            count = count + 1
+            if perfect then perfectCount = perfectCount + 1 end
+        end
+    end
+    if count == 0 then return end
+    PlaySizzle(1.0 + (perfectCount == count and 0.08 or -0.05), 0.75)
+    if perfectCount == count then
+        Say(count > 1 and string.format("完美翻面 ×%d！", count) or "完美翻面！", 0.9, { 150, 230, 156, 255 })
         FrontBBQHUD.FlashGauge(1.0)
+    elseif perfectCount > 0 then
+        Say(string.format("翻面 ×%d（完美 ×%d）", count, perfectCount), 0.9, C_MUTED)
     else
-        Say("翻面偏晚，还能吃", 0.9, C_MUTED)
+        Say(string.format("翻面 ×%d，火候偏了", count), 0.9, C_MUTED)
     end
 end
 
 ---@param slotIndex integer
-local function DoPull(slotIndex)
+---@param perfect boolean
+local function DoPullSlot(slotIndex, perfect)
     local slot = slots_[slotIndex]
     if slot.state ~= "cooking" or slot.stage ~= 2 then return end
-    local kindDef = KINDS[slot.kind]
     local t = slot.ticketId and ticketById_[slot.ticketId] or nil
-    local inZone = slot.t <= kindDef.t2 * kindDef.p1
-    local perfect = slot.perfectFlip and inZone
     if t ~= nil then
         t.done[slot.kind] = (t.done[slot.kind] or 0) + 1
         t.doneCount = t.doneCount + 1
@@ -794,19 +861,42 @@ local function DoPull(slotIndex)
         t.doneKinds[#t.doneKinds + 1] = slot.kind
         if perfect then t.perfectSkewers = t.perfectSkewers + 1 else t.normalSkewers = t.normalSkewers + 1 end
         if t.trayLoc == "none" then t.trayLoc = "pass" end
+    end
+    FrontBBQProps.ShowSlotSkewer(slotIndex, nil)
+    slots_[slotIndex] = MakeEmptySlot(slotIndex)
+end
+
+--- 一次起串：把同一单所有第二面的串一起起掉，各自按自己的火候判完美
+---@param targetSlot integer
+local function PullBatch(targetSlot)
+    local slot0 = slots_[targetSlot]
+    local tid = slot0.ticketId
+    if tid == nil then return end
+    local t = ticketById_[tid]
+    local count, perfectCount = 0, 0
+    for i = 1, 6 do
+        local s = slots_[i]
+        if s.state == "cooking" and s.ticketId == tid and s.stage == 2 then
+            local kd = KINDS[s.kind]
+            local perfect = s.perfectFlip and s.t >= kd.p0 * kd.t2 and s.t <= kd.p1 * kd.t2
+            if perfect then perfectCount = perfectCount + 1 end
+            DoPullSlot(i, perfect)
+            count = count + 1
+        end
+    end
+    if count == 0 then return end
+    PlaySizzle(1.15, 0.7)
+    if t ~= nil then
         SyncTray(t)
         if t.doneCount >= t.total and not t.complete then
             t.complete = true
             Say(string.format("%02d 号齐了！端到 %s 口", t.id, LANE_LETTERS[t.lane]), 2.0, { 255, 226, 158, 255 })
-        elseif perfect then
-            Say("完美起串！", 0.7, { 255, 226, 158, 255 })
+        elseif perfectCount == count then
+            Say(count > 1 and string.format("完美起串 ×%d！", count) or "完美起串！", 0.8, { 255, 226, 158, 255 })
         else
-            Say("起串", 0.5, C_MUTED)
+            Say(string.format("起串 ×%d", count), 0.6, C_MUTED)
         end
     end
-    PlaySizzle(1.15, 0.7)
-    FrontBBQProps.ShowSlotSkewer(slotIndex, nil)
-    slots_[slotIndex] = MakeEmptySlot(slotIndex)
 end
 
 ---@param slotIndex integer
@@ -828,23 +918,40 @@ local function DoBurn(slotIndex)
 end
 
 -- ===== 生串盒 / 餐盘 / 取餐口 =====
+--- 一次取串：把这单还没取的生串全部拿进手里
 ---@param lane integer
 local function TakeRaw(lane)
     local t = laneTickets_[lane]
     if t == nil then return end
-    if #hand_ >= HAND_MAX then
-        Say("手里拿不下了，先上炉", 1.1, C_MUTED)
-        return
+    local takeList = {} ---@type { kind: string, count: integer }[]
+    local totalAdd = 0
+    for _, kind in ipairs(KIND_ORDER) do
+        local need = t.need[kind] or 0
+        local used = (t.done[kind] or 0) + (t.activeRaw[kind] or 0)
+        local left = math.max(0, need - used)
+        if left > 0 then
+            takeList[#takeList + 1] = { kind = kind, count = left }
+            totalAdd = totalAdd + left
+        end
     end
-    local kind = NextRawKind(t)
-    if kind == nil then
+    if totalAdd == 0 then
         Say("这单的生串都拿完了", 1.1, C_MUTED)
         return
     end
-    t.activeRaw[kind] = (t.activeRaw[kind] or 0) + 1
-    t.rawTaken = t.rawTaken + 1
-    hand_[#hand_ + 1] = { ticketId = t.id, lane = lane, kind = kind }
-    Say(string.format("取串：%02d 号 · %s", t.id, KINDS[kind].name), 0.9, C_LANE_UI[lane])
+    if #hand_ + totalAdd > HAND_MAX then
+        Say("手里拿不下了，先上炉", 1.1, C_MUTED)
+        return
+    end
+    local parts = {}
+    for _, entry in ipairs(takeList) do
+        for _ = 1, entry.count do
+            hand_[#hand_ + 1] = { ticketId = t.id, lane = lane, kind = entry.kind }
+        end
+        t.activeRaw[entry.kind] = (t.activeRaw[entry.kind] or 0) + entry.count
+        t.rawTaken = t.rawTaken + entry.count
+        parts[#parts + 1] = string.format("%s×%d", SHORT_NAMES[entry.kind], entry.count)
+    end
+    Say(string.format("取串：%02d 号 · %s", t.id, table.concat(parts, "、")), 1.1, C_LANE_UI[lane])
 end
 
 ---@param lane integer
@@ -1172,12 +1279,15 @@ local function Evaluate(px, pz)
         t.ticket = tk
         if tk == nil then
             t.label = "空盒"
-        elseif #hand_ >= HAND_MAX then
-            t.label = "手满了"
-        elseif NextRawKind(tk) == nil then
-            t.label = "已取完"
         else
-            t.action = "take"; t.label = "取串"; t.enabled = true
+            local remain = RemainingRawCount(tk)
+            if remain <= 0 then
+                t.label = "已取完"
+            elseif #hand_ + remain > HAND_MAX then
+                t.label = "手满了"
+            else
+                t.action = "take"; t.label = string.format("取串 ×%d", remain); t.enabled = true
+            end
         end
         return t
     end
@@ -1191,7 +1301,7 @@ local function Evaluate(px, pz)
             if #hand_ > 0 then
                 local item = hand_[1]
                 t.ticket = ticketById_[item.ticketId]
-                t.action = "place"; t.label = "上炉"; t.enabled = true
+                t.action = "place"; t.label = string.format("上炉 ×%d", #hand_); t.enabled = true
             else
                 t.label = "没生串"
             end
@@ -1200,9 +1310,15 @@ local function Evaluate(px, pz)
         else
             t.ticket = ticketById_[slot.ticketId]
             if slot.stage == 1 then
-                t.action = "flip"; t.label = "翻面"; t.enabled = true
+                local n = CountTicketStage(slot.ticketId, 1)
+                t.action = "flip"
+                t.label = (n > 1) and string.format("翻面 ×%d", n) or "翻面"
+                t.enabled = true
             else
-                t.action = "pull"; t.label = "起串"; t.enabled = true
+                local n = CountTicketStage(slot.ticketId, 2)
+                t.action = "pull"
+                t.label = (n > 1) and string.format("起串 ×%d", n) or "起串"
+                t.enabled = true
             end
         end
         return t
@@ -1326,10 +1442,7 @@ local function Press()
     if act == "take" then
         TakeRaw(target_.index)
     elseif act == "place" then
-        local item = table.remove(hand_, 1)
-        if item ~= nil then
-            PlaceOnSlot(target_.index, item)
-        end
+        PlaceHandOnGrill(target_.index)
     elseif act == "flip" then
         local slot = slots_[target_.index]
         local kd = KINDS[slot.kind]
@@ -1338,7 +1451,7 @@ local function Press()
             Say("还没到翻面时机", 0.9, C_MUTED)
             return false
         end
-        DoFlip(target_.index, slot.t <= kd.f1 * kd.t1)
+        FlipBatch(target_.index)
     elseif act == "pull" then
         local slot = slots_[target_.index]
         local kd = KINDS[slot.kind]
@@ -1347,7 +1460,7 @@ local function Press()
             Say("还没熟透，再烤一会儿", 0.9, C_MUTED)
             return false
         end
-        DoPull(target_.index)
+        PullBatch(target_.index)
     elseif act == "carryTray" then
         CarryTray(target_.index)
     elseif act == "placeBay" then
