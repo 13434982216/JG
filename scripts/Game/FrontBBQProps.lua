@@ -631,9 +631,9 @@ function FrontBBQProps.Build(scene, root)
     mats["boxLabelAFlip"] = SignMat("image/front_bbq/bbq_box_A_flipv.png", 0.6, Color(0.08, 0.055, 0.04, 1.0))
     mats["boxLabelBFlip"] = SignMat("image/front_bbq/bbq_box_B_flipv.png", 0.6, Color(0.08, 0.06, 0.04, 1.0))
     mats["boxLabelCFlip"] = SignMat("image/front_bbq/bbq_box_C_flipv.png", 0.6, Color(0.055, 0.08, 0.07, 1.0))
-    -- 酒水台标牌（朝玩家 +Z：用 rot180 图）与餐盘回收牌（朝 -Z：用 flipv 图）
+    -- 酒水台标牌（朝玩家 +Z：Plane 正视图 UV 上下颠倒，用 flipv 图）与餐盘回收牌（朝 -Z：同样 flipv）
     for _, kind in ipairs(DRINK_KINDS) do
-        mats["drinkSign_" .. kind] = SignMat("image/front_bbq/drink_sign_" .. kind .. "_rot180.png", 0.55,
+        mats["drinkSign_" .. kind] = SignMat("image/front_bbq/drink_sign_" .. kind .. "_flipv.png", 0.55,
             Color(0.09, 0.07, 0.05, 1.0))
     end
     mats["trayReturnSign"] = SignMat("image/front_bbq/tray_return_sign_flipv.png", 0.55,
@@ -828,11 +828,11 @@ function FrontBBQProps.Build(scene, root)
         holder.position = Vector3(FrontBBQProps.RAW_X[i], TIER_TOP + 0.105, FrontBBQProps.RAW_Z - 0.240)
         AddSignPlane(holder, "Front", mats["boxLabel" .. L .. "Flip"], 0.30, 0.17, 0, 0, 0, false)
     end
-    -- 酒水台标牌（站在吧内走道朝北看：朝 +Z，用 rot180 图）
+    -- 酒水台标牌（站在吧内走道朝北看：朝 +Z，用 flipv 图）
     for i, kind in ipairs(DRINK_KINDS) do
         local holder = root:CreateChild("DrinkSign_" .. kind)
-        holder.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP + 0.085, -9.312)
-        AddSignPlane(holder, "Front", mats["drinkSign_" .. kind], 0.34, 0.19, 0, 0, 0, true)
+        holder.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP + 0.098, -9.312)
+        AddSignPlane(holder, "Front", mats["drinkSign_" .. kind], 0.40, 0.225, 0, 0, 0, true)
     end
     -- 餐盘回收台标牌（顾客从南侧看：朝 -Z，用 flipv 图）
     do
