@@ -352,14 +352,17 @@ function CookingHUD.Init()
         return
     end
     built_ = true
-    UI.Init({
-        theme = "default-dark",
-        fonts = { { family = "sans", weights = {
-            normal = "Fonts/MiSans-Regular.ttf",
-            bold = "Fonts/MiSans-Regular.ttf",
-        } } },
-        scale = UI.Scale.DEFAULT,
-    })
+    -- 加载页已提前初始化过 UI 时直接复用（同主题 / 同字体 / 同缩放）
+    if UI.GetNVGContext() == nil then
+        UI.Init({
+            theme = "default-dark",
+            fonts = { { family = "sans", weights = {
+                normal = "Fonts/MiSans-Regular.ttf",
+                bold = "Fonts/MiSans-Regular.ttf",
+            } } },
+            scale = UI.Scale.DEFAULT,
+        })
+    end
 
     titleLabel_ = UI.Label {
         text = "后厨备餐", fontSize = 18, fontWeight = "bold",
