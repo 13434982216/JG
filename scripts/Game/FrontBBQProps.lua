@@ -34,7 +34,7 @@ FrontBBQProps.START_Z = -8.25
 -- 酒水台：后部工作台左侧（水池右侧）四个出酒位，玩家站在吧内走道朝北操作
 FrontBBQProps.DRINK_X = { -2.70, -2.05, -1.40, -0.75 }  -- 扎啤 / 白酒 / 红酒 / 威士忌
 FrontBBQProps.DRINK_Z = -9.44
-FrontBBQProps.DRINK_TOP = FLOOR_Y + 0.90
+FrontBBQProps.DRINK_TOP = FLOOR_Y + 0.95   -- 后工作台加厚台面顶面高度（与台面冰啤瓶一致）
 FrontBBQProps.DRINK_KINDS = { "beer", "baijiu", "wine", "whiskey" }
 -- 餐盘回收台：门口右侧靠墙，顾客吃完把餐盘端到这里
 FrontBBQProps.TRAY_RETURN_X = 1.75
