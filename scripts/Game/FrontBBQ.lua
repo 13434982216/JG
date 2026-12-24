@@ -302,7 +302,23 @@ local endTimer_ = 0.0
 local prevShowBBQ_ = false
 local time_ = 0.0
 local lastPx_, lastPz_ = 0.0, 0.0
-local focusOwned_ = false -- 当前相机聚焦是否由前台烧烤接管（避免覆盖后厨聚焦）
+-- 操作聚焦状态：仅按下操作按钮后才聚焦（owned = 当前相机是否由前台烧烤接管）
+---@class FrontBBQFocus
+---@field owned boolean
+---@field holdT number
+---@field point Vector3|nil
+---@field pointFor fun(t: BBQTarget|nil): Vector3|nil
+---@field trigger fun(t: BBQTarget|nil, hold: number)
+---@field holds table<string, number>
+---@type FrontBBQFocus
+local Focus = {
+    owned = false, holdT = 0.0, point = nil,
+    holds = {
+        start = 1.5, take = 0.9, place = 1.3, flip = 1.1, pull = 0.9,
+        carryTray = 1.0, placeBay = 1.3, ringBell = 1.7, retrieveTray = 1.0,
+        pourStart = 0.8, pourStop = 1.0,
+    },
+}
 
 local served_ = 0
 local coins_ = 0
@@ -2079,10 +2095,21 @@ local function UpdateActionButton()
     end
 end
 
+-- 按下操作按钮时才触发聚焦
+---@param t BBQTarget|nil
+---@param hold number
+Focus.trigger = function(t, hold)
+    local pt = Focus.pointFor(t)
+    if pt == nil then return end
+    Focus.point = pt
+    Focus.holdT = math.max(Focus.holdT, hold or 1.2)
+end
+
 ---@return boolean handled
 local function Press()
     if mode_ == "idle" then
         if target_ ~= nil and target_.action == "start" then
+            Focus.trigger(target_, Focus.holds.start)
             BeginShift()
             return true
         end
@@ -2099,6 +2126,7 @@ local function Press()
         return false
     end
     local act = target_.action
+    Focus.trigger(target_, Focus.holds[act] or 1.2)
     if act == "take" then
         TakeRaw(target_.index)
     elseif act == "place" then
@@ -2782,10 +2810,10 @@ local function StyleActionButton(btn)
     end
 end
 
--- ===== 操作自动聚焦：走到可操作目标前，镜头自动转向该操作点 =====
+-- ===== 操作自动聚焦：按下操作按钮后才聚焦到操作点 =====
 ---@param t BBQTarget|nil
 ---@return Vector3|nil
-local function FocusPointFor(t)
+Focus.pointFor = function(t)
     if t == nil or t.action == nil or not t.enabled then return nil end
     if t.kind == "start" then
         -- 开烤光圈：看向烤炉，开烤后马上要操作
@@ -2804,22 +2832,25 @@ local function FocusPointFor(t)
     return nil
 end
 
-local function UpdateFocus()
+local function UpdateFocus(dt)
+    Focus.holdT = math.max(0.0, Focus.holdT - dt)
     local pt = nil
-    if mode_ == "playing" then
-        pt = FocusPointFor(target_)
-    elseif mode_ == "idle" and target_ ~= nil and target_.kind == "start" then
-        pt = FocusPointFor(target_)
+    if Focus.holdT > 0.0 then
+        pt = Focus.point
+    elseif mode_ == "playing" and target_ ~= nil and target_.kind == "drink" and target_.action == "pourStop" then
+        -- 倒酒进行中且人还站在该酒水台前：持续聚焦，直到停手或走开
+        pt = Focus.pointFor(target_)
     end
     if pt ~= nil then
         Player.SetFocus(pt)
-        focusOwned_ = true
-    elseif focusOwned_ then
-        -- 离开操作位：恢复自由视角；若已走出吧台区域（可能由后厨接管），不强行清空
+        Focus.owned = true
+    elseif Focus.owned then
+        -- 聚焦结束：恢复自由视角；若已走出吧台区域（可能由后厨接管），不强行清空
         if mode_ ~= "idle" or NearBar(lastPx_, lastPz_) then
             Player.SetFocus(nil)
         end
-        focusOwned_ = false
+        Focus.owned = false
+        Focus.point = nil
     end
 end
 
@@ -2840,7 +2871,7 @@ function FrontBBQ.Update(dt, px, pz)
     else
         FrontBBQProps.SetSelector(0, 0, 0, 1, 1, false)
     end
-    UpdateFocus()
+    UpdateFocus(dt)
     UpdateActionButton()
     UpdateHUD(dt)
 end
