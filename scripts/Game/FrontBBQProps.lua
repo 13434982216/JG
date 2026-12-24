@@ -181,6 +181,12 @@ local SLOT_BATCH_SPACING = 0.055
 -- 餐盘最多显示 6 支烤好的串（对应一单最多 6 支）
 local TRAY_SKEWER_SLOTS = 6
 local TRAY_SKEWER_SPACING = 0.045
+-- 顾客模型池：同时在店里的顾客（等餐/取餐/吃饭/离店）最多 12 个
+local CUSTOMER_POOL_SIZE = 12
+-- 顾客端回桌上吃饭用的餐盘（一单一个，最多 8 单）
+local DINER_TRAY_COUNT = 8
+FrontBBQProps.CUSTOMER_POOL_SIZE = CUSTOMER_POOL_SIZE
+FrontBBQProps.DINER_TRAY_COUNT = DINER_TRAY_COUNT
 
 -- PropBuilder / StaticModel 通用小工具
 ---@param b PropBuilder
@@ -393,6 +399,7 @@ end
 ---@field slotSkewers table<integer, table<string, Node[]>>
 ---@field slotMeatMats table<integer, table<string, Material>>
 ---@field trayNodes table<integer, { node: Node, skewers: table<integer, table<string, Node>> }>
+---@field dinerTrays table<integer, { node: Node, skewers: table<integer, table<string, Node>> }>
 ---@field flagNodes table<integer, Node>
 ---@field flagMats table<string, table<integer, Material>>
 ---@field flagMatsFlip table<string, table<integer, Material>>
@@ -431,6 +438,7 @@ function FrontBBQProps.Build(scene, root)
         slotSkewers = {},
         slotMeatMats = {},
         trayNodes = {},
+        dinerTrays = {},
         flagNodes = {},
         flagMats = {},
         flagMatsFlip = {},
@@ -669,9 +677,12 @@ function FrontBBQProps.Build(scene, root)
         end
     end
 
-    -- ===== 动态：三只餐盘（装盘位 / 端在手里 / 取餐口共用）=====
-    for lane = 1, 3 do
-        local node = root:CreateChild("PassTray" .. lane)
+    -- ===== 动态：餐盘（装盘位/端在手里/取餐口共用 + 顾客端回桌上的餐盘）=====
+    ---@param name string
+    ---@param lane integer|nil 传入 1..3 时带对应车道色条，nil 为桌上餐盘（不带色条）
+    ---@return Node, table<integer, table<string, Node>>
+    local function BuildTrayNode(name, lane)
+        local node = root:CreateChild(name)
         local pb = PropBuilder.new()
         -- 托盘：木边 + 内凹 + 444 托盘纸
         CBox(pb, "woodLight", 0, 0.011, 0, 0.30, 0.022, 0.42, 0.008)
@@ -680,9 +691,14 @@ function FrontBBQProps.Build(scene, root)
         CBox(pb, "woodLight", 0, 0.026, -0.202, 0.30, 0.030, 0.022, 0.006)
         CBox(pb, "woodLight", 0, 0.026, 0.202, 0.30, 0.030, 0.022, 0.006)
         pb:Add("paper", BoxGeometry(0.258, 0.004, 0.378):Translate(0, 0.0245, 0), { color = Color.WHITE, castShadows = false })
-        local laneMat = ({ "laneA", "laneB", "laneC" })[lane]
-        pb:Add(laneMat, BoxGeometry(0.09, 0.018, 0.012):Translate(0, 0.040, -0.212), { color = Color.WHITE, castShadows = false })
-        PropBuilder.Attach(node, pb:Build(), { woodLight = st.trayWoodMat, paper = st.trayPaperMat, laneA = mats["laneA"], laneB = mats["laneB"], laneC = mats["laneC"], [laneMat] = mats[laneMat] })
+        local matsUsed = { woodLight = st.trayWoodMat, paper = st.trayPaperMat }
+        if lane ~= nil then
+            local laneMat = ({ "laneA", "laneB", "laneC" })[lane]
+            pb:Add(laneMat, BoxGeometry(0.09, 0.018, 0.012):Translate(0, 0.040, -0.212), { color = Color.WHITE, castShadows = false })
+            matsUsed.laneA = mats["laneA"]; matsUsed.laneB = mats["laneB"]; matsUsed.laneC = mats["laneC"]
+            matsUsed[laneMat] = mats[laneMat]
+        end
+        PropBuilder.Attach(node, pb:Build(), matsUsed)
         node:SetDeepEnabled(false)
         local skewers = {}
         for pos = 1, TRAY_SKEWER_SLOTS do
@@ -698,7 +714,16 @@ function FrontBBQProps.Build(scene, root)
                 skewers[pos][kind] = sn
             end
         end
+        return node, skewers
+    end
+
+    for lane = 1, 3 do
+        local node, skewers = BuildTrayNode("PassTray" .. lane, lane)
         st.trayNodes[lane] = { node = node, skewers = skewers }
+    end
+    for i = 1, DINER_TRAY_COUNT do
+        local node, skewers = BuildTrayNode("DinerTray" .. i, nil)
+        st.dinerTrays[i] = { node = node, skewers = skewers }
     end
 
     -- ===== 动态：取餐口号码牌（双面 Plane，换单时同时换两面贴图）=====
@@ -771,8 +796,8 @@ function FrontBBQProps.Build(scene, root)
         st.openRingNode = node
     end
 
-    -- ===== 动态：顾客模型池（4 个）=====
-    for i = 1, 4 do
+    -- ===== 动态：顾客模型池（12 个，覆盖等餐/取餐/吃饭/离店）=====
+    for i = 1, CUSTOMER_POOL_SIZE do
         local node = root:CreateChild("Customer" .. i)
         local sm = node:CreateComponent("StaticModel")
         -- 每个槽位一份独立材质，便于分别驱动走路相位
@@ -885,6 +910,40 @@ end
 function FrontBBQProps.GetTrayNode(lane)
     local st = S()
     return st and st.trayNodes[lane] and st.trayNodes[lane].node or nil
+end
+
+--- 把顾客端回桌上的餐盘放到桌面/吧台，并显示这一单烤好的串
+---@param trayIndex integer 1..8（直接用订单号）
+---@param x number
+---@param y number
+---@param z number
+---@param kinds string[]
+function FrontBBQProps.PlaceDinerTray(trayIndex, x, y, z, kinds)
+    local st = S()
+    if st == nil then return end
+    local tray = st.dinerTrays[trayIndex]
+    if tray == nil then return end
+    local node = tray.node
+    node.position = Vector3(x, y, z)
+    node.rotation = Quaternion.IDENTITY
+    node.scale = Vector3(1.0, 1.0, 1.0)
+    node:SetDeepEnabled(true)
+    for pos = 1, TRAY_SKEWER_SLOTS do
+        local want = kinds[pos]
+        for kind, sn in pairs(tray.skewers[pos]) do
+            sn:SetDeepEnabled(kind == want)
+        end
+    end
+end
+
+---@param trayIndex integer
+function FrontBBQProps.HideDinerTray(trayIndex)
+    local st = S()
+    if st == nil then return end
+    local tray = st.dinerTrays[trayIndex]
+    if tray ~= nil then
+        tray.node:SetDeepEnabled(false)
+    end
 end
 
 ---@param bayIndex integer

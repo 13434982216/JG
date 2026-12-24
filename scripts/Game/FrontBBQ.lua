@@ -29,8 +29,11 @@ local START_X = FrontBBQProps.START_X
 local START_Z = FrontBBQProps.START_Z
 local WAIT_SPOTS = FrontBBQProps.WAIT_SPOTS
 local SEATS = FrontBBQProps.SEATS
+local CUSTOMER_POOL_SIZE = FrontBBQProps.CUSTOMER_POOL_SIZE
+local DINER_TRAY_COUNT = FrontBBQProps.DINER_TRAY_COUNT
 local CUSTOMER_WALK_SPEED = 1.45  -- 顾客进店走路速度（米/秒）
 local CUSTOMER_EXIT_SPEED = 1.55  -- 顾客离店走路速度（米/秒）
+local DINER_EAT_TIME = 15.0       -- 顾客拿到餐后端回桌上吃饭的时间（秒）
 
 local TARGET_SERVED = 8
 local MAX_ACTIVE = 3
@@ -192,6 +195,35 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field sitAmt number
 ---@field seatTop number
 
+---@class BBQDiner
+---@field id integer
+---@field pool integer
+---@field gender integer
+---@field lane integer
+---@field seat integer
+---@field seatX number
+---@field seatZ number
+---@field seatYaw number
+---@field seatTop number
+---@field seatIsTable boolean
+---@field trayIndex integer
+---@field trayKinds string[]
+---@field state string 'toSeat'|'eating'
+---@field x number
+---@field z number
+---@field y number
+---@field path CustomerWaypoint[]
+---@field pathLen number
+---@field moveX number
+---@field moveZ number
+---@field t number
+---@field dur number
+---@field yaw number
+---@field walkPhase number
+---@field walkAmt number
+---@field sitAmt number
+---@field eatT number
+
 ---@class BBQTarget
 ---@field kind string 'none'|'start'|'box'|'slot'|'pass'|'bay'
 ---@field index integer
@@ -243,6 +275,8 @@ local bayTray_ = { nil, nil, nil }
 local carriedTicket_ = nil ---@type integer|nil
 ---@type BBQReturning[]
 local returning_ = {}
+---@type BBQDiner[]
+local diners_ = {}
 ---@type table<integer, boolean>
 local poolUsed_ = {}
 ---@type table<integer, boolean>
@@ -448,7 +482,7 @@ end
 
 ---@return integer|nil
 local function AcquirePool()
-    for i = 1, 4 do
+    for i = 1, CUSTOMER_POOL_SIZE do
         if not poolUsed_[i] then
             poolUsed_[i] = true
             return i
@@ -521,8 +555,8 @@ local function SyncTray(t)
         FrontBBQProps.SetTrayVisible(lane, false)
         return
     end
-    FrontBBQProps.SetTraySkewers(lane, t.doneKinds)
     FrontBBQProps.SetTrayVisible(lane, true)
+    FrontBBQProps.SetTraySkewers(lane, t.doneKinds)
     if t.trayLoc == "carried" then
         if cameraNode_ ~= nil then
             trayNode:SetParent(cameraNode_)
@@ -566,6 +600,7 @@ local function ResetSession()
     bayTray_ = { nil, nil, nil }
     carriedTicket_ = nil
     returning_ = {}
+    diners_ = {}
     poolUsed_ = {}
     seatOwner_ = {}
     bellBounce_ = { 0.0, 0.0, 0.0 }
@@ -575,7 +610,10 @@ local function ResetSession()
         FrontBBQProps.SetBellBounce(lane, 0.0)
         FrontBBQProps.SetBayGlow(lane, 0.45, 0.36, 0.24, 0.16)
     end
-    for i = 1, 4 do
+    for i = 1, DINER_TRAY_COUNT do
+        FrontBBQProps.HideDinerTray(i)
+    end
+    for i = 1, CUSTOMER_POOL_SIZE do
         FrontBBQProps.SetCustomer(i, 1, 0, 0, 0, false, 0, 0)
     end
     served_ = 0
@@ -811,6 +849,44 @@ local function StartReturning(t, bubble)
     returning_[#returning_ + 1] = r
 end
 
+--- 顾客取完餐：端着餐盘回自己的座位，放桌上慢慢吃，吃完再走
+---@param t BBQTicket
+local function StartDiner(t)
+    if t.seat == nil then
+        StartReturning(t, "谢谢！")
+        return
+    end
+    -- 座位所有权转交给 diner（t.seat 置空，FreeTicketCore 不再释放这个座位）
+    local seatIdx = t.seat
+    t.seat = nil
+    local kinds = {}
+    for i = 1, #t.doneKinds do
+        kinds[i] = t.doneKinds[i]
+    end
+    -- 从取餐口回座位：反向使用 座位→取餐口 路线
+    local seatPath = FrontBBQProps.BuildSeatToBayPath(t.seatX, t.seatZ, t.cx, t.cz, t.seatIsTable)
+    local path = {} ---@type CustomerWaypoint[]
+    for i = #seatPath, 1, -1 do
+        local p = seatPath[i]
+        path[#path + 1] = { x = p.x, z = p.z, y = p.y }
+    end
+    local pathLen = PathLength(path)
+    local dur = Clamp(pathLen / 1.15, 1.0, 8.0)
+    ---@type BBQDiner
+    local d = {
+        id = t.id, pool = t.pool, gender = t.gender, lane = t.lane, seat = seatIdx,
+        seatX = t.seatX, seatZ = t.seatZ, seatYaw = t.seatYaw, seatTop = t.seatTop,
+        seatIsTable = t.seatIsTable,
+        trayIndex = t.id, trayKinds = kinds,
+        state = "toSeat",
+        x = t.cx, z = t.cz, y = FLOOR_Y,
+        path = path, pathLen = pathLen, moveX = 0.0, moveZ = 0.0,
+        t = 0.0, dur = dur, yaw = t.yaw,
+        walkPhase = 0.0, walkAmt = 0.0, sitAmt = 0.0, eatT = 0.0,
+    }
+    diners_[#diners_ + 1] = d
+end
+
 ---@param t BBQTicket
 local function CompletePickup(t)
     local base = TicketBasePrice(t)
@@ -824,7 +900,7 @@ local function CompletePickup(t)
 
     local bay = t.trayBay or t.lane
     bayTray_[bay] = nil
-    StartReturning(t, "谢谢！")
+    StartDiner(t)
     local lane = t.lane
     FreeTicketCore(t)
     FrontBBQProps.SetBayGlow(bay, 0.45, 0.36, 0.24, 0.16)
@@ -1328,6 +1404,74 @@ local function UpdateReturning(dt)
             FrontBBQProps.SetCustomer(r.pool, r.gender, r.x, r.z, r.yaw, false, 0, 0, 0, 0, r.y)
             ReleasePool(r.pool)
             table.remove(returning_, i)
+        end
+    end
+end
+
+---@param d BBQDiner
+---@return number x
+---@return number y
+---@return number z
+local function DinerTrayPos(d)
+    local dist = d.seatIsTable and 0.52 or 0.85
+    local fx = math.cos(d.seatYaw)
+    local fz = -math.sin(d.seatYaw)
+    local y = d.seatIsTable and (FLOOR_Y + 0.784) or (FrontBBQProps.BAR_TOP + 0.004)
+    return d.seatX + fx * dist, y, d.seatZ + fz * dist
+end
+
+---@param dt number
+local function UpdateDiners(dt)
+    for i = #diners_, 1, -1 do
+        local d = diners_[i]
+        if d.state == "toSeat" then
+            d.t = d.t + dt
+            local u = Clamp(d.t / d.dur, 0.0, 1.0)
+            d.x, d.z, d.y, d.moveX, d.moveZ = SamplePath(d.path, u * d.pathLen)
+            local want = FrontBBQProps.FaceDir(d.moveX, d.moveZ)
+            d.yaw = TurnToward(d.yaw, want, 7.0 * dt)
+            d.walkPhase = d.walkPhase + dt * 9.5
+            d.walkAmt = math.min(1.0, d.walkAmt + dt * 8.0)
+            d.sitAmt = 0.0
+            local lean = 0.035 * math.sin(d.walkPhase) * d.walkAmt
+            FrontBBQProps.SetCustomer(d.pool, d.gender, d.x, d.z, d.yaw, true,
+                0.0, lean, d.walkPhase, d.walkAmt, d.y, 0.0, d.seatTop)
+            if u >= 1.0 then
+                d.x, d.z, d.y = d.seatX, d.seatZ, FLOOR_Y
+                d.state = "eating"
+                d.eatT = DINER_EAT_TIME
+                d.walkAmt = 0.0
+                local tx, ty, tz = DinerTrayPos(d)
+                FrontBBQProps.PlaceDinerTray(d.trayIndex, tx, ty, tz, d.trayKinds)
+            end
+        else
+            -- 坐着慢慢吃：餐盘已经放在面前桌上/吧台上
+            d.eatT = d.eatT - dt
+            d.x, d.z, d.y = d.seatX, d.seatZ, FLOOR_Y
+            d.yaw = TurnToward(d.yaw, d.seatYaw, 5.0 * dt)
+            d.walkAmt = 0.0
+            d.sitAmt = math.min(1.0, d.sitAmt + dt * 4.0)
+            local bob = 0.003 * math.sin(time_ * 2.0 + d.id)
+            FrontBBQProps.SetCustomer(d.pool, d.gender, d.x, d.z, d.yaw, true,
+                bob, 0.0, 0.0, 0.0, FLOOR_Y, d.sitAmt, d.seatTop)
+            if d.eatT <= 0.0 then
+                -- 吃完了：收起餐盘、释放座位，起身离店
+                FrontBBQProps.HideDinerTray(d.trayIndex)
+                seatOwner_[d.seat] = nil
+                local path = FrontBBQProps.BuildExitPath(d.seatX, d.seatZ, FLOOR_Y)
+                local pathLen = PathLength(path)
+                local dur = Clamp(pathLen / CUSTOMER_EXIT_SPEED, 0.8, 40.0)
+                ---@type BBQReturning
+                local r = {
+                    pool = d.pool, gender = d.gender, lane = d.lane,
+                    x = d.seatX, z = d.seatZ, y = FLOOR_Y,
+                    path = path, pathLen = pathLen, moveX = 0.0, moveZ = 0.0,
+                    t = 0.0, dur = dur, yaw = d.seatYaw, bubble = "吃饱啦，谢谢！", bubbleT = 3.0,
+                    walkPhase = 0.0, walkAmt = 0.0, sitAmt = d.sitAmt, seatTop = d.seatTop,
+                }
+                returning_[#returning_ + 1] = r
+                table.remove(diners_, i)
+            end
         end
     end
 end
@@ -1860,6 +2004,25 @@ local function BuildMarkers()
                 end
             end
         end
+        -- 端回座位吃饭的顾客气泡
+        for _, d in ipairs(diners_) do
+            local text = nil
+            if d.state == "toSeat" then
+                text = string.format("%02d号 · 端去慢慢吃", d.id)
+            elseif d.eatT > DINER_EAT_TIME - 3.0 then
+                text = "开吃啦～"
+            elseif d.eatT <= 3.0 then
+                text = "吃完了，走咯"
+            end
+            if text ~= nil then
+                local h = FrontBBQProps.CustomerHeight(d.gender)
+                local bubbleH = h * (1.0 - 0.18 * (d.sitAmt or 0.0))
+                local u, v = ProjectPoint(d.x, d.y + bubbleH + 0.26, d.z)
+                if u ~= nil and v ~= nil then
+                    items[#items + 1] = { kind = "bubble", u = u, v = v, text = text, lane = d.lane, style = "cream" }
+                end
+            end
+        end
         -- 取餐口提醒
         for bay = 1, 3 do
             local bid = bayTray_[bay]
@@ -2063,6 +2226,7 @@ local function FrameUpdate(dt)
     end
 
     UpdateReturning(dt)
+    UpdateDiners(dt)
     for bay = 1, 3 do
         if bellBounce_[bay] > 0.0 then
             bellBounce_[bay] = bellBounce_[bay] + dt * 4.0
@@ -2173,10 +2337,15 @@ function FrontBBQ.GetState()
         local s = slots_[i]
         slotStates[i] = { state = s.state, kind = s.kind, count = s.count, stage = s.stage, t = s.t, ticketId = s.ticketId }
     end
+    local dinerStates = {}
+    for i, d in ipairs(diners_) do
+        dinerStates[i] = { id = d.id, state = d.state, eatT = d.eatT, x = d.x, z = d.z, seat = d.seat }
+    end
     return {
         mode = mode_, served = served_, targetServed = TARGET_SERVED, coins = coins_, reputation = reputation_,
         perfect = perfectTotal_, normal = normalTotal_, burnt = burntTotal_, active = lanes,
         slots = slotStates, handCount = HandSkewerCount(), carried = carriedTicket_, bayTray = { bayTray_[1], bayTray_[2], bayTray_[3] },
+        diners = dinerStates,
         target = target_ and { kind = target_.kind, index = target_.index, action = target_.action, label = target_.label, enabled = target_.enabled, warning = target_.warning } or nil,
         nextOrder = nextOrder_, spawnTimer = spawnTimer_,
     }
