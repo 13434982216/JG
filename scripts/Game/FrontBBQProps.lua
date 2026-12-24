@@ -519,7 +519,7 @@ function FrontBBQProps.Build(scene, root)
     -- ===== 动态：取餐口号码牌（双面 Plane，换单时同时换两面贴图）=====
     for i = 1, 3 do
         local holder = root:CreateChild("BayFlag" .. i)
-        holder.position = Vector3(BX[i], 1.745, BZ + 0.292)
+        holder.position = Vector3(BX[i] - 0.145, 1.775, BZ + 0.292)
         holder.rotation = QX(-8)
         local front = AddSignPlane(holder, "Front", st.flagMatsFlip["A"][1], 0.175, 0.115, 0, 0, -0.004, false)
         AddSignPlane(holder, "Back", st.flagMats["A"][1], 0.175, 0.115, 0, 0, 0.004, true)

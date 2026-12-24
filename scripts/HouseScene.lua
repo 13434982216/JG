@@ -1226,7 +1226,10 @@ local function HandleUpdate(eventType, eventData)
     Player.Update(dt)
     local px, pz = Player.GetPosition()
     AutoDoor.Update(dt, px, pz)
-    Cooking.Update(dt, px, pz)
+    -- 前台烧烤营业中（含结账）暂停后厨交互，避免两套动作按钮/指引同时出现
+    if not FrontBBQ.IsShiftActive() then
+        Cooking.Update(dt, px, pz)
+    end
     FrontBBQ.Update(dt, px, pz)
     Fireworks.Update(dt)
     if skyMaterial_ ~= nil then
@@ -1265,31 +1268,13 @@ function HouseScene.Start()
     Cooking.Build(scene_, materials_)
     FrontBBQ.Build(scene_, materials_)
     Fireworks.Build(scene_)
-    -- 自动验证 / 截图定位：FRONT_BBQ_VIEW=bar 把镜头放到吧内烤炉前
-    if os ~= nil and os.getenv ~= nil then
-        local view = os.getenv("FRONT_BBQ_VIEW")
-        if view == "bar" then
-            Player.Teleport(0.95, -8.88, math.pi - 0.26, -0.34)
-        elseif view == "prep" then
-            Player.Teleport(-1.20, -8.70, math.pi + 0.25, -0.38)
-        elseif view == "pickup" then
-            Player.Teleport(3.45, -8.55, math.pi, -0.32)
-        elseif view == "demo" then
-            Player.Teleport(0.42, -8.95, math.pi - 0.24, -0.33)
-        elseif view == "bay" then
-            Player.Teleport(2.98, -8.45, math.pi, -0.26)
-        end
-        local demo = os.getenv("FRONT_BBQ_DEMO")
-        if demo ~= nil and demo ~= "" then
-            FrontBBQ.DebugDemo(demo)
-        end
-    end
 
     SubscribeToEvent("Update", HandleUpdate)
-    print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、8 吧凳、"
-        .. "吧台离墙留 1.5 m 玩家操作通道（内侧矮台阶放空烧烤架）、后部水池工作台、墙上酒柜；"
-        .. "左侧墙酒柜旁开厨房门洞，外接后厨附楼；后厨用铁锅做蛋炒饭（案板打蛋→起锅烧油→米饭下锅→颠锅→出餐口装盘，靠近操作台按 E/空格 或点右下按钮）。"
-        .. "玩家移动：手机虚拟摇杆 / 桌面 WASD。")
+    print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、5 张吧凳、"
+        .. "吧台离墙留 1.5 m 玩家操作通道（矮台阶 6 炉位炭火烤炉）、后部水池工作台、墙上酒柜；"
+        .. "吧台左端出票机、右端 A/B/C 自取窗与保温灯；"
+        .. "前台自取烧烤：从吧台右端绕进吧内，站到烤炉前光圈按 E 开烤（3 车道订单、绿区翻面/金区起串、对号入位按铃，顾客自己到取餐口取餐）；"
+        .. "左侧墙酒柜旁开厨房门洞，外接后厨附楼，后厨铁锅蛋炒饭玩法保留。玩家移动：手机虚拟摇杆 / 桌面 WASD。")
 end
 
 return HouseScene

@@ -863,6 +863,11 @@ function FrontBBQHUD.Toast(text, duration, color)
     toastTimer_ = duration or 1.6
 end
 
+function FrontBBQHUD.ClearToast()
+    toastTimer_ = 0.0
+    SetVisible(toastPanel_, false)
+end
+
 ---@param items table[]
 function FrontBBQHUD.SetMarkers(items)
     if markers_ ~= nil then
