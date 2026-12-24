@@ -31,6 +31,17 @@ FrontBBQProps.BAY_TOP = 1.649
 FrontBBQProps.BAY_STAND_Z = -5.50
 FrontBBQProps.START_X = 0.0
 FrontBBQProps.START_Z = -8.25
+-- 酒水台：后部工作台左侧（水池右侧）四个出酒位，玩家站在吧内走道朝北操作
+FrontBBQProps.DRINK_X = { -2.70, -2.05, -1.40, -0.75 }  -- 扎啤 / 白酒 / 红酒 / 威士忌
+FrontBBQProps.DRINK_Z = -9.44
+FrontBBQProps.DRINK_TOP = FLOOR_Y + 0.90
+FrontBBQProps.DRINK_KINDS = { "beer", "baijiu", "wine", "whiskey" }
+-- 餐盘回收台：门口右侧靠墙，顾客吃完把餐盘端到这里
+FrontBBQProps.TRAY_RETURN_X = 1.75
+FrontBBQProps.TRAY_RETURN_Z = 2.52
+FrontBBQProps.TRAY_RETURN_TOP = FLOOR_Y + 0.86
+FrontBBQProps.TRAY_RETURN_STAND_X = 1.50
+FrontBBQProps.TRAY_RETURN_STAND_Z = 2.02
 FrontBBQProps.WAIT_SPOTS = {
     { x = -1.00, z = -4.85 },
     { x = -0.12, z = -4.72 },
@@ -387,6 +398,119 @@ local function AttachSkewer(node, kind, mat)
     return node
 end
 
+-- ===== 酒水（4 种酒）：杯装酒共享模型 + 酒水台瓶子/酒头 =====
+local DRINK_KINDS = FrontBBQProps.DRINK_KINDS
+local DRINK_GLASS_MATS = { "glassCup", "beerLiquid", "baijiuLiquid", "wineLiquid", "whiskeyLiquid", "foam", "ice" }
+
+---@type table<string, { prop: table, mats: table<string, Material> }>
+local drinkProps_ = {}
+
+--- 往任意 PropBuilder 里加一只指定酒的酒杯（原点在杯底中心）
+---@param b PropBuilder
+---@param kind string
+---@param x number
+---@param y number
+---@param z number
+local function AddDrinkGlassParts(b, kind, x, y, z)
+    b:Push(Vector3(x, y, z))
+    if kind == "beer" then
+        -- 扎啤杯：厚底玻璃杯 + 琥珀酒液 + 白色泡沫 + 杯把
+        b:Add("glassCup", CylinderGeometry(0.036, 0.031, 0.135, 16):Translate(0, 0.0675, 0))
+        b:Add("glassCup", CylinderGeometry(0.040, 0.038, 0.014, 16):Translate(0, 0.007, 0))
+        b:Add("beerLiquid", CylinderGeometry(0.031, 0.029, 0.100, 16):Translate(0, 0.056, 0))
+        b:Add("foam", SphereGeometry(1.0, 14, 8):Scale(0.034, 0.014, 0.034):Translate(0, 0.110, 0))
+        b:Add("glassCup", TorusGeometry(0.022, 0.005, 6, 14):ApplyQuaternion(QX(90)):Translate(0.042, 0.070, 0))
+    elseif kind == "baijiu" then
+        -- 白酒小杯：薄玻璃 + 清亮酒液
+        b:Add("glassCup", CylinderGeometry(0.026, 0.021, 0.072, 16):Translate(0, 0.036, 0))
+        b:Add("baijiuLiquid", CylinderGeometry(0.021, 0.019, 0.044, 14):Translate(0, 0.025, 0))
+    elseif kind == "wine" then
+        -- 红酒杯：杯座 + 杯梗 + 杯肚 + 红酒
+        b:Add("glassCup", CylinderGeometry(0.030, 0.032, 0.006, 16):Translate(0, 0.003, 0))
+        b:Add("glassCup", CylinderGeometry(0.0045, 0.0045, 0.060, 8):Translate(0, 0.036, 0))
+        b:Add("glassCup", CylinderGeometry(0.036, 0.014, 0.072, 16):Translate(0, 0.102, 0))
+        b:Add("wineLiquid", CylinderGeometry(0.030, 0.019, 0.040, 16):Translate(0, 0.086, 0))
+    elseif kind == "whiskey" then
+        -- 威士忌古典杯：矮直杯 + 琥珀酒液 + 冰块
+        b:Add("glassCup", CylinderGeometry(0.036, 0.032, 0.086, 16):Translate(0, 0.043, 0))
+        b:Add("glassCup", CylinderGeometry(0.038, 0.036, 0.012, 16):Translate(0, 0.006, 0))
+        b:Add("whiskeyLiquid", CylinderGeometry(0.031, 0.030, 0.042, 16):Translate(0, 0.031, 0))
+        b:Add("ice", ChamferBoxGeometry(0.020, 0.020, 0.020, 0.003)
+            :ApplyQuaternion(QY(18)):Translate(0.006, 0.052, 0.004))
+    end
+    b:Pop()
+end
+
+--- 往静态 PropBuilder 里加酒水台的酒瓶（原点在瓶底中心）
+---@param b PropBuilder
+---@param kind string
+---@param x number
+---@param y number
+---@param z number
+local function AddDrinkBottleParts(b, kind, x, y, z)
+    b:Push(Vector3(x, y, z))
+    if kind == "baijiu" then
+        -- 白瓷白酒瓶 + 红标红盖
+        b:Add("bottleWhite", CylinderGeometry(0.046, 0.046, 0.16, 16):Translate(0, 0.08, 0))
+        b:Add("bottleWhite", CylinderGeometry(0.020, 0.046, 0.055, 16):Translate(0, 0.1875, 0))
+        b:Add("bottleWhite", CylinderGeometry(0.017, 0.017, 0.075, 12):Translate(0, 0.2525, 0))
+        b:Add("capRed", CylinderGeometry(0.019, 0.019, 0.022, 12):Translate(0, 0.301, 0))
+        b:Add("labelRed", CylinderGeometry(0.0475, 0.0475, 0.060, 16):Translate(0, 0.085, 0))
+    elseif kind == "wine" then
+        -- 深红玻璃红酒瓶 + 米色酒标 + 红锡帽
+        b:Add("bottleWineRed", CylinderGeometry(0.039, 0.039, 0.17, 16):Translate(0, 0.085, 0))
+        b:Add("bottleWineRed", CylinderGeometry(0.016, 0.039, 0.055, 16):Translate(0, 0.1975, 0))
+        b:Add("bottleWineRed", CylinderGeometry(0.015, 0.015, 0.075, 12):Translate(0, 0.2625, 0))
+        b:Add("capRed", CylinderGeometry(0.017, 0.017, 0.036, 12):Translate(0, 0.318, 0))
+        b:Add("labelCream", CylinderGeometry(0.0405, 0.0405, 0.078, 16):Translate(0, 0.095, 0))
+    elseif kind == "whiskey" then
+        -- 琥珀棕威士忌瓶 + 米色酒标 + 黑盖
+        b:Add("bottleWhiskey", CylinderGeometry(0.047, 0.047, 0.15, 16):Translate(0, 0.075, 0))
+        b:Add("bottleWhiskey", CylinderGeometry(0.020, 0.047, 0.055, 16):Translate(0, 0.1775, 0))
+        b:Add("bottleWhiskey", CylinderGeometry(0.019, 0.019, 0.060, 12):Translate(0, 0.235, 0))
+        b:Add("dark", CylinderGeometry(0.022, 0.022, 0.026, 12):Translate(0, 0.278, 0))
+        b:Add("labelCream", CylinderGeometry(0.0485, 0.0485, 0.070, 16):Translate(0, 0.082, 0))
+    end
+    b:Pop()
+end
+
+--- 生啤酒头：底座 + 黄铜立柱 + 横臂出酒嘴 + 酒把
+---@param b PropBuilder
+---@param x number
+---@param y number
+---@param z number
+local function AddBeerTapParts(b, x, y, z)
+    b:Push(Vector3(x, y, z))
+    b:Add("steelDark", CylinderGeometry(0.050, 0.056, 0.020, 16):Translate(0, 0.010, 0))
+    b:Add("brass", CylinderGeometry(0.022, 0.026, 0.27, 14):Translate(0, 0.155, 0))
+    b:Add("brass", CylinderGeometry(0.018, 0.018, 0.13, 12):ApplyQuaternion(QX(90)):Translate(0, 0.285, 0.06))
+    b:Add("brass", CylinderGeometry(0.013, 0.011, 0.055, 12):Translate(0, 0.255, 0.122))
+    b:Add("brass", CylinderGeometry(0.016, 0.016, 0.030, 12):Translate(0, 0.292, -0.028))
+    b:Add("dark", ChamferBoxGeometry(0.036, 0.115, 0.032, 0.008):Translate(0, 0.355, -0.028))
+    b:Pop()
+end
+
+--- 建 4 种酒杯的共享模型（托盘 / 顾客桌上重复实例化）
+---@param mats table<string, Material>
+local function BuildDrinkProps(mats)
+    drinkProps_ = {}
+    local used = {}
+    for _, name in ipairs(DRINK_GLASS_MATS) do used[name] = mats[name] end
+    for _, kind in ipairs(DRINK_KINDS) do
+        local b = PropBuilder.new()
+        AddDrinkGlassParts(b, kind, 0, 0, 0)
+        drinkProps_[kind] = { prop = b:Build(), mats = used }
+    end
+end
+
+---@param node Node
+---@param kind string
+local function AttachDrinkProp(node, kind)
+    local dp = drinkProps_[kind]
+    if dp == nil then return end
+    PropBuilder.Attach(node, dp.prop, dp.mats)
+end
+
 -- ===== 对外状态 =====
 ---@class FrontBBQPropsState
 ---@field root Node
@@ -394,14 +518,16 @@ end
 ---@field slotNodes table<integer, table<string, Node>>
 ---@field slotSkewers table<integer, table<string, Node[]>>
 ---@field slotMeatMats table<integer, table<string, Material>>
----@field trayNodes table<integer, { node: Node, skewers: table<integer, table<string, Node>> }>
----@field dinerTrays table<integer, { node: Node, skewers: table<integer, table<string, Node>> }>
+---@field trayNodes table<integer, { node: Node, skewers: table<integer, table<string, Node>>, drinks: table<integer, table<string, Node>> }>
+---@field dinerTrays table<integer, { node: Node, skewers: table<integer, table<string, Node>>, drinks: table<integer, table<string, Node>> }>
 ---@field flagNodes table<integer, Node>
 ---@field flagMats table<string, table<integer, Material>>
 ---@field flagMatsFlip table<string, table<integer, Material>>
 ---@field bellNodes table<integer, Node>
 ---@field bayGlowNodes table<integer, Node>
 ---@field bayGlowMats table<integer, Material>
+---@field drinkGlowNodes table<integer, Node>
+---@field drinkGlowMats table<integer, Material>
 ---@field customerNodes table<integer, Node>
 ---@field customerModels table<integer, Model>
 ---@field customerMats table<integer, Material>
@@ -441,6 +567,8 @@ function FrontBBQProps.Build(scene, root)
         bellNodes = {},
         bayGlowNodes = {},
         bayGlowMats = {},
+        drinkGlowNodes = {},
+        drinkGlowMats = {},
         customerNodes = {},
         customerModels = {},
         customerMats = {},
@@ -467,6 +595,21 @@ function FrontBBQProps.Build(scene, root)
     mats["bulb"] = SolidMat("bulb", Color(1.0, 0.72, 0.36, 1.0), 0.3, 0.0, Color(3.6, 1.8, 0.55, 1.0))
     mats["printerLed"] = SolidMat("printerLed", Color(0.3, 0.95, 0.6, 1.0), 0.4, 0.0, Color(0.5, 2.2, 1.0, 1.0))
     mats["paper"] = SolidMat("paper", Color(0.92, 0.86, 0.72, 1.0), 0.86, 0.0)
+    -- 酒水材质：透明玻璃杯 + 四色酒液 + 酒瓶/酒标
+    mats["glassCup"] = SolidMat("glassCup", Color(0.72, 0.86, 0.92, 0.35), 0.08, 0.15, nil, true)
+    mats["beerLiquid"] = SolidMat("beerLiquid", Color(0.86, 0.50, 0.10, 1.0), 0.22, 0.0, Color(0.14, 0.06, 0.01, 1.0))
+    mats["baijiuLiquid"] = SolidMat("baijiuLiquid", Color(0.90, 0.96, 0.98, 0.72), 0.05, 0.0, nil, true)
+    mats["wineLiquid"] = SolidMat("wineLiquid", Color(0.42, 0.03, 0.06, 1.0), 0.18, 0.0, Color(0.05, 0.004, 0.008, 1.0))
+    mats["whiskeyLiquid"] = SolidMat("whiskeyLiquid", Color(0.62, 0.28, 0.05, 1.0), 0.16, 0.0, Color(0.09, 0.035, 0.005, 1.0))
+    mats["foam"] = SolidMat("foam", Color(0.96, 0.94, 0.88, 1.0), 0.65, 0.0)
+    mats["ice"] = SolidMat("ice", Color(0.86, 0.94, 0.98, 0.62), 0.10, 0.0, nil, true)
+    mats["bottleWhite"] = SolidMat("bottleWhite", Color(0.88, 0.86, 0.80, 1.0), 0.28, 0.0)
+    mats["bottleWineRed"] = SolidMat("bottleWineRed", Color(0.07, 0.018, 0.028, 1.0), 0.08, 0.05)
+    mats["bottleWhiskey"] = SolidMat("bottleWhiskey", Color(0.22, 0.09, 0.03, 1.0), 0.08, 0.05)
+    mats["labelRed"] = SolidMat("labelRed", Color(0.55, 0.08, 0.08, 1.0), 0.55, 0.0)
+    mats["labelCream"] = SolidMat("labelCream", Color(0.88, 0.80, 0.62, 1.0), 0.60, 0.0)
+    mats["capRed"] = SolidMat("capRed", Color(0.62, 0.08, 0.06, 1.0), 0.35, 0.0)
+    BuildDrinkProps(mats)
 
     -- 生串贴图材质（生串盒用，cook=0 显示生串贴图）
     mats["rawLamb"] = SkewerMat(SKEWER_RAW_TEX.lamb, SKEWER_COOKED_TEX.lamb, 0.62, Color(0.05, 0.02, 0.01, 1.0), 0.0)
@@ -488,6 +631,13 @@ function FrontBBQProps.Build(scene, root)
     mats["boxLabelAFlip"] = SignMat("image/front_bbq/bbq_box_A_flipv.png", 0.6, Color(0.08, 0.055, 0.04, 1.0))
     mats["boxLabelBFlip"] = SignMat("image/front_bbq/bbq_box_B_flipv.png", 0.6, Color(0.08, 0.06, 0.04, 1.0))
     mats["boxLabelCFlip"] = SignMat("image/front_bbq/bbq_box_C_flipv.png", 0.6, Color(0.055, 0.08, 0.07, 1.0))
+    -- 酒水台标牌（朝玩家 +Z：用 rot180 图）与餐盘回收牌（朝 -Z：用 flipv 图）
+    for _, kind in ipairs(DRINK_KINDS) do
+        mats["drinkSign_" .. kind] = SignMat("image/front_bbq/drink_sign_" .. kind .. "_rot180.png", 0.55,
+            Color(0.09, 0.07, 0.05, 1.0))
+    end
+    mats["trayReturnSign"] = SignMat("image/front_bbq/tray_return_sign_flipv.png", 0.55,
+        Color(0.07, 0.09, 0.08, 1.0))
     st.trayPaperMat = TexturedMat("image/front_bbq/bbq_tray_paper.png", 0.82, Color(0.06, 0.05, 0.04, 1.0))
     st.trayWoodMat = mats["woodLight"]
 
@@ -591,6 +741,38 @@ function FrontBBQProps.Build(scene, root)
     Box(sb, "paper", -4.12, BAR_TOP + 0.10, BAR_Z - 0.148, 0.11, 0.13, 0.006)
     Box(sb, "paper", -4.06, BAR_TOP + 0.20, BAR_Z - 0.07, 0.12, 0.008, 0.18)
 
+    -- ---- 后部工作台：酒水台（4 个出酒位）----
+    local DX = FrontBBQProps.DRINK_X
+    local DZ = FrontBBQProps.DRINK_Z
+    local DTop = FrontBBQProps.DRINK_TOP
+    for i, kind in ipairs(DRINK_KINDS) do
+        local x = DX[i]
+        -- 不锈钢滴水盘 + 车道色细条
+        CBox(sb, "steel", x, DTop + 0.008, DZ, 0.46, 0.016, 0.26, 0.004)
+        local accent = ({ beer = "laneB", baijiu = "laneC", wine = "laneA", whiskey = "brass" })[kind]
+        Box(sb, accent, x, DTop + 0.017, DZ + 0.118, 0.42, 0.004, 0.018)
+        if kind == "beer" then
+            AddBeerTapParts(sb, x - 0.06, DTop + 0.016, DZ - 0.01)
+            AddDrinkGlassParts(sb, "beer", x + 0.11, DTop + 0.016, DZ + 0.03)
+        else
+            AddDrinkBottleParts(sb, kind, x - 0.07, DTop + 0.016, DZ - 0.01)
+            AddDrinkGlassParts(sb, kind, x + 0.11, DTop + 0.016, DZ + 0.03)
+        end
+    end
+
+    -- ---- 餐盘回收台（门口右侧靠墙）----
+    local rx, rz, rtop = FrontBBQProps.TRAY_RETURN_X, FrontBBQProps.TRAY_RETURN_Z, FrontBBQProps.TRAY_RETURN_TOP
+    CBox(sb, "steel", rx, rtop - 0.02, rz, 0.96, 0.04, 0.50, 0.008)
+    local legH = rtop - 0.04 - FLOOR_Y
+    for _, dx in ipairs({ -0.44, 0.44 }) do
+        for _, dz in ipairs({ -0.20, 0.20 }) do
+            Cyl(sb, "steelDark", 0.022, 0.022, legH, 10, rx + dx, FLOOR_Y + legH * 0.5, rz + dz)
+        end
+    end
+    CBox(sb, "steelDark", rx, FLOOR_Y + 0.22, rz, 0.88, 0.025, 0.44, 0.006)
+    -- 背板：挂「餐盘回收」标牌
+    CBox(sb, "wood", rx, rtop + 0.26, rz + 0.235, 0.96, 0.52, 0.04, 0.008)
+
     local staticNode = root:CreateChild("FrontBBQStatic")
     PropBuilder.Attach(staticNode, sb:Build(), mats)
     st.staticNode = staticNode
@@ -646,6 +828,19 @@ function FrontBBQProps.Build(scene, root)
         holder.position = Vector3(FrontBBQProps.RAW_X[i], TIER_TOP + 0.105, FrontBBQProps.RAW_Z - 0.240)
         AddSignPlane(holder, "Front", mats["boxLabel" .. L .. "Flip"], 0.30, 0.17, 0, 0, 0, false)
     end
+    -- 酒水台标牌（站在吧内走道朝北看：朝 +Z，用 rot180 图）
+    for i, kind in ipairs(DRINK_KINDS) do
+        local holder = root:CreateChild("DrinkSign_" .. kind)
+        holder.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP + 0.085, -9.312)
+        AddSignPlane(holder, "Front", mats["drinkSign_" .. kind], 0.34, 0.19, 0, 0, 0, true)
+    end
+    -- 餐盘回收台标牌（顾客从南侧看：朝 -Z，用 flipv 图）
+    do
+        local holder = root:CreateChild("TrayReturnSign")
+        holder.position = Vector3(FrontBBQProps.TRAY_RETURN_X, FrontBBQProps.TRAY_RETURN_TOP + 0.28,
+            FrontBBQProps.TRAY_RETURN_Z + 0.212)
+        AddSignPlane(holder, "Front", mats["trayReturnSign"], 0.52, 0.26, 0, 0, 0, false)
+    end
 
     -- ===== 动态：8 个炉位 × 3 种串，每个炉位可放一摞同种串（最多 4 支）=====
     for si = 1, #FrontBBQProps.SLOT_X do
@@ -671,10 +866,16 @@ function FrontBBQProps.Build(scene, root)
         end
     end
 
-    -- ===== 动态：餐盘（装盘位/端在手里/取餐口共用 + 顾客端回桌上的餐盘）=====
+    -- ===== 动态：餐盘（装盘位/端在手里/取餐口共用 + 顾客端回桌上/回收台的餐盘）=====
+    -- 托盘左侧 6 个烤串位，右侧 2 个酒水位（一单最多 2 杯酒）
+    local TRAY_DRINK_SLOTS = 2
+    local TRAY_DRINK_OFFSETS = {
+        { x = 0.094, z = -0.095 },
+        { x = 0.094, z = 0.072 },
+    }
     ---@param name string
     ---@param lane integer|nil 传入 1..3 时带对应车道色条，nil 为桌上餐盘（不带色条）
-    ---@return Node, table<integer, table<string, Node>>
+    ---@return Node, table<integer, table<string, Node>>, table<integer, table<string, Node>>
     local function BuildTrayNode(name, lane)
         local node = root:CreateChild(name)
         local pb = PropBuilder.new()
@@ -699,7 +900,8 @@ function FrontBBQProps.Build(scene, root)
             skewers[pos] = {}
             for _, kind in ipairs(KINDS) do
                 local sn = node:CreateChild(string.format("TraySkewer%d_%s", pos, kind))
-                local xoff = (pos - (TRAY_SKEWER_SLOTS + 1) * 0.5) * TRAY_SKEWER_SPACING
+                -- 串位整体左移并收紧间距，给右侧两杯酒留位置
+                local xoff = (pos - (TRAY_SKEWER_SLOTS + 1) * 0.5) * 0.036 - 0.050
                 sn.position = Vector3(xoff, 0.052 + (pos % 2) * 0.004, -0.02 + ((pos % 3) - 1) * 0.012)
                 local cmat = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], 0.46,
                     Color(0.10, 0.04, 0.015, 1.0), 1.0)
@@ -708,16 +910,27 @@ function FrontBBQProps.Build(scene, root)
                 skewers[pos][kind] = sn
             end
         end
-        return node, skewers
+        local drinks = {}
+        for slot = 1, TRAY_DRINK_SLOTS do
+            drinks[slot] = {}
+            for _, kind in ipairs(DRINK_KINDS) do
+                local dn = node:CreateChild(string.format("TrayDrink%d_%s", slot, kind))
+                dn.position = Vector3(TRAY_DRINK_OFFSETS[slot].x, 0.028, TRAY_DRINK_OFFSETS[slot].z)
+                AttachDrinkProp(dn, kind)
+                dn:SetDeepEnabled(false)
+                drinks[slot][kind] = dn
+            end
+        end
+        return node, skewers, drinks
     end
 
     for lane = 1, 3 do
-        local node, skewers = BuildTrayNode("PassTray" .. lane, lane)
-        st.trayNodes[lane] = { node = node, skewers = skewers }
+        local node, skewers, drinks = BuildTrayNode("PassTray" .. lane, lane)
+        st.trayNodes[lane] = { node = node, skewers = skewers, drinks = drinks }
     end
     for i = 1, DINER_TRAY_COUNT do
-        local node, skewers = BuildTrayNode("DinerTray" .. i, nil)
-        st.dinerTrays[i] = { node = node, skewers = skewers }
+        local node, skewers, drinks = BuildTrayNode("DinerTray" .. i, nil)
+        st.dinerTrays[i] = { node = node, skewers = skewers, drinks = drinks }
     end
 
     -- ===== 动态：取餐口号码牌（双面 Plane，换单时同时换两面贴图）=====
@@ -763,6 +976,19 @@ function FrontBBQProps.Build(scene, root)
         st.bayGlowNodes[i] = node
     end
 
+    -- ===== 动态：酒水台状态灯条（待接酒/倒酒中/洒了）=====
+    for i = 1, #DRINK_KINDS do
+        local gm = SolidMat(nil, Color(0.5, 0.5, 0.5, 1.0), 0.45, 0.0, Color(0.2, 0.2, 0.2, 1.0))
+        st.drinkGlowMats[i] = gm
+        local pb = PropBuilder.new()
+        pb:Add("glow", BoxGeometry(0.42, 0.016, 0.012), { castShadows = false })
+        local node = root:CreateChild("DrinkGlow" .. i)
+        node.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP + 0.022,
+            FrontBBQProps.DRINK_Z + 0.126)
+        PropBuilder.Attach(node, pb:Build(), { glow = gm })
+        st.drinkGlowNodes[i] = node
+    end
+
     -- ===== 动态：选中框 / 开局光圈 =====
     local selMat = SolidMat(nil, Color(0.95, 0.72, 0.30, 1.0), 0.45, 0.0, Color(1.15, 0.62, 0.14, 1.0))
     st.selectorMat = selMat
@@ -805,7 +1031,8 @@ function FrontBBQProps.Build(scene, root)
         st.customerNodes[i] = node
     end
 
-    print("[FrontBBQProps] 3D 道具与贴图材质已就绪：生串盒 / 8 炉位串模型（每炉位最多 4 支） / 装盘位 / A-B-C 自取窗 / 按铃 / 3D 顾客")
+    print("[FrontBBQProps] 3D 道具与贴图材质已就绪：生串盒 / 8 炉位串模型 / 装盘位 / A-B-C 自取窗 / 按铃 / "
+        .. "4 种酒水台（扎啤·白酒·红酒·威士忌） / 餐盘回收台 / 3D 顾客")
 end
 
 -- ===== 对外操作接口 =====
@@ -877,6 +1104,26 @@ function FrontBBQProps.SetSlotTint(slotIndex, kind, tint, roughness, emissive, c
     end
 end
 
+local TRAY_DRINK_SLOT_COUNT = 2
+
+---@param tray { skewers: table<integer, table<string, Node>>, drinks: table<integer, table<string, Node>> }
+---@param kinds string[]|nil
+---@param drinks string[]|nil
+local function ApplyTrayItems(tray, kinds, drinks)
+    for pos = 1, TRAY_SKEWER_SLOTS do
+        local want = kinds and kinds[pos] or nil
+        for kind, node in pairs(tray.skewers[pos]) do
+            node:SetDeepEnabled(kind == want)
+        end
+    end
+    for slot = 1, TRAY_DRINK_SLOT_COUNT do
+        local want = drinks and drinks[slot] or nil
+        for kind, node in pairs(tray.drinks[slot]) do
+            node:SetDeepEnabled(kind == want)
+        end
+    end
+end
+
 ---@param lane integer
 ---@param kinds string[] 已起串的串种类顺序（最多 6 个）
 function FrontBBQProps.SetTraySkewers(lane, kinds)
@@ -887,6 +1134,21 @@ function FrontBBQProps.SetTraySkewers(lane, kinds)
     for pos = 1, TRAY_SKEWER_SLOTS do
         local want = kinds[pos]
         for kind, node in pairs(tray.skewers[pos]) do
+            node:SetDeepEnabled(kind == want)
+        end
+    end
+end
+
+---@param lane integer
+---@param drinks string[] 已倒好的酒顺序（最多 2 杯）
+function FrontBBQProps.SetTrayDrinks(lane, drinks)
+    local st = S()
+    if st == nil then return end
+    local tray = st.trayNodes[lane]
+    if tray == nil then return end
+    for slot = 1, TRAY_DRINK_SLOT_COUNT do
+        local want = drinks[slot]
+        for kind, node in pairs(tray.drinks[slot]) do
             node:SetDeepEnabled(kind == want)
         end
     end
@@ -910,28 +1172,45 @@ function FrontBBQProps.GetTrayNode(lane)
     return st and st.trayNodes[lane] and st.trayNodes[lane].node or nil
 end
 
---- 把顾客端回桌上的餐盘放到桌面/吧台，并显示这一单烤好的串
+--- 把顾客的餐盘放到指定位置（走路端在手里 / 吃饭放桌上），并显示串与酒
 ---@param trayIndex integer 1..8（直接用订单号）
 ---@param x number
 ---@param y number
 ---@param z number
 ---@param kinds string[]
-function FrontBBQProps.PlaceDinerTray(trayIndex, x, y, z, kinds)
+---@param drinks? string[]
+---@param yaw? number 餐盘绕 Y 轴旋转角（弧度，端在手里时跟随顾客朝向）
+function FrontBBQProps.PlaceDinerTray(trayIndex, x, y, z, kinds, drinks, yaw)
     local st = S()
     if st == nil then return end
     local tray = st.dinerTrays[trayIndex]
     if tray == nil then return end
     local node = tray.node
     node.position = Vector3(x, y, z)
+    node.rotation = Quaternion(math.deg(yaw or 0.0), Vector3.UP)
+    node.scale = Vector3(1.0, 1.0, 1.0)
+    node:SetDeepEnabled(true)
+    ApplyTrayItems(tray, kinds, drinks)
+end
+
+--- 顾客吃完把空餐盘放到回收台上（按订单号叠成两摞）
+---@param trayIndex integer 1..8
+function FrontBBQProps.PlaceReturnedTray(trayIndex)
+    local st = S()
+    if st == nil then return end
+    local tray = st.dinerTrays[trayIndex]
+    if tray == nil then return end
+    local idx = math.max(1, trayIndex) - 1
+    local col = math.floor(idx / 4)
+    local level = idx % 4
+    local x = FrontBBQProps.TRAY_RETURN_X + ((col == 0) and -0.20 or 0.20)
+    local y = FrontBBQProps.TRAY_RETURN_TOP + 0.018 + level * 0.052
+    local node = tray.node
+    node.position = Vector3(x, y, FrontBBQProps.TRAY_RETURN_Z)
     node.rotation = Quaternion.IDENTITY
     node.scale = Vector3(1.0, 1.0, 1.0)
     node:SetDeepEnabled(true)
-    for pos = 1, TRAY_SKEWER_SLOTS do
-        local want = kinds[pos]
-        for kind, sn in pairs(tray.skewers[pos]) do
-            sn:SetDeepEnabled(kind == want)
-        end
-    end
+    ApplyTrayItems(tray, {}, {})
 end
 
 ---@param trayIndex integer
@@ -942,6 +1221,31 @@ function FrontBBQProps.HideDinerTray(trayIndex)
     if tray ~= nil then
         tray.node:SetDeepEnabled(false)
     end
+end
+
+---@param trayIndex integer
+---@return Vector3|nil
+function FrontBBQProps.GetDinerTrayPos(trayIndex)
+    local st = S()
+    if st == nil then return nil end
+    local tray = st.dinerTrays[trayIndex]
+    if tray == nil or not tray.node:IsEnabled() then return nil end
+    return tray.node.position
+end
+
+---@param stationIndex integer 1..4
+---@param r number
+---@param g number
+---@param b number
+---@param power number
+function FrontBBQProps.SetDrinkGlow(stationIndex, r, g, b, power)
+    local st = S()
+    if st == nil then return end
+    local mat = st.drinkGlowMats[stationIndex]
+    if mat == nil then return end
+    mat:SetShaderParameter("MatDiffColor", Variant(Color(0.25 + 0.75 * r, 0.25 + 0.75 * g, 0.25 + 0.75 * b, 1.0)))
+    local k = power * 0.55
+    mat:SetShaderParameter("MatEmissiveColor", Variant(Color(r * k, g * k, b * k, 1.0)))
 end
 
 ---@param bayIndex integer

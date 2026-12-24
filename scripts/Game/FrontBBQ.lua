@@ -27,6 +27,12 @@ local BAY_TOP = FrontBBQProps.BAY_TOP
 local BAY_STAND_Z = FrontBBQProps.BAY_STAND_Z
 local START_X = FrontBBQProps.START_X
 local START_Z = FrontBBQProps.START_Z
+local DRINK_X = FrontBBQProps.DRINK_X
+local DRINK_Z = FrontBBQProps.DRINK_Z
+local DRINK_TOP = FrontBBQProps.DRINK_TOP
+local DRINK_KINDS = FrontBBQProps.DRINK_KINDS
+local TRAY_RETURN_STAND_X = FrontBBQProps.TRAY_RETURN_STAND_X
+local TRAY_RETURN_STAND_Z = FrontBBQProps.TRAY_RETURN_STAND_Z
 local WAIT_SPOTS = FrontBBQProps.WAIT_SPOTS
 local SEATS = FrontBBQProps.SEATS
 local CUSTOMER_POOL_SIZE = FrontBBQProps.CUSTOMER_POOL_SIZE
@@ -44,6 +50,9 @@ local HEAT_LIMIT = 25.0
 local HEAT_WARN = 15.0
 local FLIP_ANIM = 0.28
 local GAME_OVER_DELAY = 0.9
+local POUR_GRACE = 1.0          -- 倒过绿区后的宽限时间（秒）
+local POUR_SPILL_TIME = 0.8     -- 洒酒后清理时间（秒）
+local BACK_Z_SPLIT = -8.48      -- 吧内走道中线：北侧靠后工作台操作酒水台，南侧操作烤炉/生串盒
 
 -- ===== 食材与订单 =====
 ---@class BBQKindDef
@@ -66,19 +75,45 @@ local KINDS = {
 local KIND_ORDER = { "wing", "lamb", "bun" }
 local SHORT_NAMES = { wing = "鸡翅", lamb = "羊肉串", bun = "馒头片" }
 
+---@class BBQDrinkDef
+---@field name string
+---@field short string
+---@field price integer
+---@field tip integer
+---@field dur number    倒满时间（秒）
+---@field p0 number     完美出酒窗口起点（比例）
+---@field p1 number     完美出酒窗口终点（比例）
+local DRINK_DEFS = {
+    beer    = { name = "扎啤",   short = "扎啤",   price = 8,  tip = 2, dur = 2.6, p0 = 0.60, p1 = 0.90 },
+    baijiu  = { name = "白酒",   short = "白酒",   price = 12, tip = 2, dur = 2.2, p0 = 0.62, p1 = 0.92 },
+    wine    = { name = "红酒",   short = "红酒",   price = 18, tip = 2, dur = 3.0, p0 = 0.58, p1 = 0.90 },
+    whiskey = { name = "威士忌", short = "威士忌", price = 16, tip = 2, dur = 2.8, p0 = 0.60, p1 = 0.90 },
+}
+local DRINK_ORDER = { "beer", "baijiu", "wine", "whiskey" }
+
 ---@class BBQOrderDef
 ---@field patience number
 ---@field items { kind: string, count: integer }[]
--- 每单 6 支左右，整单一起取串、一起上炉、一起翻面/起串（现实烧烤摊一次烤一批）
+---@field drinks { kind: string, count: integer }[]
+-- 每单 6 支左右，整单一起取串、一起上炉、一起翻面/起串（现实烧烤摊一次烤一批）；
+-- 每单附带 1–2 杯酒（扎啤 / 白酒 / 红酒 / 威士忌），在后部工作台酒水台接酒入盘。
 local ORDERS = {
-    { patience = 90, items = { { kind = "lamb", count = 4 } } },
-    { patience = 65, items = { { kind = "lamb", count = 4 }, { kind = "bun", count = 2 } } },
-    { patience = 65, items = { { kind = "bun", count = 4 }, { kind = "lamb", count = 2 } } },
-    { patience = 60, items = { { kind = "lamb", count = 4 }, { kind = "bun", count = 2 } } },
-    { patience = 60, items = { { kind = "wing", count = 3 }, { kind = "lamb", count = 3 } } },
-    { patience = 60, items = { { kind = "lamb", count = 3 }, { kind = "wing", count = 3 } } },
-    { patience = 55, items = { { kind = "lamb", count = 4 }, { kind = "wing", count = 2 } } },
-    { patience = 55, items = { { kind = "wing", count = 3 }, { kind = "lamb", count = 3 } } },
+    { patience = 100, items = { { kind = "lamb", count = 4 } },
+        drinks = { { kind = "beer", count = 1 } } },
+    { patience = 85, items = { { kind = "lamb", count = 4 }, { kind = "bun", count = 2 } },
+        drinks = { { kind = "beer", count = 1 } } },
+    { patience = 85, items = { { kind = "bun", count = 4 }, { kind = "lamb", count = 2 } },
+        drinks = { { kind = "baijiu", count = 1 } } },
+    { patience = 80, items = { { kind = "lamb", count = 4 }, { kind = "bun", count = 2 } },
+        drinks = { { kind = "wine", count = 1 } } },
+    { patience = 85, items = { { kind = "wing", count = 3 }, { kind = "lamb", count = 3 } },
+        drinks = { { kind = "beer", count = 2 } } },
+    { patience = 85, items = { { kind = "lamb", count = 3 }, { kind = "wing", count = 3 } },
+        drinks = { { kind = "baijiu", count = 1 }, { kind = "wine", count = 1 } } },
+    { patience = 80, items = { { kind = "lamb", count = 4 }, { kind = "wing", count = 2 } },
+        drinks = { { kind = "whiskey", count = 1 }, { kind = "beer", count = 1 } } },
+    { patience = 80, items = { { kind = "wing", count = 3 }, { kind = "lamb", count = 3 } },
+        drinks = { { kind = "whiskey", count = 1 }, { kind = "wine", count = 1 } } },
 }
 local LANE_LETTERS = { "A", "B", "C" }
 local LANE_RGB = {
@@ -109,6 +144,13 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field need table<string, integer>
 ---@field done table<string, integer>
 ---@field activeRaw table<string, integer>
+---@field needDrinks table<string, integer>
+---@field doneDrinks table<string, integer>
+---@field drinkTotal integer
+---@field drinkDone integer
+---@field drinkKinds string[]
+---@field perfectDrinks integer
+---@field normalDrinks integer
 ---@field total integer
 ---@field doneCount integer
 ---@field doneKinds string[]
@@ -195,6 +237,13 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field sitAmt number
 ---@field seatTop number
 
+---@class BBQDrinkStation
+---@field kind string
+---@field state string 'idle'|'pouring'|'spilled'
+---@field ticketId integer|nil
+---@field t number
+---@field spillT number
+
 ---@class BBQDiner
 ---@field id integer
 ---@field pool integer
@@ -208,7 +257,9 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field seatIsTable boolean
 ---@field trayIndex integer
 ---@field trayKinds string[]
----@field state string 'toSeat'|'eating'
+---@field trayDrinks string[]
+---@field state string 'toSeat'|'eating'|'standup'|'toReturn'
+---@field standT number
 ---@field x number
 ---@field z number
 ---@field y number
@@ -225,7 +276,7 @@ local STATUS_BG_RED = { 74, 28, 22, 255 }
 ---@field eatT number
 
 ---@class BBQTarget
----@field kind string 'none'|'start'|'box'|'slot'|'pass'|'bay'
+---@field kind string 'none'|'start'|'box'|'slot'|'pass'|'bay'|'drink'
 ---@field index integer
 ---@field action string|nil
 ---@field label string
@@ -257,6 +308,9 @@ local coins_ = 0
 local perfectTotal_ = 0
 local normalTotal_ = 0
 local burntTotal_ = 0
+local perfectDrinks_ = 0
+local normalDrinks_ = 0
+local spilledDrinks_ = 0
 local wrongCount_ = 0
 local reputation_ = 3
 local nextOrder_ = 1
@@ -268,6 +322,8 @@ local laneTickets_ = { nil, nil, nil }
 local ticketById_ = {}
 ---@type BBQSlot[]
 local slots_ = {}
+---@type BBQDrinkStation[]
+local drinkStations_ = {}
 ---@type BBQHandItem[]
 local hand_ = {}
 ---@type table<integer, integer|nil>
@@ -464,6 +520,10 @@ local function ItemsSummary(t)
         local n = t.need[kind] or 0
         if n > 1 then allOne = false end
     end
+    for _, kind in ipairs(DRINK_ORDER) do
+        local n = t.needDrinks[kind] or 0
+        if n > 1 then allOne = false end
+    end
     for _, kind in ipairs(KIND_ORDER) do
         local n = t.need[kind] or 0
         if n > 0 then
@@ -471,6 +531,17 @@ local function ItemsSummary(t)
                 parts[#parts + 1] = SHORT_NAMES[kind]
             else
                 parts[#parts + 1] = string.format("%s×%d", SHORT_NAMES[kind], n)
+            end
+        end
+    end
+    for _, kind in ipairs(DRINK_ORDER) do
+        local n = t.needDrinks[kind] or 0
+        if n > 0 then
+            local nm = DRINK_DEFS[kind].short
+            if allOne then
+                parts[#parts + 1] = nm
+            else
+                parts[#parts + 1] = string.format("%s×%d", nm, n)
             end
         end
     end
@@ -545,18 +616,53 @@ local function PlayBell()
     bellSource_:Play(bellSound_, 1.0, 0.95)
 end
 
+---@type Sound|nil
+local pourSound_
+---@type SoundSource|nil
+local pourSource_
+---@type Sound|nil
+local clinkSound_
+---@type SoundSource|nil
+local clinkSource_
+---@type Sound|nil
+local spillSound_
+---@type SoundSource|nil
+local spillSource_
+
+local function PlayPourStart()
+    if pourSound_ == nil or pourSource_ == nil then return end
+    pourSource_:Stop()
+    pourSource_:Play(pourSound_, 1.0, 0.78)
+end
+
+local function PlayDrinkClink()
+    if clinkSound_ == nil or clinkSource_ == nil then
+        PlayBell()
+        return
+    end
+    clinkSource_:Stop()
+    clinkSource_:Play(clinkSound_, 1.0, 0.9)
+end
+
+local function PlayDrinkSpill()
+    if spillSound_ == nil or spillSource_ == nil then return end
+    spillSource_:Stop()
+    spillSource_:Play(spillSound_, 1.0, 0.85)
+end
+
 -- ===== 餐盘视觉同步 =====
 ---@param t BBQTicket
 local function SyncTray(t)
     local lane = t.lane
     local trayNode = FrontBBQProps.GetTrayNode(lane)
     if trayNode == nil then return end
-    if t.trayLoc == "none" or t.doneCount <= 0 then
+    if t.trayLoc == "none" or (t.doneCount <= 0 and t.drinkDone <= 0) then
         FrontBBQProps.SetTrayVisible(lane, false)
         return
     end
     FrontBBQProps.SetTrayVisible(lane, true)
     FrontBBQProps.SetTraySkewers(lane, t.doneKinds)
+    FrontBBQProps.SetTrayDrinks(lane, t.drinkKinds)
     if t.trayLoc == "carried" then
         if cameraNode_ ~= nil then
             trayNode:SetParent(cameraNode_)
@@ -580,6 +686,7 @@ end
 ---@param lane integer
 local function HideLaneTray(lane)
     FrontBBQProps.SetTraySkewers(lane, {})
+    FrontBBQProps.SetTrayDrinks(lane, {})
     FrontBBQProps.SetTrayVisible(lane, false)
     local node = FrontBBQProps.GetTrayNode(lane)
     if node ~= nil and root_ ~= nil then
@@ -597,6 +704,11 @@ local function ResetSession()
         FrontBBQProps.ShowSlotSkewer(i, nil)
     end
     hand_ = {}
+    drinkStations_ = {}
+    for i = 1, #DRINK_KINDS do
+        drinkStations_[i] = { kind = DRINK_KINDS[i], state = "idle", ticketId = nil, t = 0.0, spillT = 0.0 }
+        FrontBBQProps.SetDrinkGlow(i, 0.45, 0.36, 0.24, 0.16)
+    end
     bayTray_ = { nil, nil, nil }
     carriedTicket_ = nil
     returning_ = {}
@@ -621,6 +733,9 @@ local function ResetSession()
     perfectTotal_ = 0
     normalTotal_ = 0
     burntTotal_ = 0
+    perfectDrinks_ = 0
+    normalDrinks_ = 0
+    spilledDrinks_ = 0
     wrongCount_ = 0
     reputation_ = 3
     nextOrder_ = 1
@@ -644,8 +759,8 @@ local function BeginShift()
     FrontBBQProps.SetOpenRingVisible(false)
     FrontBBQHUD.HideSummary()
     FrontBBQHUD.SetStats(0, TARGET_SERVED, 0, 3)
-    Say("开烤！今晚 8 单，顾客会自己来取餐", 2.6, C_AMBER)
-    print("[FrontBBQ] 开始营业：8 单 / 3 颗口碑")
+    Say("开烤！今晚 8 单，烤串配酒，顾客自己端餐盘", 2.6, C_AMBER)
+    print("[FrontBBQ] 开始营业：8 单 / 3 颗口碑 / 4 种酒水")
 end
 
 local function ReturnToIdle()
@@ -668,6 +783,15 @@ local function FreeTicketCore(t)
         laneTickets_[t.lane] = nil
     end
     ticketById_[t.id] = nil
+    for i = 1, #drinkStations_ do
+        local st = drinkStations_[i]
+        if st.state == "pouring" and st.ticketId == t.id then
+            st.state = "idle"
+            st.ticketId = nil
+            st.t = 0.0
+            st.spillT = 0.0
+        end
+    end
     for i = 1, SLOT_COUNT do
         local s = slots_[i]
         if s.state == "cooking" and s.ticketId == t.id then
@@ -714,6 +838,13 @@ local function SpawnTicket(orderId)
         activeRaw[item.kind] = 0
         total = total + item.count
     end
+    local needDrinks, doneDrinks = {}, {}
+    local drinkTotal = 0
+    for _, item in ipairs(def.drinks or {}) do
+        needDrinks[item.kind] = (needDrinks[item.kind] or 0) + item.count
+        doneDrinks[item.kind] = 0
+        drinkTotal = drinkTotal + item.count
+    end
     local pool = AcquirePool()
     if pool == nil then return false end
     local seatIdx = AcquireSeat()
@@ -739,7 +870,10 @@ local function SpawnTicket(orderId)
     ---@type BBQTicket
     local t = {
         id = orderId, lane = lane, patienceMax = def.patience, patience = def.patience,
-        need = need, done = done, activeRaw = activeRaw, total = total, doneCount = 0, doneKinds = {},
+        need = need, done = done, activeRaw = activeRaw,
+        needDrinks = needDrinks, doneDrinks = doneDrinks, drinkTotal = drinkTotal, drinkDone = 0,
+        drinkKinds = {}, perfectDrinks = 0, normalDrinks = 0,
+        total = total, doneCount = 0, doneKinds = {},
         perfectSkewers = 0, normalSkewers = 0, flips = 0, rawTaken = 0, complete = false,
         trayLoc = "none", trayBay = nil, heat = 0.0, cold = false, warnedHeat = false, tipsOk = true,
         called = false, confused = false, pendingBay = false, custState = "toWait",
@@ -770,10 +904,20 @@ end
 
 ---@param t BBQTicket
 ---@return integer
+local function TicketPerfectDrinkBilling(t)
+    if t.cold then return 0 end
+    return t.perfectDrinks
+end
+
+---@param t BBQTicket
+---@return integer
 local function TicketBasePrice(t)
     local base = 0
     for _, kind in ipairs(KIND_ORDER) do
         base = base + (t.need[kind] or 0) * KINDS[kind].price
+    end
+    for _, kind in ipairs(DRINK_ORDER) do
+        base = base + (t.needDrinks[kind] or 0) * DRINK_DEFS[kind].price
     end
     return base
 end
@@ -782,11 +926,24 @@ end
 ---@return integer
 local function TicketTips(t)
     if not t.tipsOk or t.cold then return 0 end
-    local tips = TicketPerfectBilling(t) * 2
+    local tips = (t.perfectSkewers + t.perfectDrinks) * 2
     if t.patience / t.patienceMax > 0.5 then
         tips = tips + 2
     end
     return tips
+end
+
+--- 齐单判定：烤串与酒都做完才算齐
+---@param t BBQTicket
+---@param announce boolean
+local function RefreshComplete(t, announce)
+    if t.complete then return end
+    if t.doneCount >= t.total and t.drinkDone >= t.drinkTotal then
+        t.complete = true
+        if announce then
+            Say(string.format("%02d 号齐了！端到 %s 口", t.id, LANE_LETTERS[t.lane]), 2.0, { 255, 226, 158, 255 })
+        end
+    end
 end
 
 ---@param t BBQTicket
@@ -849,7 +1006,20 @@ local function StartReturning(t, bubble)
     returning_[#returning_ + 1] = r
 end
 
---- 顾客取完餐：端着餐盘回自己的座位，放桌上慢慢吃，吃完再走
+--- 顾客端在手里的餐盘位置（身前双手处，随朝向偏移）
+---@param x number
+---@param z number
+---@param y number 脚下地面高度
+---@param yaw number
+---@return number
+---@return number
+---@return number
+local function HandTrayPos(x, z, y, yaw)
+    local fx, fz = math.cos(yaw), -math.sin(yaw)
+    return x + fx * 0.30, y + 0.92, z + fz * 0.30
+end
+
+--- 顾客取完餐：双手端着餐盘回自己的座位，放桌上慢慢吃；吃完端起空盘送到回收台再走
 ---@param t BBQTicket
 local function StartDiner(t)
     if t.seat == nil then
@@ -862,6 +1032,10 @@ local function StartDiner(t)
     local kinds = {}
     for i = 1, #t.doneKinds do
         kinds[i] = t.doneKinds[i]
+    end
+    local drinks = {}
+    for i = 1, #t.drinkKinds do
+        drinks[i] = t.drinkKinds[i]
     end
     -- 从取餐口回座位：反向使用 座位→取餐口 路线
     local seatPath = FrontBBQProps.BuildSeatToBayPath(t.seatX, t.seatZ, t.cx, t.cz, t.seatIsTable)
@@ -877,14 +1051,17 @@ local function StartDiner(t)
         id = t.id, pool = t.pool, gender = t.gender, lane = t.lane, seat = seatIdx,
         seatX = t.seatX, seatZ = t.seatZ, seatYaw = t.seatYaw, seatTop = t.seatTop,
         seatIsTable = t.seatIsTable,
-        trayIndex = t.id, trayKinds = kinds,
-        state = "toSeat",
+        trayIndex = t.id, trayKinds = kinds, trayDrinks = drinks,
+        state = "toSeat", standT = 0.0,
         x = t.cx, z = t.cz, y = FLOOR_Y,
         path = path, pathLen = pathLen, moveX = 0.0, moveZ = 0.0,
         t = 0.0, dur = dur, yaw = t.yaw,
         walkPhase = 0.0, walkAmt = 0.0, sitAmt = 0.0, eatT = 0.0,
     }
     diners_[#diners_ + 1] = d
+    -- 取到餐的瞬间就双手端起餐盘（串 + 酒都在盘上）
+    local hx, hy, hz = HandTrayPos(d.x, d.z, d.y, d.yaw)
+    FrontBBQProps.PlaceDinerTray(d.trayIndex, hx, hy, hz, d.trayKinds, d.trayDrinks, d.yaw)
 end
 
 ---@param t BBQTicket
@@ -893,9 +1070,13 @@ local function CompletePickup(t)
     local tips = TicketTips(t)
     local perfectBill = TicketPerfectBilling(t)
     local normalBill = t.total - perfectBill
+    local perfectDrinkBill = TicketPerfectDrinkBilling(t)
+    local normalDrinkBill = t.drinkTotal - perfectDrinkBill
     coins_ = coins_ + base + tips
     perfectTotal_ = perfectTotal_ + perfectBill
     normalTotal_ = normalTotal_ + normalBill
+    perfectDrinks_ = perfectDrinks_ + perfectDrinkBill
+    normalDrinks_ = normalDrinks_ + normalDrinkBill
     served_ = served_ + 1
 
     local bay = t.trayBay or t.lane
@@ -1070,13 +1251,13 @@ local function PullBatch(targetSlot)
     PlaySizzle(1.15, 0.7)
     if t ~= nil then
         SyncTray(t)
-        if t.doneCount >= t.total and not t.complete then
-            t.complete = true
-            Say(string.format("%02d 号齐了！端到 %s 口", t.id, LANE_LETTERS[t.lane]), 2.0, { 255, 226, 158, 255 })
-        elseif perfectCount == count then
-            Say(count > 1 and string.format("完美起串 ×%d！", count) or "完美起串！", 0.8, { 255, 226, 158, 255 })
-        else
-            Say(string.format("起串 ×%d", count), 0.6, C_MUTED)
+        RefreshComplete(t, true)
+        if not t.complete then
+            if perfectCount == count then
+                Say(count > 1 and string.format("完美起串 ×%d！", count) or "完美起串！", 0.8, { 255, 226, 158, 255 })
+            else
+                Say(string.format("起串 ×%d", count), 0.6, C_MUTED)
+            end
         end
     end
 end
@@ -1217,6 +1398,136 @@ local function RetrieveTray(bay)
     carriedTicket_ = tid
     SyncTray(t)
     Say(string.format("取回 %02d 号餐盘，请放到 %s 口", t.id, LANE_LETTERS[t.lane]), 1.8, C_CREAM)
+end
+
+-- ===== 酒水台操作 =====
+--- 该酒水位当前应接的单：还没倒够这种酒的活跃订单里最早出票的那张
+---@param stationIndex integer
+---@return BBQTicket|nil
+local function PeekDrinkTicket(stationIndex)
+    local station = drinkStations_[stationIndex]
+    if station == nil then return nil end
+    local kind = station.kind
+    local pouringTicket = nil
+    for i = 1, #drinkStations_ do
+        local s = drinkStations_[i]
+        if s.state == "pouring" and s.kind == kind then
+            pouringTicket = s.ticketId
+        end
+    end
+    ---@type BBQTicket|nil
+    local best = nil
+    for l = 1, 3 do
+        local t = laneTickets_[l]
+        if t ~= nil and t.id ~= pouringTicket then
+            local need = t.needDrinks[kind] or 0
+            local done = t.doneDrinks[kind] or 0
+            if done < need and (best == nil or t.id < best.id) then
+                best = t
+            end
+        end
+    end
+    return best
+end
+
+---@param stationIndex integer
+---@param perfect boolean
+local function FinishPour(stationIndex, perfect)
+    local station = drinkStations_[stationIndex]
+    if station == nil or station.state ~= "pouring" then return end
+    local kind = station.kind
+    local t = station.ticketId and ticketById_[station.ticketId] or nil
+    station.state = "idle"
+    station.ticketId = nil
+    station.t = 0.0
+    if t == nil then return end
+    t.doneDrinks[kind] = (t.doneDrinks[kind] or 0) + 1
+    t.drinkDone = t.drinkDone + 1
+    t.drinkKinds[#t.drinkKinds + 1] = kind
+    if perfect then
+        t.perfectDrinks = t.perfectDrinks + 1
+    else
+        t.normalDrinks = t.normalDrinks + 1
+    end
+    if t.trayLoc == "none" then t.trayLoc = "pass" end
+    SyncTray(t)
+    RefreshComplete(t, true)
+    if not t.complete then
+        if perfect then
+            Say(string.format("完美出酒：%02d 号 %s！", t.id, DRINK_DEFS[kind].name), 1.2, { 150, 230, 156, 255 })
+            FrontBBQHUD.FlashGauge(1.0)
+        else
+            Say(string.format("出酒：%02d 号 %s", t.id, DRINK_DEFS[kind].name), 1.0, C_MUTED)
+        end
+    end
+end
+
+---@param stationIndex integer
+---@return boolean
+local function StartPour(stationIndex)
+    local station = drinkStations_[stationIndex]
+    if station == nil or station.state ~= "idle" then return false end
+    local t = PeekDrinkTicket(stationIndex)
+    if t == nil then
+        Say(string.format("没有要%s的单", DRINK_DEFS[station.kind].name), 1.1, C_MUTED)
+        return false
+    end
+    station.state = "pouring"
+    station.ticketId = t.id
+    station.t = 0.0
+    Say(string.format("接酒：%02d 号 %s · 绿区停手", t.id, DRINK_DEFS[station.kind].name), 1.5, C_LANE_UI[t.lane])
+    PlayPourStart()
+    return true
+end
+
+---@param stationIndex integer
+---@return boolean
+local function StopPour(stationIndex)
+    local station = drinkStations_[stationIndex]
+    if station == nil or station.state ~= "pouring" then return false end
+    local dd = DRINK_DEFS[station.kind]
+    if station.t < dd.p0 * dd.dur then
+        Say("还没倒满", 0.9, C_MUTED)
+        return false
+    end
+    local perfect = station.t <= dd.p1 * dd.dur
+    FinishPour(stationIndex, perfect)
+    PlayDrinkClink()
+    return true
+end
+
+---@param stationIndex integer
+local function SpillPour(stationIndex)
+    local station = drinkStations_[stationIndex]
+    if station == nil or station.state ~= "pouring" then return end
+    local dd = DRINK_DEFS[station.kind]
+    spilledDrinks_ = spilledDrinks_ + 1
+    Say(string.format("%s洒了！损耗 -¥2", dd.name), 1.4, { 255, 122, 96, 255 })
+    PlayDrinkSpill()
+    station.state = "spilled"
+    station.spillT = POUR_SPILL_TIME
+    station.ticketId = nil
+    station.t = 0.0
+end
+
+---@param dt number
+local function UpdateDrinkStations(dt)
+    for i = 1, #drinkStations_ do
+        local station = drinkStations_[i]
+        if station.state == "pouring" then
+            local dd = DRINK_DEFS[station.kind]
+            station.t = station.t + dt
+            if station.t >= dd.dur + POUR_GRACE then
+                SpillPour(i)
+            end
+        elseif station.state == "spilled" then
+            station.spillT = station.spillT - dt
+            if station.spillT <= 0.0 then
+                station.state = "idle"
+                station.spillT = 0.0
+            end
+        end
+    end
 end
 
 -- ===== 逐帧逻辑 =====
@@ -1429,15 +1740,20 @@ local function UpdateDiners(dt)
             local lean = 0.035 * math.sin(d.walkPhase) * d.walkAmt
             FrontBBQProps.SetCustomer(d.pool, d.gender, d.x, d.z, d.yaw, true,
                 0.0, lean, d.walkPhase, d.walkAmt, d.y, 0.0, d.seatTop)
+            -- 双手端着餐盘跟着人走（轻微随步起伏）
+            local bob = 0.004 * math.abs(math.sin(d.walkPhase)) * d.walkAmt
+            local hx, hy, hz = HandTrayPos(d.x, d.z, d.y, d.yaw)
+            FrontBBQProps.PlaceDinerTray(d.trayIndex, hx, hy + bob, hz, d.trayKinds, d.trayDrinks, d.yaw)
             if u >= 1.0 then
                 d.x, d.z, d.y = d.seatX, d.seatZ, FLOOR_Y
                 d.state = "eating"
                 d.eatT = DINER_EAT_TIME
                 d.walkAmt = 0.0
+                -- 坐下：餐盘放到面前桌上/吧台上
                 local tx, ty, tz = DinerTrayPos(d)
-                FrontBBQProps.PlaceDinerTray(d.trayIndex, tx, ty, tz, d.trayKinds)
+                FrontBBQProps.PlaceDinerTray(d.trayIndex, tx, ty, tz, d.trayKinds, d.trayDrinks, 0.0)
             end
-        else
+        elseif d.state == "eating" then
             -- 坐着慢慢吃：餐盘已经放在面前桌上/吧台上
             d.eatT = d.eatT - dt
             d.x, d.z, d.y = d.seatX, d.seatZ, FLOOR_Y
@@ -1448,19 +1764,66 @@ local function UpdateDiners(dt)
             FrontBBQProps.SetCustomer(d.pool, d.gender, d.x, d.z, d.yaw, true,
                 bob, 0.0, 0.0, 0.0, FLOOR_Y, d.sitAmt, d.seatTop)
             if d.eatT <= 0.0 then
-                -- 吃完了：收起餐盘、释放座位，起身离店
-                FrontBBQProps.HideDinerTray(d.trayIndex)
-                seatOwner_[d.seat] = nil
-                local path = FrontBBQProps.BuildExitPath(d.seatX, d.seatZ, FLOOR_Y)
+                -- 吃完了：先站起来，再端起空餐盘送去回收台
+                d.state = "standup"
+                d.standT = 0.32
+            end
+        elseif d.state == "standup" then
+            d.standT = d.standT - dt
+            d.x, d.z, d.y = d.seatX, d.seatZ, FLOOR_Y
+            d.yaw = TurnToward(d.yaw, d.seatYaw, 5.0 * dt)
+            d.walkAmt = 0.0
+            d.sitAmt = math.max(0.0, d.sitAmt - dt * 6.0)
+            FrontBBQProps.SetCustomer(d.pool, d.gender, d.x, d.z, d.yaw, true,
+                0.0, 0.0, 0.0, 0.0, FLOOR_Y, d.sitAmt, d.seatTop)
+            if d.standT <= 0.0 then
+                d.standT = 0.0
+                d.sitAmt = 0.0
+                -- 座位空出来；端起空餐盘走向门口右侧的餐盘回收台
+                if d.seat ~= nil then
+                    seatOwner_[d.seat] = nil
+                end
+                local path = FrontBBQProps.BuildSeatToBayPath(d.seatX, d.seatZ,
+                    TRAY_RETURN_STAND_X, TRAY_RETURN_STAND_Z, d.seatIsTable)
+                local pathLen = PathLength(path)
+                d.state = "toReturn"
+                d.t = 0.0
+                d.dur = Clamp(pathLen / 1.10, 1.0, 14.0)
+                d.path = path
+                d.pathLen = pathLen
+                d.moveX, d.moveZ = 0.0, 0.0
+                d.walkAmt = 0.0
+                d.walkPhase = 0.0
+            end
+        elseif d.state == "toReturn" then
+            d.t = d.t + dt
+            local u = Clamp(d.t / d.dur, 0.0, 1.0)
+            d.x, d.z, d.y, d.moveX, d.moveZ = SamplePath(d.path, u * d.pathLen)
+            local want = FrontBBQProps.FaceDir(d.moveX, d.moveZ)
+            d.yaw = TurnToward(d.yaw, want, 7.0 * dt)
+            d.walkPhase = d.walkPhase + dt * 9.5
+            d.walkAmt = math.min(1.0, d.walkAmt + dt * 8.0)
+            d.sitAmt = 0.0
+            local lean = 0.035 * math.sin(d.walkPhase) * d.walkAmt
+            FrontBBQProps.SetCustomer(d.pool, d.gender, d.x, d.z, d.yaw, true,
+                0.0, lean, d.walkPhase, d.walkAmt, d.y, 0.0, d.seatTop)
+            local bob = 0.004 * math.abs(math.sin(d.walkPhase)) * d.walkAmt
+            local hx, hy, hz = HandTrayPos(d.x, d.z, d.y, d.yaw)
+            FrontBBQProps.PlaceDinerTray(d.trayIndex, hx, hy + bob, hz, d.trayKinds, d.trayDrinks, d.yaw)
+            if u >= 1.0 then
+                -- 到回收台：空餐盘放到台面叠好，顾客转身出店
+                d.x, d.z, d.y = TRAY_RETURN_STAND_X, TRAY_RETURN_STAND_Z, FLOOR_Y
+                FrontBBQProps.PlaceReturnedTray(d.trayIndex)
+                local path = FrontBBQProps.BuildExitPath(d.x, d.z, FLOOR_Y)
                 local pathLen = PathLength(path)
                 local dur = Clamp(pathLen / CUSTOMER_EXIT_SPEED, 0.8, 40.0)
                 ---@type BBQReturning
                 local r = {
                     pool = d.pool, gender = d.gender, lane = d.lane,
-                    x = d.seatX, z = d.seatZ, y = FLOOR_Y,
+                    x = d.x, z = d.z, y = FLOOR_Y,
                     path = path, pathLen = pathLen, moveX = 0.0, moveZ = 0.0,
-                    t = 0.0, dur = dur, yaw = d.seatYaw, bubble = "吃饱啦，谢谢！", bubbleT = 3.0,
-                    walkPhase = 0.0, walkAmt = 0.0, sitAmt = d.sitAmt, seatTop = d.seatTop,
+                    t = 0.0, dur = dur, yaw = d.yaw, bubble = "餐盘放好啦，谢谢！", bubbleT = 3.0,
+                    walkPhase = 0.0, walkAmt = 0.0, sitAmt = 0.0, seatTop = d.seatTop,
                 }
                 returning_[#returning_ + 1] = r
                 table.remove(diners_, i)
@@ -1532,6 +1895,36 @@ local function Evaluate(px, pz)
     end
     if mode_ ~= "playing" or not IsBehindBar(px, pz) then
         return MakeTarget("none", 0)
+    end
+
+    -- 酒水台区（走道北半侧靠后工作台，玩家面朝北接酒）
+    if pz < BACK_Z_SPLIT then
+        if px < -3.05 or px > -0.42 then return MakeTarget("none", 0) end
+        local idx = NearestIndex(px, DRINK_X)
+        local t = MakeTarget("drink", idx)
+        local station = drinkStations_[idx]
+        local dd = DRINK_DEFS[station.kind]
+        t.x, t.y, t.z, t.w, t.d = DRINK_X[idx], DRINK_TOP + 0.18, DRINK_Z, 0.50, 0.30
+        if station.state == "pouring" then
+            local tk = station.ticketId and ticketById_[station.ticketId] or nil
+            t.ticket = tk
+            t.action = "pourStop"
+            t.label = "停手"
+            t.enabled = true
+        elseif station.state == "spilled" then
+            t.label = "清理中"
+        else
+            local tk = PeekDrinkTicket(idx)
+            if tk ~= nil then
+                t.ticket = tk
+                t.action = "pourStart"
+                t.label = string.format("接酒·%02d号", tk.id)
+                t.enabled = true
+            else
+                t.label = string.format("%s · 暂无单", dd.short)
+            end
+        end
+        return t
     end
 
     -- 订单盒区
@@ -1734,6 +2127,10 @@ local function Press()
         RingBell(target_.index)
     elseif act == "retrieveTray" then
         RetrieveTray(target_.index)
+    elseif act == "pourStart" then
+        return StartPour(target_.index)
+    elseif act == "pourStop" then
+        return StopPour(target_.index)
     end
     return true
 end
@@ -1797,7 +2194,7 @@ local function TicketCardData(t, highlight)
     elseif t.complete then
         statusText, statusColor, statusBg = "请端盘", C_AMBER, STATUS_BG_AMBER
     else
-        statusText = string.format("烤制中 %d/%d", t.doneCount, t.total)
+        statusText = string.format("制作中 %d/%d", t.doneCount + t.drinkDone, t.total + t.drinkTotal)
     end
 
     local footText, footColor, prog, barColor = "", C_AMBER, 0.0, C_AMBER
@@ -1887,20 +2284,26 @@ local function UpdateGuide()
         state = (t.flips >= total) and "done" or ((t.flips > 0 or OnGrillCount(t) > 0) and "current" or "todo") }
     rows[4] = { text = string.format("起串 %d/%d", t.doneCount, total),
         state = (t.doneCount >= total) and "done" or ((t.flips > 0) and "current" or "todo") }
-    local s5 = "todo"
-    if t.trayLoc == "bay" then
-        s5 = (t.trayBay == t.lane) and "done" or "current"
-    elseif t.complete then
-        s5 = "current"
+    if t.drinkTotal > 0 then
+        rows[5] = { text = string.format("接酒 %d/%d", t.drinkDone, t.drinkTotal),
+            state = (t.drinkDone >= t.drinkTotal) and "done" or ((t.doneCount >= total) and "current" or "todo") }
+    else
+        rows[5] = { text = "无需接酒", state = "done" }
     end
-    rows[5] = { text = GuideTextFor(t), state = s5 }
     local s6 = "todo"
-    if t.called and not t.confused then
-        s6 = "done"
-    elseif t.trayLoc == "bay" and t.trayBay == t.lane and not t.called and not t.confused then
+    if t.trayLoc == "bay" then
+        s6 = (t.trayBay == t.lane) and "done" or "current"
+    elseif t.complete then
         s6 = "current"
     end
-    rows[6] = { text = "按铃叫号", state = s6 }
+    rows[6] = { text = GuideTextFor(t), state = s6 }
+    local s7 = "todo"
+    if t.called and not t.confused then
+        s7 = "done"
+    elseif t.trayLoc == "bay" and t.trayBay == t.lane and not t.called and not t.confused then
+        s7 = "current"
+    end
+    rows[7] = { text = "按铃叫号", state = s7 }
     local footer = ""
     if target_ ~= nil and target_.action ~= nil then
         footer = "按 E / 空格 或右下按钮：" .. target_.label
@@ -1958,6 +2361,44 @@ local function BuildMarkers()
                 end
             end
         end
+        -- 酒水台提示：有单可接 / 正在倒酒 / 洒了清理 / 当前选中的台位
+        for i = 1, #drinkStations_ do
+            local station = drinkStations_[i]
+            local dd = DRINK_DEFS[station.kind]
+            local isTarget = (target_ ~= nil and target_.kind == "drink" and target_.index == i)
+            local text, style, laneIdx = nil, "dark", 2
+            if station.state == "pouring" then
+                local tk = station.ticketId and ticketById_[station.ticketId] or nil
+                if tk ~= nil then laneIdx = tk.lane end
+                local inZone = station.t >= dd.p0 * dd.dur and station.t <= dd.p1 * dd.dur
+                local grace = station.t >= dd.dur
+                if grace then
+                    text = string.format("%s 快洒了！", dd.short)
+                elseif inZone then
+                    text = string.format("%s 倒酒窗口！", dd.short)
+                else
+                    text = string.format("%s 倒酒中%s", dd.short,
+                        tk and string.format(" · %02d号", tk.id) or "")
+                end
+            elseif station.state == "spilled" then
+                text = string.format("%s 洒了，清理中", dd.short)
+            else
+                local tk = PeekDrinkTicket(i)
+                if tk ~= nil then
+                    laneIdx = tk.lane
+                    text = string.format("接酒 · %02d号 %s", tk.id, dd.short)
+                    style = "cream"
+                elseif isTarget then
+                    text = string.format("%s ¥%d · 暂无单", dd.short, dd.price)
+                end
+            end
+            if text ~= nil then
+                local u, v = ProjectPoint(DRINK_X[i], DRINK_TOP + 0.62, DRINK_Z + 0.02)
+                if u ~= nil and v ~= nil then
+                    items[#items + 1] = { kind = "bubble", u = u, v = v, text = text, lane = laneIdx, style = style }
+                end
+            end
+        end
         -- 顾客气泡
         for l = 1, 3 do
             local t = laneTickets_[l]
@@ -1997,15 +2438,21 @@ local function BuildMarkers()
                 end
             end
         end
-        -- 端回座位吃饭的顾客气泡
+        -- 端回座位吃饭 / 吃完端盘回收的顾客气泡
         for _, d in ipairs(diners_) do
             local text = nil
             if d.state == "toSeat" then
                 text = string.format("%02d号 · 端去慢慢吃", d.id)
-            elseif d.eatT > DINER_EAT_TIME - 3.0 then
-                text = "开吃啦～"
-            elseif d.eatT <= 3.0 then
-                text = "吃完了，走咯"
+            elseif d.state == "toReturn" then
+                text = string.format("%02d号 · 端盘去回收台", d.id)
+            elseif d.state == "standup" then
+                text = "吃完了，收餐盘"
+            elseif d.state == "eating" then
+                if d.eatT > DINER_EAT_TIME - 3.0 then
+                    text = "开吃啦～"
+                elseif d.eatT <= 3.0 then
+                    text = "吃完了，走咯"
+                end
             end
             if text ~= nil then
                 local h = FrontBBQProps.CustomerHeight(d.gender)
@@ -2098,6 +2545,28 @@ local function UpdateHUD(dt)
                 else
                     FrontBBQHUD.SetGauge(false, "", "", "", 0, 0, 0, 1, false, false)
                 end
+            elseif target_ ~= nil and target_.kind == "drink" then
+                local station = drinkStations_[target_.index]
+                if station ~= nil and station.state == "pouring" then
+                    local dd = DRINK_DEFS[station.kind]
+                    local tk = station.ticketId and ticketById_[station.ticketId] or nil
+                    local grace = station.t >= dd.dur
+                    local late = station.t > dd.p1 * dd.dur
+                    local title = string.format("%02d 号 · %s · 倒酒中", tk and tk.id or 0, dd.name)
+                    local tag, tagColor
+                    if grace then
+                        tag, tagColor = "快洒了！", C_RED
+                    elseif station.t < dd.p0 * dd.dur then
+                        tag, tagColor = "还没倒满", C_MUTED
+                    else
+                        tag, tagColor = "倒酒窗口", C_GREEN
+                    end
+                    local hint = "绿区内按 E 停手；拖过宽限会洒掉重来"
+                    FrontBBQHUD.SetGauge(true, title, hint, tag, Clamp(station.t / dd.dur, 0.0, 1.0),
+                        dd.p0, dd.p1, 1, grace, late, tagColor)
+                else
+                    FrontBBQHUD.SetGauge(false, "", "", "", 0, 0, 0, 1, false, false)
+                end
             else
                 FrontBBQHUD.SetGauge(false, "", "", "", 0, 0, 0, 1, false, false)
             end
@@ -2123,26 +2592,27 @@ end
 local function BuildSummary()
     local hearts = ""
     for i = 1, 3 do hearts = hearts .. (i <= reputation_ and "♥" or "♡") end
-    local loss = burntTotal_ * 2
+    local loss = (burntTotal_ + spilledDrinks_) * 2
     local net = math.max(0, coins_ - loss)
     local body = string.format(
-        "出餐 %d / %d 单    营业额 ¥%d\n完美串 %d    普通串 %d    焦串 %d\n剩余口碑 %s    放错口 %d 次    损耗 -¥%d",
-        served_, TARGET_SERVED, net, perfectTotal_, normalTotal_, burntTotal_, hearts, wrongCount_, loss)
+        "出餐 %d / %d 单    营业额 ¥%d\n完美串 %d    普通串 %d    焦串 %d\n酒水 %d 杯（完美 %d）  洒酒 %d 次\n剩余口碑 %s    放错口 %d 次    损耗 -¥%d",
+        served_, TARGET_SERVED, net, perfectTotal_, normalTotal_, burntTotal_,
+        perfectDrinks_ + normalDrinks_, perfectDrinks_, spilledDrinks_, hearts, wrongCount_, loss)
     local rating
     if not shiftSuccess_ then
         rating = "提前打烊 · 下次稳住火候"
-    elseif net >= 150 then
+    elseif net >= 480 then
         rating = "评级 S · 炭火一哥"
-    elseif net >= 120 then
+    elseif net >= 420 then
         rating = "评级 A · 熟练烤手"
-    elseif net >= 90 then
+    elseif net >= 350 then
         rating = "评级 B · 还在练手"
     else
         rating = "评级 C · 先把串烤熟"
     end
     return {
         success = shiftSuccess_,
-        subtitle = shiftSuccess_ and "8 单全部出餐，顾客都自己取到了餐" or "口碑被等没了，提前打烊",
+        subtitle = shiftSuccess_ and "8 单全部出餐，烤串配酒顾客都自己端走了" or "口碑被等没了，提前打烊",
         body = body,
         rating = rating,
     }
@@ -2177,10 +2647,34 @@ local function FrameUpdate(dt)
             end
         end
         UpdateSlots(dt)
+        UpdateDrinkStations(dt)
         for l = 1, 3 do
             local t = laneTickets_[l]
             if t ~= nil and ticketById_[t.id] ~= nil then
                 UpdateCustomerVisual(t, dt)
+            end
+        end
+        -- 酒水台状态灯条
+        for i = 1, #drinkStations_ do
+            local station = drinkStations_[i]
+            local pulse = 0.72 + 0.28 * math.sin(time_ * 6.0)
+            if station.state == "pouring" then
+                local dd = DRINK_DEFS[station.kind]
+                local grace = station.t >= dd.dur
+                local inZone = station.t >= dd.p0 * dd.dur and station.t <= dd.p1 * dd.dur
+                if grace then
+                    FrontBBQProps.SetDrinkGlow(i, 1.0, 0.22, 0.16, 1.1)
+                elseif inZone then
+                    FrontBBQProps.SetDrinkGlow(i, 0.42, 0.92, 0.48, 1.1 * pulse)
+                else
+                    FrontBBQProps.SetDrinkGlow(i, 0.95, 0.72, 0.30, 0.85 * pulse)
+                end
+            elseif station.state == "spilled" then
+                FrontBBQProps.SetDrinkGlow(i, 1.0, 0.20, 0.14, 1.0)
+            elseif PeekDrinkTicket(i) ~= nil then
+                FrontBBQProps.SetDrinkGlow(i, 0.95, 0.72, 0.30, 0.85 * pulse)
+            else
+                FrontBBQProps.SetDrinkGlow(i, 0.45, 0.36, 0.24, 0.16)
             end
         end
         -- 取餐口灯带
@@ -2297,7 +2791,8 @@ function FrontBBQ.Update(dt, px, pz)
     end
     FrameUpdate(dt)
     target_ = Evaluate(px, pz)
-    if target_ ~= nil and (target_.kind == "box" or target_.kind == "slot" or target_.kind == "pass" or target_.kind == "bay") then
+    if target_ ~= nil and (target_.kind == "box" or target_.kind == "slot" or target_.kind == "pass"
+        or target_.kind == "bay" or target_.kind == "drink") then
         FrontBBQProps.SetSelector(target_.x, target_.y, target_.z, target_.w, target_.d, true)
     else
         FrontBBQProps.SetSelector(0, 0, 0, 1, 1, false)
@@ -2322,6 +2817,8 @@ function FrontBBQ.GetState()
                 id = t.id, lane = l, patience = t.patience, complete = t.complete,
                 trayLoc = t.trayLoc, trayBay = t.trayBay, called = t.called, confused = t.confused,
                 custState = t.custState, done = t.doneCount, total = t.total, heat = t.heat, cold = t.cold,
+                drinkDone = t.drinkDone, drinkTotal = t.drinkTotal, drinkKinds = t.drinkKinds,
+                doneDrinks = t.doneDrinks, needDrinks = t.needDrinks, perfectDrinks = t.perfectDrinks,
             }
         end
     end
@@ -2330,14 +2827,26 @@ function FrontBBQ.GetState()
         local s = slots_[i]
         slotStates[i] = { state = s.state, kind = s.kind, count = s.count, stage = s.stage, t = s.t, ticketId = s.ticketId }
     end
+    local stationStates = {}
+    for i = 1, #drinkStations_ do
+        local s = drinkStations_[i]
+        stationStates[i] = { kind = s.kind, state = s.state, ticketId = s.ticketId, t = s.t, spillT = s.spillT }
+    end
     local dinerStates = {}
     for i, d in ipairs(diners_) do
-        dinerStates[i] = { id = d.id, state = d.state, eatT = d.eatT, x = d.x, z = d.z, seat = d.seat }
+        local tp = FrontBBQProps.GetDinerTrayPos(d.trayIndex)
+        dinerStates[i] = {
+            id = d.id, state = d.state, eatT = d.eatT, x = d.x, z = d.z, y = d.y, yaw = d.yaw, seat = d.seat,
+            trayX = tp and tp.x or nil, trayY = tp and tp.y or nil, trayZ = tp and tp.z or nil,
+            trayDrinks = d.trayDrinks, trayKinds = d.trayKinds,
+        }
     end
     return {
         mode = mode_, served = served_, targetServed = TARGET_SERVED, coins = coins_, reputation = reputation_,
         perfect = perfectTotal_, normal = normalTotal_, burnt = burntTotal_, active = lanes,
-        slots = slotStates, handCount = HandSkewerCount(), carried = carriedTicket_, bayTray = { bayTray_[1], bayTray_[2], bayTray_[3] },
+        perfectDrinks = perfectDrinks_, normalDrinks = normalDrinks_, spilled = spilledDrinks_,
+        slots = slotStates, stations = stationStates,
+        handCount = HandSkewerCount(), carried = carriedTicket_, bayTray = { bayTray_[1], bayTray_[2], bayTray_[3] },
         diners = dinerStates,
         target = target_ and { kind = target_.kind, index = target_.index, action = target_.action, label = target_.label, enabled = target_.enabled, warning = target_.warning } or nil,
         nextOrder = nextOrder_, spawnTimer = spawnTimer_,
@@ -2401,6 +2910,19 @@ function FrontBBQ.Build(scene, materials)
     if bellSource_ ~= nil then
         bellSource_.soundType = SOUND_EFFECT
     end
+    -- 酒水音效：倒酒 / 出酒叮 / 洒酒
+    pourSound_ = cache:GetResource("Sound", "audio/sfx/drink_pour.mp3")
+    local pn = root_:CreateChild("FrontBBQPourAudio")
+    pourSource_ = pn:CreateComponent("SoundSource")
+    if pourSource_ ~= nil then pourSource_.soundType = SOUND_EFFECT end
+    clinkSound_ = cache:GetResource("Sound", "audio/sfx/drink_clink.mp3")
+    local cn = root_:CreateChild("FrontBBQClinkAudio")
+    clinkSource_ = cn:CreateComponent("SoundSource")
+    if clinkSource_ ~= nil then clinkSource_.soundType = SOUND_EFFECT end
+    spillSound_ = cache:GetResource("Sound", "audio/sfx/drink_spill.mp3")
+    local sn = root_:CreateChild("FrontBBQSpillAudio")
+    spillSource_ = sn:CreateComponent("SoundSource")
+    if spillSource_ ~= nil then spillSource_.soundType = SOUND_EFFECT end
 
     button_ = VirtualControls.CreateButton({
         position = Vector2(-235, -240),
@@ -2426,7 +2948,7 @@ function FrontBBQ.Build(scene, materials)
     ResetSession()
     FrontBBQProps.SetOpenRingVisible(true)
     FrontBBQHUD.SetVisible(false)
-    print("[FrontBBQ] 前台炭火烧烤已就绪：A/B/C 三车道 · 8 炉位 · 3D 贴图烤串与顾客 · 自取窗")
+    print("[FrontBBQ] 前台炭火烧烤已就绪：A/B/C 三车道 · 8 炉位 · 4 种酒水台 · 3D 贴图烤串与顾客 · 自取窗")
 end
 
 return FrontBBQ

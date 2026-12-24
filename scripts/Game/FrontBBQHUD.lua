@@ -421,7 +421,7 @@ local retryHandler_ = nil ---@type function|nil
 local closeHandler_ = nil ---@type function|nil
 local built_ = false
 local last_ = {}
-local GUIDE_ROW_COUNT = 6
+local GUIDE_ROW_COUNT = 7
 
 local function SetText(label, text)
     if label ~= nil and label:GetText() ~= text then
@@ -472,7 +472,7 @@ local function ApplySafeLayout(force)
     if capsuleW > 0 then
         local shiftedRight = math.max(right, capsuleW + 8)
         -- 宽度够就把订单列移到胶囊左侧；窄屏放不下时整体下移到胶囊下方
-        if UI.GetWidth() - shiftedRight - 622 >= left + 226 + 12 then
+        if UI.GetWidth() - shiftedRight - 652 >= left + 226 + 12 then
             right = shiftedRight
         else
             rightTop = math.max(top, capsuleBottom + 8)
@@ -524,7 +524,7 @@ local function MakeTicketCard(index)
         pointerEvents = "none", children = { numLabel, statusPill },
     }
     local itemsLabel = UI.Label {
-        text = "", fontSize = 10.1, fontColor = TEXT_STEP, pointerEvents = "none",
+        text = "", fontSize = 9.8, fontColor = TEXT_STEP, pointerEvents = "none",
         whiteSpace = "normal", marginTop = 2,
     }
     local footLabel = UI.Label {
@@ -547,7 +547,7 @@ local function MakeTicketCard(index)
         pointerEvents = "none", children = { headerRow, itemsLabel, footerRow },
     }
     local root = UI.Panel {
-        width = 202, height = 96, flexDirection = "row",
+        width = 212, height = 108, flexDirection = "row",
         backgroundColor = { 32, 21, 14, 236 }, borderRadius = 12,
         borderWidth = 1.3, borderColor = { 92, 64, 38, 235 },
         pointerEvents = "none", visible = false,
