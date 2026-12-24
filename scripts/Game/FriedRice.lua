@@ -374,6 +374,9 @@ local function CreateCookingMaterials()
         Color(0.42, 1.25, 3.1, 1.0))
     AddSolid("cookFlameCore", Color(0.45, 0.75, 1.0, 1.0), 0.40, 0.0,
         Color(1.0, 2.0, 3.4, 1.0))
+    -- 灶眼蓝光晕（平铺在灶面上，从俯视角度也能看出火在烧）
+    AddSolid("cookBurnerGlow", Color(0.22, 0.50, 1.0, 0.34), 0.9, 0.0,
+        Color(0.18, 0.45, 0.95, 1.0), true)
     AddSolid("cookEggShell", Color(0.92, 0.87, 0.76, 1.0), 0.55)
     AddSolid("cookEggLiquid", Color(0.98, 0.74, 0.10, 1.0), 0.12)
     AddSolid("cookEggYolk", Color(0.99, 0.70, 0.10, 1.0), 0.26)
@@ -601,32 +604,31 @@ local function BuildWok()
     local FLAME_Y = CT + 0.004
     flameNode_ = NewNode(root_, "CookWokFlame", Vector3(WOK_X, FLAME_Y, STOVE_Z))
     local fb = PropBuilder.new()
+    -- 灶面上的蓝光晕 + 内圈炉头火环
+    fb:Add("cookBurnerGlow", CylinderGeometry(0.215, 0.215, 0.002, 28):Translate(0, 0.013, 0),
+        { castShadows = false })
     fb:Add("cookFlameCore", TorusGeometry(0.092, 0.006, 6, 24)
-        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.008, 0),
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT)):Translate(0, 0.016, 0),
         { castShadows = false })
     PropBuilder.Attach(flameNode_, fb:Build(), materials_)
     flameTongues_ = {}
-    -- 内圈：贴着炉头的矮火舌（在锅底正下方）
+    -- 内圈：贴着炉头的矮火舌（锅底正下方，最大抖动顶 1.524 < 锅底 1.525）
     for i = 0, 11 do
         local a = i * math.pi / 6.0
         local node = NewNode(flameNode_, "FlameTongue" .. i,
-            Vector3(math.cos(a) * 0.092, 0.008, math.sin(a) * 0.092))
-        AddModel(node, ConeGeometry(0.015, 0.032, 6):Translate(0, 0.016, 0):ToModel(),
+            Vector3(math.cos(a) * 0.092, 0.016, math.sin(a) * 0.092))
+        AddModel(node, ConeGeometry(0.015, 0.030, 6):Translate(0, 0.015, 0):ToModel(),
             materials_["cookFlame"], false)
         flameTongues_[#flameTongues_ + 1] = node
     end
-    -- 外圈：旺火舔着锅底外壁向外上方蹿起的火舌。沿锅外壁的斜度（下窄上宽）布置：
-    -- 根部在 r=0.17（锅底外沿下方），尖端到 r=0.285、世界 y≈1.595（低于锅沿 1.633），
-    -- 整条轴线始终在锅外壁外侧数厘米处，正面看得到火又不穿进锅壁。
-    local SIDE_R0, SIDE_Y0, SIDE_DR, SIDE_DY = 0.17, 0.036, 0.115, 0.085
-    for i = 0, 11 do
-        local a = i * math.pi / 6.0 + math.pi / 12.0
-        local dir = Vector3(math.cos(a) * SIDE_DR, SIDE_DY, math.sin(a) * SIDE_DR)
-        local len = dir:Length()
+    -- 外圈：锅底下方一圈细密的小蓝火（半径 0.19，在锅外壁外侧；最高 1.552 时锅外壁仅 r≈0.165）。
+    -- 从正面俯视能看到火苗尖从锅底边缘探出来，又绝不会穿进锅壁内侧。
+    for i = 0, 23 do
+        local a = i * math.pi / 12.0 + math.pi / 24.0
+        local h = 0.042 + (i % 3) * 0.006
         local node = NewNode(flameNode_, "SideFlameTongue" .. i,
-            Vector3(math.cos(a) * SIDE_R0, SIDE_Y0, math.sin(a) * SIDE_R0))
-        node.rotation = Quaternion(Vector3.UP, dir / len)
-        AddModel(node, ConeGeometry(0.021, len, 6):Translate(0, len * 0.5, 0):ToModel(),
+            Vector3(math.cos(a) * 0.19, 0.016, math.sin(a) * 0.19))
+        AddModel(node, ConeGeometry(0.011, h, 6):Translate(0, h * 0.5, 0):ToModel(),
             materials_["cookFlame"], false)
         flameTongues_[#flameTongues_ + 1] = node
     end
