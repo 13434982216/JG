@@ -777,10 +777,13 @@ local function AddBBQCounter(builder)
             0.06, 0.02, 0.03, 0.005)
     end
 
-    -- 点炭桶(竖直圆筒)+ 一对火钳,摆在炉右端/炉沿上
+    -- 点炭桶(竖直圆筒)+ 桶口箍,摆在后方工作台空位,避免挡住装盘台和取餐区;
+    -- 火钳留在炉沿左侧。
+    local bucketX, bucketZ = 2.05, BACKCOUNTER_Z
+    local bucketBaseY = FLOOR_Y + 0.95
     AddWoodCylinder(builder, "bkSteel", 0.145, 0.15, 0.34, 16,
-        gx + 1.90, base + 0.17, gz + 0.02)
-    AddFlatTorus(builder, "frame", 0.145, 0.012, gx + 1.90, base + 0.34, gz + 0.02)
+        bucketX, bucketBaseY + 0.17, bucketZ)
+    AddFlatTorus(builder, "frame", 0.145, 0.012, bucketX, bucketBaseY + 0.34, bucketZ)
     AddChamferBox(builder, "frame", gx - 0.85, rimY + 0.015, gz - 0.23,
         0.40, 0.014, 0.02, 0.004)
     AddChamferBox(builder, "frame", gx - 0.85, rimY + 0.015, gz - 0.26,

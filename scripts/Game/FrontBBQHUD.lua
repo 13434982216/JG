@@ -368,6 +368,12 @@ local coinsLabel_
 local repLabel_
 ---@type Panel|nil
 local railPanel_
+---@type Panel|nil
+local leftColumn_
+---@type Panel|nil
+local rightColumn_
+local layoutTimer_ = 0.0
+local lastLayoutKey_ = ""
 ---@type table[] -- 3 张订单卡
 local cards_ = {}
 ---@type Panel|nil
@@ -426,6 +432,62 @@ end
 local function SetVisible(widget, visible)
     if widget ~= nil then
         widget:SetVisible(visible)
+    end
+end
+
+-- 读取系统安全区（刘海/挖孔/圆角）与右上角 TapTap 胶囊尺寸（基准像素）
+local function ReadSafeInsets()
+    local sa = { left = 0, top = 0, right = 0, bottom = 0 }
+    if UI.GetSafeAreaInsets ~= nil then
+        local got = UI.GetSafeAreaInsets()
+        if got ~= nil then
+            sa.left = got.left or 0
+            sa.top = got.top or 0
+            sa.right = got.right or 0
+            sa.bottom = got.bottom or 0
+        end
+    end
+    local capsuleW, capsuleBottom = 0, 0
+    if sdk ~= nil and sdk.GetNativeExitMenuRect ~= nil then
+        local ok, rect = pcall(function() return sdk:GetNativeExitMenuRect() end)
+        if ok and rect ~= nil and rect.left ~= nil then
+            capsuleW = math.max(0.0, (1.0 - rect.left) * UI.GetWidth())
+            capsuleBottom = math.max(0.0, (rect.bottom or 0) * UI.GetHeight())
+        end
+    end
+    return sa, capsuleW, capsuleBottom
+end
+
+-- 左列避开屏幕开孔，右列避开 TapTap 胶囊；窗口尺寸/胶囊变化时重新应用
+local function ApplySafeLayout(force)
+    if leftColumn_ == nil or rightColumn_ == nil then
+        return
+    end
+    local sa, capsuleW, capsuleBottom = ReadSafeInsets()
+    local left = 12 + sa.left
+    local top = 12 + sa.top
+    local right = 12 + sa.right
+    local rightTop = top
+    local toastTop = 202 + sa.top
+    if capsuleW > 0 then
+        local shiftedRight = math.max(right, capsuleW + 8)
+        -- 宽度够就把订单列移到胶囊左侧；窄屏放不下时整体下移到胶囊下方
+        if UI.GetWidth() - shiftedRight - 622 >= left + 226 + 12 then
+            right = shiftedRight
+        else
+            rightTop = math.max(top, capsuleBottom + 8)
+            toastTop = math.max(toastTop, rightTop + 190)
+        end
+    end
+    local key = string.format("%.1f,%.1f,%.1f,%.1f,%.1f", left, top, right, rightTop, toastTop)
+    if not force and key == lastLayoutKey_ then
+        return
+    end
+    lastLayoutKey_ = key
+    leftColumn_:SetStyle({ left = left, top = top })
+    rightColumn_:SetStyle({ right = right, top = rightTop })
+    if toastPanel_ ~= nil then
+        toastPanel_:SetStyle({ top = toastTop })
     end
 end
 
@@ -526,7 +588,7 @@ function FrontBBQHUD.Init()
         text = "口碑 ♥♥♥", fontSize = 11.8, fontColor = RED, pointerEvents = "none",
     }
     statsPanel_ = UI.Panel {
-        position = "absolute", top = 12, left = 12, width = 226,
+        width = "100%",
         flexDirection = "column", alignItems = "flex-start",
         paddingHorizontal = 11, paddingVertical = 8,
         backgroundColor = PANEL_BG, borderRadius = 14, borderWidth = 1.3,
@@ -553,7 +615,6 @@ function FrontBBQHUD.Init()
         cardChildren[i] = cards_[i].root
     end
     railPanel_ = UI.Panel {
-        position = "absolute", top = 12, right = 12,
         flexDirection = "row", justifyContent = "flex-end", gap = 8,
         pointerEvents = "none", visible = false,
         children = cardChildren,
@@ -573,7 +634,6 @@ function FrontBBQHUD.Init()
         width = "100%", height = 22, marginTop = 2, pointerEvents = "none",
     } --[[@as FrontGauge]]
     gaugePanel_ = UI.Panel {
-        position = "absolute", top = 116, right = 12,
         pointerEvents = "none", visible = false,
         children = {
             UI.Panel {
@@ -617,7 +677,7 @@ function FrontBBQHUD.Init()
     }
     guideChildren[#guideChildren + 1] = guideFooter_
     guidePanel_ = UI.Panel {
-        position = "absolute", top = 132, left = 12, width = 222,
+        width = "100%",
         flexDirection = "column", alignItems = "flex-start",
         paddingHorizontal = 11, paddingVertical = 9,
         backgroundColor = PANEL_BG, borderRadius = 13, borderWidth = 1.2,
@@ -701,14 +761,28 @@ function FrontBBQHUD.Init()
         },
     }
 
+    leftColumn_ = UI.Panel {
+        position = "absolute", top = 12, left = 12, width = 226,
+        flexDirection = "column", alignItems = "stretch", gap = 8,
+        pointerEvents = "none",
+        children = { statsPanel_, guidePanel_ },
+    }
+    rightColumn_ = UI.Panel {
+        position = "absolute", top = 12, right = 12,
+        flexDirection = "column", alignItems = "flex-end", gap = 8,
+        pointerEvents = "none",
+        children = { railPanel_, gaugePanel_ },
+    }
+
     root_ = UI.Panel {
         position = "absolute", top = 0, left = 0, width = "100%", height = "100%",
         pointerEvents = "box-none", visible = false,
         children = {
-            markers_, statsPanel_, railPanel_, gaugePanel_, guidePanel_, toastPanel_, summaryOverlay_,
+            markers_, leftColumn_, rightColumn_, toastPanel_, summaryOverlay_,
         },
     }
     baseRoot:AddChild(root_)
+    ApplySafeLayout(true)
     print("[FrontBBQHUD] 前台烧烤 HUD 已挂载")
 end
 
@@ -911,6 +985,11 @@ end
 
 ---@param dt number
 function FrontBBQHUD.Update(dt)
+    layoutTimer_ = layoutTimer_ + dt
+    if layoutTimer_ >= 0.5 then
+        layoutTimer_ = 0.0
+        ApplySafeLayout(false)
+    end
     if gauge_ ~= nil then
         gauge_:SetFlash(0.0)
     end
