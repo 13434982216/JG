@@ -828,11 +828,11 @@ function FrontBBQProps.Build(scene, root)
         holder.position = Vector3(FrontBBQProps.RAW_X[i], TIER_TOP + 0.105, FrontBBQProps.RAW_Z - 0.240)
         AddSignPlane(holder, "Front", mats["boxLabel" .. L .. "Flip"], 0.30, 0.17, 0, 0, 0, false)
     end
-    -- 酒水台标牌：贴在后工作台正面（台面下方），不遮挡台面上的酒瓶与酒头
+    -- 酒水台标牌：贴在后墙、酒瓶与酒头后上方，不遮挡台面上的道具
     for i, kind in ipairs(DRINK_KINDS) do
         local holder = root:CreateChild("DrinkSign_" .. kind)
-        holder.position = Vector3(FrontBBQProps.DRINK_X[i], FrontBBQProps.DRINK_TOP - 0.16, -9.318)
-        AddSignPlane(holder, "Front", mats["drinkSign_" .. kind], 0.42, 0.236, 0, 0, 0, true)
+        holder.position = Vector3(FrontBBQProps.DRINK_X[i], 1.875, -9.592)
+        AddSignPlane(holder, "Front", mats["drinkSign_" .. kind], 0.38, 0.214, 0, 0, 0, true)
     end
     -- 餐盘回收台标牌（顾客从南侧看：朝 -Z，用 flipv 图）
     do

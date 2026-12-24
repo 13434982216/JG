@@ -13,11 +13,11 @@ V.atFrame(55, function()
     FrontBBQ.Press()
     step(60, 0.0, -8.25)
     local x, z = Props.DRINK_X[1], -8.70
-    Player.Teleport(x, z, 0.0, -0.40)
+    Player.Teleport(x, z, 0.0, -0.52)
     step(2, x, z)
     FrontBBQ.Press()
     step(20, x, z)
-    Player.Teleport(x, z, 0.0, -0.40)
+    Player.Teleport(x, z, 0.0, -0.52)
     FrontBBQ.Update(1 / 60, x, z)
 end)
 
