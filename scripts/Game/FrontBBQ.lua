@@ -72,7 +72,7 @@ local KINDS = {
     bun = { name = "烤馒头片", t1 = 2.2, f0 = 0.60, f1 = 0.90, t2 = 2.4, p0 = 0.65, p1 = 1.00, price = 3, tip = 2 },
 }
 local KIND_ORDER = { "wing", "lamb", "bun" }
-local SHORT_NAMES = { wing = "鸡翅", lamb = "羊肉串", bun = "馒头片" }
+local SHORT_NAMES = { wing = "鸡翅", lamb = "羊肉", bun = "馒头" }
 
 ---@class BBQDrinkDef
 ---@field name string
@@ -568,9 +568,9 @@ local function ItemsSummary(t)
         end
     end
     if allOne and #parts > 1 then
-        return table.concat(parts, "、") .. " 各1"
+        return table.concat(parts, "、") .. "各1"
     end
-    return table.concat(parts, " · ")
+    return table.concat(parts, "·")
 end
 
 ---@return integer|nil

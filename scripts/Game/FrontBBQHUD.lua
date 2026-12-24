@@ -556,7 +556,7 @@ local function ApplySafeLayout(force)
     if capsuleW > 0 then
         local shiftedRight = math.max(right, capsuleW + 8)
         -- 宽度够就把订单列移到胶囊左侧；窄屏放不下时整体下移到胶囊下方
-        if UI.GetWidth() - shiftedRight - 652 >= left + 226 + 12 then
+        if UI.GetWidth() - shiftedRight - 740 >= left + 226 + 12 then
             right = shiftedRight
         else
             rightTop = math.max(top, capsuleBottom + 8)
@@ -636,7 +636,7 @@ local function MakeTicketCard(index)
         pointerEvents = "none", children = { headerRow, itemsLabel, footerRow },
     }
     local root = UI.Panel {
-        width = 216, height = 116, flexDirection = "row",
+        width = 240, height = 112, flexDirection = "row",
         backgroundColor = PANEL_BG, borderRadius = 16,
         borderWidth = 3, borderColor = PANEL_BORDER,
         pointerEvents = "none", visible = false,
