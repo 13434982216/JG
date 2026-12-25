@@ -520,10 +520,12 @@ local function BuildPreloadList()
         end
     end
 
-    -- 场景海报 / 烤炉炭床
+    -- 场景海报 / 烤炉炭床 / 厨房门帘
     add("image/bbq_poster_food1.jpg")
     add("image/bbq_poster_food2.jpg")
     add("image/tex_grill_bed.jpg")
+    add("image/kitchen_curtain/noren_front_20261225024124.png")
+    add("image/kitchen_curtain/noren_back_20261225024120.png")
 
     -- 烤串（生 / 熟，共 9 种烧烤食材）
     add("image/front_bbq/edited_bbq_skewer_lamb_raw_20261224104959.png")
