@@ -117,8 +117,9 @@ for _, tz in ipairs(TABLE_ROW_Z) do
     for _, tx in ipairs(TABLE_COL_X) do
         local d = TABLE_CHAIR_DIST
         -- 取靠中央过道一侧 + 南北两侧的椅子（靠窗外侧椅路线会穿过桌子）
+        -- 朝向严格由椅心指向桌心 (tx - cx, tz - cz)：右桌过道椅在桌左 (-d) 面朝 +X，左桌过道椅在桌右 (+d) 面朝 -X
         local chairs = {
-            { x = tx - (tx > 0 and d or -d), z = tz, dx = (tx > 0) and -1 or 1, dz = 0 },
+            { x = tx - (tx > 0 and d or -d), z = tz, dx = (tx > 0) and 1 or -1, dz = 0 },
             { x = tx, z = tz - d, dx = 0, dz = 1 },
             { x = tx, z = tz + d, dx = 0, dz = -1 },
         }
