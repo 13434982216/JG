@@ -139,14 +139,36 @@ local totalServed_ = 0
 local revenueBonusRate_ = 0.0
 ---@type table<string, integer>
 local stock_ = {}
+---@type table<string, integer>
+local bought_ = {}
+---@type table<string, integer>
+local used_ = {}
 ---@type (fun())[]
 local listeners_ = {}
+---@type (fun(key: string, delta: integer, newStock: integer, source: string))[]
+local deltaListeners_ = {}
 
 local function Notify()
     for i = 1, #listeners_ do
         local ok, err = pcall(listeners_[i])
         if not ok then
             print("[ShopEconomy] listener error: " .. tostring(err))
+        end
+    end
+end
+
+---@param key string
+---@param delta integer
+---@param newStock integer
+---@param source string
+local function NotifyDelta(key, delta, newStock, source)
+    if delta == 0 then
+        return
+    end
+    for i = 1, #deltaListeners_ do
+        local ok, err = pcall(deltaListeners_[i], key, delta, newStock, source)
+        if not ok then
+            print("[ShopEconomy] deltaListener error: " .. tostring(err))
         end
     end
 end
@@ -158,8 +180,12 @@ local function ResetDefaults()
     totalSpent_ = 0
     totalServed_ = 0
     stock_ = {}
+    bought_ = {}
+    used_ = {}
     for _, def in ipairs(ShopEconomy.ITEMS) do
         stock_[def.key] = def.initStock
+        bought_[def.key] = 0
+        used_[def.key] = 0
     end
 end
 
@@ -169,13 +195,15 @@ function ShopEconomy.Save()
         return
     end
     local payload = {
-        v = 1,
+        v = 2,
         coins = coins_,
         day = day_,
         totalEarned = totalEarned_,
         totalSpent = totalSpent_,
         totalServed = totalServed_,
         stock = stock_,
+        bought = bought_,
+        used = used_,
     }
     local okEnc, text = pcall(cjson.encode, payload)
     if not okEnc or type(text) ~= "string" then
@@ -223,6 +251,22 @@ function ShopEconomy.Init()
                         local v = data.stock[def.key]
                         if type(v) == "number" and v >= 0 then
                             stock_[def.key] = math.min(def.maxStock, math.floor(v))
+                        end
+                    end
+                end
+                if type(data.bought) == "table" then
+                    for _, def in ipairs(ShopEconomy.ITEMS) do
+                        local v = data.bought[def.key]
+                        if type(v) == "number" and v >= 0 then
+                            bought_[def.key] = math.floor(v)
+                        end
+                    end
+                end
+                if type(data.used) == "table" then
+                    for _, def in ipairs(ShopEconomy.ITEMS) do
+                        local v = data.used[def.key]
+                        if type(v) == "number" and v >= 0 then
+                            used_[def.key] = math.floor(v)
                         end
                     end
                 end
@@ -352,6 +396,25 @@ function ShopEconomy.GetStock(key)
 end
 
 ---@param key string
+---@return integer
+function ShopEconomy.GetMaxStock(key)
+    local def = itemByKey_[key]
+    return def ~= nil and def.maxStock or 50
+end
+
+---@param key string
+---@return integer
+function ShopEconomy.GetUsed(key)
+    return used_[key] or 0
+end
+
+---@param key string
+---@return integer
+function ShopEconomy.GetBought(key)
+    return bought_[key] or 0
+end
+
+---@param key string
 ---@param count integer
 ---@return boolean
 function ShopEconomy.CanConsume(key, count)
@@ -370,8 +433,13 @@ function ShopEconomy.Consume(key, count)
     if cur < need then
         return false, cur
     end
+    if need == 0 then
+        return true, cur
+    end
     stock_[key] = cur - need
+    used_[key] = (used_[key] or 0) + need
     ShopEconomy.Save()
+    NotifyDelta(key, -need, stock_[key], "consume")
     Notify()
     return true, stock_[key]
 end
@@ -383,10 +451,19 @@ function ShopEconomy.AddStock(key, count)
     local def = itemByKey_[key]
     local add = math.max(0, math.floor(count or 0))
     local maxS = def ~= nil and def.maxStock or 99
-    stock_[key] = math.min(maxS, (stock_[key] or 0) + add)
+    local prev = stock_[key] or 0
+    local nextV = math.min(maxS, prev + add)
+    local actual = nextV - prev
+    stock_[key] = nextV
+    if actual > 0 then
+        bought_[key] = (bought_[key] or 0) + actual
+    end
     ShopEconomy.Save()
+    if actual > 0 then
+        NotifyDelta(key, actual, nextV, "buy")
+    end
     Notify()
-    return stock_[key]
+    return nextV
 end
 
 ---@return integer
@@ -394,6 +471,33 @@ function ShopEconomy.GetTotalStock()
     local sum = 0
     for _, def in ipairs(ShopEconomy.ITEMS) do
         sum = sum + (stock_[def.key] or 0)
+    end
+    return sum
+end
+
+---@return integer
+function ShopEconomy.GetTotalMaxStock()
+    local sum = 0
+    for _, def in ipairs(ShopEconomy.ITEMS) do
+        sum = sum + def.maxStock
+    end
+    return sum
+end
+
+---@return integer
+function ShopEconomy.GetTotalUsed()
+    local sum = 0
+    for _, def in ipairs(ShopEconomy.ITEMS) do
+        sum = sum + (used_[def.key] or 0)
+    end
+    return sum
+end
+
+---@return integer
+function ShopEconomy.GetTotalBought()
+    local sum = 0
+    for _, def in ipairs(ShopEconomy.ITEMS) do
+        sum = sum + (bought_[def.key] or 0)
     end
     return sum
 end
@@ -453,8 +557,12 @@ function ShopEconomy.BuyCart(cart)
     totalSpent_ = totalSpent_ + totalCost
     for _, entry in ipairs(toAdd) do
         stock_[entry.key] = (stock_[entry.key] or 0) + entry.qty
+        bought_[entry.key] = (bought_[entry.key] or 0) + entry.qty
     end
     ShopEconomy.Save()
+    for _, entry in ipairs(toAdd) do
+        NotifyDelta(entry.key, entry.qty, stock_[entry.key], "buy")
+    end
     Notify()
     print(string.format("[ShopEconomy] 采购成交：共 %d 件，花费 ¥%d，余额 ¥%d", totalQty, totalCost, coins_))
     return true, totalCost, totalQty, string.format("进货成功！入库 %d 份，花费 ¥%d", totalQty, totalCost)
@@ -482,6 +590,11 @@ end
 ---@param fn fun()
 function ShopEconomy.OnChange(fn)
     listeners_[#listeners_ + 1] = fn
+end
+
+---@param fn fun(key: string, delta: integer, newStock: integer, source: string)
+function ShopEconomy.OnDelta(fn)
+    deltaListeners_[#deltaListeners_ + 1] = fn
 end
 
 return ShopEconomy

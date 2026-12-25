@@ -3246,12 +3246,22 @@ function FrontBBQ.SetPaused(paused)
     end
 end
 
---- 绑定全店统一经济与库存系统
+--- 绑定全店统一经济与库存系统（同时自动驱动 3D 生串盒与酒水台实时库存可视化）
 ---@param econ table
 ---@param onNeedRestock? fun(tab: "bbq"|"drink")
 function FrontBBQ.SetEconomy(econ, onNeedRestock)
     FrontBBQ._ext.economy = econ
     FrontBBQ._ext.onNeedRestock = onNeedRestock
+    if econ ~= nil then
+        local function SyncVisuals()
+            FrontBBQProps.SyncStockVisuals(econ.GetStock, econ.GetMaxStock)
+        end
+        SyncVisuals()
+        if not FrontBBQ._ext.stockVisualBound and econ.OnChange ~= nil then
+            FrontBBQ._ext.stockVisualBound = true
+            econ.OnChange(SyncVisuals)
+        end
+    end
 end
 
 ---@param dt number

@@ -31,7 +31,9 @@ local RED_DEEP   = { C.redDeep[1], C.redDeep[2], C.redDeep[3], 255 }
 ---@field root Panel
 ---@field stockLabel Label
 ---@field stockBadge Panel
+---@field usageLabel Label
 ---@field barFill Panel
+---@field barPreviewFill Panel
 ---@field qtyLabel Label
 ---@field minusBtn Button
 ---@field plusBtn Button
@@ -143,31 +145,40 @@ local function RefreshUI()
         end
     end
 
-    -- 刷新每张商品卡的库存条、颜色状态与已选数量
+    -- 刷新每张商品卡的真实余量 / 库容进度条、已用统计与采购预览条
     for _, def in ipairs(ShopEconomy.ITEMS) do
         local ref = cardRefs_[def.key]
         if ref ~= nil then
             local cur = ShopEconomy.GetStock(def.key)
+            local maxS = math.max(1, def.maxStock)
+            local used = ShopEconomy.GetUsed(def.key)
             local sel = cart_[def.key] or 0
             local statusCol
             local statusTxt
             if cur <= 0 then
                 statusCol = CORAL_DEEP
-                statusTxt = "缺货 0"
+                statusTxt = sel > 0 and string.format("0+%d/%d", sel, maxS) or string.format("缺货 0/%d", maxS)
             elseif cur < math.max(3, math.floor(def.safeStock * 0.5)) then
                 statusCol = SUNNY_DEEP
-                statusTxt = string.format("偏低 %d", cur)
+                statusTxt = sel > 0 and string.format("%d+%d/%d", cur, sel, maxS) or string.format("%d/%d%s", cur, maxS, def.unit)
             else
                 statusCol = GREEN_DEEP
-                statusTxt = string.format("库存 %d", cur)
+                statusTxt = sel > 0 and string.format("%d+%d/%d", cur, sel, maxS) or string.format("%d/%d%s", cur, maxS, def.unit)
             end
-            ref.stockLabel:SetText(statusTxt .. def.unit)
+            ref.stockLabel:SetText(statusTxt)
             ref.stockBadge:SetStyle({ backgroundColor = statusCol })
-            local ratio = math.min(1.0, cur / math.max(1, def.safeStock * 1.5))
+            ref.usageLabel:SetText(string.format("进¥%d 卖¥%d · 已用%d%s", def.cost, def.sellPrice, used, def.unit))
+            local curRatio = math.max(0.0, math.min(1.0, cur / maxS))
+            local afterRatio = math.max(curRatio, math.min(1.0, (cur + sel) / maxS))
+            local addPct = math.max(0, math.floor((afterRatio - curRatio) * 100 + 0.5))
             ref.barFill:SetStyle({
-                width = string.format("%d%%", math.floor(ratio * 100 + 0.5)),
+                width = string.format("%d%%", math.floor(curRatio * 100 + 0.5)),
                 backgroundColor = statusCol,
             })
+            ref.barPreviewFill:SetStyle({
+                width = string.format("%d%%", addPct),
+            })
+            ref.barPreviewFill:SetVisible(addPct > 0)
             if sel > 0 then
                 ref.qtyLabel:SetText(string.format("+%d%s", sel, def.unit))
                 ref.qtyLabel:SetStyle({ fontColor = CORAL_DEEP })
@@ -356,9 +367,17 @@ local function BuildItemCard(def)
         backgroundColor = GREEN_DEEP,
         children = { stockLabel },
     }
+    local usageLabel = UI.Label {
+        text = string.format("进¥%d 卖¥%d · 已用0%s", def.cost, def.sellPrice, def.unit),
+        fontSize = 10.8, fontWeight = "bold", fontColor = INK2,
+    }
     local barFill = UI.Panel {
-        width = "60%", height = "100%", borderRadius = 4,
+        width = "30%", height = "100%", borderRadius = 4,
         backgroundColor = GREEN_DEEP,
+    }
+    local barPreviewFill = UI.Panel {
+        width = "0%", height = "100%", borderRadius = 4,
+        backgroundColor = SUNNY, visible = false,
     }
     local qtyLabel = UI.Label {
         text = "0", fontSize = 13, fontWeight = "bold", fontColor = INK3,
@@ -410,17 +429,15 @@ local function BuildItemCard(def)
                                     stockBadge,
                                 },
                             },
-                            UI.Label {
-                                text = string.format("进 ¥%d/%s · 卖 ¥%d", def.cost, def.unit, def.sellPrice),
-                                fontSize = 11, fontWeight = "bold", fontColor = INK2,
-                            },
-                            -- 库存进度细条
+                            usageLabel,
+                            -- 库存真实库容进度细条（绿/黄/红现存 + 琥珀金采购预览）
                             UI.Panel {
-                                width = "100%", height = 7, borderRadius = 4,
+                                width = "100%", height = 8, borderRadius = 4,
+                                flexDirection = "row", alignItems = "stretch",
                                 backgroundColor = PAPER3, borderWidth = 1.5,
                                 borderColor = { C.ink[1], C.ink[2], C.ink[3], 120 },
                                 overflow = "hidden",
-                                children = { barFill },
+                                children = { barFill, barPreviewFill },
                             },
                         },
                     },
@@ -449,7 +466,9 @@ local function BuildItemCard(def)
         root = card,
         stockLabel = stockLabel,
         stockBadge = stockBadge,
+        usageLabel = usageLabel,
         barFill = barFill,
+        barPreviewFill = barPreviewFill,
         qtyLabel = qtyLabel,
         minusBtn = minusBtn,
         plusBtn = plusBtn,
