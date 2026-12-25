@@ -116,6 +116,8 @@ local alertText_
 ---@type Button|nil
 local weatherBtn_
 ---@type Button|nil
+local hudWeatherBtn_
+---@type Button|nil
 local marketBtn_
 ---@type Button|nil
 local hudMarketBtn_
@@ -237,12 +239,31 @@ local function RefreshStatus()
     if startBtn_ ~= nil then
         startBtn_:SetText(hasEnteredOnce_ and "继续营业" or "开始营业")
     end
+    local wMode = RainWeather.GetMode()
+    local SNOW_BG = { 226, 244, 255, 255 }
     if weatherBtn_ ~= nil then
-        local raining = RainWeather.IsRaining()
-        weatherBtn_:SetText(raining and "雨夜中 · 切换晴夜" or "晴夜 · 切换雨夜")
-        weatherBtn_:SetStyle({
-            backgroundColor = raining and SKY or SUNNY,
-        })
+        if wMode == "snow" then
+            weatherBtn_:SetText("飘雪中 · 切晴夜")
+            weatherBtn_:SetStyle({ backgroundColor = SNOW_BG })
+        elseif wMode == "rain" then
+            weatherBtn_:SetText("雨夜中 · 切雪夜")
+            weatherBtn_:SetStyle({ backgroundColor = SKY })
+        else
+            weatherBtn_:SetText("晴夜 · 切雨夜")
+            weatherBtn_:SetStyle({ backgroundColor = SUNNY })
+        end
+    end
+    if hudWeatherBtn_ ~= nil then
+        if wMode == "snow" then
+            hudWeatherBtn_:SetText("飘雪中")
+            hudWeatherBtn_:SetStyle({ backgroundColor = SNOW_BG })
+        elseif wMode == "rain" then
+            hudWeatherBtn_:SetText("雨夜中")
+            hudWeatherBtn_:SetStyle({ backgroundColor = SKY })
+        else
+            hudWeatherBtn_:SetText("晴夜")
+            hudWeatherBtn_:SetStyle({ backgroundColor = SUNNY })
+        end
     end
     if hudCoinsLabel_ ~= nil then
         hudCoinsLabel_:SetText(string.format("钱包 ¥%d", coins))
@@ -324,6 +345,11 @@ function MainHomeUI.SetMarketOpen(open)
         dragging_ = false
     end
     SyncVisibility()
+    RefreshStatus()
+end
+
+--- 供外部（如快捷键 R 切换天气）实时刷新天气与状态按钮文字
+function MainHomeUI.RefreshStatus()
     RefreshStatus()
 end
 
@@ -429,16 +455,16 @@ function MainHomeUI.Build(parentRoot, opts)
         },
     }
 
-    -- ===== 2. 首页顶部右侧：天气切换 + 视角复位小按钮 =====
+    -- ===== 2. 首页顶部右侧：三态天气切换（雨夜 ⇄ 飘雪 ⇄ 晴夜）+ 视角复位小按钮 =====
     weatherBtn_ = UI.Button {
-        text = "雨夜中 · 切换晴夜", height = 36, paddingHorizontal = 14,
+        text = "雨夜中 · 切雪夜", height = 36, paddingHorizontal = 14,
         fontSize = 13, borderRadius = 14,
         backgroundColor = SKY, hoverBackgroundColor = SKY_DEEP,
         pressedBackgroundColor = SKY_DEEP, textColor = INK,
         borderWidth = 3, borderColor = INK,
         boxShadow = AnimeUI.hardShadow(3, 4, 120),
         onClick = function()
-            RainWeather.Toggle()
+            RainWeather.CycleMode()
             RefreshStatus()
         end,
     }
@@ -592,6 +618,17 @@ function MainHomeUI.Build(parentRoot, opts)
             end
         end,
     }
+    hudWeatherBtn_ = UI.Button {
+        text = "雨夜中", height = 30, paddingHorizontal = 10,
+        fontSize = 12, borderRadius = 11,
+        backgroundColor = SKY, hoverBackgroundColor = SKY_DEEP,
+        pressedBackgroundColor = SKY_DEEP, textColor = INK,
+        borderWidth = 2, borderColor = INK,
+        onClick = function()
+            RainWeather.CycleMode()
+            RefreshStatus()
+        end,
+    }
     local hudHomeBtn = UI.Button {
         text = "全景首页", height = 30, paddingHorizontal = 10,
         fontSize = 12, borderRadius = 11,
@@ -624,6 +661,7 @@ function MainHomeUI.Build(parentRoot, opts)
                     UI.Panel { width = 2, height = 14, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 } },
                     hudMarketBtn_,
                     hudRenoBtn,
+                    hudWeatherBtn_,
                     hudHomeBtn,
                 },
             },

@@ -20,9 +20,13 @@ local RainWeather = {}
 local TWO_PI = math.pi * 2.0
 local CUSTOM_DEFINED = false
 
+-- 天气模式："rain"（雨夜） | "snow"（飘雪） | "clear"（晴夜）
+local mode_ = "rain"
 local enabled_ = true
 local weather_ = 0.84          -- 当前雨势（0 晴夜 ~ 1 丰沛夜雨）
 local targetWeather_ = 0.84
+local snow_ = 0.0              -- 当前雪势（0 ~ 1 漫天鹅毛飘雪）
+local targetSnow_ = 0.0
 local clock_ = 0.0
 
 -- 场景联动引用
@@ -50,13 +54,21 @@ local splashInstance_
 local splashNode_
 ---@type Material|nil
 local splashMaterial_
+---@type CascadeParticleSystemInstance|nil
+local snowInstance_
+---@type Node|nil
+local snowNode_
+---@type Material|nil
+local snowMaterial_
 
--- 音频循环句柄（双轨纯净交叉淡化，无运行时动态滤镜拉链噪）
+-- 音频循环句柄（双轨纯净雨声 + 静谧冬夜微雪风声交叉淡化）
 local audioReady_ = false
 ---@type SoundPlayerLoop|nil
 local outdoorLoop_
 ---@type SoundPlayerLoop|nil
 local indoorLoop_
+---@type SoundPlayerLoop|nil
+local snowWindLoop_
 
 -- 平滑后的声学空间状态
 local smoothOutdoor_ = 0.06
@@ -71,10 +83,11 @@ local flashLevel_ = 0.0
 local pendingThunder_ = -1.0
 local rngSeed_ = 20261225
 
--- 晴夜与雨夜基础氛围参数
+-- 晴夜 / 雨夜 / 雪夜基础氛围参数
 local BASE_MOON_BRIGHT = 0.34
 local CLEAR_FOG_COLOR = Color(0.07, 0.09, 0.17, 1.0)
 local RAIN_FOG_COLOR  = Color(0.055, 0.078, 0.145, 1.0)
+local SNOW_FOG_COLOR  = Color(0.09, 0.125, 0.215, 1.0)
 
 ---@return number
 local function NextRand()
@@ -275,6 +288,37 @@ local function DefineCleanRainSounds()
             return roar:SoftClip(1.05)
         end,
     })
+
+    -- 4. 静谧冬夜飘雪微风：丝绒般柔和的 100~520Hz 慢速呼吸轻风，零尖锐白噪，烘托雪夜宁静氛围
+    SoundSynth.Define("cozy_snow_wind", {
+        sampleRate = 44100,
+        peak = 0.24,
+        loop = true,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local sr = ctx.sampleRate
+            local seconds = 8.0
+            local overlap = 0.80
+
+            ---@param rng RandomGenerator
+            ---@param phase number
+            local function BuildWindChannel(rng, phase)
+                local breeze = T.NoiseLoop(sr, seconds, rng, function(buf)
+                    buf:OnePole(210):OnePole(360)
+                        :Biquad(BIQUAD_HIGHPASS, 90, 0.707)
+                        :Biquad(BIQUAD_LOWPASS, 540, 0.60)
+                end, overlap)
+                coroutine.yield()
+                local swell = AudioBuffer(sr, seconds):Time()
+                    :Multiply(TWO_PI / seconds):Add(phase):Sin():Multiply(0.24):Add(0.76)
+                return breeze:Multiply(swell):SoftClip(1.02)
+            end
+
+            local left = BuildWindChannel(RandomGenerator(math.floor(ctx.rng:Next() * 1e9)), 0.0)
+            local right = BuildWindChannel(RandomGenerator(math.floor(ctx.rng:Next() * 1e9)), 2.2)
+            return { left, right }
+        end,
+    })
 end
 
 --- 根据玩家位置（含楼层高度与观景阳台）与自动门开合度，返回室外清雨与室内闷雨的目标权重
@@ -346,17 +390,18 @@ local function SetupAudio(scene)
 
     DefineCleanRainSounds()
 
-    -- 分帧后台合成 44.1kHz 纯净立体声雨夜音轨，零卡顿、零重采样毛刺
-    SoundSynth.Prepare({ "cozy_rain_outdoor", "cozy_rain_indoor", "cozy_thunder" })
+    -- 分帧后台合成 44.1kHz 纯净立体声雨夜与冬雪微风音轨，零卡顿、零重采样毛刺
+    SoundSynth.Prepare({ "cozy_rain_outdoor", "cozy_rain_indoor", "cozy_thunder", "cozy_snow_wind" })
 
     SoundPlayer.Init({
         scene = scene,
-        voices = { RainAmbient = 3 },
+        voices = { RainAmbient = 4 },
         seed = 20261225,
     })
 
     SoundPlayer.Register("cozy_rain_outdoor", { bus = "RainAmbient", gain = 1.0 })
     SoundPlayer.Register("cozy_rain_indoor",  { bus = "RainAmbient", gain = 1.0 })
+    SoundPlayer.Register("cozy_snow_wind",    { bus = "RainAmbient", gain = 1.0 })
     SoundPlayer.Register("cozy_thunder", {
         bus = "RainAmbient",
         max = 2,
@@ -367,13 +412,14 @@ local function SetupAudio(scene)
         wait = 4.0,
     })
 
-    outdoorLoop_ = SoundPlayer.Loop("cozy_rain_outdoor", { gain = 0.02, smoothing = 2.6 })
-    indoorLoop_  = SoundPlayer.Loop("cozy_rain_indoor",  { gain = 0.24, smoothing = 2.6 })
+    outdoorLoop_  = SoundPlayer.Loop("cozy_rain_outdoor", { gain = 0.02, smoothing = 2.6 })
+    indoorLoop_   = SoundPlayer.Loop("cozy_rain_indoor",  { gain = 0.24, smoothing = 2.6 })
+    snowWindLoop_ = SoundPlayer.Loop("cozy_snow_wind",    { gain = 0.00, smoothing = 2.6 })
     audioReady_ = true
-    print("[RainWeather] 纯净 44.1kHz 立体声雨夜音效已就绪（室外柔雨 / 室内隔音闷雨 / 低沉远雷 + 自动门交叉淡化）")
+    print("[RainWeather] 纯净 44.1kHz 立体声天气声景已就绪（雨夜内外双轨 / 低沉远雷 / 冬夜飘雪轻风）")
 end
 
---- 生成 3D 雨丝与地面落雨溅水花粒子实例
+--- 生成 3D 雨丝、地面溅水花与漫天 3D 飘雪粒子实例
 ---@param scene Scene
 local function SetupParticles(scene)
     local rainSys = cache:GetResource("CascadeParticleSystem", "Effects/Rain/Rain.effect") --[[@as CascadeParticleSystem|nil]]
@@ -402,10 +448,23 @@ local function SetupParticles(scene)
         print("[RainWeather] WARNING: Effects/Rain/RainSplash.effect 加载失败")
     end
 
-    print("[RainWeather] 3D 雨夜粒子系统已就绪（4 发射器斜雨丝 + 室内/雨棚/庭院伞精准遮挡 + 室外落雨溅花）")
+    local snowSys = cache:GetResource("CascadeParticleSystem", "Effects/Snow/Snow.effect") --[[@as CascadeParticleSystem|nil]]
+    snowMaterial_ = cache:GetResource("Material", "Effects/Snow/Snow.material") --[[@as Material|nil]]
+    if snowSys ~= nil then
+        snowInstance_ = CascadeParticle.SpawnEmitterAtLocation(scene, snowSys,
+            Vector3(0.0, 13.0, 4.0), Quaternion(), Vector3.ONE, false)
+        if snowInstance_ ~= nil then
+            snowNode_ = snowInstance_:GetNode()
+            snowInstance_:SetFloatParameter("Snow", snow_)
+        end
+    else
+        print("[RainWeather] WARNING: Effects/Snow/Snow.effect 加载失败")
+    end
+
+    print("[RainWeather] 3D 天气粒子系统已就绪（斜雨丝 + 地面溅花 + 3 层螺旋六瓣鹅毛飘雪，建筑/楼梯塔/雨棚/双伞全遮挡）")
 end
 
---- 初始化下雨天气与音效系统
+--- 初始化天气与声景系统（雨夜 / 飘雪 / 晴夜 三态）
 ---@param scene Scene
 ---@param opts RainWeatherOpts
 function RainWeather.Build(scene, opts)
@@ -416,9 +475,12 @@ function RainWeather.Build(scene, opts)
     puddleMaterial_ = opts.puddleMaterial
     cameraNode_ = opts.cameraNode
 
+    mode_ = "rain"
     enabled_ = true
     weather_ = 0.84
     targetWeather_ = 0.84
+    snow_ = 0.0
+    targetSnow_ = 0.0
     clock_ = 0.0
     flashAge_ = 99.0
     flashLevel_ = 0.0
@@ -429,33 +491,80 @@ function RainWeather.Build(scene, opts)
     SetupAudio(scene)
 end
 
---- 开关下雨天气（平滑淡入淡出）
----@param on boolean
-function RainWeather.SetEnabled(on)
-    enabled_ = on and true or false
-    targetWeather_ = enabled_ and 0.84 or 0.0
-    print(enabled_ and "[RainWeather] 已切换为：雨夜模式（中雨 + 纯净雨声）"
-        or "[RainWeather] 已切换为：雨后晴夜模式（静谧夜色）")
+--- 切换天气模式："rain"（雨夜） | "snow"（飘雪） | "clear"（晴夜）
+---@param mode string
+---@param instant? boolean true 时立刻完成切换（跳过渐变）
+function RainWeather.SetMode(mode, instant)
+    if mode ~= "rain" and mode ~= "snow" and mode ~= "clear" then
+        mode = "rain"
+    end
+    mode_ = mode
+    enabled_ = (mode_ == "rain")
+    targetWeather_ = (mode_ == "rain") and 0.84 or 0.0
+    targetSnow_ = (mode_ == "snow") and 0.96 or 0.0
+    if instant then
+        weather_ = targetWeather_
+        snow_ = targetSnow_
+    end
+    if mode_ == "snow" then
+        pendingThunder_ = -1.0
+        print("[RainWeather] 已切换为：圣诞飘雪夜（漫天 3D 鹅毛飘雪 + 静谧冬夜微风）")
+    elseif mode_ == "rain" then
+        print("[RainWeather] 已切换为：雨夜模式（中雨 + 纯净雨声）")
+    else
+        pendingThunder_ = -1.0
+        print("[RainWeather] 已切换为：晴夜模式（静谧星空夜色）")
+    end
 end
 
---- 切换下雨 / 晴夜
+--- 获取当前天气模式："rain" | "snow" | "clear"
+---@return string
+function RainWeather.GetMode()
+    return mode_
+end
+
+---@return boolean
+function RainWeather.IsSnowing()
+    return mode_ == "snow"
+end
+
+--- 三态循环切换：雨夜 → 飘雪 → 晴夜 → 雨夜
+---@return string newMode
+function RainWeather.CycleMode()
+    if mode_ == "rain" then
+        RainWeather.SetMode("snow")
+    elseif mode_ == "snow" then
+        RainWeather.SetMode("clear")
+    else
+        RainWeather.SetMode("rain")
+    end
+    return mode_
+end
+
+--- 兼容接口：开关下雨天气（平滑淡入淡出）
+---@param on boolean
+function RainWeather.SetEnabled(on)
+    RainWeather.SetMode(on and "rain" or "clear")
+end
+
+--- 切换天气（升级为 雨夜 → 飘雪 → 晴夜 三态循环）
 ---@return boolean
 function RainWeather.Toggle()
-    RainWeather.SetEnabled(not enabled_)
-    return enabled_
+    RainWeather.CycleMode()
+    return mode_ == "rain"
 end
 
 ---@return boolean
 function RainWeather.IsRaining()
-    return enabled_
+    return mode_ == "rain"
 end
 
 ---@return number
 function RainWeather.GetIntensity()
-    return weather_
+    return math.max(weather_, snow_)
 end
 
---- 同步叠建楼层后的主楼与西侧观景楼梯塔挡雨顶高
+--- 同步叠建楼层后的主楼与西侧观景楼梯塔挡雨/挡雪顶高
 ---@param mainRoofY number
 ---@param stairRoofY number
 function RainWeather.SetBuildingBounds(mainRoofY, stairRoofY)
@@ -464,6 +573,10 @@ function RainWeather.SetBuildingBounds(mainRoofY, stairRoofY)
     if rainMaterial_ ~= nil then
         rainMaterial_:SetShaderParameter("main_roof_y", Variant(mainRoofY_))
         rainMaterial_:SetShaderParameter("stair_roof_y", Variant(stairRoofY_))
+    end
+    if snowMaterial_ ~= nil then
+        snowMaterial_:SetShaderParameter("main_roof_y", Variant(mainRoofY_))
+        snowMaterial_:SetShaderParameter("stair_roof_y", Variant(stairRoofY_))
     end
 end
 
@@ -476,21 +589,35 @@ end
 function RainWeather.Update(dt, px, pz, doorOpen, py)
     clock_ = clock_ + dt
 
-    -- 1. 自然阵雨呼吸起伏（中雨在 0.64 ~ 0.98 间缓慢变化；关雨时约 5 秒平滑收止）
-    if enabled_ then
+    -- 1. 自然阵雨 / 阵雪呼吸起伏（切换模式时平滑丝滑淡入淡出）
+    if mode_ == "rain" then
         local gust = 0.82 + 0.10 * math.sin(clock_ * 0.055) + 0.05 * math.sin(clock_ * 0.13 + 1.4)
         targetWeather_ = Clamp(gust, 0.64, 0.98)
+        targetSnow_ = 0.0
+    elseif mode_ == "snow" then
+        local flurry = 0.92 + 0.08 * math.sin(clock_ * 0.07 + 0.6)
+        targetWeather_ = 0.0
+        targetSnow_ = Clamp(flurry, 0.80, 1.00)
     else
         targetWeather_ = 0.0
+        targetSnow_ = 0.0
     end
-    local maxStep = dt * 0.22
-    local diff = targetWeather_ - weather_
-    if math.abs(diff) <= maxStep then
+    local rainStep = dt * 0.34
+    local rDiff = targetWeather_ - weather_
+    if math.abs(rDiff) <= rainStep then
         weather_ = targetWeather_
     else
-        weather_ = weather_ + (diff > 0 and maxStep or -maxStep)
+        weather_ = weather_ + (rDiff > 0 and rainStep or -rainStep)
+    end
+    local snowStep = dt * 0.52
+    local sDiff = targetSnow_ - snow_
+    if math.abs(sDiff) <= snowStep then
+        snow_ = targetSnow_
+    else
+        snow_ = snow_ + (sDiff > 0 and snowStep or -snowStep)
     end
     local w = Clamp(weather_, 0.0, 1.0)
+    local s = Clamp(snow_, 0.0, 1.0)
 
     -- 2. 远空偶发柔和云闪 + 声速延迟 1.5~2.5 秒的低沉远雷
     flashAge_ = flashAge_ + dt
@@ -550,30 +677,54 @@ function RainWeather.Update(dt, px, pz, doorOpen, py)
     if splashMaterial_ ~= nil then
         splashMaterial_:SetShaderParameter("rain_level", Variant(w * 0.92))
     end
+    if snowInstance_ ~= nil and snowNode_ ~= nil then
+        -- 3D 立体雪场中心直接跟随相机高度与水平视野（发射盒覆盖 y∈[-12, +18]），近景街道与 36m 全景瞬时满空飘雪！
+        local snowCenterX = Lerp(0.0, followX, 0.72)
+        local snowCenterZ = Lerp(2.0, followZ, 0.72)
+        local snowCenterY = Clamp(followY + 2.5, 6.5, math.max(12.0, mainRoofY_ + 2.0))
+        snowNode_.position = Vector3(snowCenterX, snowCenterY, snowCenterZ)
+        snowInstance_:SetFloatParameter("Snow", s > 0.02 and s or 0.0)
+    end
+    if snowMaterial_ ~= nil then
+        snowMaterial_:SetShaderParameter("snow_level", Variant(s * 0.96))
+        snowMaterial_:SetShaderParameter("main_roof_y", Variant(mainRoofY_))
+        snowMaterial_:SetShaderParameter("stair_roof_y", Variant(stairRoofY_))
+    end
 
-    -- 4. 联动路面积水涟漪、夜空雨云、雨雾与月光微闪
+    -- 4. 联动路面积水涟漪、夜空云雾、冬夜雪雾与月光
     if puddleMaterial_ ~= nil then
         puddleMaterial_:SetShaderParameter("rain_intensity", Variant(w * 1.05))
     end
     if skyMaterial_ ~= nil then
-        skyMaterial_:SetShaderParameter("cloud_cover", Variant(Lerp(0.32, 0.82, w)))
-        skyMaterial_:SetShaderParameter("star_strength", Variant(Lerp(1.0, 0.24, w)))
+        local cloudCover = Clamp(0.32 + w * 0.50 + s * 0.24, 0.25, 0.88)
+        local starStr = Clamp(1.0 - w * 0.76 - s * 0.34, 0.20, 1.0)
+        skyMaterial_:SetShaderParameter("cloud_cover", Variant(cloudCover))
+        skyMaterial_:SetShaderParameter("star_strength", Variant(starStr))
         skyMaterial_:SetShaderParameter("flash_level", Variant(flashLevel_))
     end
     if zone_ ~= nil then
         local fogCol = LerpColor(CLEAR_FOG_COLOR, RAIN_FOG_COLOR, w)
+        if s > 0.005 then
+            fogCol = LerpColor(fogCol, SNOW_FOG_COLOR, s)
+        end
         if flashLevel_ > 0.01 then
             fogCol = LerpColor(fogCol, Color(0.28, 0.36, 0.56, 1.0), flashLevel_ * 0.30)
         end
         zone_.fogColor = fogCol
-        zone_.depthFogStart = Lerp(40.0, 22.0, w)
-        zone_.depthFogEnd = Lerp(100.0, 72.0, w)
+        local fogStart = Lerp(40.0, 22.0, w)
+        local fogEnd = Lerp(100.0, 72.0, w)
+        if s > 0.005 then
+            fogStart = Lerp(fogStart, 28.0, s)
+            fogEnd = Lerp(fogEnd, 82.0, s)
+        end
+        zone_.depthFogStart = fogStart
+        zone_.depthFogEnd = fogEnd
     end
     if moonLight_ ~= nil then
-        moonLight_.brightness = BASE_MOON_BRIGHT * Lerp(1.0, 0.72, w) + flashLevel_ * 0.65
+        moonLight_.brightness = BASE_MOON_BRIGHT * (1.0 - w * 0.28 + s * 0.22) + flashLevel_ * 0.65
     end
 
-    -- 5. 纯净双轨交叉淡化（室内温暖隔音闷雨 ↔ 室外清透夜雨），无动态滤波拉链杂音
+    -- 5. 纯净多轨交叉淡化（雨夜内外双轨 ↔ 冬夜飘雪静谧微风）
     local targetOutdoor, targetIndoor = EvalAcoustics(px, pz, doorOpen or 0.0, py)
     local k = 1.0 - math.exp(-dt * 3.5)
     smoothOutdoor_ = smoothOutdoor_ + (targetOutdoor - smoothOutdoor_) * k
@@ -585,6 +736,10 @@ function RainWeather.Update(dt, px, pz, doorOpen, py)
         end
         if indoorLoop_ ~= nil then
             indoorLoop_:SetGain(w * (0.28 * smoothIndoor_))
+        end
+        if snowWindLoop_ ~= nil then
+            -- 雪夜静谧微风：室外清悠轻拂，室内仅剩极轻一缕冬夜静谧感
+            snowWindLoop_:SetGain(s * Lerp(0.06, 0.24, smoothOutdoor_))
         end
     end
 end

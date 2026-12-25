@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ParticleSystem version="2" useFixedRelativeBoundingBox="true" warmupTime="3.0" warmupTickRate="0.1">
+    <Parameters>
+        <Parameter name="Snow" paramType="Scalar" scalar="0.0"/>
+    </Parameters>
+    <!-- 超大包围盒，确保首页 36m 全景与 1F~4F 室内外视角全天候稳定模拟 -->
+    <FixedRelativeBoundingBox min="-46 -32 -46" max="46 32 46"/>
+
+    <!-- 1. 近景晶莹六瓣鹅毛大雪：立体覆盖相机四周与垂直全高度，开启瞬间即满屏纷飞 -->
+    <Emitter emitterName="SnowNear">
+        <Required material="Effects/Snow/Snow.material" screenAlignment="Square" useLocalSpace="false" maxDrawCount="950"/>
+        <Spawn>
+            <Rate type="ParticleParameter" parameterName="Snow" minInput="0" maxInput="1" minOutput="0" maxOutput="235"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="4.0" max="6.2"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.10 0.10 0.10" max="0.20 0.20 0.20"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-14.0 -7.5 -14.0" max="14.0 9.5 14.0"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="0.22 -2.15 0.06" max="0.68 -1.25 0.34"/></Module>
+            <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
+            <Module type="RotationRate"><StartRotationRate type="Uniform" min="-48" max="48"/></Module>
+            <Module type="Orbit" chainMode="Add">
+                <OffsetAmount type="Uniform" min="0.26 0 0" max="0.72 0 0"/>
+                <OffsetOptions processDuringSpawn="true" processDuringUpdate="false" useEmitterTime="false"/>
+                <RotationAmount type="Uniform" min="0 0 0" max="0 360 0"/>
+                <RotationOptions processDuringSpawn="true" processDuringUpdate="false" useEmitterTime="false"/>
+                <RotationRateAmount type="Uniform" min="0 38 0" max="0 88 0"/>
+                <RotationRateOptions processDuringSpawn="true" processDuringUpdate="false" useEmitterTime="false"/>
+            </Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1.0 1.0 1.0"/>
+                    <Point inVal="1" outVal="0.95 0.98 1.0"/>
+                </ColorOverLife>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0.0"/>
+                    <Point inVal="0.10" outVal="0.96"/>
+                    <Point inVal="0.82" outVal="0.90"/>
+                    <Point inVal="1" outVal="0.0"/>
+                </AlphaOverLife>
+            </Module>
+        </Modules>
+    </Emitter>
+
+    <!-- 2. 中景蓬松漫天大雪：立体包裹整栋 1F~4F 大楼、庭院双圣诞树与雨夜街道 -->
+    <Emitter emitterName="SnowMid">
+        <Required material="Effects/Snow/Snow.material" screenAlignment="Square" useLocalSpace="false" maxDrawCount="980"/>
+        <Spawn>
+            <Rate type="ParticleParameter" parameterName="Snow" minInput="0" maxInput="1" minOutput="0" maxOutput="235"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="4.5" max="6.8"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.15 0.15 0.15" max="0.28 0.28 0.28"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-24.0 -11.0 -24.0" max="24.0 14.0 24.0"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="0.26 -2.25 0.08" max="0.78 -1.30 0.40"/></Module>
+            <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
+            <Module type="RotationRate"><StartRotationRate type="Uniform" min="-36" max="36"/></Module>
+            <Module type="Orbit" chainMode="Add">
+                <OffsetAmount type="Uniform" min="0.38 0 0" max="0.95 0 0"/>
+                <OffsetOptions processDuringSpawn="true" processDuringUpdate="false" useEmitterTime="false"/>
+                <RotationAmount type="Uniform" min="0 0 0" max="0 360 0"/>
+                <RotationOptions processDuringSpawn="true" processDuringUpdate="false" useEmitterTime="false"/>
+                <RotationRateAmount type="Uniform" min="0 28 0" max="0 70 0"/>
+                <RotationRateOptions processDuringSpawn="true" processDuringUpdate="false" useEmitterTime="false"/>
+            </Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0.98 0.99 1.0"/>
+                    <Point inVal="1" outVal="0.92 0.96 1.0"/>
+                </ColorOverLife>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0.0"/>
+                    <Point inVal="0.12" outVal="0.88"/>
+                    <Point inVal="0.82" outVal="0.82"/>
+                    <Point inVal="1" outVal="0.0"/>
+                </AlphaOverLife>
+            </Module>
+        </Modules>
+    </Emitter>
+
+    <!-- 3. 远景全景鹅毛飞雪：专供首页 36m 大全景呈现童话般的满屏浪漫雪景层次 -->
+    <Emitter emitterName="SnowFar">
+        <Required material="Effects/Snow/Snow.material" screenAlignment="Square" useLocalSpace="false" maxDrawCount="850"/>
+        <Spawn>
+            <Rate type="ParticleParameter" parameterName="Snow" minInput="0" maxInput="1" minOutput="0" maxOutput="135"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="5.0" max="7.5"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.22 0.22 0.22" max="0.38 0.38 0.38"/></Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-34.0 -12.0 -34.0" max="34.0 18.0 34.0"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="0.30 -2.05 0.08" max="0.85 -1.18 0.42"/></Module>
+            <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
+            <Module type="RotationRate"><StartRotationRate type="Uniform" min="-24" max="24"/></Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0.94 0.97 1.0"/>
+                    <Point inVal="1" outVal="0.88 0.93 1.0"/>
+                </ColorOverLife>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0.0"/>
+                    <Point inVal="0.14" outVal="0.72"/>
+                    <Point inVal="0.84" outVal="0.66"/>
+                    <Point inVal="1" outVal="0.0"/>
+                </AlphaOverLife>
+            </Module>
+        </Modules>
+    </Emitter>
+</ParticleSystem>

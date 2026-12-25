@@ -1497,9 +1497,10 @@ local function HandleUpdate(eventType, eventData)
         KitchenCurtain.Update(dt, 0.0, 50.0)
     end
 
-    -- 桌面端快捷键：R 切换雨夜/晴夜；B 开关食材采购；V 开关装修叠楼；H 切换全景首页；ESC 关闭弹窗
+    -- 桌面端快捷键：R 三态切换雨夜/飘雪/晴夜；B 开关食材采购；V 开关装修叠楼；H 切换全景首页；ESC 关闭弹窗
     if input:GetKeyPress(KEY_R) then
-        RainWeather.Toggle()
+        RainWeather.CycleMode()
+        MainHomeUI.RefreshStatus()
     end
     if input:GetKeyPress(KEY_ESCAPE) then
         if RenovationUI.IsOpen() then
@@ -1737,6 +1738,11 @@ local function ApplyHouseWholeStyle(styleKey)
         signXmasNode_:SetDeepEnabled(isXmas)
     end
     Patio.ApplyWholeStyle(styleKey)
+    -- 切换至「圣诞冬日童话」整栋主题时自动开启漫天飘雪氛围（玩家仍可随时手动切回雨夜/晴夜）
+    if isXmas and not RainWeather.IsSnowing() then
+        RainWeather.SetMode("snow")
+        MainHomeUI.RefreshStatus()
+    end
 end
 
     -- 构建 2F~4F 叠建楼层、西侧全景玻璃双跑楼梯塔、可升降屋顶与 1F 实时换装联动
