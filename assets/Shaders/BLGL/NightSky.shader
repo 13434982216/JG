@@ -7,6 +7,7 @@ uniform vec3 moon_direction = vec3(-0.42, 0.68, 0.60);
 uniform float sky_time = 0.0;
 uniform float star_strength = 1.0;
 uniform float cloud_cover = 0.30;
+uniform float flash_level = 0.0;
 
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.x, p.y, p.x) * 0.1031);
@@ -43,6 +44,8 @@ void sky() {
         float n = fbm(cp);
         cloud = smoothstep(mix(0.72, 0.44, cloud_cover), mix(0.92, 0.64, cloud_cover), n);
         col = mix(col, vec3(0.055, 0.070, 0.115), cloud * 0.62 * smoothstep(0.0, 0.12, d.y));
+        // 远空闪电掠过雨云底层时的冷蓝柔光
+        col += vec3(0.32, 0.42, 0.68) * flash_level * (0.28 + 0.72 * cloud) * smoothstep(0.0, 0.20, d.y);
     }
     float clear = 1.0 - cloud * 0.78;
 

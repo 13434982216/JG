@@ -17,6 +17,7 @@ local Cooking = require("Game.FriedRice")
 local Dishwash = require("Game.Dishwash")
 local CharcoalBed = require("Game.CharcoalBed")
 local FrontBBQ = require("Game.FrontBBQ")
+local RainWeather = require("Game.RainWeather")
 
 ---@type Scene
 local scene_
@@ -29,6 +30,10 @@ local atlas_ -- 酒标贴花图集（DecalAtlas）
 local extAtlas_ -- 店外菜单牌贴花图集（强引用，防止被 GC 后贴花消失）
 ---@type Material|nil
 local skyMaterial_ -- 夜空材质强引用，每帧推进星空闪烁与薄云
+---@type Zone|nil
+local zone_
+---@type Light|nil
+local moonLight_
 local skyTime_ = 0.0
 
 local HUMAN_HEIGHT = 1.75
@@ -1136,7 +1141,8 @@ end
 
 local function CreateLightingAndSky()
     local zoneNode = scene_:CreateChild("NightEnvironment")
-    local zone = zoneNode:CreateComponent("Zone")
+    local zone = zoneNode:CreateComponent("Zone") --[[@as Zone]]
+    zone_ = zone
     zone.boundingBox = BoundingBox(-1000.0, 1000.0)
     zone.ambientSource = AMBIENT_COLOR
     -- 环境光整体提暖提亮,让整间店都被暖光均匀包裹(不加光源,不触发灯光切换闪烁)。
@@ -1191,7 +1197,8 @@ local function CreateLightingAndSky()
 
     local moonNode = scene_:CreateChild("CoolNightFill")
     moonNode.direction = Vector3(-0.35, -1.0, 0.24)
-    local moonLight = moonNode:CreateComponent("Light")
+    local moonLight = moonNode:CreateComponent("Light") --[[@as Light]]
+    moonLight_ = moonLight
     moonLight.lightType = LIGHT_DIRECTIONAL
     moonLight.color = Color(0.40, 0.52, 0.92, 1.0)
     moonLight.brightness = 0.34
@@ -1278,6 +1285,10 @@ local function HandleUpdate(eventType, eventData)
     -- 顾客进出店经过自动门时也感应开门
     local doorX, doorZ = AutoDoor.GetDoorPos()
     AutoDoor.Update(dt, px, pz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3))
+    if input:GetKeyPress(KEY_R) then
+        RainWeather.Toggle()
+    end
+    RainWeather.Update(dt, px, pz, AutoDoor.GetOpen())
     CharcoalBed.Update(dt)
     Fireworks.Update(dt)
     if skyMaterial_ ~= nil then
@@ -1329,6 +1340,13 @@ function HouseScene.Start()
     Dishwash.Build(scene_)
     FrontBBQ.SetDishwashHooks(Dishwash.AddReturnedTray, Dishwash.GetReturnedCount)
     Fireworks.Build(scene_)
+    RainWeather.Build(scene_, {
+        zone = zone_,
+        skyMaterial = skyMaterial_,
+        moonLight = moonLight_,
+        puddleMaterial = Patio.GetPuddleMaterial(),
+        cameraNode = cameraNode_,
+    })
 
     SubscribeToEvent("Update", HandleUpdate)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、5 张吧凳、"

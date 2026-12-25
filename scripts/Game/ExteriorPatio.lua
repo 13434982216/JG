@@ -7,6 +7,9 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 
 local Patio = {}
 
+---@type Material|nil
+local puddleMat_
+
 -- 街面基准（HouseScene 的 bkAsphalt 顶面 = -0.02）
 local GY = -0.02
 local FACADE_Z = 3.05
@@ -593,6 +596,7 @@ local function BuildPuddles(root)
         puddleMat:SetShaderParameter("ssr_y_flip", Variant(yFlip))
         puddleMat:SetShaderParameter("ssr_strength", Variant(1.08))
         puddleMat:SetShaderParameter("ripple_strength", Variant(1.0))
+        puddleMat:SetShaderParameter("rain_intensity", Variant(0.85))
         puddleMat:SetShaderParameter("wetness_darken", Variant(0.56))
         puddleMat:SetShaderParameter("water_clarity", Variant(0.56))
         puddleMat:SetDepthBias(BiasParameters(-0.000015, -1.0))
@@ -604,6 +608,7 @@ local function BuildPuddles(root)
         puddleMat:SetShaderParameter("Roughness", Variant(0.04))
         puddleMat:SetShaderParameter("Metallic", Variant(0.05))
     end
+    puddleMat_ = puddleMat
 
     -- 人行道石板缝顶面 = 0.056 → 水面贴 0.0575；马路白漆顶面 = -0.008 → 水面贴 -0.0055
     local SIDEWALK_Y = 0.0575
@@ -1082,6 +1087,12 @@ function Patio.Build(scene, extAtlas)
 
     print("[Patio] 店外 C 方案高精度外摆区已搭建")
     return root
+end
+
+--- 返回路面积水材质供天气系统实时驱动雨滴涟漪强度
+---@return Material|nil
+function Patio.GetPuddleMaterial()
+    return puddleMat_
 end
 
 return Patio

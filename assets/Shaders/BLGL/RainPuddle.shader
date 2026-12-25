@@ -18,6 +18,7 @@ uniform highp sampler2D depth_texture : hint_depth_texture;
 uniform float ssr_y_flip : hint_range(0.0, 1.0, 1.0) = 0.0;
 uniform float ssr_strength : hint_range(0.0, 2.0, 0.05) = 1.08;
 uniform float ripple_strength : hint_range(0.0, 2.0, 0.05) = 1.0;
+uniform float rain_intensity : hint_range(0.0, 1.5, 0.05) = 0.85;
 uniform float wetness_darken : hint_range(0.0, 1.0, 0.02) = 0.56;
 uniform float water_clarity : hint_range(0.0, 1.0, 0.02) = 0.56;
 
@@ -56,8 +57,8 @@ float fbm2(vec2 p) {
     return v;
 }
 
-// 稀疏雨后屋檐/树梢滴水涟漪：同心细波环，返回世界 XZ 法线梯度
-vec2 rain_drop_layer(vec2 wp, float t, float cellScale, float rate, float seed) {
+// 雨滴同心圆涟漪：随 rain_intensity 动态调整落滴密度与波纹活跃度
+vec2 rain_drop_layer(vec2 wp, float t, float cellScale, float rate, float seed, float threshold) {
     vec2 p = wp * cellScale;
     vec2 cell = floor(p);
     vec2 local = fract(p);
@@ -71,14 +72,14 @@ vec2 rain_drop_layer(vec2 wp, float t, float cellScale, float rate, float seed) 
             float idx = floor(cycle);
             float age = fract(cycle);
             float chance = hash21(nb + vec2(idx * 3.17, seed * 13.7));
-            if (chance > 0.54) {
+            if (chance > threshold) {
                 vec2 center = hash22(nb + vec2(idx * 7.91, seed * 5.3)) * 0.68 + vec2(0.16);
                 vec2 diff = (local - vec2(float(dx), float(dy))) - center;
                 float dist = length(diff);
-                float radius = age * 0.46;
+                float radius = age * 0.48;
                 float ringDist = dist - radius;
-                float env = exp(-ringDist * ringDist * 110.0) * (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.07, age);
-                float wave = sin(ringDist * 38.0) * env;
+                float env = exp(-ringDist * ringDist * 105.0) * (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.06, age);
+                float wave = sin(ringDist * 40.0) * env;
                 vec2 dir = diff / max(dist, 0.002);
                 grad += dir * wave;
             }
@@ -241,14 +242,20 @@ void fragment() {
         discard;
     }
 
-    // 2. 晚风微漪 + 稀疏雨后屋檐残滴涟漪（岸边浅水处自然阻尼归平）
+    // 2. 晚风微漪 + 三层雨滴同心圆涟漪（随 rain_intensity 动态提升密度与活跃度）
     float t = TIME;
-    vec2 windGrad = wind_ripple_grad(wp.xz, t) * 0.021;
+    float rainAmt = clamp(rain_intensity, 0.0, 1.5);
+    vec2 windGrad = wind_ripple_grad(wp.xz, t) * (0.018 + 0.012 * rainAmt);
+    float thr1 = mix(0.62, 0.16, clamp(rainAmt, 0.0, 1.0));
+    float thr2 = mix(0.72, 0.22, clamp(rainAmt, 0.0, 1.0));
     vec2 dropGrad = (
-        rain_drop_layer(wp.xz, t, 1.30, 0.38, 1.0) * 0.042
-        + rain_drop_layer(wp.xz + vec2(4.7, 2.3), t, 2.05, 0.45, 2.0) * 0.028
+        rain_drop_layer(wp.xz, t, 1.35, 0.55 + 0.35 * rainAmt, 1.0, thr1) * (0.036 + 0.030 * rainAmt)
+        + rain_drop_layer(wp.xz + vec2(4.7, 2.3), t, 2.25, 0.72 + 0.42 * rainAmt, 2.0, thr2) * (0.024 + 0.026 * rainAmt)
     );
-    float rippleEnv = smoothstep(0.0, 0.30, waterDepth) * ripple_strength;
+    if (rainAmt > 0.12) {
+        dropGrad += rain_drop_layer(wp.xz + vec2(8.3, 6.1), t, 3.40, 1.15, 3.0, 0.36) * (0.024 * rainAmt);
+    }
+    float rippleEnv = smoothstep(0.0, 0.28, waterDepth) * ripple_strength;
     vec2 slopeXZ = (windGrad + dropGrad) * rippleEnv;
     vec3 worldN = normalize(vec3(-slopeXZ.x, 1.0, -slopeXZ.y));
 

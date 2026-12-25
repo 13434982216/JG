@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ParticleSystem version="2" useFixedRelativeBoundingBox="true" warmupTime="0.4" warmupTickRate="0.05">
+    <Parameters>
+        <Parameter name="Rain" paramType="Scalar" scalar="0.85"/>
+    </Parameters>
+    <FixedRelativeBoundingBox min="-18 -2 -18" max="18 3 18"/>
+
+    <!-- 室外地面落雨溅水花：细腻水花冠瞬时绽放后消散 -->
+    <Emitter emitterName="GroundSplash">
+        <Required material="Effects/Rain/RainSplash.material" screenAlignment="Square" useLocalSpace="false" maxDrawCount="360"/>
+        <Spawn>
+            <Rate type="ParticleParameter" parameterName="Rain" minInput="0" maxInput="1" minOutput="0" maxOutput="260"/>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="0.14" max="0.24"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.09 0.09 0.09" max="0.15 0.15 0.15"/></Module>
+            <Module type="SizeMultiplyLife">
+                <LifeMultiplier type="ConstantCurve">
+                    <Point inVal="0" outVal="0.45 0.45 0.45"/>
+                    <Point inVal="0.55" outVal="1.15 1.15 1.15"/>
+                    <Point inVal="1" outVal="1.45 1.45 1.45"/>
+                </LifeMultiplier>
+            </Module>
+            <Module type="Location"><StartLocation type="Uniform" min="-12.5 0.02 -12.5" max="12.5 0.06 12.5"/></Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.08 0.25 -0.08" max="0.08 0.55 0.08"/></Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="Constant" constant="1.0 1.0 1.0"/>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0.0"/>
+                    <Point inVal="0.22" outVal="0.46"/>
+                    <Point inVal="1" outVal="0.0"/>
+                </AlphaOverLife>
+            </Module>
+        </Modules>
+    </Emitter>
+</ParticleSystem>
