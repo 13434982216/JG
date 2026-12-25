@@ -329,16 +329,33 @@ end
 -- ===== 烤串贴图（局部：签子沿 Z 轴，签柄在 -Z，签尖在 +Z）=====
 -- 生串 / 熟串两张写实照片贴图，由 BBQSkewer.shader 按 cook 参数混合，平面镂空显示
 local SKEWER_RAW_TEX = {
-    lamb = "image/front_bbq/edited_bbq_skewer_lamb_raw_20261224104959.png",
-    wing = "image/front_bbq/edited_bbq_skewer_wing_raw_20261224105024.png",
-    bun = "image/front_bbq/edited_bbq_skewer_bun_raw_20261224105048.png",
+    lamb     = "image/front_bbq/edited_bbq_skewer_lamb_raw_20261224104959.png",
+    wing     = "image/front_bbq/edited_bbq_skewer_wing_raw_20261224105024.png",
+    bun      = "image/front_bbq/edited_bbq_skewer_bun_raw_20261224105048.png",
+    gluten   = "image/front_bbq/edited_bbq_skewer_gluten_raw_20261225020150.png",
+    sausage  = "image/front_bbq/edited_bbq_skewer_sausage_raw_20261225020214.png",
+    eggplant = "image/front_bbq/edited_bbq_skewer_eggplant_raw_20261225020238.png",
+    squid    = "image/front_bbq/edited_bbq_skewer_squid_raw_20261225020305.png",
+    shrimp   = "image/front_bbq/edited_bbq_skewer_shrimp_raw_20261225020335.png",
+    chive    = "image/front_bbq/edited_bbq_skewer_chive_raw_20261225020403.png",
 }
 local SKEWER_COOKED_TEX = {
-    lamb = "image/front_bbq/bbq_skewer_lamb_cooked_20261224104911.png",
-    wing = "image/front_bbq/bbq_skewer_wing_cooked_20261224104911.png",
-    bun = "image/front_bbq/bbq_skewer_bun_cooked_20261224104912.png",
+    lamb     = "image/front_bbq/bbq_skewer_lamb_cooked_20261224104911.png",
+    wing     = "image/front_bbq/bbq_skewer_wing_cooked_20261224104911.png",
+    bun      = "image/front_bbq/bbq_skewer_bun_cooked_20261224104912.png",
+    gluten   = "image/front_bbq/bbq_skewer_gluten_cooked_v2_20261225020049.png",
+    sausage  = "image/front_bbq/bbq_skewer_sausage_cooked_v2_20261225020048.png",
+    eggplant = "image/front_bbq/bbq_skewer_eggplant_cooked_20261225015956.png",
+    squid    = "image/front_bbq/bbq_skewer_squid_cooked_20261225015954.png",
+    shrimp   = "image/front_bbq/bbq_skewer_shrimp_cooked_v2_20261225020051.png",
+    chive    = "image/front_bbq/bbq_skewer_chive_cooked_20261225015956.png",
 }
-local KINDS = { "lamb", "wing", "bun" }
+local KINDS = { "lamb", "wing", "bun", "gluten", "sausage", "eggplant", "squid", "shrimp", "chive" }
+local SKEWER_RAW_ROUGH = {
+    lamb = 0.62, wing = 0.58, bun = 0.78,
+    gluten = 0.66, sausage = 0.52, eggplant = 0.58,
+    squid = 0.45, shrimp = 0.42, chive = 0.64,
+}
 local SKEWER_PLANE_W = 0.326
 local SKEWER_PLANE_H = 0.58
 
@@ -515,11 +532,12 @@ end
 ---@class FrontBBQPropsState
 ---@field root Node
 ---@field mats table<string, Material>
----@field slotNodes table<integer, table<string, Node>>
----@field slotSkewers table<integer, table<string, Node[]>>
+---@field cookedTrayMats table<string, Material>
+---@field slotContainers table<integer, Node>
+---@field slotSkewers table<integer, Node[]>
 ---@field slotMeatMats table<integer, table<string, Material>>
----@field trayNodes table<integer, { node: Node, skewers: table<integer, table<string, Node>>, drinks: table<integer, table<string, Node>> }>
----@field dinerTrays table<integer, { node: Node, skewers: table<integer, table<string, Node>>, drinks: table<integer, table<string, Node>> }>
+---@field trayNodes table<integer, { node: Node, skewers: Node[], drinks: table<integer, table<string, Node>> }>
+---@field dinerTrays table<integer, { node: Node, skewers: Node[], drinks: table<integer, table<string, Node>> }>
 ---@field flagNodes table<integer, Node>
 ---@field flagMats table<string, table<integer, Material>>
 ---@field flagMatsFlip table<string, table<integer, Material>>
@@ -535,7 +553,7 @@ end
 ---@field customerSlotGender table<integer, integer>
 ---@field customerTexPaths table<integer, string>
 ---@field selectorNode Node
----@field openRing Node
+---@field openRingNode Node
 ---@field selectorMat Material
 ---@field openRingMat Material
 ---@field passTrayMat Material
@@ -558,7 +576,8 @@ function FrontBBQProps.Build(scene, root, opts)
     state_ = {
         root = root,
         mats = {},
-        slotNodes = {},
+        cookedTrayMats = {},
+        slotContainers = {},
         slotSkewers = {},
         slotMeatMats = {},
         trayNodes = {},
@@ -623,10 +642,14 @@ function FrontBBQProps.Build(scene, root, opts)
     end
     BuildDrinkProps(mats)
 
-    -- 生串贴图材质（生串盒用，cook=0 显示生串贴图）
-    mats["rawLamb"] = SkewerMat(SKEWER_RAW_TEX.lamb, SKEWER_COOKED_TEX.lamb, 0.62, Color(0.05, 0.02, 0.01, 1.0), 0.0)
-    mats["rawWing"] = SkewerMat(SKEWER_RAW_TEX.wing, SKEWER_COOKED_TEX.wing, 0.58, Color(0.05, 0.02, 0.01, 1.0), 0.0)
-    mats["rawBun"] = SkewerMat(SKEWER_RAW_TEX.bun, SKEWER_COOKED_TEX.bun, 0.78, Color(0.04, 0.03, 0.02, 1.0), 0.0)
+    -- 生串贴图材质（生串盒用，cook=0 显示生串贴图）与餐盘共享熟串材质（cook=1）
+    for _, kind in ipairs(KINDS) do
+        local rough = SKEWER_RAW_ROUGH[kind] or 0.60
+        mats["raw_" .. kind] = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], rough,
+            Color(0.05, 0.02, 0.01, 1.0), 0.0)
+        st.cookedTrayMats[kind] = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], 0.46,
+            Color(0.10, 0.04, 0.015, 1.0), 1.0)
+    end
 
     -- 标牌 / 标签 / 托盘纸（带贴图 + 轻微自发光保证在暗处能看清）
     -- PlaneGeometry 的 UV V 方向与图片相反：
@@ -678,11 +701,11 @@ function FrontBBQProps.Build(scene, root, opts)
     -- ===== 静态结构合并 =====
     local sb = PropBuilder.new()
 
-    -- ---- 三个生串订单盒（矮台阶左端）----
+    -- ---- 三个生串订单盒（矮台阶左端，9 种烧烤生串各展示 1 根）----
     local rawKinds = {
-        { "lamb", "lamb", "bun" },
-        { "wing", "lamb", "lamb" },
-        { "bun", "bun", "lamb" },
+        { "lamb", "sausage", "gluten" },
+        { "wing", "eggplant", "shrimp" },
+        { "squid", "chive", "bun" },
     }
     for i = 1, 3 do
         local x = FrontBBQProps.RAW_X[i]
@@ -701,7 +724,7 @@ function FrontBBQProps.Build(scene, root, opts)
             local oz = ((k % 2 == 0) and 0.05 or -0.05)
             sb:Push(Vector3(x + ox, TIER_TOP + 0.255, z + oz),
                 QY((k - 2) * 16) * QX(-66 + (k - 2) * 5) * QZ((k - 2) * 8))
-            sb:Add(({ lamb = "rawLamb", wing = "rawWing", bun = "rawBun" })[kind],
+            sb:Add("raw_" .. kind,
                 PlaneGeometry(SKEWER_PLANE_W, SKEWER_PLANE_H):ApplyQuaternion(QX(90)),
                 { color = Color.WHITE, castShadows = true })
             sb:Pop()
@@ -866,28 +889,26 @@ function FrontBBQProps.Build(scene, root, opts)
         AddSignPlane(holder, "Front", mats["trayReturnSign"], 0.52, 0.26, 0, 0, 0, false)
     end
 
-    -- ===== 动态：8 个炉位 × 3 种串，每个炉位可放一摞同种串（最多 4 支）=====
+    -- ===== 动态：8 个炉位（每格 1 组 4 支复用节点，上炉时按食材切换材质，支持全部 9 种烤串）=====
     for si = 1, #FrontBBQProps.SLOT_X do
-        st.slotNodes[si] = {}
-        st.slotSkewers[si] = {}
         st.slotMeatMats[si] = {}
         for _, kind in ipairs(KINDS) do
-            local mat = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], 0.62,
+            st.slotMeatMats[si][kind] = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], 0.62,
                 Color(0.05, 0.02, 0.01, 1.0), 0.0)
-            st.slotMeatMats[si][kind] = mat
-            local container = root:CreateChild(string.format("Slot%d_%s", si, kind))
-            container.position = Vector3(FrontBBQProps.SLOT_X[si], GRILL_Y, TIER_Z)
-            local skewers = {} ---@type Node[]
-            for j = 1, SLOT_BATCH_VISUAL do
-                local sn = container:CreateChild(string.format("Skewer%d", j))
-                sn.position = Vector3((j - (SLOT_BATCH_VISUAL + 1) * 0.5) * SLOT_BATCH_SPACING, 0, 0)
-                AttachSkewer(sn, kind, mat)
-                sn:SetDeepEnabled(false)
-                skewers[j] = sn
-            end
-            st.slotNodes[si][kind] = container
-            st.slotSkewers[si][kind] = skewers
         end
+        local container = root:CreateChild(string.format("Slot%d", si))
+        container.position = Vector3(FrontBBQProps.SLOT_X[si], GRILL_Y, TIER_Z)
+        local skewers = {} ---@type Node[]
+        local defaultMat = st.slotMeatMats[si]["lamb"]
+        for j = 1, SLOT_BATCH_VISUAL do
+            local sn = container:CreateChild(string.format("Skewer%d", j))
+            sn.position = Vector3((j - (SLOT_BATCH_VISUAL + 1) * 0.5) * SLOT_BATCH_SPACING, 0, 0)
+            AttachSkewer(sn, "lamb", defaultMat)
+            sn:SetDeepEnabled(false)
+            skewers[j] = sn
+        end
+        st.slotContainers[si] = container
+        st.slotSkewers[si] = skewers
     end
 
     -- ===== 动态：餐盘（装盘位/端在手里/取餐口共用 + 顾客端回桌上/回收台的餐盘）=====
@@ -899,7 +920,7 @@ function FrontBBQProps.Build(scene, root, opts)
     }
     ---@param name string
     ---@param lane integer|nil 传入 1..3 时带对应车道色条，nil 为桌上餐盘（不带色条）
-    ---@return Node, table<integer, table<string, Node>>, table<integer, table<string, Node>>
+    ---@return Node, Node[], table<integer, table<string, Node>>
     local function BuildTrayNode(name, lane)
         local node = root:CreateChild(name)
         local pb = PropBuilder.new()
@@ -919,20 +940,16 @@ function FrontBBQProps.Build(scene, root, opts)
         end
         PropBuilder.Attach(node, pb:Build(), matsUsed)
         node:SetDeepEnabled(false)
-        local skewers = {}
+        local skewers = {} ---@type Node[]
+        local defaultCookedMat = st.cookedTrayMats["lamb"]
         for pos = 1, TRAY_SKEWER_SLOTS do
-            skewers[pos] = {}
-            for _, kind in ipairs(KINDS) do
-                local sn = node:CreateChild(string.format("TraySkewer%d_%s", pos, kind))
-                -- 串位整体左移并收紧间距，给右侧两杯酒留位置
-                local xoff = (pos - (TRAY_SKEWER_SLOTS + 1) * 0.5) * 0.036 - 0.050
-                sn.position = Vector3(xoff, 0.052 + (pos % 2) * 0.004, -0.02 + ((pos % 3) - 1) * 0.012)
-                local cmat = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], 0.46,
-                    Color(0.10, 0.04, 0.015, 1.0), 1.0)
-                AttachSkewer(sn, kind, cmat)
-                sn:SetDeepEnabled(false)
-                skewers[pos][kind] = sn
-            end
+            local sn = node:CreateChild(string.format("TraySkewer%d", pos))
+            -- 串位整体左移并收紧间距，给右侧两杯酒留位置
+            local xoff = (pos - (TRAY_SKEWER_SLOTS + 1) * 0.5) * 0.036 - 0.050
+            sn.position = Vector3(xoff, 0.052 + (pos % 2) * 0.004, -0.02 + ((pos % 3) - 1) * 0.012)
+            AttachSkewer(sn, "lamb", defaultCookedMat)
+            sn:SetDeepEnabled(false)
+            skewers[pos] = sn
         end
         local drinks = {}
         for slot = 1, TRAY_DRINK_SLOTS do
@@ -1055,7 +1072,7 @@ function FrontBBQProps.Build(scene, root, opts)
         st.customerNodes[i] = node
     end
 
-    print("[FrontBBQProps] 3D 道具与贴图材质已就绪：生串盒 / 8 炉位串模型 / 装盘位 / A-B-C 自取窗 / 按铃 / "
+    print("[FrontBBQProps] 3D 道具与贴图材质已就绪：9 种烧烤食材 / 生串盒 / 8 炉位串模型 / 装盘位 / A-B-C 自取窗 / 按铃 / "
         .. "4 种酒水台（扎啤·白酒·红酒·威士忌） / 餐盘回收台 / 3D 顾客")
 end
 
@@ -1067,33 +1084,35 @@ end
 function FrontBBQProps.ShowSlotSkewer(slotIndex, kind, count)
     local st = S()
     if st == nil then return end
-    local set = st.slotNodes[slotIndex]
-    if set == nil then return end
-    local skewerSet = st.slotSkewers[slotIndex]
+    local container = st.slotContainers[slotIndex]
+    local children = st.slotSkewers[slotIndex]
+    if container == nil or children == nil then return end
+    local mat = (kind ~= nil) and st.slotMeatMats[slotIndex] and st.slotMeatMats[slotIndex][kind] or nil
+    local mdl = (kind ~= nil) and skewerModels_[kind] or nil
+    if kind == nil or mat == nil or mdl == nil then
+        for j = 1, SLOT_BATCH_VISUAL do
+            local sn = children[j]
+            if sn ~= nil then sn:SetDeepEnabled(false) end
+        end
+        return
+    end
     local n = math.max(1, math.min(SLOT_BATCH_VISUAL, count or 1))
-    for k, node in pairs(set) do
-        local children = skewerSet and skewerSet[k] or nil
-        if k == kind then
-            node.position = Vector3(FrontBBQProps.SLOT_X[slotIndex], GRILL_Y, FrontBBQProps.SLOT_Z)
-            node.rotation = Quaternion.IDENTITY
-            node.scale = Vector3(1.0, 1.0, 1.0)
-            if children ~= nil then
-                for j = 1, SLOT_BATCH_VISUAL do
-                    local sn = children[j]
-                    if sn ~= nil then
-                        if j <= n then
-                            sn.position = Vector3((j - (n + 1) * 0.5) * SLOT_BATCH_SPACING, 0, 0)
-                            sn:SetDeepEnabled(true)
-                        else
-                            sn:SetDeepEnabled(false)
-                        end
-                    end
+    container.position = Vector3(FrontBBQProps.SLOT_X[slotIndex], GRILL_Y, FrontBBQProps.SLOT_Z)
+    container.rotation = Quaternion.IDENTITY
+    container.scale = Vector3(1.0, 1.0, 1.0)
+    for j = 1, SLOT_BATCH_VISUAL do
+        local sn = children[j]
+        if sn ~= nil then
+            if j <= n then
+                sn.position = Vector3((j - (n + 1) * 0.5) * SLOT_BATCH_SPACING, 0, 0)
+                local sm = sn:GetComponent("StaticModel") --[[@as StaticModel]]
+                if sm ~= nil then
+                    if sm.model ~= mdl then sm:SetModel(mdl) end
+                    if sm:GetMaterial(0) ~= mat then sm:SetMaterial(mat) end
                 end
-            end
-        elseif children ~= nil then
-            for j = 1, SLOT_BATCH_VISUAL do
-                local sn = children[j]
-                if sn ~= nil then sn:SetDeepEnabled(false) end
+                sn:SetDeepEnabled(true)
+            else
+                sn:SetDeepEnabled(false)
             end
         end
     end
@@ -1105,8 +1124,7 @@ end
 function FrontBBQProps.GetSlotNode(slotIndex, kind)
     local st = S()
     if st == nil or kind == nil then return nil end
-    local set = st.slotNodes[slotIndex]
-    return set and set[kind] or nil
+    return st.slotContainers[slotIndex]
 end
 
 ---@param slotIndex integer
@@ -1130,16 +1148,37 @@ end
 
 local TRAY_DRINK_SLOT_COUNT = 2
 
----@param tray { skewers: table<integer, table<string, Node>>, drinks: table<integer, table<string, Node>> }
+---@param st FrontBBQPropsState
+---@param skewers Node[]
+---@param kinds string[]|nil
+local function ApplyTraySkewers(st, skewers, kinds)
+    for pos = 1, TRAY_SKEWER_SLOTS do
+        local sn = skewers[pos]
+        if sn ~= nil then
+            local want = kinds and kinds[pos] or nil
+            local mdl = want and skewerModels_[want] or nil
+            local mat = want and st.cookedTrayMats[want] or nil
+            if mdl ~= nil and mat ~= nil then
+                local sm = sn:GetComponent("StaticModel") --[[@as StaticModel]]
+                if sm ~= nil then
+                    if sm.model ~= mdl then sm:SetModel(mdl) end
+                    if sm:GetMaterial(0) ~= mat then sm:SetMaterial(mat) end
+                end
+                sn:SetDeepEnabled(true)
+            else
+                sn:SetDeepEnabled(false)
+            end
+        end
+    end
+end
+
+---@param tray { skewers: Node[], drinks: table<integer, table<string, Node>> }
 ---@param kinds string[]|nil
 ---@param drinks string[]|nil
 local function ApplyTrayItems(tray, kinds, drinks)
-    for pos = 1, TRAY_SKEWER_SLOTS do
-        local want = kinds and kinds[pos] or nil
-        for kind, node in pairs(tray.skewers[pos]) do
-            node:SetDeepEnabled(kind == want)
-        end
-    end
+    local st = S()
+    if st == nil then return end
+    ApplyTraySkewers(st, tray.skewers, kinds)
     for slot = 1, TRAY_DRINK_SLOT_COUNT do
         local want = drinks and drinks[slot] or nil
         for kind, node in pairs(tray.drinks[slot]) do
@@ -1155,12 +1194,7 @@ function FrontBBQProps.SetTraySkewers(lane, kinds)
     if st == nil then return end
     local tray = st.trayNodes[lane]
     if tray == nil then return end
-    for pos = 1, TRAY_SKEWER_SLOTS do
-        local want = kinds[pos]
-        for kind, node in pairs(tray.skewers[pos]) do
-            node:SetDeepEnabled(kind == want)
-        end
-    end
+    ApplyTraySkewers(st, tray.skewers, kinds)
 end
 
 ---@param lane integer

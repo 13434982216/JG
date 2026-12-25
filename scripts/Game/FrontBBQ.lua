@@ -65,14 +65,23 @@ local POUR_SPILL_TIME = 0.8     -- 洒酒后清理时间（秒）
 ---@field price integer
 ---@field tip integer
 local KINDS = {
-    -- f0/f1、p0/p1 已按整单批量操作调过：不同食材的翻面/起串完美区有重叠，
+    -- f0/f1、p0/p1 已按整单批量操作调过：全部 9 种食材的翻面/起串完美区均有重叠，
     -- 同一单的串一起翻、一起起时也能全部落在完美区。
-    wing = { name = "烤鸡翅", t1 = 4.0, f0 = 0.45, f1 = 0.80, t2 = 4.8, p0 = 0.42, p1 = 0.95, price = 9, tip = 2 },
-    lamb = { name = "羊肉串", t1 = 3.0, f0 = 0.55, f1 = 0.85, t2 = 3.6, p0 = 0.60, p1 = 0.95, price = 6, tip = 2 },
-    bun = { name = "烤馒头片", t1 = 2.2, f0 = 0.60, f1 = 0.90, t2 = 2.4, p0 = 0.65, p1 = 1.00, price = 3, tip = 2 },
+    eggplant = { name = "烤茄子",   t1 = 4.2, f0 = 0.42, f1 = 0.80, t2 = 5.0, p0 = 0.42, p1 = 0.95, price = 8, tip = 2 },
+    wing     = { name = "烤鸡翅",   t1 = 4.0, f0 = 0.45, f1 = 0.80, t2 = 4.8, p0 = 0.42, p1 = 0.95, price = 9, tip = 2 },
+    shrimp   = { name = "烤大虾",   t1 = 3.2, f0 = 0.52, f1 = 0.85, t2 = 3.8, p0 = 0.55, p1 = 0.95, price = 9, tip = 2 },
+    squid    = { name = "烤鱿鱼",   t1 = 3.1, f0 = 0.52, f1 = 0.85, t2 = 3.7, p0 = 0.56, p1 = 0.95, price = 8, tip = 2 },
+    lamb     = { name = "羊肉串",   t1 = 3.0, f0 = 0.55, f1 = 0.85, t2 = 3.6, p0 = 0.60, p1 = 0.95, price = 6, tip = 2 },
+    sausage  = { name = "烤香肠",   t1 = 2.8, f0 = 0.55, f1 = 0.88, t2 = 3.2, p0 = 0.60, p1 = 0.96, price = 5, tip = 2 },
+    gluten   = { name = "烤面筋",   t1 = 2.6, f0 = 0.58, f1 = 0.90, t2 = 3.0, p0 = 0.62, p1 = 0.98, price = 4, tip = 2 },
+    chive    = { name = "烤韭菜",   t1 = 2.4, f0 = 0.58, f1 = 0.92, t2 = 2.6, p0 = 0.62, p1 = 1.00, price = 4, tip = 2 },
+    bun      = { name = "烤馒头片", t1 = 2.2, f0 = 0.60, f1 = 0.90, t2 = 2.4, p0 = 0.65, p1 = 1.00, price = 3, tip = 2 },
 }
-local KIND_ORDER = { "wing", "lamb", "bun" }
-local SHORT_NAMES = { wing = "鸡翅", lamb = "羊肉", bun = "馒头" }
+local KIND_ORDER = { "eggplant", "wing", "shrimp", "squid", "lamb", "sausage", "gluten", "chive", "bun" }
+local SHORT_NAMES = {
+    eggplant = "茄子", wing = "鸡翅", shrimp = "大虾", squid = "鱿鱼",
+    lamb = "羊肉", sausage = "香肠", gluten = "面筋", chive = "韭菜", bun = "馒头",
+}
 
 ---@class BBQDrinkDef
 ---@field name string
@@ -94,25 +103,26 @@ local DRINK_ORDER = { "beer", "baijiu", "wine", "whiskey" }
 ---@field patience number
 ---@field items { kind: string, count: integer }[]
 ---@field drinks { kind: string, count: integer }[]
--- 每单 6 支左右，整单一起取串、一起上炉、一起翻面/起串（现实烧烤摊一次烤一批）；
--- 每单附带 1–2 杯酒（扎啤 / 白酒 / 红酒 / 威士忌），在后部工作台酒水台接酒入盘。
+-- 每单 5–6 支，整单一起取串、一起上炉、一起翻面/起串（现实烧烤摊一次烤一批）；
+-- 8 单覆盖全部 9 种烧烤食材（羊肉/鸡翅/馒头/面筋/香肠/茄子/鱿鱼/大虾/韭菜），
+-- 任意连续 3 单占炉数 ≤ 8，且每单附带 1–2 杯酒（扎啤/白酒/红酒/威士忌）。
 ---@type BBQOrderDef[]
 local ORDERS = {
-    { patience = 100, items = { { kind = "lamb", count = 4 } },
+    { patience = 100, items = { { kind = "lamb", count = 3 }, { kind = "sausage", count = 2 } },
         drinks = { { kind = "beer", count = 1 } } },
-    { patience = 85, items = { { kind = "lamb", count = 4 }, { kind = "bun", count = 2 } },
+    { patience = 90, items = { { kind = "gluten", count = 3 }, { kind = "wing", count = 2 } },
         drinks = { { kind = "beer", count = 1 } } },
-    { patience = 85, items = { { kind = "bun", count = 4 }, { kind = "lamb", count = 2 } },
+    { patience = 90, items = { { kind = "eggplant", count = 2 }, { kind = "chive", count = 3 } },
         drinks = { { kind = "baijiu", count = 1 } } },
-    { patience = 80, items = { { kind = "lamb", count = 4 }, { kind = "bun", count = 2 } },
+    { patience = 85, items = { { kind = "squid", count = 3 }, { kind = "bun", count = 3 } },
         drinks = { { kind = "wine", count = 1 } } },
-    { patience = 85, items = { { kind = "wing", count = 3 }, { kind = "lamb", count = 3 } },
+    { patience = 85, items = { { kind = "shrimp", count = 3 }, { kind = "gluten", count = 3 } },
         drinks = { { kind = "beer", count = 2 } } },
-    { patience = 85, items = { { kind = "lamb", count = 3 }, { kind = "wing", count = 3 } },
+    { patience = 85, items = { { kind = "eggplant", count = 3 }, { kind = "sausage", count = 3 } },
         drinks = { { kind = "baijiu", count = 1 }, { kind = "wine", count = 1 } } },
-    { patience = 80, items = { { kind = "lamb", count = 4 }, { kind = "wing", count = 2 } },
+    { patience = 80, items = { { kind = "shrimp", count = 2 }, { kind = "squid", count = 2 }, { kind = "chive", count = 2 } },
         drinks = { { kind = "whiskey", count = 1 }, { kind = "beer", count = 1 } } },
-    { patience = 80, items = { { kind = "wing", count = 3 }, { kind = "lamb", count = 3 } },
+    { patience = 80, items = { { kind = "wing", count = 2 }, { kind = "lamb", count = 2 }, { kind = "eggplant", count = 2 } },
         drinks = { { kind = "whiskey", count = 1 }, { kind = "wine", count = 1 } } },
 }
 local LANE_LETTERS = { "A", "B", "C" }
@@ -797,8 +807,8 @@ local function BeginShift()
     FrontBBQProps.SetOpenRingVisible(false)
     FrontBBQHUD.HideSummary()
     FrontBBQHUD.SetStats(0, TARGET_SERVED, 0, 3, FrontBBQ.TARGET_REVENUE)
-    Say("开烤！今晚 8 单，烤串配酒，顾客自己端餐盘", 2.6, C_AMBER)
-    print("[FrontBBQ] 开始营业：8 单 / 3 颗口碑 / 4 种酒水")
+    Say("开烤！今晚 8 单 · 9 种烧烤配酒，顾客自己端餐盘", 2.6, C_AMBER)
+    print("[FrontBBQ] 开始营业：8 单 / 9 种烧烤食材 / 3 颗口碑 / 4 种酒水")
 end
 
 local function ReturnToIdle()
@@ -3302,7 +3312,7 @@ function FrontBBQ.Build(scene, materials, opts)
     ResetSession()
     FrontBBQProps.SetOpenRingVisible(true)
     FrontBBQHUD.SetVisible(false)
-    print("[FrontBBQ] 前台炭火烧烤已就绪：A/B/C 三车道 · 8 炉位 · 4 种酒水台 · 3D 贴图烤串与顾客 · 自取窗")
+    print("[FrontBBQ] 前台炭火烧烤已就绪：A/B/C 三车道 · 8 炉位 · 9 种烧烤食材 · 4 种酒水台 · 3D 贴图烤串与顾客 · 自取窗")
 end
 
 return FrontBBQ

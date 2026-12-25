@@ -525,13 +525,25 @@ local function BuildPreloadList()
     add("image/bbq_poster_food2.jpg")
     add("image/tex_grill_bed.jpg")
 
-    -- 烤串（生 / 熟）
+    -- 烤串（生 / 熟，共 9 种烧烤食材）
     add("image/front_bbq/edited_bbq_skewer_lamb_raw_20261224104959.png")
     add("image/front_bbq/edited_bbq_skewer_wing_raw_20261224105024.png")
     add("image/front_bbq/edited_bbq_skewer_bun_raw_20261224105048.png")
+    add("image/front_bbq/edited_bbq_skewer_gluten_raw_20261225020150.png")
+    add("image/front_bbq/edited_bbq_skewer_sausage_raw_20261225020214.png")
+    add("image/front_bbq/edited_bbq_skewer_eggplant_raw_20261225020238.png")
+    add("image/front_bbq/edited_bbq_skewer_squid_raw_20261225020305.png")
+    add("image/front_bbq/edited_bbq_skewer_shrimp_raw_20261225020335.png")
+    add("image/front_bbq/edited_bbq_skewer_chive_raw_20261225020403.png")
     add("image/front_bbq/bbq_skewer_lamb_cooked_20261224104911.png")
     add("image/front_bbq/bbq_skewer_wing_cooked_20261224104911.png")
     add("image/front_bbq/bbq_skewer_bun_cooked_20261224104912.png")
+    add("image/front_bbq/bbq_skewer_gluten_cooked_v2_20261225020049.png")
+    add("image/front_bbq/bbq_skewer_sausage_cooked_v2_20261225020048.png")
+    add("image/front_bbq/bbq_skewer_eggplant_cooked_20261225015956.png")
+    add("image/front_bbq/bbq_skewer_squid_cooked_20261225015954.png")
+    add("image/front_bbq/bbq_skewer_shrimp_cooked_v2_20261225020051.png")
+    add("image/front_bbq/bbq_skewer_chive_cooked_20261225015956.png")
 
     -- 招牌 / 生串盒标签 / 酒水台标牌 / 托盘纸
     add("image/front_bbq/bbq_sign_A_flipv.png")
