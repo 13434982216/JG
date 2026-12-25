@@ -42,17 +42,18 @@
     "baseGameplayDemoVideoId": 0
   },
   "metadata": {
-    "updated_at": "2026-12-23T22:24:09.604Z"
+    "updated_at": "2026-12-25T07:54:34.796Z"
   },
   "test_qrcode": {
-    "url": "https://img-tc.tapimg.com/market/images/FkBZjl1qdDOn0IIQpDas4Y7x1TrB.png",
-    "generated_at": "2026-12-23T22:24:09.604Z",
+    "url": "https://img-tc.tapimg.com/market/images/FpHVKm5kIw12Om4laosc__M7ZIlU.png",
+    "generated_at": "2026-12-25T07:54:34.796Z",
     "pending_upload": null,
-    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcrb4d3g2i0wz7m&type=develop&version_id=951652",
+    "preview_url": "https://www.taptap.cn/qrcode/miniapp?id=tapmcrb4d3g2i0wz7m&type=develop&version_id=973691",
     "mode": "develop",
-    "game_version": "1.0.10",
-    "map_version": "11",
-    "version_id": "951652",
-    "miniapp_id": "tapmcrb4d3g2i0wz7m"
+    "game_version": "1.0.11",
+    "map_version": "12",
+    "version_id": "973691",
+    "miniapp_id": "tapmcrb4d3g2i0wz7m",
+    "operation_id": "01a2ac30-8f1c-7272-8550-3d7f666aa007"
   }
 }
