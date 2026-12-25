@@ -154,11 +154,76 @@ RenovationState.FURNITURE_SETS = {
     },
 }
 
+---@class WholeStyleDef
+---@field key string
+---@field name string
+---@field short string
+---@field desc string
+---@field scope string
+---@field cost integer
+---@field bonus number
+---@field charm integer
+---@field image string
+---@field badgeColor integer[]
+---@field defaultInteriorTheme string
+---@field swatchBrick integer[]
+---@field swatchAwning integer[]
+---@field swatchNeon integer[]
+
+---@type WholeStyleDef[]
+RenovationState.WHOLE_STYLES = {
+    {
+        key = "classic_red",
+        name = "经典雨夜红砖",
+        short = "经典",
+        desc = "深绯红砖外墙 × 红暗条纹雨棚 × 复古金字招牌与酒红双伞。",
+        scope = "整栋外墙 · 雨棚 · 招牌 · 双伞 · 全楼室内",
+        cost = 0, bonus = 0.0, charm = 15,
+        image = "image/renovation/whole_classic.png",
+        badgeColor = { 166, 42, 46 },
+        defaultInteriorTheme = "warm_wood",
+        swatchBrick = { 118, 42, 46 },
+        swatchAwning = { 168, 32, 38 },
+        swatchNeon = { 255, 168, 66 },
+    },
+    {
+        key = "sakura_pink",
+        name = "樱花甜梦粉红",
+        short = "粉红",
+        desc = "樱花粉砖城堡 × 粉白条纹雨棚 × 樱粉招牌双伞与全楼粉红室内。",
+        scope = "1F~4F 外墙 · 附楼 · 招牌/Logo · 双伞 · 室内",
+        cost = 160, bonus = 0.15, charm = 65,
+        image = "image/renovation/whole_sakura_pink.png",
+        badgeColor = { 236, 114, 158 },
+        defaultInteriorTheme = "sakura_pink",
+        swatchBrick = { 232, 146, 174 },
+        swatchAwning = { 248, 172, 198 },
+        swatchNeon = { 255, 134, 194 },
+    },
+}
+
+---@type table<string, WholeStyleDef>
+local wholeByKey_ = {}
+for _, w in ipairs(RenovationState.WHOLE_STYLES) do
+    wholeByKey_[w.key] = w
+end
+
 ---@type table<string, ThemeDef>
 local themeByKey_ = {}
 for _, t in ipairs(RenovationState.THEMES) do
     themeByKey_[t.key] = t
 end
+-- 整栋樱花粉红配套室内硬装定义（同步供 GetThemeDef 查询名称与色票）
+themeByKey_["sakura_pink"] = {
+    key = "sakura_pink",
+    name = "樱花甜梦粉红",
+    desc = "浅樱奶油木地板 × 丝绒樱花粉护墙板 × 柔粉霓虹灯带，温柔梦幻的整栋粉红氛围。",
+    cost = 0, bonus = 0.0, charm = 28,
+    image = "image/renovation/whole_sakura_pink.png",
+    swatchFloor = { 234, 198, 194 },
+    swatchWall = { 234, 174, 196 },
+    swatchGlow = { 255, 148, 204 },
+}
 
 ---@type table<string, FurnitureDef>
 local furnByKey_ = {}
@@ -168,6 +233,9 @@ end
 
 local initialized_ = false
 local builtFloors_ = RenovationState.DEFAULT_FLOORS
+local wholeStyle_ = "classic_red"
+---@type table<string, boolean>
+local ownedWholeStyles_ = {}
 ---@type table<string, boolean>
 local ownedThemes_ = {}
 ---@type table<integer, string>
@@ -189,6 +257,8 @@ end
 
 local function ResetDefaults()
     builtFloors_ = RenovationState.DEFAULT_FLOORS
+    wholeStyle_ = "classic_red"
+    ownedWholeStyles_ = { classic_red = true }
     ownedThemes_ = { warm_wood = true }
     floorThemes_ = {
         [1] = "warm_wood",
@@ -217,8 +287,10 @@ function RenovationState.Save()
         furnOut[tostring(f)] = floorFurniture_[f] or {}
     end
     local payload = {
-        v = 1,
+        v = 2,
         builtFloors = builtFloors_,
+        wholeStyle = wholeStyle_,
+        ownedWholeStyles = ownedWholeStyles_,
         ownedThemes = ownedThemes_,
         floorThemes = themesOut,
         floorFurniture = furnOut,
@@ -253,6 +325,18 @@ function RenovationState.Init()
                     builtFloors_ = math.max(RenovationState.DEFAULT_FLOORS,
                         math.min(RenovationState.MAX_FLOORS, n))
                 end
+                if type(data.ownedWholeStyles) == "table" then
+                    for k, v in pairs(data.ownedWholeStyles) do
+                        if v == true and wholeByKey_[k] ~= nil then
+                            ownedWholeStyles_[k] = true
+                        end
+                    end
+                end
+                ownedWholeStyles_["classic_red"] = true
+                if type(data.wholeStyle) == "string" and wholeByKey_[data.wholeStyle] ~= nil
+                    and ownedWholeStyles_[data.wholeStyle] then
+                    wholeStyle_ = data.wholeStyle
+                end
                 if type(data.ownedThemes) == "table" then
                     for k, v in pairs(data.ownedThemes) do
                         if v == true and themeByKey_[k] ~= nil then
@@ -261,6 +345,9 @@ function RenovationState.Init()
                     end
                 end
                 ownedThemes_["warm_wood"] = true
+                if ownedWholeStyles_["sakura_pink"] then
+                    ownedThemes_["sakura_pink"] = true
+                end
                 if type(data.floorThemes) == "table" then
                     for f = 1, RenovationState.MAX_FLOORS do
                         local tk = data.floorThemes[tostring(f)] or data.floorThemes[f]
@@ -296,6 +383,52 @@ function RenovationState.Init()
     print(string.format("[RenovationState] 初始化完成：默认 %d 层楼 · 魅力 %d · 收益加成 +%d%%",
         builtFloors_, RenovationState.GetCharmScore(),
         math.floor(RenovationState.GetBonusRate() * 100 + 0.5)))
+end
+
+---@return string
+function RenovationState.GetWholeStyle()
+    return wholeStyle_
+end
+
+---@param key string
+---@return WholeStyleDef|nil
+function RenovationState.GetWholeStyleDef(key)
+    return wholeByKey_[key]
+end
+
+---@param key string
+---@return boolean
+function RenovationState.IsWholeStyleOwned(key)
+    return ownedWholeStyles_[key] == true
+end
+
+--- 购买并/或一键将整栋楼（外墙砖/雨棚/招牌/庭院双伞/楼梯塔/全楼室内）切换为指定整栋风格
+---@param styleKey string
+---@return boolean ok
+---@return string msg
+function RenovationState.ApplyWholeStyle(styleKey)
+    local def = wholeByKey_[styleKey]
+    if def == nil then
+        return false, "未知的整栋建筑风格"
+    end
+    if not ownedWholeStyles_[styleKey] then
+        local ok, err = ShopEconomy.SpendCoins(def.cost)
+        if not ok then
+            return false, err
+        end
+        ownedWholeStyles_[styleKey] = true
+    end
+    wholeStyle_ = styleKey
+    local intTheme = def.defaultInteriorTheme or "warm_wood"
+    ownedThemes_[intTheme] = true
+    -- 一键同步整栋 1F~4F 全部楼层室内主题，实现真正整栋里外如一的焕新体验
+    for f = 1, RenovationState.MAX_FLOORS do
+        floorThemes_[f] = intTheme
+    end
+    RenovationState.Save()
+    Notify("whole:" .. styleKey)
+    print(string.format("[RenovationState] 整栋楼已一键切换为「%s」风格！", def.name))
+    return true, string.format("整栋大楼已焕新为「%s」！快到首页或楼内欣赏吧！", def.name)
 end
 
 ---@return integer
@@ -376,10 +509,15 @@ function RenovationState.GetCharmScore()
             end
         end
     end
+    for _, wdef in ipairs(RenovationState.WHOLE_STYLES) do
+        if ownedWholeStyles_[wdef.key] then
+            charm = charm + wdef.charm
+        end
+    end
     return charm
 end
 
---- 计算总营业收益加成比例（0.0 ~ 0.90）
+--- 计算总营业收益加成比例（0.0 ~ 0.95）
 ---@return number
 function RenovationState.GetBonusRate()
     local rate = 0.0
@@ -404,7 +542,12 @@ function RenovationState.GetBonusRate()
             rate = rate + tdef.bonus
         end
     end
-    return math.min(0.90, rate)
+    for _, wdef in ipairs(RenovationState.WHOLE_STYLES) do
+        if ownedWholeStyles_[wdef.key] then
+            rate = rate + wdef.bonus
+        end
+    end
+    return math.min(0.95, rate)
 end
 
 --- 叠建下一层楼（严格按序 2F → 3F → 4F）
@@ -427,7 +570,9 @@ function RenovationState.BuildNextFloor(targetFloor)
         return false, err
     end
     builtFloors_ = targetFloor
-    floorThemes_[targetFloor] = floorThemes_[targetFloor] or "warm_wood"
+    local wdef = wholeByKey_[wholeStyle_]
+    local defaultTheme = (wdef ~= nil and wdef.defaultInteriorTheme) or "warm_wood"
+    floorThemes_[targetFloor] = floorThemes_[targetFloor] or defaultTheme
     floorFurniture_[targetFloor] = floorFurniture_[targetFloor] or {}
     RenovationState.Save()
     Notify("floor:" .. tostring(targetFloor))

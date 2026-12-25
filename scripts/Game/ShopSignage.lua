@@ -115,7 +115,8 @@ end
 ---@param R number 外半径
 ---@param withText? boolean 是否绘制底部复古红金缎带与品牌文字（小尺寸 2D 图标可传 false 更精致）
 ---@param fontBold? string 字体名（DecalAtlas 内用 "bold"，UI 内用 "sans"）
-function ShopSignage.DrawBrandLogo(vg, cx, cy, R, withText, fontBold)
+---@param pinkMode? boolean true = 整栋樱花粉红主题专属玫瑰金×樱粉配色
+function ShopSignage.DrawBrandLogo(vg, cx, cy, R, withText, fontBold, pinkMode)
     local s = R / 240.0
     local face = fontBold or "bold"
 
@@ -123,29 +124,32 @@ function ShopSignage.DrawBrandLogo(vg, cx, cy, R, withText, fontBold)
     nvgTranslate(vg, cx, cy)
     nvgScale(vg, s, s)
 
-    -- 1. 外圈暖金底盘 + 深夜靛红径向渐变圆底
+    -- 1. 外圈暖金/玫瑰金底盘 + 深夜靛红/樱莓径向渐变圆底
     nvgBeginPath(vg)
     nvgCircle(vg, 0, 0, 238)
-    nvgFillColor(vg, nvgRGBA(232, 178, 76, 255))
+    nvgFillColor(vg, pinkMode and nvgRGBA(255, 194, 214, 255) or nvgRGBA(232, 178, 76, 255))
     nvgFill(vg)
 
-    local bgGrad = nvgRadialGradient(vg, 0, 38, 20, 235,
-        nvgRGBA(112, 26, 30, 255), nvgRGBA(20, 24, 52, 255))
+    local bgGrad = pinkMode
+        and nvgRadialGradient(vg, 0, 38, 20, 235,
+            nvgRGBA(198, 66, 114, 255), nvgRGBA(72, 22, 58, 255))
+        or nvgRadialGradient(vg, 0, 38, 20, 235,
+            nvgRGBA(112, 26, 30, 255), nvgRGBA(20, 24, 52, 255))
     nvgBeginPath(vg)
     nvgCircle(vg, 0, 0, 224)
     nvgFillPaint(vg, bgGrad)
     nvgFill(vg)
 
-    -- 2. 内圈双细金边徽章环 + 顶部雨夜弦月与微雨星芒
+    -- 2. 内圈双细金边/粉金徽章环 + 顶部雨夜弦月与微雨星芒
     nvgBeginPath(vg)
     nvgCircle(vg, 0, 0, 208)
-    nvgStrokeColor(vg, nvgRGBA(248, 202, 102, 235))
+    nvgStrokeColor(vg, pinkMode and nvgRGBA(255, 220, 234, 245) or nvgRGBA(248, 202, 102, 235))
     nvgStrokeWidth(vg, 4.2)
     nvgStroke(vg)
 
     nvgBeginPath(vg)
     nvgCircle(vg, 0, 0, 196)
-    nvgStrokeColor(vg, nvgRGBA(248, 202, 102, 110))
+    nvgStrokeColor(vg, pinkMode and nvgRGBA(255, 186, 214, 150) or nvgRGBA(248, 202, 102, 110))
     nvgStrokeWidth(vg, 1.8)
     nvgStroke(vg)
 
@@ -169,11 +173,11 @@ function ShopSignage.DrawBrandLogo(vg, cx, cy, R, withText, fontBold)
     -- 顶部一弯精致奶油金新月（双圆差画法：直接用圆弧+底色遮罩叠出干净月牙）
     nvgBeginPath(vg)
     nvgCircle(vg, -68, -132, 24)
-    nvgFillColor(vg, nvgRGBA(255, 224, 126, 255))
+    nvgFillColor(vg, pinkMode and nvgRGBA(255, 236, 242, 255) or nvgRGBA(255, 224, 126, 255))
     nvgFill(vg)
     nvgBeginPath(vg)
     nvgCircle(vg, -56, -138, 21)
-    nvgFillColor(vg, nvgRGBA(26, 24, 50, 255))
+    nvgFillColor(vg, pinkMode and nvgRGBA(98, 32, 72, 255) or nvgRGBA(26, 24, 50, 255))
     nvgFill(vg)
 
     -- 星星点缀（右上角两颗四芒星 + 左右两枚金点）
@@ -274,15 +278,14 @@ function ShopSignage.DrawBrandLogo(vg, cx, cy, R, withText, fontBold)
     DrawSkewerIcon(vg, 0, skY, 1.05, math.rad(-28))
     DrawSkewerIcon(vg, 0, skY, 1.05, math.rad(28))
 
-    -- 6. 底部复古红金缎带与中文品牌名（3D 门头大 Logo 显示）
+    -- 6. 底部复古红金/樱粉金缎带与中文品牌名（3D 门头大 Logo 显示）
     if withText then
-        -- 缎带主条
         local ribY = 82
         nvgBeginPath(vg)
         nvgRoundedRect(vg, -186, ribY, 372, 62, 16)
-        nvgFillColor(vg, nvgRGBA(126, 20, 26, 255))
+        nvgFillColor(vg, pinkMode and nvgRGBA(214, 72, 126, 255) or nvgRGBA(126, 20, 26, 255))
         nvgFill(vg)
-        nvgStrokeColor(vg, nvgRGBA(252, 208, 108, 255))
+        nvgStrokeColor(vg, pinkMode and nvgRGBA(255, 228, 238, 255) or nvgRGBA(252, 208, 108, 255))
         nvgStrokeWidth(vg, 4.5)
         nvgStroke(vg)
 
@@ -290,43 +293,44 @@ function ShopSignage.DrawBrandLogo(vg, cx, cy, R, withText, fontBold)
         nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
         nvgFontSize(vg, 44)
         nvgTextLetterSpacing(vg, 5)
-        nvgFillColor(vg, nvgRGBA(255, 244, 212, 255))
-        nvgText(vg, 0, ribY + 32, "雨夜 · 炭火", nil)
+        nvgFillColor(vg, pinkMode and nvgRGBA(255, 248, 252, 255) or nvgRGBA(255, 244, 212, 255))
+        nvgText(vg, 0, ribY + 32, pinkMode and "樱夜 · 炭火" or "雨夜 · 炭火", nil)
 
-        -- 缎带下方英文副标
         nvgFontSize(vg, 22)
         nvgTextLetterSpacing(vg, 4)
-        nvgFillColor(vg, nvgRGBA(248, 206, 118, 245))
-        nvgText(vg, 0, 170, "BBQ & BAR", nil)
+        nvgFillColor(vg, pinkMode and nvgRGBA(255, 220, 236, 245) or nvgRGBA(248, 206, 118, 245))
+        nvgText(vg, 0, 170, pinkMode and "SAKURA BBQ" or "BBQ & BAR", nil)
     end
 
     nvgRestore(vg)
 end
 
---- 绘制 1F 门头主灯箱（1400 × 210，宽高比严格对应 8.36m × 1.25m 灯箱）
+--- 绘制 1F 门头主灯箱（经典复古红 / 樱花甜梦粉红 双套系）
 ---@param vg NVGContextWrapper
 ---@param w integer
 ---@param h integer
-local function DrawMainSign(vg, w, h)
-    -- 深绯红亚克力灯箱内透光渐变（中心温润透亮，四周深酒红压边，绝不刺眼糊字）
-    local bg = nvgRadialGradient(vg, w * 0.48, h * 0.50, 80, w * 0.62,
-        nvgRGBA(146, 24, 30, 255), nvgRGBA(68, 11, 18, 255))
+---@param pinkMode? boolean
+local function DrawMainSignStyled(vg, w, h, pinkMode)
+    local bg = pinkMode
+        and nvgRadialGradient(vg, w * 0.48, h * 0.50, 80, w * 0.62,
+            nvgRGBA(212, 78, 130, 255), nvgRGBA(118, 32, 72, 255))
+        or nvgRadialGradient(vg, w * 0.48, h * 0.50, 80, w * 0.62,
+            nvgRGBA(146, 24, 30, 255), nvgRGBA(68, 11, 18, 255))
     nvgBeginPath(vg)
     nvgRect(vg, 0, 0, w, h)
     nvgFillPaint(vg, bg)
     nvgFill(vg)
 
-    -- 顶部与底部极微妙的灯箱高光反光带
     local topSheen = nvgLinearGradient(vg, 0, 0, 0, 36,
-        nvgRGBA(255, 196, 132, 34), nvgRGBA(255, 196, 132, 0))
+        pinkMode and nvgRGBA(255, 220, 236, 48) or nvgRGBA(255, 196, 132, 34),
+        nvgRGBA(255, 220, 236, 0))
     nvgBeginPath(vg)
     nvgRect(vg, 0, 0, w, 36)
     nvgFillPaint(vg, topSheen)
     nvgFill(vg)
 
-    -- 经典双线复古琥珀金装饰框 + 四角云纹角饰
-    local goldBright = nvgRGBA(252, 206, 102, 255)
-    local goldSoft = nvgRGBA(232, 170, 74, 175)
+    local goldBright = pinkMode and nvgRGBA(255, 232, 242, 255) or nvgRGBA(252, 206, 102, 255)
+    local goldSoft   = pinkMode and nvgRGBA(255, 192, 218, 195) or nvgRGBA(232, 170, 74, 175)
     nvgBeginPath(vg)
     nvgRoundedRect(vg, 12, 12, w - 24, h - 24, 10)
     nvgStrokeColor(vg, goldBright)
@@ -341,24 +345,23 @@ local function DrawMainSign(vg, w, h)
 
     DrawCornerOrnaments(vg, 28, 28, w - 56, h - 56, 22, goldBright)
 
-    -- 左侧：复古竖排朱红金边小印章「炭 / 火」+ 竖线分隔
+    -- 左侧复古小印章
     local sx, sy, sw, sh = 64, 42, 66, 126
     nvgBeginPath(vg)
     nvgRoundedRect(vg, sx, sy, sw, sh, 10)
-    nvgFillColor(vg, nvgRGBA(178, 30, 30, 255))
+    nvgFillColor(vg, pinkMode and nvgRGBA(236, 94, 148, 255) or nvgRGBA(178, 30, 30, 255))
     nvgFill(vg)
     nvgStrokeColor(vg, goldBright)
     nvgStrokeWidth(vg, 3.5)
     nvgStroke(vg)
-    DecalAtlas.Text(vg, "炭", sx + sw * 0.5, sy + 36, { size = 44, color = nvgRGBA(255, 240, 198, 255) })
-    DecalAtlas.Text(vg, "火", sx + sw * 0.5, sy + 90, { size = 44, color = nvgRGBA(255, 240, 198, 255) })
+    DecalAtlas.Text(vg, pinkMode and "樱" or "炭", sx + sw * 0.5, sy + 36, { size = 44, color = nvgRGBA(255, 248, 244, 255) })
+    DecalAtlas.Text(vg, pinkMode and "夜" or "火", sx + sw * 0.5, sy + 90, { size = 44, color = nvgRGBA(255, 248, 244, 255) })
 
-    -- 印章右侧精致竖排小字「深 夜 食 堂」
     local tagX = 166
-    local tags = { "深", "夜", "食", "堂" }
+    local tags = pinkMode and { "甜", "梦", "烧", "烤" } or { "深", "夜", "食", "堂" }
     for i, ch in ipairs(tags) do
         DecalAtlas.Text(vg, ch, tagX, 48 + (i - 1) * 36, {
-            size = 24, color = nvgRGBA(246, 204, 118, 235),
+            size = 24, color = pinkMode and nvgRGBA(255, 226, 238, 245) or nvgRGBA(246, 204, 118, 235),
         })
     end
     nvgBeginPath(vg)
@@ -366,34 +369,32 @@ local function DrawMainSign(vg, w, h)
     nvgFillColor(vg, goldSoft)
     nvgFill(vg)
 
-    -- 中央：主店名立体发光大字「雨 夜 烧 烤 酒 吧」
+    -- 中央主店名
     local titleCX = w * 0.49
     local titleY = 88
-    -- 硬阴影层
     DecalAtlas.Text(vg, "雨 夜 烧 烤 酒 吧", titleCX + 5, titleY + 6, {
-        size = 98, spacing = 14, color = nvgRGBA(36, 6, 10, 220),
+        size = 98, spacing = 14, color = pinkMode and nvgRGBA(68, 12, 42, 215) or nvgRGBA(36, 6, 10, 220),
     })
-    -- 暖金柔晕层
     DecalAtlas.Text(vg, "雨 夜 烧 烤 酒 吧", titleCX, titleY, {
-        size = 102, spacing = 14, color = nvgRGBA(255, 166, 54, 110),
+        size = 102, spacing = 14, color = pinkMode and nvgRGBA(255, 134, 196, 130) or nvgRGBA(255, 166, 54, 110),
     })
-    -- 香槟奶油白高光内核
     DecalAtlas.Text(vg, "雨 夜 烧 烤 酒 吧", titleCX, titleY, {
-        size = 98, spacing = 14, color = nvgRGBA(255, 246, 218, 255),
+        size = 98, spacing = 14, color = pinkMode and nvgRGBA(255, 248, 252, 255) or nvgRGBA(255, 246, 218, 255),
     })
 
-    -- 底部英文副标语 + 左右渐细金线
     local subY = 160
-    DecalAtlas.Text(vg, "RAINY NIGHT  ·  CHARCOAL BBQ & CRAFT BAR", titleCX, subY, {
-        size = 22, spacing = 5, font = "bold", color = nvgRGBA(250, 204, 106, 245),
-    })
+    DecalAtlas.Text(vg,
+        pinkMode and "SAKURA NIGHT  ·  PINK BBQ & DREAM BAR" or "RAINY NIGHT  ·  CHARCOAL BBQ & CRAFT BAR",
+        titleCX, subY, {
+            size = 22, spacing = 5, font = "bold",
+            color = pinkMode and nvgRGBA(255, 224, 238, 248) or nvgRGBA(250, 204, 106, 245),
+        })
     nvgBeginPath(vg)
     nvgRect(vg, 224, subY - 1, 78, 2.5)
     nvgRect(vg, 1072, subY - 1, 78, 2.5)
     nvgFillColor(vg, goldSoft)
     nvgFill(vg)
 
-    -- 右侧：营业时间金边胶囊 + 迷你烤串徽记
     nvgBeginPath(vg)
     nvgRect(vg, 1168, 42, 2.5, h - 84)
     nvgFillColor(vg, goldSoft)
@@ -402,43 +403,60 @@ local function DrawMainSign(vg, w, h)
     DrawSkewerIcon(vg, 1272, 74, 0.56, math.rad(-14))
     nvgBeginPath(vg)
     nvgRoundedRect(vg, 1194, 118, 156, 36, 18)
-    nvgFillColor(vg, nvgRGBA(48, 10, 16, 235))
+    nvgFillColor(vg, pinkMode and nvgRGBA(92, 22, 58, 235) or nvgRGBA(48, 10, 16, 235))
     nvgFill(vg)
     nvgStrokeColor(vg, goldBright)
     nvgStrokeWidth(vg, 2.5)
     nvgStroke(vg)
     DecalAtlas.Text(vg, "18:00 - 04:00", 1272, 136, {
-        size = 20, spacing = 1, color = nvgRGBA(255, 234, 174, 255),
+        size = 20, spacing = 1, color = pinkMode and nvgRGBA(255, 238, 246, 255) or nvgRGBA(255, 234, 174, 255),
     })
-    DecalAtlas.Text(vg, "炭火现烤 · 微醺夜宵", 1272, 174, {
-        size = 16, spacing = 1, color = nvgRGBA(244, 204, 132, 230),
+    DecalAtlas.Text(vg, pinkMode and "樱夜微醺 · 甜梦现烤" or "炭火现烤 · 微醺夜宵", 1272, 174, {
+        size = 16, spacing = 1, color = pinkMode and nvgRGBA(255, 218, 236, 235) or nvgRGBA(244, 204, 132, 230),
     })
 end
 
---- 绘制顶层屋顶超大霓虹地标看板（1520 × 150，对应 8.92m × 0.88m）
 ---@param vg NVGContextWrapper
 ---@param w integer
 ---@param h integer
-local function DrawRoofSign(vg, w, h)
-    local bg = nvgRadialGradient(vg, w * 0.5, h * 0.5, 60, w * 0.58,
-        nvgRGBA(140, 22, 28, 255), nvgRGBA(62, 10, 18, 255))
+local function DrawMainSign(vg, w, h)
+    DrawMainSignStyled(vg, w, h, false)
+end
+
+---@param vg NVGContextWrapper
+---@param w integer
+---@param h integer
+local function DrawMainSignPink(vg, w, h)
+    DrawMainSignStyled(vg, w, h, true)
+end
+
+--- 绘制顶层屋顶超大霓虹地标看板（经典复古红 / 樱花甜梦粉红 双套系）
+---@param vg NVGContextWrapper
+---@param w integer
+---@param h integer
+---@param pinkMode? boolean
+local function DrawRoofSignStyled(vg, w, h, pinkMode)
+    local bg = pinkMode
+        and nvgRadialGradient(vg, w * 0.5, h * 0.5, 60, w * 0.58,
+            nvgRGBA(210, 74, 128, 255), nvgRGBA(108, 28, 68, 255))
+        or nvgRadialGradient(vg, w * 0.5, h * 0.5, 60, w * 0.58,
+            nvgRGBA(140, 22, 28, 255), nvgRGBA(62, 10, 18, 255))
     nvgBeginPath(vg)
     nvgRect(vg, 0, 0, w, h)
     nvgFillPaint(vg, bg)
     nvgFill(vg)
 
-    local gold = nvgRGBA(252, 208, 104, 255)
+    local gold = pinkMode and nvgRGBA(255, 230, 242, 255) or nvgRGBA(252, 208, 104, 255)
     nvgBeginPath(vg)
     nvgRoundedRect(vg, 10, 10, w - 20, h - 20, 8)
     nvgStrokeColor(vg, gold)
     nvgStrokeWidth(vg, 4.0)
     nvgStroke(vg)
 
-    -- 左右两侧对称复古灯笼图标 + 金字特色标签
     local function DrawMiniLantern(lx, ly)
         nvgBeginPath(vg)
         nvgEllipse(vg, lx, ly, 26, 32)
-        nvgFillColor(vg, nvgRGBA(255, 114, 52, 255))
+        nvgFillColor(vg, pinkMode and nvgRGBA(255, 168, 208, 255) or nvgRGBA(255, 114, 52, 255))
         nvgFill(vg)
         nvgStrokeColor(vg, gold)
         nvgStrokeWidth(vg, 3.0)
@@ -446,33 +464,49 @@ local function DrawRoofSign(vg, w, h)
         nvgBeginPath(vg)
         nvgRect(vg, lx - 14, ly - 38, 28, 8)
         nvgRect(vg, lx - 14, ly + 30, 28, 8)
-        nvgFillColor(vg, nvgRGBA(36, 18, 16, 255))
+        nvgFillColor(vg, pinkMode and nvgRGBA(72, 22, 48, 255) or nvgRGBA(36, 18, 16, 255))
         nvgFill(vg)
     end
     DrawMiniLantern(74, h * 0.5)
     DrawMiniLantern(w - 74, h * 0.5)
 
-    DecalAtlas.Text(vg, "炭火现烤", 198, h * 0.36, { size = 30, spacing = 4, color = gold })
-    DecalAtlas.Text(vg, "CHARCOAL", 198, h * 0.72, { size = 18, spacing = 3, color = nvgRGBA(246, 220, 166, 225) })
+    DecalAtlas.Text(vg, pinkMode and "樱花夜馆" or "炭火现烤", 198, h * 0.36, { size = 30, spacing = 4, color = gold })
+    DecalAtlas.Text(vg, pinkMode and "SAKURA" or "CHARCOAL", 198, h * 0.72, {
+        size = 18, spacing = 3, color = pinkMode and nvgRGBA(255, 226, 240, 230) or nvgRGBA(246, 220, 166, 225),
+    })
 
-    DecalAtlas.Text(vg, "雨夜不打烊", w - 198, h * 0.36, { size = 30, spacing = 4, color = gold })
-    DecalAtlas.Text(vg, "OPEN LATE", w - 198, h * 0.72, { size = 18, spacing = 3, color = nvgRGBA(246, 220, 166, 225) })
+    DecalAtlas.Text(vg, pinkMode and "甜梦不打烊" or "雨夜不打烊", w - 198, h * 0.36, { size = 30, spacing = 4, color = gold })
+    DecalAtlas.Text(vg, "OPEN LATE", w - 198, h * 0.72, {
+        size = 18, spacing = 3, color = pinkMode and nvgRGBA(255, 226, 240, 230) or nvgRGBA(246, 220, 166, 225),
+    })
 
-    -- 左右分隔金线
     nvgBeginPath(vg)
     nvgRect(vg, 304, 28, 3, h - 56)
     nvgRect(vg, w - 307, 28, 3, h - 56)
-    nvgFillColor(vg, nvgRGBA(246, 194, 88, 190))
+    nvgFillColor(vg, pinkMode and nvgRGBA(255, 204, 228, 195) or nvgRGBA(246, 194, 88, 190))
     nvgFill(vg)
 
-    -- 正中醒目主标题
     local cx = w * 0.5
     DecalAtlas.Text(vg, "雨 夜 烧 烤 酒 吧", cx + 4, h * 0.50 + 5, {
-        size = 86, spacing = 18, color = nvgRGBA(32, 6, 10, 220),
+        size = 86, spacing = 18, color = pinkMode and nvgRGBA(68, 14, 44, 215) or nvgRGBA(32, 6, 10, 220),
     })
     DecalAtlas.Text(vg, "雨 夜 烧 烤 酒 吧", cx, h * 0.50, {
-        size = 86, spacing = 18, color = nvgRGBA(255, 246, 218, 255),
+        size = 86, spacing = 18, color = pinkMode and nvgRGBA(255, 248, 252, 255) or nvgRGBA(255, 246, 218, 255),
     })
+end
+
+---@param vg NVGContextWrapper
+---@param w integer
+---@param h integer
+local function DrawRoofSign(vg, w, h)
+    DrawRoofSignStyled(vg, w, h, false)
+end
+
+---@param vg NVGContextWrapper
+---@param w integer
+---@param h integer
+local function DrawRoofSignPink(vg, w, h)
+    DrawRoofSignStyled(vg, w, h, true)
 end
 
 --- 绘制楼层东南角竖条日式霓虹侧招（160 × 560）
@@ -523,18 +557,23 @@ function ShopSignage.EnsureInit()
     end
     atlas_ = DecalAtlas.new({ size = 2048 })
 
-    -- 1. 1F 前立面主灯箱招牌（1400 × 210）
+    -- 1. 1F 前立面主灯箱招牌（经典红 & 樱花甜梦粉红）
     atlas_:Add("main_sign", 1400, 210, DrawMainSign)
+    atlas_:Add("main_sign_pink", 1400, 210, DrawMainSignPink)
 
-    -- 2. 圆形炭火月夜品牌 Logo 徽章（512 × 512，外围透明，自动裁成精致正圆）
+    -- 2. 圆形炭火月夜品牌 Logo 徽章（经典红金 & 樱花玫瑰粉金）
     atlas_:Add("brand_logo", 512, 512, function(vg, w, h)
-        ShopSignage.DrawBrandLogo(vg, w * 0.5, h * 0.5, 248, true, "bold")
+        ShopSignage.DrawBrandLogo(vg, w * 0.5, h * 0.5, 248, true, "bold", false)
+    end)
+    atlas_:Add("brand_logo_pink", 512, 512, function(vg, w, h)
+        ShopSignage.DrawBrandLogo(vg, w * 0.5, h * 0.5, 248, true, "bold", true)
     end)
 
-    -- 3. 顶层屋顶超大霓虹地标看板（1520 × 150）
+    -- 3. 顶层屋顶超大霓虹地标看板（经典红 & 樱花甜梦粉红）
     atlas_:Add("roof_sign", 1520, 150, DrawRoofSign)
+    atlas_:Add("roof_sign_pink", 1520, 150, DrawRoofSignPink)
 
-    -- 4. 2F / 3F / 4F 东南角竖排日式霓虹侧招（160 × 560）
+    -- 4. 2F / 3F / 4F 东南角竖排日式霓虹侧招（含粉红樱花版）
     atlas_:Add("side_2f", 160, 560, function(vg, w, h)
         DrawVerticalSideSign(vg, w, h, "2F", { "观", "景", "雅", "座" },
             nvgRGBA(102, 18, 24, 255), nvgRGBA(252, 206, 102, 255), nvgRGBA(255, 244, 212, 255))
@@ -546,6 +585,18 @@ function ShopSignage.EnsureInit()
     atlas_:Add("side_4f", 160, 560, function(vg, w, h)
         DrawVerticalSideSign(vg, w, h, "4F", { "星", "空", "会", "所" },
             nvgRGBA(88, 16, 42, 255), nvgRGBA(255, 214, 118, 255), nvgRGBA(255, 246, 224, 255))
+    end)
+    atlas_:Add("side_pink_2f", 160, 560, function(vg, w, h)
+        DrawVerticalSideSign(vg, w, h, "2F", { "樱", "花", "雅", "座" },
+            nvgRGBA(186, 62, 112, 255), nvgRGBA(255, 222, 236, 255), nvgRGBA(255, 248, 252, 255))
+    end)
+    atlas_:Add("side_pink_3f", 160, 560, function(vg, w, h)
+        DrawVerticalSideSign(vg, w, h, "3F", { "甜", "梦", "阁", "楼" },
+            nvgRGBA(202, 74, 128, 255), nvgRGBA(255, 222, 236, 255), nvgRGBA(255, 248, 252, 255))
+    end)
+    atlas_:Add("side_pink_4f", 160, 560, function(vg, w, h)
+        DrawVerticalSideSign(vg, w, h, "4F", { "粉", "星", "会", "所" },
+            nvgRGBA(168, 48, 102, 255), nvgRGBA(255, 222, 236, 255), nvgRGBA(255, 248, 252, 255))
     end)
 
     atlas_:Bake()

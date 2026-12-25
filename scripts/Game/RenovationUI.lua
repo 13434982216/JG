@@ -50,7 +50,7 @@ local MUTED_BADGE = { 118, 112, 132, 255 }
 
 local built_ = false
 local isOpen_ = false
----@type "floors"|"themes"|"furniture"
+---@type "floors"|"whole"|"themes"|"furniture"
 local activeTab_ = "floors"
 local targetFloor_ = 2          -- 硬装/软装当前选中的目标楼层
 local selectedIndex_ = 3        -- 当前在右侧大画框聚焦预览的卡片序号（1..4）
@@ -59,6 +59,8 @@ local selectedIndex_ = 3        -- 当前在右侧大画框聚焦预览的卡片
 local onOpenChange_
 ---@type (fun(floor: integer))|nil
 local onVisitFloor_
+---@type (fun())|nil
+local onShowHome_
 ---@type SoundSource|nil
 local dingSrc_
 
@@ -86,6 +88,14 @@ local floorSelectorBar_
 local floorSelectorBtns_ = {}
 ---@type GalleryCardRef[]
 local galleryCards_ = {}
+---@type Panel|nil
+local wholeScopeCard_
+---@type Label|nil
+local swatchFloorLbl_
+---@type Label|nil
+local swatchWallLbl_
+---@type Label|nil
+local swatchGlowLbl_
 
 -- 右侧大画框实景预览区控件
 ---@type Panel|nil
@@ -143,14 +153,64 @@ local function ShowToast(text, ok)
     toastTimer_ = 2.6
 end
 
---- 返回当前 Tab 下第 idx (1..4) 项的统一展示数据（用于同步渲染左侧 2×2 画册卡与右侧大预览区）
+--- 返回当前 Tab 下第 idx 项的统一展示数据（用于同步渲染左侧画册卡与右侧大预览区）
 ---@param idx integer
----@return { title: string, shortTitle: string, desc: string, meta: string, image: string, tag: string, tagColor: integer[], statusText: string, statusColor: integer[], priceText: string, bonusPct: integer, charm: integer, actionText: string, actionBg: integer[], actionFg: integer[], actionEnabled: boolean, canVisitFloor: integer|nil, swatch?: { floor: integer[], wall: integer[], glow: integer[] } }
+---@return { title: string, shortTitle: string, desc: string, meta: string, image: string, tag: string, tagColor: integer[], statusText: string, statusColor: integer[], priceText: string, bonusPct: integer, charm: integer, actionText: string, actionBg: integer[], actionFg: integer[], actionEnabled: boolean, canVisitFloor: integer|nil, canShowHome?: boolean, swatchLabels?: string[], swatch?: { floor: integer[], wall: integer[], glow: integer[] } }
 local function ResolveItemData(idx)
     local coins = ShopEconomy.GetCoins()
     local builtFloors = RenovationState.GetBuiltFloors()
 
-    if activeTab_ == "floors" then
+    if activeTab_ == "whole" then
+        local def = (RenovationState.WHOLE_STYLES[idx] or RenovationState.WHOLE_STYLES[1]) --[[@as WholeStyleDef]]
+        local owned = RenovationState.IsWholeStyleOwned(def.key)
+        local using = (RenovationState.GetWholeStyle() == def.key)
+        local bonusPct = math.floor(def.bonus * 100 + 0.5)
+        local okMoney = coins >= def.cost
+        local isPink = (def.key == "sakura_pink")
+
+        local stText, stCol, prText, actText, actBg, actFg, actEn
+        if using then
+            stText, stCol = "整栋生效中", GREEN_DEEP
+            prText = "全楼已焕新"
+            actText, actBg, actFg, actEn = "重新同步全楼此风格", GREEN, INK, true
+        elseif owned then
+            stText, stCol = "已拥有", SKY_DEEP
+            prText = "整栋免费切换"
+            actText = "一键换装整栋大楼"
+            actBg = isPink and { 238, 114, 162, 255 } or GREEN
+            actFg = isPink and WHITE or INK
+            actEn = true
+        else
+            stText, stCol = "整栋限定", isPink and { 236, 96, 150, 255 } or SUNNY_DEEP
+            prText = string.format("¥%d · 整栋换装", def.cost)
+            actText = string.format("解锁整栋「%s」 (¥%d)", def.short, def.cost)
+            actBg = okMoney and (isPink and { 236, 96, 150, 255 } or CORAL) or PAPER3
+            actFg = okMoney and WHITE or INK3
+            actEn = okMoney
+        end
+        return {
+            title = def.name .. "（整栋）",
+            shortTitle = def.name,
+            desc = def.desc,
+            meta = def.scope,
+            image = def.image,
+            tag = def.short,
+            tagColor = { def.badgeColor[1], def.badgeColor[2], def.badgeColor[3], 255 },
+            statusText = stText,
+            statusColor = stCol,
+            priceText = prText,
+            bonusPct = bonusPct,
+            charm = def.charm,
+            actionText = actText,
+            actionBg = actBg,
+            actionFg = actFg,
+            actionEnabled = actEn,
+            canVisitFloor = nil,
+            canShowHome = true,
+            swatchLabels = { "外墙砖", "条纹雨棚", "霓虹光" },
+            swatch = { floor = def.swatchBrick, wall = def.swatchAwning, glow = def.swatchNeon },
+        }
+    elseif activeTab_ == "floors" then
         local f = math.max(1, math.min(4, idx))
         local def = RenovationState.GetFloorDef(f) --[[@as FloorDef]]
         local isBuilt = (f <= builtFloors)
@@ -343,20 +403,21 @@ local function RefreshUI()
     end
 
     -- 主分类 Tab 样式
-    for _, key in ipairs({ "floors", "themes", "furniture" }) do
+    for _, key in ipairs({ "floors", "whole", "themes", "furniture" }) do
         local btn = tabBtns_[key]
         if btn ~= nil then
             local active = (activeTab_ == key)
+            local activeBg = (key == "whole") and { 236, 98, 152, 255 } or CORAL
             btn:SetStyle({
-                backgroundColor = active and CORAL or WHITE,
+                backgroundColor = active and activeBg or WHITE,
                 textColor = active and WHITE or INK,
             })
         end
     end
 
-    -- 目标楼层选择条（硬装支持 1F~built，软装支持 2F~built，叠楼隐藏）
+    -- 目标楼层选择条（单层硬装支持 1F~built，软装支持 2F~built，叠楼/整栋隐藏）
     if floorSelectorBar_ ~= nil then
-        floorSelectorBar_:SetVisible(activeTab_ ~= "floors")
+        floorSelectorBar_:SetVisible(activeTab_ == "themes" or activeTab_ == "furniture")
     end
     for f = 1, RenovationState.MAX_FLOORS do
         local btn = floorSelectorBtns_[f]
@@ -371,24 +432,36 @@ local function RefreshUI()
         end
     end
 
-    -- 左侧 2×2 实景画册卡片刷新
+    -- 左侧画册卡片刷新（整栋模式显示前 2 张大卡 + 下方整栋换装覆盖说明卡；其余模式显示 2×2 四卡）
+    local count = (activeTab_ == "whole") and #RenovationState.WHOLE_STYLES or 4
+    if selectedIndex_ > count then
+        selectedIndex_ = count
+    end
+    if wholeScopeCard_ ~= nil then
+        wholeScopeCard_:SetVisible(activeTab_ == "whole")
+    end
     for i = 1, 4 do
         local card = galleryCards_[i]
-        local item = ResolveItemData(i)
-        local isSel = (i == selectedIndex_)
         if card ~= nil then
-            card.root:SetStyle({
-                backgroundColor = isSel and CARD_SEL_BG or WHITE,
-                borderColor = isSel and CORAL_DEEP or INK,
-                borderWidth = isSel and 3.5 or 2.2,
-            })
-            card.imgBox:SetBackgroundImage(item.image)
-            card.statusText:SetText(item.statusText)
-            card.statusBadge:SetStyle({ backgroundColor = item.statusColor })
-            card.tagText:SetText(item.tag)
-            card.tagBadge:SetStyle({ backgroundColor = item.tagColor })
-            card.titleLabel:SetText(item.shortTitle)
-            card.priceLabel:SetText(item.priceText)
+            if i <= count then
+                card.root:SetVisible(true)
+                local item = ResolveItemData(i)
+                local isSel = (i == selectedIndex_)
+                card.root:SetStyle({
+                    backgroundColor = isSel and CARD_SEL_BG or WHITE,
+                    borderColor = isSel and CORAL_DEEP or INK,
+                    borderWidth = isSel and 3.5 or 2.2,
+                })
+                card.imgBox:SetBackgroundImage(item.image)
+                card.statusText:SetText(item.statusText)
+                card.statusBadge:SetStyle({ backgroundColor = item.statusColor })
+                card.tagText:SetText(item.tag)
+                card.tagBadge:SetStyle({ backgroundColor = item.tagColor })
+                card.titleLabel:SetText(item.shortTitle)
+                card.priceLabel:SetText(item.priceText)
+            else
+                card.root:SetVisible(false)
+            end
         end
     end
 
@@ -398,9 +471,11 @@ local function RefreshUI()
         previewImage_:SetBackgroundImage(cur.image)
     end
     if previewCaption_ ~= nil then
-        previewCaption_:SetText(activeTab_ == "floors"
-            and "3D 建筑外观实景参考 · 叠楼后自动生效"
-            or "3D 实景装修参考图 · 装后所见即所得")
+        previewCaption_:SetText(activeTab_ == "whole"
+            and "整栋 3D 实景参考 · 内外招牌庭院全同步"
+            or (activeTab_ == "floors"
+                and "3D 建筑外观实景参考 · 叠楼后自动生效"
+                or "3D 实景装修参考图 · 装后所见即所得"))
     end
     if previewStatusBadge_ ~= nil and previewStatusText_ ~= nil then
         previewStatusText_:SetText(cur.statusText)
@@ -425,6 +500,10 @@ local function RefreshUI()
     if swatchRow_ ~= nil then
         if cur.swatch ~= nil then
             swatchRow_:SetVisible(true)
+            local lbls = cur.swatchLabels or { "地板色", "墙面色", "氛围灯" }
+            if swatchFloorLbl_ ~= nil then swatchFloorLbl_:SetText(lbls[1] or "地板色") end
+            if swatchWallLbl_ ~= nil then swatchWallLbl_:SetText(lbls[2] or "墙面色") end
+            if swatchGlowLbl_ ~= nil then swatchGlowLbl_:SetText(lbls[3] or "氛围灯") end
             if swatchFloorBox_ ~= nil then
                 swatchFloorBox_:SetStyle({ backgroundColor = { cur.swatch.floor[1], cur.swatch.floor[2], cur.swatch.floor[3], 255 } })
             end
@@ -447,7 +526,10 @@ local function RefreshUI()
         })
     end
     if visitActionBtn_ ~= nil then
-        if cur.canVisitFloor ~= nil then
+        if cur.canShowHome then
+            visitActionBtn_:SetVisible(true)
+            visitActionBtn_:SetText("回到全景首页欣赏整栋大楼")
+        elseif cur.canVisitFloor ~= nil then
             visitActionBtn_:SetVisible(true)
             visitActionBtn_:SetText(string.format("前往 %dF 看实景", cur.canVisitFloor))
         else
@@ -456,10 +538,21 @@ local function RefreshUI()
     end
 end
 
---- 执行右侧主行动按钮（加盖楼层 / 前往参观 / 购买并切换硬装 / 布置软装）
+--- 执行右侧主行动按钮（加盖楼层 / 整栋换装 / 前往参观 / 购买并切换硬装 / 布置软装）
 local function ExecutePrimaryAction()
     local builtFloors = RenovationState.GetBuiltFloors()
-    if activeTab_ == "floors" then
+    if activeTab_ == "whole" then
+        local def = RenovationState.WHOLE_STYLES[selectedIndex_]
+        if def == nil then
+            return
+        end
+        local ok, msg = RenovationState.ApplyWholeStyle(def.key)
+        if ok then
+            PlayDing()
+        end
+        ShowToast(msg, ok)
+        RefreshUI()
+    elseif activeTab_ == "floors" then
         local f = selectedIndex_
         if f <= builtFloors then
             RenovationUI.Close()
@@ -504,20 +597,21 @@ local function ExecutePrimaryAction()
     end
 end
 
----@param tab? "floors"|"themes"|"furniture"
+---@param tab? "floors"|"whole"|"themes"|"furniture"
 function RenovationUI.Open(tab)
     if not built_ then
         return
     end
-    if tab == "floors" or tab == "themes" or tab == "furniture" then
-        activeTab_ = tab --[[@as "floors"|"themes"|"furniture"]]
+    if tab == "floors" or tab == "whole" or tab == "themes" or tab == "furniture" then
+        activeTab_ = tab --[[@as "floors"|"whole"|"themes"|"furniture"]]
     end
     local curF = BuildingManager.GetFloorAtY(Player.GetFeetY())
     local builtFloors = RenovationState.GetBuiltFloors()
     targetFloor_ = math.max(1, math.min(builtFloors, curF))
-    -- 叠楼页默认聚焦「下一个可加盖楼层」，一进来就看到最诱人的加盖实景参考图！
     if activeTab_ == "floors" then
         selectedIndex_ = math.min(RenovationState.MAX_FLOORS, builtFloors + 1)
+    elseif activeTab_ == "whole" then
+        selectedIndex_ = 2 -- 默认精选展示「樱花甜梦粉红」整栋主题！
     else
         selectedIndex_ = 1
     end
@@ -643,7 +737,7 @@ end
 
 ---@param scene Scene
 ---@param parentRoot Panel
----@param opts { onOpenChange?: fun(open: boolean), onVisitFloor?: fun(floor: integer) }
+---@param opts { onOpenChange?: fun(open: boolean), onVisitFloor?: fun(floor: integer), onShowHome?: fun() }
 function RenovationUI.Build(scene, parentRoot, opts)
     if built_ then
         return
@@ -652,6 +746,7 @@ function RenovationUI.Build(scene, parentRoot, opts)
     opts = opts or {}
     onOpenChange_ = opts.onOpenChange
     onVisitFloor_ = opts.onVisitFloor
+    onShowHome_ = opts.onShowHome
 
     local sndNode = scene:CreateChild("RenovationUISound")
     dingSrc_ = sndNode:CreateComponent("SoundSource") --[[@as SoundSource]]
@@ -725,16 +820,17 @@ function RenovationUI.Build(scene, parentRoot, opts)
         },
     }
 
-    -- ===== 2. 二级导航行（左侧 3 大分类 Tab + 右侧目标楼层胶囊选择器） =====
+    -- ===== 2. 二级导航行（左侧 4 大分类 Tab + 右侧目标楼层胶囊选择器） =====
     local tabDefs = {
         { key = "floors", label = "叠建楼层" },
-        { key = "themes", label = "硬装风格" },
+        { key = "whole", label = "整栋风格" },
+        { key = "themes", label = "单层硬装" },
         { key = "furniture", label = "楼层软装" },
     }
     local tabRow = {} ---@type any[]
     for _, td in ipairs(tabDefs) do
         local btn = UI.Button {
-            text = td.label, height = 34, paddingHorizontal = 16,
+            text = td.label, height = 34, paddingHorizontal = 14,
             fontSize = 13, borderRadius = 11,
             backgroundColor = WHITE, hoverBackgroundColor = CORAL,
             pressedBackgroundColor = CORAL_DEEP, textColor = INK,
@@ -743,6 +839,8 @@ function RenovationUI.Build(scene, parentRoot, opts)
                 activeTab_ = td.key
                 if td.key == "floors" then
                     selectedIndex_ = math.min(RenovationState.MAX_FLOORS, RenovationState.GetBuiltFloors() + 1)
+                elseif td.key == "whole" then
+                    selectedIndex_ = 2
                 else
                     selectedIndex_ = 1
                 end
@@ -788,7 +886,58 @@ function RenovationUI.Build(scene, parentRoot, opts)
         },
     }
 
-    -- ===== 3. 左栏：2×2 实景参考图画册网格（4 张大图一屏全览，零滚动） =====
+    -- ===== 3. 左栏：2×2 实景参考图画册网格（整栋风格页附带下方「整栋覆盖亮点」精致说明卡） =====
+    local scopePills = {
+        "1F~4F 外立面砖墙", "门前条纹大雨棚", "门头与屋顶大招牌",
+        "圆形霓虹品牌 Logo", "门前八角庭院双伞", "玻璃楼梯塔与踏步灯",
+        "后厨附楼砖墙", "全楼室内地板/墙/软包",
+    }
+    local pillNodes = {} ---@type any[]
+    for _, txt in ipairs(scopePills) do
+        pillNodes[#pillNodes + 1] = UI.Panel {
+            paddingHorizontal = 9, paddingVertical = 3, borderRadius = 8,
+            backgroundColor = WHITE, borderWidth = 1.5, borderColor = { 216, 108, 152, 220 },
+            children = {
+                UI.Label { text = "· " .. txt, fontSize = 10.5, fontWeight = "bold", fontColor = INK },
+            },
+        }
+    end
+    wholeScopeCard_ = UI.Panel {
+        width = 560, height = 200,
+        flexDirection = "column", justifyContent = "space-between",
+        padding = 11, gap = 6,
+        backgroundColor = { 255, 240, 246, 255 }, borderRadius = 15,
+        borderWidth = 2.5, borderColor = { 218, 92, 146, 255 },
+        boxShadow = AnimeUI.hardShadow(2, 3, 95),
+        visible = false,
+        children = {
+            UI.Panel {
+                flexDirection = "row", alignItems = "center", justifyContent = "space-between",
+                children = {
+                    UI.Label {
+                        text = "整栋主题一键焕新范围（里外 100% 同步）",
+                        fontSize = 13.5, fontWeight = "bold", fontColor = { 172, 38, 94, 255 },
+                    },
+                    UI.Panel {
+                        paddingHorizontal = 8, paddingVertical = 2, borderRadius = 8,
+                        backgroundColor = { 236, 98, 152, 255 },
+                        children = {
+                            UI.Label { text = "随时可切换", fontSize = 10, fontWeight = "bold", fontColor = WHITE },
+                        },
+                    },
+                },
+            },
+            UI.Panel {
+                width = "100%", flexDirection = "row", flexWrap = "wrap", gap = 6,
+                children = pillNodes,
+            },
+            UI.Label {
+                text = "提示：切完「整栋风格」后，仍可在「单层硬装」为任意楼层单独混搭风格。",
+                fontSize = 10.5, fontColor = INK2, width = "100%", whiteSpace = "normal",
+            },
+        },
+    }
+
     local leftGrid = UI.Panel {
         width = 562, height = 420,
         flexDirection = "row", flexWrap = "wrap", gap = 12,
@@ -797,6 +946,7 @@ function RenovationUI.Build(scene, parentRoot, opts)
             CreateGalleryCard(2),
             CreateGalleryCard(3),
             CreateGalleryCard(4),
+            wholeScopeCard_,
         },
     }
 
@@ -855,20 +1005,23 @@ function RenovationUI.Build(scene, parentRoot, opts)
         width = "100%", whiteSpace = "normal", maxLines = 1,
     }
 
+    swatchFloorLbl_ = UI.Label { text = "地板色", fontSize = 10, fontWeight = "bold", fontColor = WHITE }
+    swatchWallLbl_  = UI.Label { text = "墙面色", fontSize = 10, fontWeight = "bold", fontColor = WHITE }
+    swatchGlowLbl_  = UI.Label { text = "氛围灯", fontSize = 10, fontWeight = "bold", fontColor = INK }
     swatchFloorBox_ = UI.Panel {
         flexGrow = 1, height = 21, borderRadius = 6, borderWidth = 1.5, borderColor = INK,
         justifyContent = "center", alignItems = "center",
-        children = { UI.Label { text = "地板色", fontSize = 10, fontWeight = "bold", fontColor = WHITE } },
+        children = { swatchFloorLbl_ },
     }
     swatchWallBox_ = UI.Panel {
         flexGrow = 1, height = 21, borderRadius = 6, borderWidth = 1.5, borderColor = INK,
         justifyContent = "center", alignItems = "center",
-        children = { UI.Label { text = "墙面色", fontSize = 10, fontWeight = "bold", fontColor = WHITE } },
+        children = { swatchWallLbl_ },
     }
     swatchGlowBox_ = UI.Panel {
         flexGrow = 1, height = 21, borderRadius = 6, borderWidth = 1.5, borderColor = INK,
         justifyContent = "center", alignItems = "center",
-        children = { UI.Label { text = "氛围灯", fontSize = 10, fontWeight = "bold", fontColor = INK } },
+        children = { swatchGlowLbl_ },
     }
     swatchRow_ = UI.Panel {
         width = "100%", flexDirection = "row", gap = 6, visible = false,
@@ -895,7 +1048,12 @@ function RenovationUI.Build(scene, parentRoot, opts)
         visible = false,
         onClick = function()
             local cur = ResolveItemData(selectedIndex_)
-            if cur.canVisitFloor ~= nil then
+            if cur.canShowHome then
+                RenovationUI.Close()
+                if onShowHome_ ~= nil then
+                    onShowHome_()
+                end
+            elseif cur.canVisitFloor ~= nil then
                 RenovationUI.Close()
                 if onVisitFloor_ ~= nil then
                     onVisitFloor_(cur.canVisitFloor)

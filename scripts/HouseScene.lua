@@ -40,6 +40,10 @@ local floor1FloorNode_
 local floor1WallNode_
 ---@type Node|nil
 local floor1GlowNode_
+---@type Node|nil
+local signClassicNode_
+---@type Node|nil
+local signPinkNode_
 local atlas_ -- 酒标贴花图集（DecalAtlas）
 ---@type DecalAtlas|nil
 local extAtlas_ -- 店外菜单牌贴花图集（强引用，防止被 GC 后贴花消失）
@@ -553,14 +557,10 @@ local function AddSkewerSign(builder)
     AddGeometry(builder, "brass",
         TorusGeometry(R - 0.015, 0.028, 12, 40)
             :Translate(lx, ly, lz + 0.105))
-    -- 外围 3D 发光琥珀金霓虹光环（与正面品牌 Logo 辉映）
-    AddGeometry(builder, "warmGlow",
+    -- 外围 3D 发光霓虹光环（复用 redGlow，切整栋粉红时同步变梦幻樱花粉光环！）
+    AddGeometry(builder, "redGlow",
         TorusGeometry(R + 0.045, 0.020, 10, 40)
             :Translate(lx, ly, lz + 0.075), nil, false)
-    -- 灯箱正面嵌入 1.42 m 直径高清自发光矢量品牌徽章（雨夜弦月 × 三层炭火 × 交叉炙烤双串）
-    AddGeometry(builder, "shopLogo",
-        ShopSignage.BuildPlane("brand_logo", 1.42, Vector3(lx, ly, lz + 0.122)),
-        nil, false)
 end
 
 local function CreateArchitecture()
@@ -664,12 +664,9 @@ local function CreateArchitecture()
     end
     -- 双开门改为独立可滑动门扇（CreateAutoDoor 创建），不再并入静态玻璃合批。
 
-    -- 1F 门头复古自发光主灯箱招牌（「雨夜烧烤酒吧 · 炭火深夜食堂」）+ 顶部 4 盏复古招牌射灯 + 右侧圆形品牌 Logo 灯箱
+    -- 1F 门头复古自发光主灯箱招牌（经典红 / 樱花粉红双节点瞬间切换）+ 顶部 4 盏复古招牌射灯 + 右侧圆形品牌 Logo 灯箱
     AddBox(facade, "frame", -1.32, 5.38, FACADE_Z + 0.64, 8.58, 1.47, 0.22)
     AddBox(facade, "red", -1.32, 5.38, FACADE_Z + 0.78, 8.36, 1.25, 0.09)
-    AddGeometry(facade, "shopSign",
-        ShopSignage.BuildPlane("main_sign", 1.24, Vector3(-1.32, 5.38, FACADE_Z + 0.838)),
-        nil, false)
     -- 顶部 4 盏复古黑铁弯臂招牌射灯（增加真实商业门头立体层次）
     for _, sx in ipairs({ -4.55, -2.40, -0.24, 1.92 }) do
         local sy = 6.18
@@ -684,6 +681,26 @@ local function CreateArchitecture()
     AddBox(facade, "frame", -1.32, 4.64, FACADE_Z + 0.70, 8.58, 0.06, 0.12)
     AddBox(facade, "redGlow", 0.0, 4.46, FACADE_Z + 0.84, 13.12, 0.075, 0.09)
     AddSkewerSign(facade)
+
+    -- 经典红 & 樱花粉两套门头招牌 + 圆形 Logo 贴花独立挂载，切整栋外观时 0ms 秒切
+    local signClassic = PropBuilder.new()
+    AddGeometry(signClassic, "shopSign",
+        ShopSignage.BuildPlane("main_sign", 1.24, Vector3(-1.32, 5.38, FACADE_Z + 0.838)),
+        nil, false)
+    AddGeometry(signClassic, "shopLogo",
+        ShopSignage.BuildPlane("brand_logo", 1.42, Vector3(4.58, 5.38, FACADE_Z + 0.842)),
+        nil, false)
+    signClassicNode_ = AttachBuilder("StorefrontSignClassic", signClassic)
+
+    local signPink = PropBuilder.new()
+    AddGeometry(signPink, "shopSign",
+        ShopSignage.BuildPlane("main_sign_pink", 1.24, Vector3(-1.32, 5.38, FACADE_Z + 0.838)),
+        nil, false)
+    AddGeometry(signPink, "shopLogo",
+        ShopSignage.BuildPlane("brand_logo_pink", 1.42, Vector3(4.58, 5.38, FACADE_Z + 0.842)),
+        nil, false)
+    signPinkNode_ = AttachBuilder("StorefrontSignPink", signPink)
+    signPinkNode_:SetDeepEnabled(false)
 
     -- 红布雨棚有厚度、坡面与分色垂边。
     facade:Push(Vector3(0.0, 3.92, FACADE_Z + 0.78), Quaternion(15.0, Vector3.RIGHT))
@@ -1532,12 +1549,61 @@ function HouseScene.Start()
         puddleMaterial = Patio.GetPuddleMaterial(),
         cameraNode = cameraNode_,
     })
+--- 切换 1F 主楼外立面、门前条纹雨棚、后厨附楼砖墙、门头大招牌与庭院双伞的整栋配色主题
+---@param styleKey string
+local function ApplyHouseWholeStyle(styleKey)
+    local isPink = (styleKey == "sakura_pink")
+    ---@param key string
+    ---@param diff Color
+    ---@param em? Color
+    local function SetMat(key, diff, em)
+        local m = materials_[key]
+        if m == nil then
+            return
+        end
+        m:SetShaderParameter("MatDiffColor", Variant(diff))
+        if em ~= nil then
+            m:SetShaderParameter("MatEmissiveColor", Variant(em))
+        end
+    end
+
+    if isPink then
+        -- 1F 主楼外墙砖 + 东侧后厨附楼砖墙 + 樱花粉×奶昔白条纹大雨棚 + 樱粉门头霓虹条
+        SetMat("mortar",   Color(0.56, 0.36, 0.44, 1.0))
+        SetMat("brickA",   Color(0.88, 0.52, 0.64, 1.0))
+        SetMat("brickB",   Color(0.97, 0.84, 0.89, 1.0)) -- 同步成为雨棚的奶昔浅粉白交替条纹！
+        SetMat("brickC",   Color(0.76, 0.36, 0.50, 1.0))
+        SetMat("frame",    Color(0.24, 0.12, 0.19, 1.0))
+        SetMat("red",      Color(0.92, 0.46, 0.64, 1.0), Color(0.20, 0.045, 0.10, 1.0))
+        SetMat("redGlow",  Color(1.0, 0.52, 0.78, 1.0),  Color(2.45, 0.76, 1.55, 1.0))
+        SetMat("interior", Color(0.84, 0.62, 0.72, 1.0))
+    else
+        SetMat("mortar",   COLORS.mortar)
+        SetMat("brickA",   COLORS.brickA)
+        SetMat("brickB",   COLORS.brickB)
+        SetMat("brickC",   COLORS.brickC)
+        SetMat("frame",    COLORS.frame)
+        SetMat("red",      COLORS.red, Color(0.12, 0.012, 0.008, 1.0))
+        SetMat("redGlow",  COLORS.redGlow, Color(2.2, 0.11, 0.025, 1.0))
+        SetMat("interior", COLORS.interior)
+    end
+
+    if signClassicNode_ ~= nil then
+        signClassicNode_:SetDeepEnabled(not isPink)
+    end
+    if signPinkNode_ ~= nil then
+        signPinkNode_:SetDeepEnabled(isPink)
+    end
+    Patio.ApplyWholeStyle(styleKey)
+end
+
     -- 构建 2F~4F 叠建楼层、西侧全景玻璃双跑楼梯塔、可升降屋顶与 1F 实时换装联动
     BuildingManager.Build(scene_, {
         floor1Floor = floor1FloorNode_,
         floor1Wall = floor1WallNode_,
         floor1Glow = floor1GlowNode_,
         onStructureChange = function(topFloor, mainRoofY, stairRoofY)
+            ApplyHouseWholeStyle(RenovationState.GetWholeStyle())
             RainWeather.SetBuildingBounds(mainRoofY, stairRoofY)
             MainHomeUI.SetBuildingFloors(topFloor)
         end,
@@ -1577,6 +1643,10 @@ function HouseScene.Start()
                 local sx, sz, sy, syaw = BuildingManager.GetFloorSpawn(floor)
                 Player.Teleport(sx, sz, syaw, -0.05, sy)
                 MainHomeUI.ExitHomeInstant()
+                SyncOverlayMode()
+            end,
+            onShowHome = function()
+                MainHomeUI.ShowHome()
                 SyncOverlayMode()
             end,
         })

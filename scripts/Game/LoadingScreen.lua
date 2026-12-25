@@ -580,6 +580,8 @@ local function BuildPreloadList()
     add("image/renovation/furn_lounge_bar.png")
     add("image/renovation/furn_lantern_wall.png")
     add("image/renovation/furn_balcony.png")
+    add("image/renovation/whole_classic.png")
+    add("image/renovation/whole_sakura_pink.png")
     add("image/front_bbq/tray_return_sign_flipv.png")
     add("image/front_bbq/bbq_tray_paper.png")
 

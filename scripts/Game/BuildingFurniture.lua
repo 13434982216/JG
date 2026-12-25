@@ -356,10 +356,10 @@ function BuildingFurniture.AddBalcony(b, floorY, blocks)
     local bz = 4.44
     CBox(b, "woodDark", 0.0, floorY - 0.11, bz, bw + 0.12, 0.16, bd + 0.06, 0.010)
     CBox(b, "woodLight", 0.0, floorY - 0.015, bz, bw, 0.03, bd, 0.005)
-    -- 下方 4 根斜向黑钢承重托臂（撑在建筑正立面墙体上，结构真实扎实）
+    -- 下方 4 根斜向承重托臂（紧凑撑在楼板下方，不遮挡 1F 门头主招牌与圆形 Logo）
     for _, sx in ipairs({ -4.60, -1.75, 1.75, 4.60 }) do
-        Tube(b, "frame", Vector3(sx, floorY - 0.72, 3.68),
-            Vector3(sx, floorY - 0.14, 5.05), 0.042, 10)
+        Tube(b, "frame", Vector3(sx, floorY - 0.34, 3.68),
+            Vector3(sx, floorY - 0.14, 4.95), 0.036, 10)
     end
 
     -- 三面通透玻璃 + 黑钢立柱 + 实木扶手护栏（高 1.08 m，安全且完全不挡雨夜视野）

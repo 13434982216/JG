@@ -9,6 +9,8 @@ local Patio = {}
 
 ---@type Material|nil
 local puddleMat_
+---@type table<string, Material>|nil
+local patioMats_
 
 -- 街面基准（HouseScene 的 bkAsphalt 顶面 = -0.02）
 local GY = -0.02
@@ -948,6 +950,7 @@ function Patio.Build(scene, extAtlas)
     -- 方案 A 户外雨伞微湿防水帆布：复古酒红 × 暖米白（带柔和伞下透暖光）
     Solid("umbrellaRed", Color(0.56, 0.085, 0.095, 1.0), 0.44, 0.0, Color(0.075, 0.012, 0.010, 1.0))
     Solid("umbrellaCream", Color(0.90, 0.83, 0.69, 1.0), 0.46, 0.0, Color(0.13, 0.095, 0.052, 1.0))
+    patioMats_ = materials
 
     -- 发光贴花材质：与 DecalAtlas 共享图集与条目表，字/图案直接进 EMISSION
     local neon = Material:new()
@@ -1091,6 +1094,45 @@ function Patio.Build(scene, extAtlas)
 end
 
 --- 返回路面积水材质供天气系统实时驱动雨滴涟漪强度
+--- 切换门前庭院雨伞与串灯氛围（随整栋主题：classic_red / sakura_pink）
+---@param styleKey string
+function Patio.ApplyWholeStyle(styleKey)
+    if patioMats_ == nil then
+        return
+    end
+    local isPink = (styleKey == "sakura_pink")
+    local uRed = patioMats_["umbrellaRed"]
+    local uCream = patioMats_["umbrellaCream"]
+    local bulb = patioMats_["bulbWarm"]
+    if isPink then
+        if uRed ~= nil then
+            uRed:SetShaderParameter("MatDiffColor", Variant(Color(0.92, 0.46, 0.64, 1.0)))
+            uRed:SetShaderParameter("MatEmissiveColor", Variant(Color(0.18, 0.055, 0.11, 1.0)))
+        end
+        if uCream ~= nil then
+            uCream:SetShaderParameter("MatDiffColor", Variant(Color(0.98, 0.90, 0.94, 1.0)))
+            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.18, 0.12, 0.15, 1.0)))
+        end
+        if bulb ~= nil then
+            bulb:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.72, 0.86, 1.0)))
+            bulb:SetShaderParameter("MatEmissiveColor", Variant(Color(3.4, 1.55, 2.25, 1.0)))
+        end
+    else
+        if uRed ~= nil then
+            uRed:SetShaderParameter("MatDiffColor", Variant(Color(0.56, 0.085, 0.095, 1.0)))
+            uRed:SetShaderParameter("MatEmissiveColor", Variant(Color(0.075, 0.012, 0.010, 1.0)))
+        end
+        if uCream ~= nil then
+            uCream:SetShaderParameter("MatDiffColor", Variant(Color(0.90, 0.83, 0.69, 1.0)))
+            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.13, 0.095, 0.052, 1.0)))
+        end
+        if bulb ~= nil then
+            bulb:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.72, 0.32, 1.0)))
+            bulb:SetShaderParameter("MatEmissiveColor", Variant(Color(3.4, 1.75, 0.42, 1.0)))
+        end
+    end
+end
+
 ---@return Material|nil
 function Patio.GetPuddleMaterial()
     return puddleMat_

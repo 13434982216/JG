@@ -460,6 +460,61 @@ local function InitMaterials()
         ceiling = MakeSolidMat(Color(0.22, 0.11, 0.11, 1.0), 0.76),
         lightColor = Color(1.0, 0.76, 0.42, 1.0),
     }
+    -- 整栋「樱花甜梦粉红」专属室内硬装：清透浅樱奶油木地板 × 无瑕丝绒樱花粉墙面 × 樱粉霓虹灯带 × 浪漫粉暖光
+    themeMats_["sakura_pink"] = {
+        floor = TextureBaker.CreateMaterial("wood_pallet", {
+            vertexColor = true, uvMeters = Vector2(11.9, 12.7), color = Color(0.98, 0.84, 0.88, 1.0), roughnessScale = 0.52,
+        }),
+        wall = MakeSolidMat(Color(0.95, 0.72, 0.82, 1.0), 0.74),
+        glow = MakeSolidMat(Color(1.0, 0.56, 0.80, 1.0), 0.28, 0.0, Color(2.55, 0.96, 1.65, 1.0)),
+        ceiling = MakeSolidMat(Color(0.96, 0.82, 0.88, 1.0), 0.78),
+        lightColor = Color(1.0, 0.74, 0.86, 1.0),
+    }
+end
+
+--- 根据整栋外观主题（classic_red / sakura_pink）同步更新外立面砖墙、楼梯塔、阳台防雨檐、灯笼与软包配色
+local function ApplyWholeStyleToBaseMats()
+    local isPink = (RenovationState.GetWholeStyle() == "sakura_pink")
+    ---@param key string
+    ---@param diff Color
+    ---@param em? Color
+    local function SetMat(key, diff, em)
+        local m = baseMats_[key]
+        if m == nil then
+            return
+        end
+        m:SetShaderParameter("MatDiffColor", Variant(diff))
+        if em ~= nil then
+            m:SetShaderParameter("MatEmissiveColor", Variant(em))
+        end
+    end
+
+    if isPink then
+        -- 莫兰迪樱花粉 × 蜜桃奶白 × 玫瑰可可框 × 浪漫樱粉霓虹
+        SetMat("mortar",       Color(0.56, 0.36, 0.44, 1.0))
+        SetMat("brickA",       Color(0.88, 0.52, 0.64, 1.0))
+        SetMat("brickB",       Color(0.96, 0.74, 0.82, 1.0))
+        SetMat("brickC",       Color(0.76, 0.36, 0.50, 1.0))
+        SetMat("frame",        Color(0.24, 0.12, 0.19, 1.0))
+        SetMat("red",          Color(0.92, 0.46, 0.64, 1.0), Color(0.18, 0.04, 0.09, 1.0))
+        SetMat("redGlow",      Color(1.0, 0.52, 0.78, 1.0),  Color(2.45, 0.76, 1.55, 1.0))
+        SetMat("stepGlow",     Color(1.0, 0.62, 0.82, 1.0),  Color(2.15, 0.88, 1.48, 1.0))
+        SetMat("cushion",      Color(0.92, 0.42, 0.62, 1.0))
+        SetMat("lanternRed",   Color(0.98, 0.52, 0.72, 1.0), Color(2.05, 0.76, 1.32, 1.0))
+        SetMat("lanternCream", Color(1.0, 0.90, 0.94, 1.0),  Color(1.75, 1.35, 1.52, 1.0))
+    else
+        SetMat("mortar",       Color(0.075, 0.055, 0.082, 1.0))
+        SetMat("brickA",       Color(0.22, 0.075, 0.085, 1.0))
+        SetMat("brickB",       Color(0.29, 0.09, 0.10, 1.0))
+        SetMat("brickC",       Color(0.17, 0.065, 0.085, 1.0))
+        SetMat("frame",        Color(0.035, 0.045, 0.07, 1.0))
+        SetMat("red",          Color(0.60, 0.075, 0.095, 1.0), Color(0.12, 0.012, 0.008, 1.0))
+        SetMat("redGlow",      Color(1.0, 0.18, 0.08, 1.0),    Color(2.4, 0.18, 0.06, 1.0))
+        SetMat("stepGlow",     Color(1.0, 0.62, 0.24, 1.0),    Color(2.0, 0.92, 0.24, 1.0))
+        SetMat("cushion",      Color(0.56, 0.15, 0.15, 1.0))
+        SetMat("lanternRed",   Color(0.95, 0.24, 0.14, 1.0),   Color(1.90, 0.34, 0.12, 1.0))
+        SetMat("lanternCream", Color(1.0, 0.88, 0.68, 1.0),    Color(1.65, 1.15, 0.56, 1.0))
+    end
 end
 
 --- 应用 1F 独立节点的硬装主题材质（实时无闪烁切换）
@@ -1005,9 +1060,15 @@ local function BuildUpperFloor(parent, floor)
         Box(bGlass, "glass", 0.0, (fy + doorHead) * 0.5, frontZ + 0.13, 2.44, doorHead - fy - 0.10, 0.035, false)
     end
 
-    -- (F) 外立面精致日式竖排霓虹侧招牌（东南前角，正街与东侧双面发光文字！）
-    local sideEntry = (floor == 2) and "side_2f" or ((floor == 3) and "side_3f" or "side_4f")
-    local signMat = (floor % 2 == 0) and "redGlow" or "cyanGlow"
+    -- (F) 外立面精致日式竖排霓虹侧招牌（东南前角，随整栋风格切换樱花粉/经典款！）
+    local isPinkWhole = (RenovationState.GetWholeStyle() == "sakura_pink")
+    local sideEntry
+    if isPinkWhole then
+        sideEntry = (floor == 2) and "side_pink_2f" or ((floor == 3) and "side_pink_3f" or "side_pink_4f")
+    else
+        sideEntry = (floor == 2) and "side_2f" or ((floor == 3) and "side_3f" or "side_4f")
+    end
+    local signMat = isPinkWhole and "redGlow" or ((floor % 2 == 0) and "redGlow" or "cyanGlow")
     CBox(b, "frame", 6.86, fy + 2.05, 2.65, 0.56, 2.45, 0.24, 0.012)
     Box(b, "frame", 6.58, fy + 2.95, 2.65, 0.24, 0.07, 0.07)
     Box(b, "frame", 6.58, fy + 1.15, 2.65, 0.24, 0.07, 0.07)
@@ -1115,9 +1176,10 @@ local function BuildDynamicRoof(parent, topFloor)
         end
         CBox(b, "frame", 0.0, signBase + 0.78, signZ + 0.06, 9.20, 1.12, 0.16, 0.012)
         Box(b, "red", 0.0, signBase + 0.78, signZ + 0.15, 8.92, 0.88, 0.04)
-        -- 屋顶超大自发光品牌招牌（「雨夜烧烤酒吧 · 炭火现烤 · 雨夜不打烊」）
+        -- 屋顶超大自发光品牌招牌（随整栋主题自动切樱花粉 / 经典红）
+        local roofEntry = (RenovationState.GetWholeStyle() == "sakura_pink") and "roof_sign_pink" or "roof_sign"
         Geo(b, "shopSign",
-            ShopSignage.BuildPlane("roof_sign", 0.86, Vector3(0.0, signBase + 0.78, signZ + 0.182)),
+            ShopSignage.BuildPlane(roofEntry, 0.86, Vector3(0.0, signBase + 0.78, signZ + 0.182)),
             false)
         Box(b, "redGlow", 0.0, signBase + 1.30, signZ + 0.18, 9.24, 0.08, 0.08, false)
         Box(b, "warmGlow", 0.0, signBase + 0.26, signZ + 0.18, 9.24, 0.075, 0.08, false)
@@ -1144,6 +1206,7 @@ function BuildingManager.Rebuild()
     dynamicBlocks_ = {}
 
     local topFloor = RenovationState.GetBuiltFloors()
+    ApplyWholeStyleToBaseMats()
     ApplyFloor1Theme()
 
     rootNode_ = scene_:CreateChild("DynamicBuildingRoot")
