@@ -57,13 +57,13 @@ local function Rand()
 end
 
 ---@param albedoPath string
----@param normalPath string|nil
 ---@param bottomY number
 ---@param topY number
 ---@param intensity number
 ---@param ashAmount number
+---@param isUnderbed? boolean
 ---@return Material
-local function CreateEmberMaterial(albedoPath, normalPath, bottomY, topY, intensity, ashAmount)
+local function CreateEmberMaterial(albedoPath, bottomY, topY, intensity, ashAmount, isUnderbed)
     local m = Material:new()
     if not m:SetSurfaceShader("Shaders/BLGL/CharcoalEmber.shader") then
         -- 兜底材质
@@ -79,17 +79,11 @@ local function CreateEmberMaterial(albedoPath, normalPath, bottomY, topY, intens
         m:SetSurfaceTexture("albedo_map", diffTex)
         m:SetShaderParameter("srgb_decode", Variant(diffTex:GetSRGB() and 0.0 or 1.0))
     end
-    local normTex = (normalPath ~= nil) and cache:GetResource("Texture2D", normalPath) or nil
-    if normTex ~= nil then
-        m:SetSurfaceTexture("normal_map", normTex)
-        m:SetShaderParameter("use_normal_map", Variant(1.0))
-    else
-        m:SetShaderParameter("use_normal_map", Variant(0.0))
-    end
     m:SetShaderParameter("bed_bottom_y", Variant(bottomY))
     m:SetShaderParameter("bed_top_y", Variant(topY))
     m:SetShaderParameter("ember_intensity", Variant(intensity))
     m:SetShaderParameter("ash_amount", Variant(ashAmount))
+    m:SetShaderParameter("is_underbed", Variant(isUnderbed and 1.0 or 0.0))
     return m
 end
 
@@ -119,9 +113,8 @@ local function LoadArchetypes()
             end
 
             local diffPath = "model/" .. id .. "/Textures/" .. id .. "_00_D.jpg"
-            local normPath = "model/" .. id .. "/Textures/" .. id .. "_00_N.png"
-            local mat = CreateEmberMaterial(diffPath, normPath, BED_BOTTOM_Y, BED_TOP_Y, 2.55, 0.42)
-            local bucketMat = CreateEmberMaterial(diffPath, normPath, BUCKET_TOP_Y - 0.16, BUCKET_TOP_Y + 0.05, 1.55, 0.35)
+            local mat = CreateEmberMaterial(diffPath, BED_BOTTOM_Y, BED_TOP_Y, 1.55, 0.46, false)
+            local bucketMat = CreateEmberMaterial(diffPath, BUCKET_TOP_Y - 0.16, BUCKET_TOP_Y + 0.05, 1.15, 0.40, false)
             list[#list + 1] = {
                 model = mdl,
                 mat = mat,
@@ -186,9 +179,9 @@ function CharcoalBed.Build(scene)
 
     root_ = scene:CreateChild("GrillCharcoal3D")
 
-    -- 1. 炭槽深层余烬热灰底床（透过 3D 木炭缝隙透出深层橘红炭火，避免露光铁皮底）
-    local underMat = CreateEmberMaterial("image/tex_grill_bed.jpg", nil,
-        BED_BOTTOM_Y - 0.02, BED_TOP_Y, 1.95, 0.25)
+    -- 1. 炭槽深层余烬热灰底床（沉稳暗血红为主，透过 3D 木炭缝隙透出深层炉火，不喧宾夺主）
+    local underMat = CreateEmberMaterial("image/tex_grill_bed.jpg",
+        BED_BOTTOM_Y - 0.02, BED_TOP_Y, 0.72, 0.0, true)
     local underNode = root_:CreateChild("EmberUnderbed")
     underNode.position = Vector3(GRILL_X, BED_BOTTOM_Y + 0.004, GRILL_Z)
     local underSm = underNode:CreateComponent("StaticModel")
@@ -227,8 +220,8 @@ function CharcoalBed.Build(scene)
         end
     end
 
-    -- 3. 上层立体搭桥炭（38 块，错落斜搭在底层缝隙上，留出通气红缝，最高点不穿烤网）
-    local colsTop = 38
+    -- 3. 上层立体搭桥炭（46 块，错落斜搭在底层缝隙上，留出通气红缝，最高点不穿烤网）
+    local colsTop = 46
     for i = 0, colsTop - 1 do
         local t = (i + 0.5) / colsTop
         local px = GRILL_X - SLOT_HALF_X + 0.03 + t * (spanX - 0.06) + (Rand() - 0.5) * 0.045
