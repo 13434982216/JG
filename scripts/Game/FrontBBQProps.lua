@@ -817,13 +817,18 @@ function FrontBBQProps.Build(scene, root, opts)
         local accent = ({ beer = "laneB", baijiu = "laneC", wine = "laneA", whiskey = "brass" })[kind]
         Box(sb, accent, x, DTop + 0.017, DZ - 0.068, 0.28, 0.004, 0.012)
         if kind == "beer" then
-            AddBeerTapParts(sb, x - 0.085, DTop + 0.016, DZ - 0.005)
-            -- 透明玻璃精酿储酒罐外壳（金属底座 + 顶盖 + 玻璃筒；内部酒液和奶盖由下方动态节点按库存实时升降）
+            AddBeerTapParts(sb, x - 0.088, DTop + 0.016, DZ - 0.005)
+            -- 透明玻璃精酿储酒罐外壳（金属底座 + 顶盖 + 玻璃筒 + 4 道液位刻度环；内部酒液和奶盖随库存实时升降）
             local tx = x + 0.002
             local tz = DZ + 0.004
             local ty = DTop + 0.016
             Cyl(sb, "brass", 0.056, 0.060, 0.018, 16, tx, ty + 0.009, tz)
             Cyl(sb, "glassCup", 0.050, 0.050, 0.245, 18, tx, ty + 0.018 + 0.1225, tz)
+            -- 4 道极细黄铜刻度环（25% / 50% / 75% / 100%），让每倒 1 杯 / 买 1 包的液位变化一眼可见
+            for q = 1, 3 do
+                local ry = ty + 0.020 + 0.215 * (q * 0.25)
+                sb:Add("brass", TorusGeometry(0.0515, 0.0022, 6, 18):Translate(tx, ry, tz), { castShadows = false })
+            end
             Cyl(sb, "brass", 0.054, 0.054, 0.016, 16, tx, ty + 0.018 + 0.245 + 0.008, tz)
             sb:Add("brass", SphereGeometry(0.016, 10, 8):Translate(tx, ty + 0.018 + 0.245 + 0.022, tz), { castShadows = true })
         end
@@ -846,7 +851,7 @@ function FrontBBQProps.Build(scene, root, opts)
     PropBuilder.Attach(staticNode, sb:Build(), mats)
     st.staticNode = staticNode
 
-    -- ===== 动态食材库存实体 1：三个生串盒内 9 种生串（每种 8 根双层堆叠，随库存 1:1 实时增减）=====
+    -- ===== 动态食材库存实体 1：三个生串盒内 9 种生串（每种 24 根 3 层密集堆叠，1~24 串严格 1:1 实时增减）=====
     local rawStockRoot = root:CreateChild("RawSkewerStockVisuals")
     for i = 1, 3 do
         local bx = FrontBBQProps.RAW_X[i]
@@ -857,15 +862,19 @@ function FrontBBQProps.Build(scene, root, opts)
             local list = {} ---@type Node[]
             local mdl = skewerModels_[kind] ---@type Model
             local mat = mats["raw_" .. kind]
-            for idx = 1, 8 do
-                local layer = (idx <= 4) and 0 or 1
-                local sub = (idx - 1) % 4 -- 0..3
-                local ox = ((sub % 2 == 0) and -0.018 or 0.018) + (layer == 1 and 0.006 or 0.0)
-                local oz = -0.105 + sub * 0.070 + (layer == 1 and 0.018 or 0.0)
-                local oy = TIER_TOP + 0.225 + layer * 0.036 + (sub % 2) * 0.005
+            for idx = 1, 24 do
+                local layer = math.floor((idx - 1) / 8) -- 0, 1, 2 三层
+                local sub = (idx - 1) % 8               -- 0..7（每层 2 列 × 4 行）
+                local side = (sub % 2 == 0) and -1 or 1
+                local row = math.floor(sub / 2)         -- 0..3
+                local ox = side * (0.022 - layer * 0.003) + (layer - 1) * 0.005
+                local oz = -0.135 + row * 0.088 + (side > 0 and 0.018 or -0.012) + layer * 0.008
+                local oy = TIER_TOP + 0.214 + layer * 0.026 + (row % 2) * 0.004
                 local sn = rawStockRoot:CreateChild(string.format("RawStock_%s_%d", kind, idx))
                 sn.position = Vector3(colX + ox, oy, bz + oz)
-                sn.rotation = QY((k - 2) * 10 + (sub - 1.5) * 6) * QX(-72 + layer * 10) * QZ((sub - 1.5) * 4)
+                sn.rotation = QY((k - 2) * 8 + side * 6 + (row - 1.5) * 4)
+                    * QX(-74 + layer * 6 + (row % 2) * 3)
+                    * QZ(side * 4 + (layer - 1) * 3)
                 local sm = sn:CreateComponent("StaticModel")
                 if mdl ~= nil then
                     sm:SetModel(mdl)
@@ -880,15 +889,20 @@ function FrontBBQProps.Build(scene, root, opts)
         end
     end
 
-    -- ===== 动态食材库存实体 2：酒水台 4 种酒水（扎啤实时液位罐 + 3 款瓶装酒 4 瓶储备列队）=====
+    -- ===== 动态食材库存实体 2：酒水台 4 种酒水（扎啤实时液位罐 + 3 款瓶装酒每台 8 瓶 1:1 双排瓶阵）=====
     local drinkStockRoot = root:CreateChild("DrinkStockVisuals")
     local beerLiqModel = CylinderGeometry(0.044, 0.044, 1.0, 16):Translate(0, 0.5, 0):ToModel()
     local beerFoamModel = CylinderGeometry(0.0445, 0.0445, 0.022, 16):Translate(0, 0.011, 0):ToModel()
+    -- 8 瓶严格落在每座酒水台宽度(±0.14m)与吧台深度内，前排 4 瓶 + 后排 4 瓶错落排开、绝不碰相邻工位
     local bottleOffsets = {
-        { dx = -0.055, dz = -0.005, yaw = 0.0 },   -- 前排主力出酒瓶
-        { dx = -0.105, dz =  0.032, yaw = 14.0 },  -- 后排储备 1
-        { dx = -0.015, dz =  0.036, yaw = -10.0 }, -- 后排储备 2
-        { dx =  0.055, dz =  0.034, yaw = 18.0 },  -- 后排储备 3
+        { dx = -0.108, dz = -0.015, yaw =   4.0 }, -- 前排 1（主力）
+        { dx = -0.036, dz = -0.015, yaw =  -6.0 }, -- 前排 2
+        { dx =  0.036, dz = -0.015, yaw =   8.0 }, -- 前排 3
+        { dx = -0.125, dz =  0.068, yaw = -12.0 }, -- 后排 1
+        { dx = -0.048, dz =  0.072, yaw =  10.0 }, -- 后排 2
+        { dx =  0.028, dz =  0.070, yaw =  -8.0 }, -- 后排 3
+        { dx =  0.104, dz =  0.066, yaw =  14.0 }, -- 后排 4
+        { dx =  0.092, dz =  0.145, yaw =  -5.0 }, -- 顶排补货位
     }
     for i, kind in ipairs(DRINK_KINDS) do
         local x = DX[i]
@@ -1623,53 +1637,34 @@ function FrontBBQProps.SetBellBounce(bayIndex, t)
     node.position = Vector3(rest.x, rest.y + up, rest.z)
 end
 
---- 按实时库存同步前台 3D 食材实体：
----   · 3 个生串盒内 9 种生串（0→空槽见底，1..80 映射到 1..8 根逐层堆叠）；
----   · 4 座酒水台（扎啤玻璃罐琥珀液位与白沫按 stock/maxStock 实时升降；瓶装酒 0..4 瓶实时增减）。
+--- 按实时库存同步前台 3D 食材实体（真正 1:1 实体显示，采购多少就多多少、用了多少就少多少）：
+---   · 3 个生串盒内 9 种生串：0→空槽见底，1..24 串严格 1:1 逐根增减（24+ 串满盒 3 层堆叠）；
+---   · 4 座酒水台：扎啤玻璃罐琥珀液位与白沫按 20 杯满罐高灵敏升降；白酒/红酒/威士忌 0..8 瓶严格 1:1 逐瓶增减。
 ---@param getStockFn fun(key: string): integer
 ---@param getMaxFn fun(key: string): integer
 function FrontBBQProps.SyncStockVisuals(getStockFn, getMaxFn)
+    local _ = getMaxFn
     local st = S()
     if st == nil or getStockFn == nil then
         return
     end
-    -- 1. 9 种烤串生串盒实体堆叠（低库存每用几串就少一根，采购多则层层堆满）
+    -- 1. 9 种烤串生串盒：1..24 串严格 1:1 逐根显隐，少 1 串立刻少 1 根、买 5 串立刻多 5 根
     for kind, nodes in pairs(st.rawStockNodes) do
         local cur = math.max(0, math.floor(getStockFn(kind) or 0))
-        local vis = 0
-        if cur <= 0 then
-            vis = 0
-        elseif cur == 1 then
-            vis = 1
-        elseif cur <= 3 then
-            vis = 2
-        elseif cur <= 6 then
-            vis = 3
-        elseif cur <= 10 then
-            vis = 4
-        elseif cur <= 18 then
-            vis = 5
-        elseif cur <= 30 then
-            vis = 6
-        elseif cur <= 48 then
-            vis = 7
-        else
-            vis = 8
-        end
+        local vis = math.min(#nodes, cur)
         for idx = 1, #nodes do
             nodes[idx]:SetDeepEnabled(idx <= vis)
         end
     end
 
-    -- 2. 4 座酒水台实体（扎啤实时液位罐 + 3 种瓶装酒实时瓶数）
+    -- 2. 4 座酒水台：扎啤 20 杯满罐高灵敏液位 + 3 款瓶装酒 1..8 瓶严格 1:1 逐瓶显隐
     for kind, vis in pairs(st.drinkStockVisuals) do
         local cur = math.max(0, math.floor(getStockFn(kind) or 0))
-        local maxS = math.max(1, math.floor((getMaxFn ~= nil and getMaxFn(kind)) or 50))
         if kind == "beer" then
             local hasStock = cur > 0
             if vis.liquidNode ~= nil and vis.liquidBaseY ~= nil and vis.liquidMaxH ~= nil then
                 if hasStock then
-                    local ratio = math.max(0.06, math.min(1.0, cur / maxS))
+                    local ratio = math.max(0.05, math.min(1.0, cur / 20.0))
                     local h = vis.liquidMaxH * ratio
                     vis.liquidNode:SetDeepEnabled(true)
                     vis.liquidNode.scale = Vector3(1.0, h, 1.0)
@@ -1689,18 +1684,7 @@ function FrontBBQProps.SyncStockVisuals(getStockFn, getMaxFn)
                 vis.glass:SetDeepEnabled(hasStock)
             end
         else
-            local bottleVis = 0
-            if cur <= 0 then
-                bottleVis = 0
-            elseif cur <= 4 then
-                bottleVis = 1
-            elseif cur <= 12 then
-                bottleVis = 2
-            elseif cur <= 24 then
-                bottleVis = 3
-            else
-                bottleVis = 4
-            end
+            local bottleVis = math.min(#vis.bottles, cur)
             for bi = 1, #vis.bottles do
                 vis.bottles[bi]:SetDeepEnabled(bi <= bottleVis)
             end

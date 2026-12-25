@@ -28,7 +28,6 @@ local WinterNightDecor = require("Game.WinterNightDecor")
 local MarketUI = require("Game.MarketUI")
 local RenovationUI = require("Game.RenovationUI")
 local MainHomeUI = require("Game.MainHomeUI")
-local StockMonitorUI = require("Game.StockMonitorUI")
 
 ---@type Scene
 local scene_
@@ -1480,11 +1479,9 @@ local function SyncOverlayMode()
     if blocked then
         CookingHUD.SetGroupVisible(false)
         FrontBBQHUD.SetOverlayVisible(false)
-        StockMonitorUI.SetVisible(false, false)
     else
         local onGround = Player.GetFeetY() < 2.2
         FrontBBQHUD.SetOverlayVisible(onGround)
-        StockMonitorUI.SetVisible(onGround, FrontBBQ.IsHudVisible())
     end
 end
 
@@ -1547,7 +1544,6 @@ local function HandleUpdate(eventType, eventData)
         -- 首页全景或采购/装修弹窗打开时：隐藏游戏内 HUD、浮标与动作按钮，保持 3D 雨夜/烟花/木炭实时运转
         CookingHUD.SetGroupVisible(false)
         FrontBBQHUD.SetOverlayVisible(false)
-        StockMonitorUI.SetVisible(false, false)
         FrontBBQ.Update(dt, px, pz)
         Dishwash.Update(dt, px, pz, { bbqActive = false, bbqHudShown = false, riceBusy = false, paused = true })
         Cooking.Update(dt, px, pz, true)
@@ -1555,7 +1551,6 @@ local function HandleUpdate(eventType, eventData)
         -- 玩家正在上楼梯或处于 2F~4F 包厢/观景阳台：静默避让 1F 操作台按钮与聚焦，楼下顾客继续正常用餐
         CookingHUD.SetGroupVisible(false)
         FrontBBQHUD.SetOverlayVisible(false)
-        StockMonitorUI.SetVisible(false, false)
         FrontBBQ.Update(dt, 0.0, 50.0)
         Dishwash.Update(dt, 0.0, 50.0, { bbqActive = false, bbqHudShown = false, riceBusy = false, paused = true })
         Cooking.Update(dt, 0.0, 50.0, true)
@@ -1577,8 +1572,6 @@ local function HandleUpdate(eventType, eventData)
         if not bbqActive then
             Cooking.Update(dt, px, pz, Dishwash.WantsCookingHUD() or bbqHudShown)
         end
-        local topCardOccupied = bbqHudShown or riceBusy or Dishwash.WantsCookingHUD() or (px > 4.6 and pz < -5.8)
-        StockMonitorUI.SetVisible(true, topCardOccupied)
     end
 
     -- 顾客进出店经过自动门时也感应开门（楼上/首页待机不误触 1F 自动门；营业态开门清脆响起「叮当」风铃！）
@@ -1588,7 +1581,6 @@ local function HandleUpdate(eventType, eventData)
     local doorPz = allowDoor and pz or 50.0
     AutoDoor.Update(dt, doorPx, doorPz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3), not MainHomeUI.IsHomeActive())
     MainHomeUI.Update(dt)
-    StockMonitorUI.Update(dt)
     MarketUI.Update(dt)
     RenovationUI.Update(dt)
     RainWeather.Update(dt, px, pz, AutoDoor.GetOpen(), py)
@@ -1799,14 +1791,6 @@ end
             end,
             onHomeActiveChange = function()
                 SyncOverlayMode()
-            end,
-        })
-        StockMonitorUI.Build(baseRoot, {
-            onOpenMarket = function()
-                if RenovationUI.IsOpen() then
-                    RenovationUI.Close()
-                end
-                MarketUI.Open()
             end,
         })
         MarketUI.Build(scene_, baseRoot, {

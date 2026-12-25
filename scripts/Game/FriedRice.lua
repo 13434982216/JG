@@ -494,18 +494,24 @@ local function BuildPrepBoard()
 
     eggBasketNodes_ = {}
     local eggOffsets = {
-        -- 下层 6 颗（2×3 整齐码放）
-        { -0.068, 0.024, -0.036,  10 },
-        {  0.000, 0.024, -0.036, -15 },
-        {  0.068, 0.024, -0.036,  22 },
-        { -0.068, 0.024,  0.036, -18 },
-        {  0.000, 0.024,  0.036,  12 },
-        {  0.068, 0.024,  0.036,  -8 },
-        -- 上层 4 颗（错位叠放）
-        { -0.040, 0.056, -0.010,  26 },
-        {  0.038, 0.056, -0.012, -24 },
-        { -0.036, 0.056,  0.022, -12 },
-        {  0.036, 0.056,  0.022,  19 },
+        -- 下层 9 颗（3×3 整齐铺满篮底）
+        { -0.072, 0.023, -0.052,  10 },
+        {  0.000, 0.023, -0.052, -15 },
+        {  0.072, 0.023, -0.052,  22 },
+        { -0.072, 0.023,  0.000, -18 },
+        {  0.000, 0.023,  0.000,  12 },
+        {  0.072, 0.023,  0.000,  -8 },
+        { -0.072, 0.023,  0.052,  16 },
+        {  0.000, 0.023,  0.052, -20 },
+        {  0.072, 0.023,  0.052,   6 },
+        -- 上层 7 颗（错位叠放，共 16 颗严格 1:1 显隐）
+        { -0.048, 0.054, -0.032,  26 },
+        {  0.012, 0.054, -0.034, -24 },
+        {  0.062, 0.054, -0.028,  14 },
+        { -0.052, 0.054,  0.026, -12 },
+        {  0.004, 0.054,  0.028,  19 },
+        {  0.056, 0.054,  0.026, -16 },
+        {  0.002, 0.082, -0.002,  28 },
     }
     for ei, off in ipairs(eggOffsets) do
         local en = NewNode(basketNode, "BasketEgg" .. ei, Vector3(off[1], off[2], off[3]))
@@ -1999,37 +2005,23 @@ function FriedRice.GetState()
     }
 end
 
---- 按实时库存同步后厨 3D 食材实体：鸡蛋篮鸡蛋数量（0..10 颗）+ 生米碗与木米斗米面高度
+--- 按实时库存同步后厨 3D 食材实体：鸡蛋篮 0..16 颗严格 1:1 逐颗增减 + 生米碗与木米斗按 16 份满斗高灵敏升降
 local function SyncKitchenStockVisuals()
     local eggCur = math.max(0, ShopEconomy.GetStock("egg"))
-    local eggVis = 0
-    if eggCur <= 0 then
-        eggVis = 0
-    elseif eggCur <= 6 then
-        eggVis = eggCur
-    elseif eggCur <= 10 then
-        eggVis = 7
-    elseif eggCur <= 18 then
-        eggVis = 8
-    elseif eggCur <= 30 then
-        eggVis = 9
-    else
-        eggVis = 10
-    end
+    local eggVis = math.min(#eggBasketNodes_, eggCur)
     for i = 1, #eggBasketNodes_ do
         eggBasketNodes_[i]:SetDeepEnabled(i <= eggVis)
     end
 
     local riceCur = math.max(0, ShopEconomy.GetStock("rice"))
-    local riceMax = math.max(1, ShopEconomy.GetMaxStock("rice"))
-    local ratio = math.max(0.0, math.min(1.0, riceCur / riceMax))
+    local ratio = math.max(0.0, math.min(1.0, riceCur / 16.0))
     if riceBowlMoundNode_ ~= nil then
         if riceCur <= 0 then
             riceBowlMoundNode_:SetDeepEnabled(false)
         else
             riceBowlMoundNode_:SetDeepEnabled(true)
-            local sy = 0.25 + 0.90 * ratio
-            riceBowlMoundNode_.scale = Vector3(0.88 + 0.14 * ratio, sy, 0.88 + 0.14 * ratio)
+            local sy = 0.22 + 0.96 * ratio
+            riceBowlMoundNode_.scale = Vector3(0.86 + 0.16 * ratio, sy, 0.86 + 0.16 * ratio)
         end
     end
     if riceBinFillNode_ ~= nil then
@@ -2037,7 +2029,7 @@ local function SyncKitchenStockVisuals()
             riceBinFillNode_:SetDeepEnabled(false)
         else
             riceBinFillNode_:SetDeepEnabled(true)
-            local fillH = 0.016 + 0.118 * ratio
+            local fillH = 0.015 + 0.120 * ratio
             riceBinFillNode_.scale = Vector3(1.0, fillH, 1.0)
         end
     end
