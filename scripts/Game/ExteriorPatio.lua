@@ -186,6 +186,124 @@ local function RoundTable(b, x, z, withSetting)
     b:Pop()
 end
 
+-- ===== 穿桌式八角庭院雨伞（方案 A：复古酒红 × 暖米白 8 片相间双层透气伞） =====
+-- 含八角铸铁压重底座、桌心黄铜护圈、木伞杆与手摇盒、8 根内伞骨与撑杆、
+-- 伞骨暖光小灯串、双层防风透气帽与黄铜葫芦顶饰；主伞半径 1.14 m，伞檐底高 2.08 m。
+---@param b PropBuilder
+---@param x number
+---@param z number
+---@param yawDeg? number 轻微旋转错开两把伞的条纹相位
+local function PatioUmbrella(b, x, z, yawDeg)
+    local R = 1.14
+    local EAVE_Y = 2.22        -- 主伞外角高度
+    local VALANCE_H = 0.135    -- 伞沿垂边高度（底沿离地 2.085 m，成人站立不碰头）
+    local VENT_Y = 2.60        -- 主伞顶部透气口高度
+    local CAP_TOP_Y = 2.75     -- 顶部双层透气小伞帽顶点
+
+    b:Push(Vector3(x, GY, z), Quaternion(yawDeg or 0, Vector3.UP))
+
+    -- 1. 桌下八角铸铁压重底座 + 锁紧立套 + 黄铜旋钮
+    Geo(b, "iron", CylinderGeometry(0.22, 0.26, 0.05, 8):Translate(0, 0.025, 0))
+    Geo(b, "iron", CylinderGeometry(0.16, 0.20, 0.035, 8):Translate(0, 0.065, 0))
+    Geo(b, "iron", CylinderGeometry(0.044, 0.050, 0.16, 16):Translate(0, 0.15, 0))
+    Geo(b, "brass", TorusGeometry(0.046, 0.006, 8, 20)
+        :ApplyQuaternion(Quaternion(90, Vector3.RIGHT)):Translate(0, 0.225, 0))
+    Tube(b, "brass", Vector3(0.04, 0.17, 0), Vector3(0.088, 0.17, 0), 0.009, 8)
+    Geo(b, "brass", SphereGeometry(0.014, 10, 8):Translate(0.092, 0.17, 0))
+
+    -- 2. 穿桌木伞杆 + 桌心黄铜护圈 + 中段手摇收伞盒
+    Geo(b, "woodDark", CylinderGeometry(0.024, 0.026, 2.58, 16):Translate(0, 1.44, 0))
+    -- 桌心黄铜防磨护圈（贴在圆桌顶面 y=0.778 处）
+    Geo(b, "brass", CylinderGeometry(0.040, 0.044, 0.016, 20):Translate(0, 0.780, 0))
+    Geo(b, "brass", TorusGeometry(0.036, 0.007, 8, 20)
+        :ApplyQuaternion(Quaternion(90, Vector3.RIGHT)):Translate(0, 0.788, 0))
+    -- 中段黄铜接箍
+    Geo(b, "brass", CylinderGeometry(0.029, 0.029, 0.065, 16):Translate(0, 1.56, 0))
+    -- 复古手摇收伞齿轮盒与小摇把
+    Box(b, "iron", 0.034, 1.34, 0, 0.055, 0.11, 0.052, 0.008)
+    Tube(b, "brass", Vector3(0.055, 1.34, 0), Vector3(0.115, 1.34, 0.02), 0.007, 8)
+    Tube(b, "woodChair", Vector3(0.115, 1.34, 0.02), Vector3(0.115, 1.26, 0.02), 0.011, 10)
+
+    -- 3. 伞内结构：顶盘 + 下滑套环 + 8 根木伞骨 + 8 根斜撑 + 伞骨暖光微灯串
+    Geo(b, "woodDark", CylinderGeometry(0.060, 0.055, 0.045, 16):Translate(0, 2.66, 0))
+    Geo(b, "woodDark", CylinderGeometry(0.052, 0.052, 0.065, 16):Translate(0, 2.04, 0))
+    Geo(b, "brass", TorusGeometry(0.054, 0.007, 8, 16)
+        :ApplyQuaternion(Quaternion(90, Vector3.RIGHT)):Translate(0, 2.04, 0))
+
+    -- 4. 八角双层透气伞面（8 片复古酒红 × 暖米白相间，闭合双面剖面，内外皆实体）
+    -- 主伞面剖面：外表面（透气口→中拱→外檐→13.5cm 垂边）→ 内表面回折（厚 1.0cm），无单面背面穿帮
+    local mainProfile = {
+        Vector2(0.28, VENT_Y - 0.008),
+        Vector2(0.28, VENT_Y),
+        Vector2(0.56, 2.52),
+        Vector2(0.88, 2.39),
+        Vector2(R,    EAVE_Y),
+        Vector2(R + 0.005, EAVE_Y - VALANCE_H),
+        Vector2(R - 0.006, EAVE_Y - VALANCE_H),
+        Vector2(R - 0.010, EAVE_Y - 0.008),
+        Vector2(0.87, 2.380),
+        Vector2(0.55, 2.510),
+        Vector2(0.28, VENT_Y - 0.008),
+    }
+    -- 伞沿底部滚边条（高 1.6 cm，复古反色精致收边）
+    local trimProfile = {
+        Vector2(R - 0.008, EAVE_Y - VALANCE_H - 0.016),
+        Vector2(R + 0.007, EAVE_Y - VALANCE_H - 0.016),
+        Vector2(R + 0.007, EAVE_Y - VALANCE_H + 0.002),
+        Vector2(R - 0.008, EAVE_Y - VALANCE_H + 0.002),
+        Vector2(R - 0.008, EAVE_Y - VALANCE_H - 0.016),
+    }
+    -- 顶部双层防风透气小伞帽（覆盖半径 0.42 m，高出主伞透气口 5 cm 形成真实通风缝）
+    local capProfile = {
+        Vector2(0.020, CAP_TOP_Y - 0.010),
+        Vector2(0.020, CAP_TOP_Y),
+        Vector2(0.22,  2.705),
+        Vector2(0.42,  2.625),
+        Vector2(0.425, 2.585),
+        Vector2(0.414, 2.585),
+        Vector2(0.410, 2.617),
+        Vector2(0.215, 2.695),
+        Vector2(0.020, CAP_TOP_Y - 0.010),
+    }
+
+    local stepRad = math.pi / 4.0
+    for i = 0, 7 do
+        local isRed = (i % 2 == 0)
+        local goreMat = isRed and "umbrellaRed" or "umbrellaCream"
+        local trimMat = isRed and "umbrellaCream" or "umbrellaRed"
+        local q = Quaternion(i * 45.0, Vector3.UP)
+
+        -- 主八角伞楔片 + 垂边滚条 + 顶部透气小帽楔片
+        Geo(b, goreMat, LatheGeometry(mainProfile, 1, 0.0, stepRad):ApplyQuaternion(q))
+        Geo(b, trimMat, LatheGeometry(trimProfile, 1, 0.0, stepRad):ApplyQuaternion(q), false)
+        Geo(b, goreMat, LatheGeometry(capProfile, 1, 0.0, stepRad):ApplyQuaternion(q))
+
+        -- 内伞骨与斜撑（沿每片楔片接缝棱角布置：LatheGeometry phi=0 落在 +Z 棱上）
+        b:Push(Vector3(0, 0, 0), q)
+        -- 上段主伞骨（顶盘 → 中拱 → 外檐）
+        Tube(b, "woodChair", Vector3(0, 2.65, 0.04), Vector3(0, 2.50, 0.54), 0.011, 8)
+        Tube(b, "woodChair", Vector3(0, 2.50, 0.54), Vector3(0, EAVE_Y - 0.015, R - 0.03), 0.010, 8)
+        -- 下段斜撑（下滑套 → 主伞骨中段）
+        Tube(b, "woodChair", Vector3(0, 2.05, 0.04), Vector3(0, 2.49, 0.53), 0.009, 8)
+        -- 伞骨底部 3 颗暖光小灯珠（每伞 24 颗，雨夜里伞下像温暖灯笼）
+        for _, lp in ipairs({
+            { 0.36, 2.535 }, { 0.68, 2.415 }, { 0.96, 2.275 },
+        }) do
+            Geo(b, "bulbWarm", SphereGeometry(0.014, 10, 8)
+                :Translate(0, lp[2], lp[1]), false)
+        end
+        b:Pop()
+    end
+
+    -- 5. 伞顶车削黄铜葫芦顶饰
+    Geo(b, "brass", CylinderGeometry(0.038, 0.052, 0.025, 16):Translate(0, CAP_TOP_Y + 0.010, 0))
+    Geo(b, "brass", CylinderGeometry(0.018, 0.032, 0.055, 16):Translate(0, CAP_TOP_Y + 0.048, 0))
+    Geo(b, "brass", SphereGeometry(0.030, 16, 12):Translate(0, CAP_TOP_Y + 0.095, 0))
+    Geo(b, "brass", ConeGeometry(0.016, 0.035, 14):Translate(0, CAP_TOP_Y + 0.135, 0))
+
+    b:Pop()
+end
+
 -- ===== 木椅：曲面椅背横档 + 四条腿 + 座板 =====
 ---@param b PropBuilder
 local function Chair(b, x, z, yaw)
@@ -773,6 +891,9 @@ function Patio.Build(scene, extAtlas)
     Solid("signRed", Color(0.76, 0.12, 0.10, 1.0), 0.50, 0.0, Color(0.22, 0.02, 0.02, 1.0))
     Solid("signBlue", Color(0.08, 0.26, 0.62, 1.0), 0.45, 0.0, Color(0.02, 0.05, 0.14, 1.0))
     Solid("porcelainW", Color(0.86, 0.87, 0.84, 1.0), 0.38)
+    -- 方案 A 户外雨伞微湿防水帆布：复古酒红 × 暖米白（带柔和伞下透暖光）
+    Solid("umbrellaRed", Color(0.56, 0.085, 0.095, 1.0), 0.44, 0.0, Color(0.075, 0.012, 0.010, 1.0))
+    Solid("umbrellaCream", Color(0.90, 0.83, 0.69, 1.0), 0.46, 0.0, Color(0.13, 0.095, 0.052, 1.0))
 
     -- 发光贴花材质：与 DecalAtlas 共享图集与条目表，字/图案直接进 EMISSION
     local neon = Material:new()
@@ -802,23 +923,25 @@ function Patio.Build(scene, extAtlas)
     PlanterRailing(b, -6.25, 6.75, 2.9, false)
     PlanterRailing(b, 6.25, 6.75, 2.9, false)
 
-    -- 两张圆桌 + 六把木椅（朝向桌心）
+    -- 两张圆桌 + 八把木椅 + 两把穿桌式八角庭院雨伞（复古酒红 × 暖米白，略错相位更自然）
     RoundTable(b, -3.20, 5.95, true)
+    PatioUmbrella(b, -3.20, 5.95, 12)
     for i = 0, 3 do
         local a = i * math.pi / 2 + math.pi / 4
         Chair(b, -3.20 + math.cos(a) * 0.82, 5.95 + math.sin(a) * 0.82,
             math.deg(a) + 180)
     end
     RoundTable(b, 3.25, 6.05, true)
+    PatioUmbrella(b, 3.25, 6.05, -10)
     for i = 0, 3 do
         local a = i * math.pi / 2 + math.pi / 4
         Chair(b, 3.25 + math.cos(a) * 0.82, 6.05 + math.sin(a) * 0.82,
             math.deg(a) + 180)
     end
 
-    -- 取暖炉、落地弯灯、门口菜单牌与灯笼
+    -- 取暖炉、落地弯灯（微左移 20 cm 给左桌雨伞留足 17 cm 呼吸间隙）、门口菜单牌
     PatioHeater(b, 0.0, 6.30)
-    FloorLamp(b, -5.05, 6.05)
+    FloorLamp(b, -5.25, 6.05)
     MenuBoard(b, 2.10, 4.55, -18, extAtlas, materials["neonBoard"])
     -- 白色管式护栏：正面路缘（留出人行横道口与店门口视线）、左右支路外侧
     GuardPipe(b, -8.4, 10.70, -3.0, 10.70, 4)
@@ -888,16 +1011,17 @@ function Patio.Build(scene, extAtlas)
     end
     Light("PatioHeaterGlow", Vector3(0.0, 1.90, 6.30),
         Color(1.0, 0.42, 0.14, 1.0), 7.0, 5.5)
-    Light("PatioFloorLamp", Vector3(-4.60, 2.00, 6.05),
+    Light("PatioFloorLamp", Vector3(-4.80, 2.00, 6.05),
         Color(1.0, 0.60, 0.28, 1.0), 5.0, 5.0)
     Light("PatioLampWest", Vector3(-8.65, 3.50, 12.9),
         Color(1.0, 0.66, 0.32, 1.0), 7.5, 11.0)
     Light("PatioLampEast", Vector3(8.85, 3.50, 12.9),
         Color(0.48, 0.66, 1.0, 1.0), 6.0, 11.0)
-    Light("PatioTableWarm", Vector3(-3.20, 1.05, 5.95),
-        Color(1.0, 0.56, 0.22, 1.0), 2.6, 3.2)
-    Light("PatioTableWarm2", Vector3(3.25, 1.05, 6.05),
-        Color(1.0, 0.56, 0.22, 1.0), 2.6, 3.2)
+    -- 伞下暖光：兼顾桌面小灯与伞骨微灯串，温柔照亮伞面内衬与桌面
+    Light("PatioTableWarm", Vector3(-3.20, 1.68, 5.95),
+        Color(1.0, 0.60, 0.24, 1.0), 3.6, 3.8)
+    Light("PatioTableWarm2", Vector3(3.25, 1.68, 6.05),
+        Color(1.0, 0.60, 0.24, 1.0), 3.6, 3.8)
     Light("StreetLampFarW", Vector3(-12.45, 3.50, 16.35),
         Color(1.0, 0.66, 0.32, 1.0), 6.5, 10.0)
     Light("StreetLampFarE", Vector3(12.65, 3.50, 16.35),
