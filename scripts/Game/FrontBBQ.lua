@@ -227,6 +227,7 @@ local STATUS_BG_RED = { 255, 86, 96, 255 }
 ---@field called boolean
 ---@field confused boolean
 ---@field pendingBay boolean
+---@field enteredDoor? boolean
 ---@field custState string 'toWait'|'seated'|'waiting'|'standup'|'toBay'|'pickup'|'confused'
 ---@field seat integer|nil
 ---@field seatX number
@@ -1759,6 +1760,13 @@ local function UpdateTicket(t, dt)
         else
             t.cx = Lerp(t.sx, t.tx, u)
             t.cz = Lerp(t.sz, t.tz, u)
+        end
+        -- 顾客踏入店门（越过自动玻璃门 z=3.74）瞬间，触发清脆现实迎宾门铃「叮当♪」
+        if not t.enteredDoor and t.cz <= 3.74 then
+            t.enteredDoor = true
+            if FrontBBQ._ext.onCustomerEnter ~= nil then
+                FrontBBQ._ext.onCustomerEnter()
+            end
         end
         if u >= 1.0 then
             t.cx, t.cz, t.cy = t.tx, t.tz, FLOOR_Y
@@ -3352,6 +3360,12 @@ end
 ---@param carrying boolean
 function FrontBBQ.SetExternalCarry(carrying)
     FrontBBQ._ext.externalCarry = carrying == true
+end
+
+--- 注册顾客踏进店门时的迎宾门铃回调（状态挂于 FrontBBQ._ext，零新增局部变量）
+---@param fn fun()
+function FrontBBQ.SetCustomerEnterHook(fn)
+    FrontBBQ._ext.onCustomerEnter = fn
 end
 
 --- 是否有顾客（进店 / 离店途中）靠近指定点，供自动门感应使用

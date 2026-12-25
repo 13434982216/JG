@@ -1574,11 +1574,12 @@ local function HandleUpdate(eventType, eventData)
         end
     end
 
-    -- 顾客进出店经过自动门时也感应开门（楼上玩家不误触 1F 自动门）
+    -- 顾客进出店经过自动门时也感应开门（楼上/首页待机不误触 1F 自动门；营业态开门清脆响起「叮当」风铃！）
     local doorX, doorZ = AutoDoor.GetDoorPos()
-    local doorPx = onGround and px or 0.0
-    local doorPz = onGround and pz or 50.0
-    AutoDoor.Update(dt, doorPx, doorPz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3))
+    local allowDoor = onGround and not blocked
+    local doorPx = allowDoor and px or 0.0
+    local doorPz = allowDoor and pz or 50.0
+    AutoDoor.Update(dt, doorPx, doorPz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3), not MainHomeUI.IsHomeActive())
     MainHomeUI.Update(dt)
     MarketUI.Update(dt)
     RenovationUI.Update(dt)
@@ -1636,6 +1637,11 @@ function HouseScene.Start()
     })
     Dishwash.Build(scene_)
     FrontBBQ.SetDishwashHooks(Dishwash.AddReturnedTray, Dishwash.GetReturnedCount)
+    FrontBBQ.SetCustomerEnterHook(function()
+        if not MainHomeUI.IsHomeActive() then
+            AutoDoor.RingBell(1.0)
+        end
+    end)
     FrontBBQ.SetEconomy(ShopEconomy, function(tab)
         -- 缺货时若当前未打开采购弹窗，自动呼出对应分类方便老板秒补货
         if not MarketUI.IsOpen() then
