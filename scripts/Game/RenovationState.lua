@@ -1,0 +1,486 @@
+-- Game/RenovationState.lua
+-- 店铺装修与叠楼扩建状态管理（数据驱动 + 本地持久化）：
+--   · 管理已建成楼层数（默认 2F 起步让玩家立即体验上楼，可逐层叠建至 4F）；
+--   · 管理 4 套硬装主题（解锁后全楼层可随时独立切换，含 1F 实时换装）；
+--   · 管理 2F~4F 每层独立的 4 大软装设施槽位（卡座餐桌 / 高空吧台 / 灯笼打卡墙 / 雨夜观景阳台）；
+--   · 实时计算装修魅力分与营业收益加成，自动回写 ShopEconomy.SetRevenueBonusRate。
+local ShopEconomy = require("Game.ShopEconomy")
+
+local RenovationState = {}
+
+local SAVE_PATH = "shop_renovation_v1.json"
+
+RenovationState.MAX_FLOORS = 4
+RenovationState.DEFAULT_FLOORS = 2
+
+---@class FloorDef
+---@field floor integer
+---@field short string
+---@field title string
+---@field subtitle string
+---@field cost integer
+---@field bonus number      -- 该楼层带来的营业收益加成（如 0.12 = +12%）
+---@field charm integer     -- 魅力值
+
+---@type FloorDef[]
+RenovationState.FLOOR_DEFS = {
+    {
+        floor = 1, short = "1F", title = "一楼 · 炭火烧烤主厅",
+        subtitle = "经典炭火烤炉、酒水吧台与后厨双槽洗碗区",
+        cost = 0, bonus = 0.0, charm = 20,
+    },
+    {
+        floor = 2, short = "2F", title = "二楼 · 雨夜观景雅座",
+        subtitle = "附带西侧全景玻璃双跑楼梯塔，落地窗俯瞰夜街",
+        cost = 0, bonus = 0.06, charm = 35,
+    },
+    {
+        floor = 3, short = "3F", title = "三楼 · 空中霓虹阁楼",
+        subtitle = "整层挑高私密空间，楼梯塔自动向上接续长高",
+        cost = 120, bonus = 0.12, charm = 55,
+    },
+    {
+        floor = 4, short = "4F", title = "四楼 · 星空顶层会所",
+        subtitle = "绝佳高空雨夜全景视野，正对漫天烟花绽放",
+        cost = 240, bonus = 0.18, charm = 80,
+    },
+}
+
+---@class ThemeDef
+---@field key string
+---@field name string
+---@field desc string
+---@field cost integer
+---@field bonus number
+---@field charm integer
+---@field swatchFloor integer[]  -- UI 展示色块 {r,g,b}
+---@field swatchWall integer[]   -- UI 展示色块 {r,g,b}
+---@field swatchGlow integer[]   -- UI 展示灯光色 {r,g,b}
+
+---@type ThemeDef[]
+RenovationState.THEMES = {
+    {
+        key = "warm_wood",
+        name = "暖木复古酒馆",
+        desc = "深胡桃实木地板 × 暖栗护墙板 × 经典琥珀灯带",
+        cost = 0, bonus = 0.0, charm = 10,
+        swatchFloor = { 134, 82, 46 },
+        swatchWall = { 112, 70, 42 },
+        swatchGlow = { 255, 168, 66 },
+    },
+    {
+        key = "kyoto_izakaya",
+        name = "京都和风居酒屋",
+        desc = "温润浅柏木地板 × 米白灰泥木格栅 × 暖杏和纸光",
+        cost = 65, bonus = 0.05, charm = 25,
+        swatchFloor = { 188, 146, 94 },
+        swatchWall = { 226, 212, 186 },
+        swatchGlow = { 255, 206, 128 },
+    },
+    {
+        key = "cyber_night",
+        name = "霓虹赛博夜市",
+        desc = "深岩灰工业磨砂地 × 暗靛金属板墙 × 樱粉冰青霓虹",
+        cost = 85, bonus = 0.07, charm = 32,
+        swatchFloor = { 62, 68, 86 },
+        swatchWall = { 46, 56, 92 },
+        swatchGlow = { 98, 224, 255 },
+    },
+    {
+        key = "luxury_brick",
+        name = "典雅轻奢红砖",
+        desc = "深红棕实木鱼骨地 × 复古酒红暖砖墙 × 香槟金吊光",
+        cost = 110, bonus = 0.10, charm = 42,
+        swatchFloor = { 118, 56, 44 },
+        swatchWall = { 142, 48, 52 },
+        swatchGlow = { 255, 214, 118 },
+    },
+}
+
+---@class FurnitureDef
+---@field key string
+---@field name string
+---@field desc string
+---@field cost integer
+---@field bonus number
+---@field charm integer
+---@field tag string
+---@field badgeColor integer[]
+
+---@type FurnitureDef[]
+RenovationState.FURNITURE_SETS = {
+    {
+        key = "booths",
+        name = "观景卡座餐桌组",
+        desc = "4 组临窗实木圆桌卡座、软包木椅、桌灯与垂挂暖吊灯",
+        cost = 50, bonus = 0.05, charm = 20,
+        tag = "雅座", badgeColor = { 232, 132, 58 },
+    },
+    {
+        key = "lounge_bar",
+        name = "高空威士忌吧台",
+        desc = "靠后墙弧角实木休闲吧台、发光三层藏酒架与 4 把高脚凳",
+        cost = 70, bonus = 0.06, charm = 26,
+        tag = "酒廊", badgeColor = { 166, 72, 118 },
+    },
+    {
+        key = "lantern_wall",
+        name = "和风灯笼打卡墙",
+        desc = "两列 10 盏红白发光日式灯笼、艺术画框墙与四季大型绿植",
+        cost = 45, bonus = 0.04, charm = 18,
+        tag = "氛围", badgeColor = { 226, 72, 68 },
+    },
+    {
+        key = "balcony",
+        name = "雨夜观景露台",
+        desc = "正立面推门可步出！悬挑木露台、玻璃护栏、串灯雨檐与高脚桌",
+        cost = 65, bonus = 0.06, charm = 28,
+        tag = "可走出", badgeColor = { 76, 166, 224 },
+    },
+}
+
+---@type table<string, ThemeDef>
+local themeByKey_ = {}
+for _, t in ipairs(RenovationState.THEMES) do
+    themeByKey_[t.key] = t
+end
+
+---@type table<string, FurnitureDef>
+local furnByKey_ = {}
+for _, f in ipairs(RenovationState.FURNITURE_SETS) do
+    furnByKey_[f.key] = f
+end
+
+local initialized_ = false
+local builtFloors_ = RenovationState.DEFAULT_FLOORS
+---@type table<string, boolean>
+local ownedThemes_ = {}
+---@type table<integer, string>
+local floorThemes_ = {}
+---@type table<integer, table<string, boolean>>
+local floorFurniture_ = {}
+---@type (fun(reason: string))[]
+local listeners_ = {}
+
+local function Notify(reason)
+    ShopEconomy.SetRevenueBonusRate(RenovationState.GetBonusRate())
+    for i = 1, #listeners_ do
+        local ok, err = pcall(listeners_[i], reason)
+        if not ok then
+            print("[RenovationState] listener error: " .. tostring(err))
+        end
+    end
+end
+
+local function ResetDefaults()
+    builtFloors_ = RenovationState.DEFAULT_FLOORS
+    ownedThemes_ = { warm_wood = true }
+    floorThemes_ = {
+        [1] = "warm_wood",
+        [2] = "warm_wood",
+        [3] = "warm_wood",
+        [4] = "warm_wood",
+    }
+    -- 2F 开局默认自带一组「观景卡座餐桌组」，玩家首次上楼就能看到温馨雅致的实景包厢
+    floorFurniture_ = {
+        [2] = { booths = true },
+        [3] = {},
+        [4] = {},
+    }
+end
+
+function RenovationState.Save()
+    if fileSystem == nil or cjson == nil then
+        return
+    end
+    local themesOut = {}
+    for f = 1, RenovationState.MAX_FLOORS do
+        themesOut[tostring(f)] = floorThemes_[f] or "warm_wood"
+    end
+    local furnOut = {}
+    for f = 2, RenovationState.MAX_FLOORS do
+        furnOut[tostring(f)] = floorFurniture_[f] or {}
+    end
+    local payload = {
+        v = 1,
+        builtFloors = builtFloors_,
+        ownedThemes = ownedThemes_,
+        floorThemes = themesOut,
+        floorFurniture = furnOut,
+    }
+    local okEnc, text = pcall(cjson.encode, payload)
+    if not okEnc or type(text) ~= "string" then
+        return
+    end
+    local file = File(SAVE_PATH, FILE_WRITE)
+    if file ~= nil and file:IsOpen() then
+        file:WriteString(text)
+        file:Close()
+    end
+end
+
+function RenovationState.Init()
+    if initialized_ then
+        return
+    end
+    initialized_ = true
+    ResetDefaults()
+
+    if fileSystem ~= nil and cjson ~= nil and fileSystem:FileExists(SAVE_PATH) then
+        local file = File(SAVE_PATH, FILE_READ)
+        if file ~= nil and file:IsOpen() then
+            local raw = file:ReadString()
+            file:Close()
+            local ok, data = pcall(cjson.decode, raw)
+            if ok and type(data) == "table" then
+                if type(data.builtFloors) == "number" then
+                    local n = math.floor(data.builtFloors)
+                    builtFloors_ = math.max(RenovationState.DEFAULT_FLOORS,
+                        math.min(RenovationState.MAX_FLOORS, n))
+                end
+                if type(data.ownedThemes) == "table" then
+                    for k, v in pairs(data.ownedThemes) do
+                        if v == true and themeByKey_[k] ~= nil then
+                            ownedThemes_[k] = true
+                        end
+                    end
+                end
+                ownedThemes_["warm_wood"] = true
+                if type(data.floorThemes) == "table" then
+                    for f = 1, RenovationState.MAX_FLOORS do
+                        local tk = data.floorThemes[tostring(f)] or data.floorThemes[f]
+                        if type(tk) == "string" and themeByKey_[tk] ~= nil and ownedThemes_[tk] then
+                            floorThemes_[f] = tk
+                        end
+                    end
+                end
+                if type(data.floorFurniture) == "table" then
+                    for f = 2, RenovationState.MAX_FLOORS do
+                        local src = data.floorFurniture[tostring(f)] or data.floorFurniture[f]
+                        if type(src) == "table" then
+                            local dst = {}
+                            for fk, v in pairs(src) do
+                                if v == true and furnByKey_[fk] ~= nil then
+                                    dst[fk] = true
+                                end
+                            end
+                            floorFurniture_[f] = dst
+                        end
+                    end
+                end
+                ShopEconomy.SetRevenueBonusRate(RenovationState.GetBonusRate())
+                print(string.format("[RenovationState] 已读档：%d 层楼 · 魅力 %d · 收益加成 +%d%%",
+                    builtFloors_, RenovationState.GetCharmScore(),
+                    math.floor(RenovationState.GetBonusRate() * 100 + 0.5)))
+                return
+            end
+        end
+    end
+
+    ShopEconomy.SetRevenueBonusRate(RenovationState.GetBonusRate())
+    print(string.format("[RenovationState] 初始化完成：默认 %d 层楼 · 魅力 %d · 收益加成 +%d%%",
+        builtFloors_, RenovationState.GetCharmScore(),
+        math.floor(RenovationState.GetBonusRate() * 100 + 0.5)))
+end
+
+---@return integer
+function RenovationState.GetBuiltFloors()
+    return builtFloors_
+end
+
+---@param floor integer
+---@return FloorDef|nil
+function RenovationState.GetFloorDef(floor)
+    return RenovationState.FLOOR_DEFS[floor]
+end
+
+---@param key string
+---@return ThemeDef|nil
+function RenovationState.GetThemeDef(key)
+    return themeByKey_[key]
+end
+
+---@param key string
+---@return boolean
+function RenovationState.IsThemeOwned(key)
+    return ownedThemes_[key] == true
+end
+
+---@param floor integer
+---@return string
+function RenovationState.GetFloorTheme(floor)
+    return floorThemes_[floor] or "warm_wood"
+end
+
+---@param floor integer
+---@param furnKey string
+---@return boolean
+function RenovationState.HasFurniture(floor, furnKey)
+    local t = floorFurniture_[floor]
+    return t ~= nil and t[furnKey] == true
+end
+
+---@param floor integer
+---@return integer
+function RenovationState.CountFloorFurniture(floor)
+    local t = floorFurniture_[floor]
+    if t == nil then
+        return 0
+    end
+    local n = 0
+    for _, f in ipairs(RenovationState.FURNITURE_SETS) do
+        if t[f.key] then
+            n = n + 1
+        end
+    end
+    return n
+end
+
+--- 计算总装修魅力分
+---@return integer
+function RenovationState.GetCharmScore()
+    local charm = 0
+    for f = 1, builtFloors_ do
+        local def = RenovationState.FLOOR_DEFS[f]
+        if def ~= nil then
+            charm = charm + def.charm
+        end
+        local tk = floorThemes_[f] or "warm_wood"
+        local tdef = themeByKey_[tk]
+        if tdef ~= nil then
+            charm = charm + tdef.charm
+        end
+        if f >= 2 then
+            local ft = floorFurniture_[f]
+            if ft ~= nil then
+                for _, fdef in ipairs(RenovationState.FURNITURE_SETS) do
+                    if ft[fdef.key] then
+                        charm = charm + fdef.charm
+                    end
+                end
+            end
+        end
+    end
+    return charm
+end
+
+--- 计算总营业收益加成比例（0.0 ~ 0.90）
+---@return number
+function RenovationState.GetBonusRate()
+    local rate = 0.0
+    for f = 1, builtFloors_ do
+        local def = RenovationState.FLOOR_DEFS[f]
+        if def ~= nil then
+            rate = rate + def.bonus
+        end
+        if f >= 2 then
+            local ft = floorFurniture_[f]
+            if ft ~= nil then
+                for _, fdef in ipairs(RenovationState.FURNITURE_SETS) do
+                    if ft[fdef.key] then
+                        rate = rate + fdef.bonus
+                    end
+                end
+            end
+        end
+    end
+    for _, tdef in ipairs(RenovationState.THEMES) do
+        if ownedThemes_[tdef.key] then
+            rate = rate + tdef.bonus
+        end
+    end
+    return math.min(0.90, rate)
+end
+
+--- 叠建下一层楼（严格按序 2F → 3F → 4F）
+---@param targetFloor integer
+---@return boolean ok
+---@return string msg
+function RenovationState.BuildNextFloor(targetFloor)
+    if targetFloor <= builtFloors_ then
+        return false, string.format("%dF 已经建成啦", targetFloor)
+    end
+    if targetFloor > builtFloors_ + 1 then
+        return false, string.format("请先加盖 %dF 再继续叠建", builtFloors_ + 1)
+    end
+    local def = RenovationState.FLOOR_DEFS[targetFloor]
+    if def == nil then
+        return false, "已达当前最高楼层上限"
+    end
+    local ok, err = ShopEconomy.SpendCoins(def.cost)
+    if not ok then
+        return false, err
+    end
+    builtFloors_ = targetFloor
+    floorThemes_[targetFloor] = floorThemes_[targetFloor] or "warm_wood"
+    floorFurniture_[targetFloor] = floorFurniture_[targetFloor] or {}
+    RenovationState.Save()
+    Notify("floor:" .. tostring(targetFloor))
+    print(string.format("[RenovationState] 叠建 %dF 成功！花费 ¥%d，现总高 %d 层",
+        targetFloor, def.cost, builtFloors_))
+    return true, string.format("恭喜！%s 落成封顶，楼梯已自动连通！", def.title)
+end
+
+--- 购买并/或切换指定楼层的硬装主题
+---@param floor integer
+---@param themeKey string
+---@return boolean ok
+---@return string msg
+function RenovationState.ApplyTheme(floor, themeKey)
+    if floor < 1 or floor > builtFloors_ then
+        return false, "该楼层尚未建成"
+    end
+    local def = themeByKey_[themeKey]
+    if def == nil then
+        return false, "未知的装修风格"
+    end
+    if not ownedThemes_[themeKey] then
+        local ok, err = ShopEconomy.SpendCoins(def.cost)
+        if not ok then
+            return false, err
+        end
+        ownedThemes_[themeKey] = true
+    elseif floorThemes_[floor] == themeKey then
+        return false, string.format("%dF 已经在使用「%s」", floor, def.name)
+    end
+    floorThemes_[floor] = themeKey
+    RenovationState.Save()
+    Notify("theme:" .. tostring(floor))
+    print(string.format("[RenovationState] %dF 已切换硬装主题为 %s", floor, def.name))
+    return true, string.format("%dF 已焕新为「%s」！", floor, def.name)
+end
+
+--- 为指定高楼层（2F~4F）购买并安装软装设施
+---@param floor integer
+---@param furnKey string
+---@return boolean ok
+---@return string msg
+function RenovationState.InstallFurniture(floor, furnKey)
+    if floor < 2 or floor > builtFloors_ then
+        return false, "请先在已建成的 2F 及以上楼层布置软装"
+    end
+    local def = furnByKey_[furnKey]
+    if def == nil then
+        return false, "未知软装项目"
+    end
+    floorFurniture_[floor] = floorFurniture_[floor] or {}
+    if floorFurniture_[floor][furnKey] then
+        return false, string.format("%dF 已安装「%s」", floor, def.name)
+    end
+    local ok, err = ShopEconomy.SpendCoins(def.cost)
+    if not ok then
+        return false, err
+    end
+    floorFurniture_[floor][furnKey] = true
+    RenovationState.Save()
+    Notify("furn:" .. tostring(floor) .. ":" .. furnKey)
+    print(string.format("[RenovationState] %dF 已安装软装「%s」（¥%d）", floor, def.name, def.cost))
+    return true, string.format("%dF 已安装「%s」！", floor, def.name)
+end
+
+---@param fn fun(reason: string)
+function RenovationState.OnChange(fn)
+    listeners_[#listeners_ + 1] = fn
+end
+
+return RenovationState

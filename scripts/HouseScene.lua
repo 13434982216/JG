@@ -21,7 +21,10 @@ local FrontBBQHUD = require("Game.FrontBBQHUD")
 local CookingHUD = require("Game.CookingHUD")
 local RainWeather = require("Game.RainWeather")
 local ShopEconomy = require("Game.ShopEconomy")
+local RenovationState = require("Game.RenovationState")
+local BuildingManager = require("Game.BuildingManager")
 local MarketUI = require("Game.MarketUI")
+local RenovationUI = require("Game.RenovationUI")
 local MainHomeUI = require("Game.MainHomeUI")
 
 ---@type Scene
@@ -30,6 +33,12 @@ local scene_
 local cameraNode_
 ---@type table<string, Material>
 local materials_ = {}
+---@type Node|nil
+local floor1FloorNode_
+---@type Node|nil
+local floor1WallNode_
+---@type Node|nil
+local floor1GlowNode_
 local atlas_ -- 酒标贴花图集（DecalAtlas）
 ---@type DecalAtlas|nil
 local extAtlas_ -- 店外菜单牌贴花图集（强引用，防止被 GC 后贴花消失）
@@ -467,7 +476,8 @@ end
 ---@param builder PropBuilder
 ---@param x number
 ---@param skipKitchen boolean 左侧墙（+X）在厨房附楼覆盖范围内跳过外砖（附楼屋顶以上仍保留）
-local function AddSideBrickwork(builder, x, skipKitchen)
+---@param skipStair? boolean 右侧墙（-X）在西侧观景楼梯塔覆盖范围内跳过外砖
+local function AddSideBrickwork(builder, x, skipKitchen, skipStair)
     local y = FLOOR_Y + 0.10
     local row = 0
     while y < ROOF_Y - 0.20 do
@@ -478,7 +488,9 @@ local function AddSideBrickwork(builder, x, skipKitchen)
                 local zc = (z + endZ) * 0.5
                 local inKitchen = skipKitchen and y < 3.95
                     and zc > BarKitchen.Z0 and zc < BarKitchen.Z1
-                if not inKitchen then
+                local inStair = skipStair
+                    and zc > BuildingManager.STAIR_Z0 and zc < BuildingManager.STAIR_Z1
+                if not inKitchen and not inStair then
                     local choice = (row + math.floor((z + 12.0) * 2.0)) % 3
                     local mat = choice == 0 and "brickA" or (choice == 1 and "brickB" or "brickC")
                     AddBox(builder, mat, x, y, zc, 0.07, 0.20, endZ - z)
@@ -533,8 +545,20 @@ local function CreateArchitecture()
         13.55, 0.50, BUILDING_DEPTH)
     AddBox(shell, "mortar", 0.0, ROOM_CEILING * 0.5, REAR_WALL_Z,
         13.05, ROOM_CEILING, 0.44)
-    AddBox(shell, "mortar", -6.34, ROOM_CEILING * 0.5, BUILDING_CENTER_Z,
-        0.48, ROOM_CEILING, BUILDING_DEPTH)
+    -- 西侧外墙（-X）留出通往西侧全景玻璃楼梯塔的拱门洞（z∈[STAIR_DOOR_Z0, STAIR_DOOR_Z1]）
+    local sDoorZ0 = BuildingManager.STAIR_DOOR_Z0
+    local sDoorZ1 = BuildingManager.STAIR_DOOR_Z1
+    local sDoorTop = FLOOR_Y + BuildingManager.STAIR_DOOR_H
+    local sDoorMidZ = (sDoorZ0 + sDoorZ1) * 0.5
+    local sDoorW = sDoorZ1 - sDoorZ0
+    AddBox(shell, "mortar", -6.34, ROOM_CEILING * 0.5, (BUILDING_BACK_Z + sDoorZ0) * 0.5,
+        0.48, ROOM_CEILING, sDoorZ0 - BUILDING_BACK_Z)
+    AddBox(shell, "mortar", -6.34, ROOM_CEILING * 0.5, (sDoorZ1 + FACADE_Z) * 0.5,
+        0.48, ROOM_CEILING, FACADE_Z - sDoorZ1)
+    AddBox(shell, "mortar", -6.34, (sDoorTop + ROOM_CEILING) * 0.5, sDoorMidZ,
+        0.48, ROOM_CEILING - sDoorTop, sDoorW)
+    AddBox(shell, "mortar", -6.34, FLOOR_Y * 0.5, sDoorMidZ,
+        0.48, FLOOR_Y, sDoorW)
     -- 左侧墙（+X）在酒柜左侧开厨房门洞（z∈[DOOR_Z0, DOOR_Z1]，高 DOOR_TOP）：
     -- 厚砖墙拆成门后段、门前段、门楣上段和门槛下段四块。
     local kDoorZ0 = BarKitchen.DOOR_Z0
@@ -550,10 +574,11 @@ local function CreateArchitecture()
         0.48, ROOM_CEILING - kDoorTop, kDoorW)
     AddBox(shell, "mortar", 6.34, FLOOR_Y * 0.5, kDoorMidZ,
         0.48, FLOOR_Y, kDoorW)
-    AddBox(shell, "bkRoof", 0.0, ROOF_Y - 0.12, BUILDING_CENTER_Z,
-        13.45, 0.24, BUILDING_DEPTH + 0.44)
-    AddSideBrickwork(shell, 6.555, true)
-    AddSideBrickwork(shell, -6.555, false)
+    -- 1F 顶结构板（2F 叠建时正好作为 2F 楼板底托；顶层最终屋顶与女儿墙由 BuildingManager 动态升高）
+    AddBox(shell, "mortar", 0.0, ROOF_Y - 0.14, BUILDING_CENTER_Z,
+        13.15, 0.20, BUILDING_DEPTH + 0.10)
+    AddSideBrickwork(shell, 6.555, true, false)
+    AddSideBrickwork(shell, -6.555, false, true)
 
     -- 两侧台阶（原来 ±4.70 与门垛/立柱重叠，改为贴窗下布置，且不超出玻璃）：
     -- 室内地坪 0.57 降到人行道 0.05，三级台阶分别 0.46 / 0.30 / 0.14。
@@ -1078,31 +1103,42 @@ end
 
 local function CreateInterior()
     local interior = PropBuilder.new()
+    local floor1Floor = PropBuilder.new()
+    local floor1Walls = PropBuilder.new()
+    local floor1Glow = PropBuilder.new()
 
-    -- 木地板与顶板覆盖整个 12.5 m 进深，内壁衬板统一暖木色。
-    AddBox(interior, "bkWoodFloor", 0.0, FLOOR_Y - 0.055, ROOM_CENTER_Z,
+    -- 1F 地板、内衬护墙板、天花灯带拆为独立合批，供装修系统秒级实时切换硬装主题
+    AddBox(floor1Floor, "bkWoodFloor", 0.0, FLOOR_Y - 0.055, ROOM_CENTER_Z,
         11.85, 0.11, ROOM_DEPTH + 0.20)
     AddBox(interior, "interior", 0.0, ROOM_CEILING - 0.10, ROOM_CENTER_Z,
         11.85, 0.20, ROOM_DEPTH)
-    AddBox(interior, "bkPanelRear", 0.0, (FLOOR_Y + ROOM_CEILING) * 0.5, REAR_Z + 0.10,
+    AddBox(floor1Walls, "bkPanelRear", 0.0, (FLOOR_Y + ROOM_CEILING) * 0.5, REAR_Z + 0.10,
         11.85, ROOM_CEILING - FLOOR_Y, 0.20)
-    AddBox(interior, "bkPanelSide", -5.85, (FLOOR_Y + ROOM_CEILING) * 0.5, ROOM_CENTER_Z,
-        0.20, ROOM_CEILING - FLOOR_Y, ROOM_DEPTH)
+    -- 西墙内衬板在楼梯门洞（z∈[STAIR_DOOR_Z0, STAIR_DOOR_Z1]）处精准留洞
+    local sDoorZ0 = BuildingManager.STAIR_DOOR_Z0
+    local sDoorZ1 = BuildingManager.STAIR_DOOR_Z1
+    local sDoorTop = FLOOR_Y + BuildingManager.STAIR_DOOR_H
+    AddBox(floor1Walls, "bkPanelSide", -5.85, (FLOOR_Y + ROOM_CEILING) * 0.5,
+        (REAR_Z + sDoorZ0) * 0.5, 0.20, ROOM_CEILING - FLOOR_Y, sDoorZ0 - REAR_Z)
+    AddBox(floor1Walls, "bkPanelSide", -5.85, (FLOOR_Y + ROOM_CEILING) * 0.5,
+        (sDoorZ1 + ROOM_FRONT_Z) * 0.5, 0.20, ROOM_CEILING - FLOOR_Y, ROOM_FRONT_Z - sDoorZ1)
+    AddBox(floor1Walls, "bkPanelSide", -5.85, (sDoorTop + ROOM_CEILING) * 0.5,
+        (sDoorZ0 + sDoorZ1) * 0.5, 0.20, ROOM_CEILING - sDoorTop, sDoorZ1 - sDoorZ0)
     -- 左墙内衬板在厨房门洞处留洞（门后段、门前段、门楣上段）
     local kDoorZ0 = BarKitchen.DOOR_Z0
     local kDoorZ1 = BarKitchen.DOOR_Z1
     local kDoorTop = BarKitchen.DOOR_TOP
-    AddBox(interior, "bkPanelSide", 5.85, (FLOOR_Y + ROOM_CEILING) * 0.5,
+    AddBox(floor1Walls, "bkPanelSide", 5.85, (FLOOR_Y + ROOM_CEILING) * 0.5,
         (REAR_Z + kDoorZ0) * 0.5, 0.20, ROOM_CEILING - FLOOR_Y, kDoorZ0 - REAR_Z)
-    AddBox(interior, "bkPanelSide", 5.85, (FLOOR_Y + ROOM_CEILING) * 0.5,
+    AddBox(floor1Walls, "bkPanelSide", 5.85, (FLOOR_Y + ROOM_CEILING) * 0.5,
         (kDoorZ1 + ROOM_FRONT_Z) * 0.5, 0.20, ROOM_CEILING - FLOOR_Y, ROOM_FRONT_Z - kDoorZ1)
-    AddBox(interior, "bkPanelSide", 5.85, (kDoorTop + ROOM_CEILING) * 0.5,
+    AddBox(floor1Walls, "bkPanelSide", 5.85, (kDoorTop + ROOM_CEILING) * 0.5,
         (kDoorZ0 + kDoorZ1) * 0.5, 0.20, ROOM_CEILING - kDoorTop, kDoorZ1 - kDoorZ0)
     AddChamferBox(interior, "bkWoodFurn", 0.0, ROOM_CEILING - 0.28, REAR_Z + 0.28,
         11.80, 0.12, 0.17, 0.01)
 
     AddBackBar(interior)
-    -- 侧墙海报画框:竖版美食特写海报(炭火烤串 / 蜜汁烤串拼盘),左右墙各两张交替。
+    -- 侧墙海报画框:竖版美食特写海报(炭火烤串 / 蜜汁烤串拼盘)；西墙原 -5.10 移至 +1.70 避开楼梯拱门。
     materials_["posterFood1"] = TexturedMaterial("image/bbq_poster_food1.jpg", 0.65)
     materials_["posterFood2"] = TexturedMaterial("image/bbq_poster_food2.jpg", 0.65)
     -- 炭槽贴图:燃烧木炭横条原样显示(无自发光、无调色,靠场景光照)。
@@ -1111,7 +1147,7 @@ local function CreateInterior()
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -1.90, "posterFood1")
     AddWallPoster(interior, 1, FLOOR_Y + 1.78, -5.10, "posterFood2")
     AddWallPoster(interior, -1, FLOOR_Y + 1.78, -1.90, "posterFood2")
-    AddWallPoster(interior, -1, FLOOR_Y + 1.78, -5.10, "posterFood1")
+    AddWallPoster(interior, -1, FLOOR_Y + 1.78, 1.70, "posterFood1")
     -- 后部工作台台面一排冰镇啤酒。
     for i = 0, 3 do
         AddBeerBottle(interior, 0.45 + i * 0.30, FLOOR_Y + 0.95, BACKCOUNTER_Z)
@@ -1137,10 +1173,13 @@ local function CreateInterior()
 
     -- 天花暖光灯带:两条纵贯自发光灯槽,视觉上把整间店包进暖光,不增加实际光源。
     for _, lx in ipairs({ -2.60, 2.60 }) do
-        AddBox(interior, "warmGlow", lx, ROOM_CEILING - 0.26, ROOM_CENTER_Z,
+        AddBox(floor1Glow, "warmGlow", lx, ROOM_CEILING - 0.26, ROOM_CENTER_Z,
             0.07, 0.05, ROOM_DEPTH - 1.6, nil, false)
     end
 
+    floor1FloorNode_ = AttachBuilder("WarmInteriorFloor1F", floor1Floor)
+    floor1WallNode_ = AttachBuilder("WarmInteriorWalls1F", floor1Walls)
+    floor1GlowNode_ = AttachBuilder("WarmInteriorGlow1F", floor1Glow)
     AttachBuilder("WarmInterior", interior)
 end
 
@@ -1265,19 +1304,21 @@ local function SetupCamera()
     Player.Start(cameraNode_)
 end
 
---- 同步首页全景 / 采购弹窗状态到玩家控制、HUD 与各玩法模块（彻底零重叠、零误触）
+--- 同步首页全景 / 采购弹窗 / 装修弹窗状态到玩家控制、HUD 与各玩法模块（彻底零重叠、零误触）
 local function SyncOverlayMode()
     local homeActive = MainHomeUI.IsHomeActive()
-    local marketOpen = MarketUI.IsOpen()
-    local blocked = homeActive or marketOpen
+    local modalOpen = MarketUI.IsOpen() or RenovationUI.IsOpen()
+    local blocked = homeActive or modalOpen
 
+    MainHomeUI.SetModalOpen(modalOpen)
     Player.SetControlEnabled(not blocked)
     FrontBBQ.SetPaused(blocked)
     if blocked then
         CookingHUD.SetGroupVisible(false)
         FrontBBQHUD.SetOverlayVisible(false)
     else
-        FrontBBQHUD.SetOverlayVisible(true)
+        local onGround = Player.GetFeetY() < 2.2
+        FrontBBQHUD.SetOverlayVisible(onGround)
     end
 end
 
@@ -1287,21 +1328,46 @@ local function HandleUpdate(eventType, eventData)
     local dt = eventData["TimeStep"]:GetFloat()
     Player.Update(dt)
     local px, pz = Player.GetPosition()
-    KitchenCurtain.Update(dt, px, pz)
+    local py = Player.GetFeetY()
+    local inStairTower = (px < BuildingManager.STAIR_X1 + 0.15 and px > BuildingManager.STAIR_X0 - 0.15
+        and pz >= BuildingManager.STAIR_Z0 and pz <= BuildingManager.STAIR_Z1)
+    local onGround = (py < 1.8) and (not inStairTower)
 
-    -- 桌面端快捷键：R 切换雨夜/晴夜；B 开关食材采购；H 切换全景首页；ESC 关闭采购弹窗
+    if onGround then
+        KitchenCurtain.Update(dt, px, pz)
+    else
+        KitchenCurtain.Update(dt, 0.0, 50.0)
+    end
+
+    -- 桌面端快捷键：R 切换雨夜/晴夜；B 开关食材采购；V 开关装修叠楼；H 切换全景首页；ESC 关闭弹窗
     if input:GetKeyPress(KEY_R) then
         RainWeather.Toggle()
     end
-    if input:GetKeyPress(KEY_ESCAPE) and MarketUI.IsOpen() then
-        MarketUI.Close()
+    if input:GetKeyPress(KEY_ESCAPE) then
+        if RenovationUI.IsOpen() then
+            RenovationUI.Close()
+        elseif MarketUI.IsOpen() then
+            MarketUI.Close()
+        end
     elseif input:GetKeyPress(KEY_B) then
         if MarketUI.IsOpen() then
             MarketUI.Close()
         else
+            if RenovationUI.IsOpen() then
+                RenovationUI.Close()
+            end
             MarketUI.Open()
         end
-    elseif input:GetKeyPress(KEY_H) and not MarketUI.IsOpen() then
+    elseif input:GetKeyPress(KEY_V) then
+        if RenovationUI.IsOpen() then
+            RenovationUI.Close()
+        else
+            if MarketUI.IsOpen() then
+                MarketUI.Close()
+            end
+            RenovationUI.Open()
+        end
+    elseif input:GetKeyPress(KEY_H) and not MarketUI.IsOpen() and not RenovationUI.IsOpen() then
         if MainHomeUI.IsHomeActive() then
             MainHomeUI.EnterGameplay()
         else
@@ -1309,14 +1375,21 @@ local function HandleUpdate(eventType, eventData)
         end
     end
 
-    local blocked = MainHomeUI.IsHomeActive() or MarketUI.IsOpen()
+    local blocked = MainHomeUI.IsHomeActive() or MarketUI.IsOpen() or RenovationUI.IsOpen()
     if blocked then
-        -- 首页全景或采购弹窗打开时：隐藏游戏内 HUD、浮标与动作按钮，保持 3D 雨夜/烟花/木炭实时运转
+        -- 首页全景或采购/装修弹窗打开时：隐藏游戏内 HUD、浮标与动作按钮，保持 3D 雨夜/烟花/木炭实时运转
         CookingHUD.SetGroupVisible(false)
         FrontBBQHUD.SetOverlayVisible(false)
         FrontBBQ.Update(dt, px, pz)
         Dishwash.Update(dt, px, pz, { bbqActive = false, bbqHudShown = false, riceBusy = false, paused = true })
         Cooking.Update(dt, px, pz, true)
+    elseif not onGround then
+        -- 玩家正在上楼梯或处于 2F~4F 包厢/观景阳台：静默避让 1F 操作台按钮与聚焦，楼下顾客继续正常用餐
+        CookingHUD.SetGroupVisible(false)
+        FrontBBQHUD.SetOverlayVisible(false)
+        FrontBBQ.Update(dt, 0.0, 50.0)
+        Dishwash.Update(dt, 0.0, 50.0, { bbqActive = false, bbqHudShown = false, riceBusy = false, paused = true })
+        Cooking.Update(dt, 0.0, 50.0, true)
     else
         FrontBBQHUD.SetOverlayVisible(true)
         -- 端着脏盘路过吧台去后厨时，暂不弹出空闲吧台 HUD 抢走指引
@@ -1337,12 +1410,15 @@ local function HandleUpdate(eventType, eventData)
         end
     end
 
-    -- 顾客进出店经过自动门时也感应开门
+    -- 顾客进出店经过自动门时也感应开门（楼上玩家不误触 1F 自动门）
     local doorX, doorZ = AutoDoor.GetDoorPos()
-    AutoDoor.Update(dt, px, pz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3))
+    local doorPx = onGround and px or 0.0
+    local doorPz = onGround and pz or 50.0
+    AutoDoor.Update(dt, doorPx, doorPz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3))
     MainHomeUI.Update(dt)
     MarketUI.Update(dt)
-    RainWeather.Update(dt, px, pz, AutoDoor.GetOpen())
+    RenovationUI.Update(dt)
+    RainWeather.Update(dt, px, pz, AutoDoor.GetOpen(), py)
     CharcoalBed.Update(dt)
     Fireworks.Update(dt)
     if skyMaterial_ ~= nil then
@@ -1360,6 +1436,7 @@ function HouseScene.Start()
     scene_ = Scene()
     scene_:CreateComponent("Octree")
     ShopEconomy.Init()
+    RenovationState.Init()
 
     CreateMaterials()
     CreateLabelAtlas()
@@ -1381,6 +1458,7 @@ function HouseScene.Start()
         width = 1.07, height = DOOR_HEIGHT - 0.01,
     })
     SetupCamera()
+    Player.SetFloorProvider(BuildingManager)
     Cooking.Build(scene_, materials_)
     -- 前台酒水台直接复用墙上酒架的酒瓶造型与酒标贴花（与酒柜同款）
     FrontBBQ.Build(scene_, materials_, {
@@ -1397,6 +1475,9 @@ function HouseScene.Start()
     FrontBBQ.SetEconomy(ShopEconomy, function(tab)
         -- 缺货时若当前未打开采购弹窗，自动呼出对应分类方便老板秒补货
         if not MarketUI.IsOpen() then
+            if RenovationUI.IsOpen() then
+                RenovationUI.Close()
+            end
             MarketUI.Open(tab)
         end
     end)
@@ -1408,22 +1489,51 @@ function HouseScene.Start()
         puddleMaterial = Patio.GetPuddleMaterial(),
         cameraNode = cameraNode_,
     })
+    -- 构建 2F~4F 叠建楼层、西侧全景玻璃双跑楼梯塔、可升降屋顶与 1F 实时换装联动
+    BuildingManager.Build(scene_, {
+        floor1Floor = floor1FloorNode_,
+        floor1Wall = floor1WallNode_,
+        floor1Glow = floor1GlowNode_,
+        onStructureChange = function(topFloor, mainRoofY, stairRoofY)
+            RainWeather.SetBuildingBounds(mainRoofY, stairRoofY)
+            MainHomeUI.SetBuildingFloors(topFloor)
+        end,
+    })
 
-    -- 挂载 3D 全景首页（底）与食材采购中心弹窗（顶），共享 CookingHUD 唯一 UI 根节点
+    -- 挂载 3D 全景首页（底）与食材采购 / 店铺装修弹窗（顶），共享 CookingHUD 唯一 UI 根节点
     local baseRoot = CookingHUD.GetRoot()
     if baseRoot ~= nil then
         MainHomeUI.Build(baseRoot, {
             cameraNode = cameraNode_,
             onOpenMarket = function()
+                if RenovationUI.IsOpen() then
+                    RenovationUI.Close()
+                end
                 MarketUI.Open()
+            end,
+            onOpenRenovation = function()
+                if MarketUI.IsOpen() then
+                    MarketUI.Close()
+                end
+                RenovationUI.Open()
             end,
             onHomeActiveChange = function()
                 SyncOverlayMode()
             end,
         })
         MarketUI.Build(scene_, baseRoot, {
-            onOpenChange = function(open)
-                MainHomeUI.SetMarketOpen(open)
+            onOpenChange = function()
+                SyncOverlayMode()
+            end,
+        })
+        RenovationUI.Build(scene_, baseRoot, {
+            onOpenChange = function()
+                SyncOverlayMode()
+            end,
+            onVisitFloor = function(floor)
+                local sx, sz, sy, syaw = BuildingManager.GetFloorSpawn(floor)
+                Player.Teleport(sx, sz, syaw, -0.05, sy)
+                MainHomeUI.ExitHomeInstant()
                 SyncOverlayMode()
             end,
         })
@@ -1432,11 +1542,7 @@ function HouseScene.Start()
     SyncOverlayMode()
 
     SubscribeToEvent("Update", HandleUpdate)
-    print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、5 张吧凳、"
-        .. "吧台离墙留 1.5 m 玩家操作通道（矮台阶 8 炉位炭火烤炉）、后部水池工作台、墙上酒柜；"
-        .. "矮台阶左端出票机、前台吧台左端 4 种酒水台、右端 A/B/C 自取窗与保温灯；"
-        .. "前台自取烧烤：从吧台右端绕进吧内，站到烤炉前光圈按 E 开烤（3 车道订单、绿区翻面/金区起串、对号入位按铃，顾客自己到取餐口取餐）；"
-        .. "左侧墙酒柜旁开厨房门洞，外接后厨附楼（左侧铁锅蛋炒饭 + 右侧 L 型双槽洗碗区与东墙沥水架/消毒柜，和门口餐盘回收台联动）。玩家移动：手机虚拟摇杆 / 桌面 WASD。")
+    print("[HouseScene] 场景已就绪：1F 炭火烧烤与后厨双槽洗碗 + 西侧全景玻璃双跑楼梯塔 + 叠楼扩建与全楼层装修系统（2F 默认开放，可加盖至 4F，按 V 打开装修叠楼，按 B 打开采购，按 H 切换全景首页）。")
 end
 
 return HouseScene

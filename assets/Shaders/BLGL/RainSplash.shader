@@ -13,9 +13,10 @@ float inside_box_xz(vec2 p, vec2 bmin, vec2 bmax) {
 void fragment() {
     vec3 wp = VERTEX;
 
-    // 仅在真正露天淋雨的室外地面显示水花，彻底排除室内、后厨、雨棚与两把大伞下
+    // 仅在真正露天淋雨的室外地面显示水花，彻底排除室内、西侧楼梯塔、后厨、雨棚与两把大伞下
     float occ = 0.0;
     occ = max(occ, inside_box_xz(wp.xz, vec2(-6.55, -10.25), vec2(6.55, 4.86)));   // 主店 + 正门雨棚
+    occ = max(occ, inside_box_xz(wp.xz, vec2(-9.05, -10.95), vec2(-6.45, -4.02))); // 西侧全景玻璃楼梯塔
     occ = max(occ, inside_box_xz(wp.xz, vec2( 6.20, -10.25), vec2(12.25, -4.05))); // 后厨附楼
     if (length(wp.xz - vec2(-3.20, 5.95)) < 1.18) { occ = 1.0; }                   // 左伞下
     if (length(wp.xz - vec2( 3.25, 6.05)) < 1.18) { occ = 1.0; }                   // 右伞下

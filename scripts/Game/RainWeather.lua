@@ -61,6 +61,8 @@ local indoorLoop_
 -- 平滑后的声学空间状态
 local smoothOutdoor_ = 0.06
 local smoothIndoor_ = 0.94
+local mainRoofY_ = 6.08
+local stairRoofY_ = 0.0
 
 -- 远空微闪与声速延迟滚雷
 local lightningTimer_ = 22.0
@@ -275,18 +277,31 @@ local function DefineCleanRainSounds()
     })
 end
 
---- 根据玩家位置与自动门开合度，返回室外清雨与室内闷雨的目标权重
+--- 根据玩家位置（含楼层高度与观景阳台）与自动门开合度，返回室外清雨与室内闷雨的目标权重
 ---@param px number
 ---@param pz number
 ---@param doorOpen number
+---@param py? number
 ---@return number outdoorMix
 ---@return number indoorMix
-local function EvalAcoustics(px, pz, doorOpen)
+local function EvalAcoustics(px, pz, doorOpen, py)
+    local fy = py or 0.57
     local inMainShop = (px > -6.32 and px < 6.32 and pz > -10.10 and pz <= 3.76)
-    local inKitchen  = (px >= 6.10 and px < 12.15 and pz > -10.24 and pz < -4.08)
+    local inKitchen  = (fy < 2.2 and px >= 6.10 and px < 12.15 and pz > -10.24 and pz < -4.08)
+    local inStairTower = (stairRoofY_ > 0.5 and px >= -8.98 and px <= -6.40 and pz >= -10.88 and pz <= -4.10)
+
+    if inStairTower then
+        -- 全景玻璃楼梯塔内：大面积雨夜观景玻璃窗，隔音温润但带一缕敲窗雨丝清亮感
+        return 0.22, 0.88
+    end
 
     if inMainShop or inKitchen then
-        -- 室内：温暖隔音雨声主导；靠近正在滑开的自动玻璃门时，室外清雨平滑涌入
+        if fy > 2.2 then
+            -- 2F~4F 楼上包厢：临大落地窗，隔音温柔惬意
+            local nearFront = 1.0 - Clamp((3.6 - pz) / 4.2, 0.0, 1.0)
+            return Clamp(0.10 + nearFront * 0.16, 0.08, 0.30), 0.94
+        end
+        -- 1F 室内：温暖隔音雨声主导；靠近正在滑开的自动玻璃门时，室外清雨平滑涌入
         local dx = px
         local dz = pz - 3.74
         local doorDist = math.sqrt(dx * dx + dz * dz)
@@ -296,6 +311,11 @@ local function EvalAcoustics(px, pz, doorOpen)
         local outdoorMix = Clamp(0.05 + nearWindow + 0.58 * doorLeak, 0.04, 0.68)
         local indoorMix  = Clamp(0.96 - 0.38 * doorLeak, 0.45, 1.0)
         return outdoorMix, indoorMix
+    end
+
+    -- 2F~4F 室外观景露台（带防雨檐遮蔽，清透高空雨声）
+    if fy > 2.2 and px > -5.4 and px < 5.4 and pz > 3.60 and pz < 5.30 then
+        return 0.86, 0.32
     end
 
     -- 室外：雨棚或两把红白庭院伞下，略带遮蔽温润感
@@ -435,12 +455,25 @@ function RainWeather.GetIntensity()
     return weather_
 end
 
+--- 同步叠建楼层后的主楼与西侧观景楼梯塔挡雨顶高
+---@param mainRoofY number
+---@param stairRoofY number
+function RainWeather.SetBuildingBounds(mainRoofY, stairRoofY)
+    mainRoofY_ = mainRoofY or 6.08
+    stairRoofY_ = stairRoofY or 0.0
+    if rainMaterial_ ~= nil then
+        rainMaterial_:SetShaderParameter("main_roof_y", Variant(mainRoofY_))
+        rainMaterial_:SetShaderParameter("stair_roof_y", Variant(stairRoofY_))
+    end
+end
+
 --- 每帧推进天气视觉、水洼涟漪、天空雨雾、远空微闪与室内外纯净雨声过渡
 ---@param dt number
 ---@param px number
 ---@param pz number
 ---@param doorOpen number
-function RainWeather.Update(dt, px, pz, doorOpen)
+---@param py? number
+function RainWeather.Update(dt, px, pz, doorOpen, py)
     clock_ = clock_ + dt
 
     -- 1. 自然阵雨呼吸起伏（中雨在 0.64 ~ 0.98 间缓慢变化；关雨时约 5 秒平滑收止）
@@ -490,21 +523,25 @@ function RainWeather.Update(dt, px, pz, doorOpen)
         end
     end
 
-    -- 3. 跟随玩家/相机更新 3D 雨丝与地面溅花位置与密度
+    -- 3. 跟随玩家/相机更新 3D 雨丝与地面溅花位置与密度（支持高层楼宇，4F 窗外照样满屏斜雨）
     local followX = px
+    local followY = py or 0.57
     local followZ = pz
     if cameraNode_ ~= nil then
         local camPos = cameraNode_.worldPosition
         followX = camPos.x
+        followY = camPos.y
         followZ = camPos.z
     end
     if rainInstance_ ~= nil and rainNode_ ~= nil then
-        rainNode_.position = Vector3(followX - 1.2, 10.0, followZ - 0.4)
+        rainNode_.position = Vector3(followX - 1.2, math.max(10.0, followY + 8.5), followZ - 0.4)
         rainInstance_:SetFloatParameter("Rain", w > 0.02 and w or 0.0)
     end
     if rainMaterial_ ~= nil then
         rainMaterial_:SetShaderParameter("rain_level", Variant(w * 0.96))
         rainMaterial_:SetShaderParameter("flash_level", Variant(flashLevel_))
+        rainMaterial_:SetShaderParameter("main_roof_y", Variant(mainRoofY_))
+        rainMaterial_:SetShaderParameter("stair_roof_y", Variant(stairRoofY_))
     end
     if splashInstance_ ~= nil and splashNode_ ~= nil then
         splashNode_.position = Vector3(followX, 0.03, followZ)
@@ -537,7 +574,7 @@ function RainWeather.Update(dt, px, pz, doorOpen)
     end
 
     -- 5. 纯净双轨交叉淡化（室内温暖隔音闷雨 ↔ 室外清透夜雨），无动态滤波拉链杂音
-    local targetOutdoor, targetIndoor = EvalAcoustics(px, pz, doorOpen or 0.0)
+    local targetOutdoor, targetIndoor = EvalAcoustics(px, pz, doorOpen or 0.0, py)
     local k = 1.0 - math.exp(-dt * 3.5)
     smoothOutdoor_ = smoothOutdoor_ + (targetOutdoor - smoothOutdoor_) * k
     smoothIndoor_  = smoothIndoor_  + (targetIndoor  - smoothIndoor_)  * k

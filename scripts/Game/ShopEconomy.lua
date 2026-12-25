@@ -133,6 +133,7 @@ local day_ = 1
 local totalEarned_ = 0
 local totalSpent_ = 0
 local totalServed_ = 0
+local revenueBonusRate_ = 0.0
 ---@type table<string, integer>
 local stock_ = {}
 ---@type (fun())[]
@@ -270,13 +271,27 @@ function ShopEconomy.GetTotalServed()
     return totalServed_
 end
 
+---@param rate number 装修魅力带来的营业收益额外加成比例（如 0.15 表示 +15%）
+function ShopEconomy.SetRevenueBonusRate(rate)
+    revenueBonusRate_ = math.max(0.0, tonumber(rate) or 0.0)
+end
+
+---@return number
+function ShopEconomy.GetRevenueBonusRate()
+    return revenueBonusRate_
+end
+
 ---@param delta integer
 ---@param countOrder? boolean
+---@param noBonus? boolean true = 纯入账/退款，不叠加装修小费加成
 ---@return integer
-function ShopEconomy.AddCoins(delta, countOrder)
+function ShopEconomy.AddCoins(delta, countOrder, noBonus)
     local add = math.floor(delta or 0)
     if add == 0 then
         return coins_
+    end
+    if add > 0 and not noBonus and revenueBonusRate_ > 0.001 then
+        add = math.floor(add * (1.0 + revenueBonusRate_) + 0.5)
     end
     coins_ = math.max(0, coins_ + add)
     if add > 0 then
@@ -290,6 +305,25 @@ function ShopEconomy.AddCoins(delta, countOrder)
     ShopEconomy.Save()
     Notify()
     return coins_
+end
+
+--- 安全扣款（供店铺装修、叠建楼层等消费使用）
+---@param amount integer
+---@return boolean ok
+---@return string msg
+function ShopEconomy.SpendCoins(amount)
+    local cost = math.max(0, math.floor(amount or 0))
+    if cost <= 0 then
+        return true, "无需扣费"
+    end
+    if coins_ < cost then
+        return false, string.format("资金不足，还差 ¥%d", cost - coins_)
+    end
+    coins_ = coins_ - cost
+    totalSpent_ = totalSpent_ + cost
+    ShopEconomy.Save()
+    Notify()
+    return true, string.format("已支付 ¥%d", cost)
 end
 
 --- 完成一整班营业，天数 +1

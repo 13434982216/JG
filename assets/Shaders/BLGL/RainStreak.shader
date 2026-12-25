@@ -4,6 +4,8 @@ render_mode shading_model_particle_unlit, blend_add, depth_draw_never, cull_disa
 
 uniform float rain_level : hint_range(0.0, 2.0, 0.02) = 0.85;
 uniform float flash_level : hint_range(0.0, 2.0, 0.02) = 0.0;
+uniform float main_roof_y : hint_range(4.0, 24.0, 0.05) = 6.08;
+uniform float stair_roof_y : hint_range(0.0, 24.0, 0.05) = 0.0;
 
 // 盒体平滑遮挡（在 [bmin, bmax] 内部返回 1.0，外部返回 0.0）
 float inside_box(vec3 p, vec3 bmin, vec3 bmax, float feather) {
@@ -23,13 +25,16 @@ float inside_umbrella(vec3 p, vec2 center, float radius, float topY, float feath
 void fragment() {
     vec3 wp = VERTEX;
 
-    // 1. 世界空间精准遮挡：滴雨不进主屋、后厨附楼、红雨棚下、两把八角大伞下及地下
+    // 1. 世界空间精准遮挡：滴雨不进主屋（随叠楼层动态升高）、西侧观景楼梯塔、后厨附楼、红雨棚下、两把八角大伞下及地下
     float occ = 0.0;
-    occ = max(occ, inside_box(wp, vec3(-6.50, -1.0, -10.22), vec3(6.50, 6.08, 3.72), 0.08));   // 主店室内
-    occ = max(occ, inside_box(wp, vec3( 6.20, -1.0, -10.24), vec3(12.22, 5.65, -4.08), 0.08)); // 后厨附楼
-    occ = max(occ, inside_box(wp, vec3(-6.88, -1.0,  3.65),  vec3(6.88, 3.76, 4.84), 0.06));   // 正门大红雨棚下
-    occ = max(occ, inside_umbrella(wp, vec2(-3.20, 5.95), 1.15, 2.28, 0.06));                  // 左庭院八角伞下
-    occ = max(occ, inside_umbrella(wp, vec2( 3.25, 6.05), 1.15, 2.28, 0.06));                  // 右庭院八角伞下
+    occ = max(occ, inside_box(wp, vec3(-6.50, -1.0, -10.22), vec3(6.50, main_roof_y, 3.72), 0.08)); // 主店（含 2F~4F 叠楼）
+    if (stair_roof_y > 0.5) {
+        occ = max(occ, inside_box(wp, vec3(-9.02, -1.0, -10.92), vec3(-6.48, stair_roof_y, -4.06), 0.08)); // 西侧观景楼梯塔
+    }
+    occ = max(occ, inside_box(wp, vec3( 6.20, -1.0, -10.24), vec3(12.22, 5.65, -4.08), 0.08));      // 后厨附楼
+    occ = max(occ, inside_box(wp, vec3(-6.88, -1.0,  3.65),  vec3(6.88, 3.76, 4.84), 0.06));        // 正门大红雨棚下
+    occ = max(occ, inside_umbrella(wp, vec2(-3.20, 5.95), 1.15, 2.28, 0.06));                       // 左庭院八角伞下
+    occ = max(occ, inside_umbrella(wp, vec2( 3.25, 6.05), 1.15, 2.28, 0.06));                       // 右庭院八角伞下
 
     float aboveGround = smoothstep(-0.04, 0.14, wp.y);
     float exposed = (1.0 - occ) * aboveGround;

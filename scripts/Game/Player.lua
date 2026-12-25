@@ -82,6 +82,14 @@ local octree_
 local joystick_
 local touchLookArea_
 local controlEnabled_ = true
+---@type { SampleTargetY: (fun(px: number, pz: number, curY: number): number|nil), ResolveCollisions: (fun(px: number, pz: number, feetY: number, radius: number): number, number) }|nil
+local floorProvider_ = nil
+
+--- 注入多楼层与楼梯塔高度/碰撞提供器（由 HouseScene 接入 BuildingManager）
+---@param provider { SampleTargetY: (fun(px: number, pz: number, curY: number): number|nil), ResolveCollisions: (fun(px: number, pz: number, feetY: number, radius: number): number, number) }|nil
+function Player.SetFloorProvider(provider)
+    floorProvider_ = provider
+end
 
 --- 家具禁入区列表(真实轮廓,块外缘=家具外缘,无额外留白)
 ---@type {minX: number, minZ: number, maxX: number, maxZ: number}[]
@@ -125,18 +133,25 @@ local function ResolveBlock(px, pz, b)
     return px, b.maxZ + RADIUS
 end
 
---- 当前位置的落脚地面高度:室内地坪 0.57、入口翘板与两侧台阶 0.46/0.30/0.14、人行道 0.05、马路 -0.02。
+--- 当前位置的落脚地面高度:优先查询多层楼板与双跑楼梯曲面，再回落 1F 室内/台阶/人行道/马路。
 ---@param px number
 ---@param pz number
----@return number
+---@return number targetY
+---@return boolean onStairOrUpper
 local function TargetFloorY(px, pz)
+    if floorProvider_ ~= nil then
+        local multiY = floorProvider_.SampleTargetY(px, pz, feetY_)
+        if multiY ~= nil then
+            return multiY, true
+        end
+    end
     -- 室内与门内门槛(自动门打开后可从门洞走出)
     if px > -6.10 and px < 6.10 and pz > -9.80 and pz <= 3.99 then
-        return FLOOR_Y
+        return FLOOR_Y, false
     end
     -- 左侧墙厨房附楼（含门洞）：地坪与店内一致
     if px > 6.10 and px < BarKitchen.X1 and pz > BarKitchen.Z0 and pz < BarKitchen.Z1 then
-        return FLOOR_Y
+        return FLOOR_Y, false
     end
     -- 入口居中台阶与两侧台阶(与 HouseScene 几何一致,仅在各自 x 范围内生效)
     local ax = math.abs(px)
@@ -144,19 +159,19 @@ local function TargetFloorY(px, pz)
     local onSide = ax >= 2.14 and ax <= 6.14
     if (onCenter or onSide) and pz > 3.99 then
         if pz <= 4.64 then
-            return 0.46
+            return 0.46, false
         elseif pz <= 5.44 then
-            return 0.30
+            return 0.30, false
         elseif pz <= 6.24 then
-            return 0.14
+            return 0.14, false
         end
     end
     -- 人行道环(房屋四周)
     if px >= SIDEWALK.minX and px <= SIDEWALK.maxX
         and pz >= SIDEWALK.minZ and pz <= SIDEWALK.maxZ then
-        return SIDEWALK_Y
+        return SIDEWALK_Y, false
     end
-    return ROAD_Y
+    return ROAD_Y, false
 end
 
 --- 视角回调:TouchLookArea/鼠标拖动统一入口,delta 单位是度。
@@ -324,10 +339,11 @@ function Player.Start(camNode)
     AddBlock(-4.44, REAR_Z + 1.95, 4.44, REAR_Z + 2.88 + 0.47)
     -- 墙上酒柜:三层满排酒瓶,瓶身最前缘约 z=-9.18,块挡在瓶前,玩家贴着看但不穿层板。
     AddBlock(-4.95, REAR_Z - 0.05, 4.95, REAR_Z + 0.75)
-    -- 建筑外墙(门洞 x∈[-1.08,1.08] 留给自动门):前墙左右段、左右侧墙、后墙
+    -- 建筑外墙(前门洞 x∈[-1.08,1.08] 留给自动门，西墙门洞 z∈[-5.58,-4.38] 留给楼梯塔):
     AddBlock(-6.60, 2.99, -1.08, 3.74)
     AddBlock(1.08, 2.99, 6.60, 3.74)
-    AddBlock(-6.60, -10.26, -6.08, 3.74)
+    AddBlock(-6.60, -10.26, -6.08, -5.58)
+    AddBlock(-6.60, -4.38, -6.08, 3.74)
     -- 左侧外墙在厨房门洞（z∈[DOOR_Z0, DOOR_Z1]）处断开，玩家可经此进出厨房
     AddBlock(6.08, -10.26, 6.60, BarKitchen.DOOR_Z0)
     AddBlock(6.08, BarKitchen.DOOR_Z1, 6.60, 3.74)
@@ -514,23 +530,30 @@ function Player.Update(dt)
         playerX_ = playerX_ + vx * WALK_SPEED * dt
         playerZ_ = playerZ_ + vz * WALK_SPEED * dt
 
-        -- 店内边界
+        -- 场景活动大边界
         playerX_ = math.min(math.max(playerX_, BOUNDS.minX), BOUNDS.maxX)
         playerZ_ = math.min(math.max(playerZ_, BOUNDS.minZ), BOUNDS.maxZ)
-        -- 家具推出
-        for i = 1, #blocks_ do
-            playerX_, playerZ_ = ResolveBlock(playerX_, playerZ_, blocks_[i])
+        -- 1F 家具/围墙碰撞仅在玩家处于 1F 高度层时生效，避免在 2F~4F 形成空气墙
+        if feetY_ < 2.2 then
+            for i = 1, #blocks_ do
+                playerX_, playerZ_ = ResolveBlock(playerX_, playerZ_, blocks_[i])
+            end
+        end
+        -- 楼梯塔围墙/中隔栏杆/顶层防坠栏 + 2F~4F 外墙、阳台与软装家具碰撞
+        if floorProvider_ ~= nil then
+            playerX_, playerZ_ = floorProvider_.ResolveCollisions(playerX_, playerZ_, feetY_, RADIUS)
         end
     end
 
-    -- 自动门未打开时,门洞作为动态阻挡(靠近后门滑开即可通过)
-    if not AutoDoor.IsPassable() then
+    -- 自动门未打开时,门洞作为 1F 动态阻挡(靠近后门滑开即可通过)
+    if feetY_ < 2.2 and not AutoDoor.IsPassable() then
         playerX_, playerZ_ = ResolveBlock(playerX_, playerZ_, DOOR_BLOCK)
     end
 
-    -- 落脚高度随位置平滑变化(台阶/室内外高差)
-    local targetY = TargetFloorY(playerX_, playerZ_)
-    feetY_ = feetY_ + (targetY - feetY_) * math.min(1.0, dt * 10.0)
+    -- 落脚高度随位置平滑变化(楼梯斜坡追踪更紧贴跟脚,上下楼丝滑无漂浮感)
+    local targetY, onStairOrUpper = TargetFloorY(playerX_, playerZ_)
+    local ySmooth = onStairOrUpper and 22.0 or 10.0
+    feetY_ = feetY_ + (targetY - feetY_) * math.min(1.0, dt * ySmooth)
 
     -- 玩家碰撞体可视化跟随实际位置(被推出后的最终位置)。
     if debugPlayerNode_ ~= nil then
@@ -559,21 +582,41 @@ function Player.GetCameraNode()
     return cameraNode_
 end
 
---- 直接传送并设置视角（自动化验证 / 截图用，不影响正常操作）
+--- 玩家当前脚底高度（米，用于多楼层交互与声学定位）
+---@return number
+function Player.GetFeetY()
+    return feetY_
+end
+
+--- 直接传送并设置视角（支持指定目标楼层高度 y，供「前往参观」按钮与自动化验证使用）
 ---@param x number
 ---@param z number
 ---@param yaw number 弧度：0 朝 -Z，pi 朝 +Z
 ---@param pitch number 弧度：正抬头、负低头
-function Player.Teleport(x, z, yaw, pitch)
+---@param y? number 可选目标脚底高度（传入时以该高度采样落脚面）
+function Player.Teleport(x, z, yaw, pitch, y)
     playerX_ = x
     playerZ_ = z
-    feetY_ = TargetFloorY(x, z)
+    if y ~= nil then
+        feetY_ = y
+    end
+    local ty = TargetFloorY(x, z)
+    feetY_ = ty
     camYaw_ = yaw
     targetYaw_ = yaw
     camPitch_ = pitch
     targetPitch_ = pitch
     focusTarget_ = nil
     focusSoft_ = false
+    if cameraNode_ ~= nil then
+        cameraNode_.position = Vector3(playerX_, feetY_ + EYE_HEIGHT, playerZ_)
+        local cp = math.cos(camPitch_)
+        local viewDir = Vector3(
+            -math.sin(camYaw_) * cp,
+            math.sin(camPitch_),
+            -math.cos(camYaw_) * cp)
+        cameraNode_:LookAt(cameraNode_.position + viewDir)
+    end
 end
 
 --- 当前视线水平朝向（弧度，0 = 朝 -Z），供 HUD 方向指引计算相对方位
