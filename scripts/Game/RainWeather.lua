@@ -1,10 +1,10 @@
 -- Game/RainWeather.lua
--- 雨夜天气与立体声学系统：
---   视觉：CascadeParticle 3D 近中远斜雨丝（带世界空间室内/后厨/雨棚/庭院伞遮挡 + 街灯暖冷染色）
+-- 雨夜天气与纯净立体声学系统：
+--   视觉：CascadeParticle 3D 近中远斜雨丝（世界空间室内/后厨/雨棚/庭院伞精准遮挡 + 街灯暖冷染色）
 --         + 室外地面落雨微溅水花 + 路面积水三层雨滴涟漪联动 + 夜空雨云/雨雾 + 远空偶发微闪。
---   声学：基于 urhox-libs/Audio/SoundSynth + SoundPlayer + AudioBiquadEffect 总线低通滤镜，
---         零外部文件依赖实现无缝双声道立体声室外雨声（rain_loop）、瓦楞屋顶/伞面雨声（rain_roof_loop）、
---         微风（wind_loop）与先闪后雷的远处滚雷（thunder_far），并随玩家进出店门与自动门开合度实时平滑闷声过渡。
+--   声学：基于 SoundSynth.Define 定制 44.1kHz 双声道 ASMR 级纯净雨夜声景（OnePole + 低 Q 滚降，
+--         零单样本脉冲爆豆、零高 Q 金属共振/口哨啸叫、零运行时滤镜改频拉链杂音、首尾无缝循环），
+--         并随玩家进出店门与自动门开合度在室内闷雨与室外清雨之间丝滑交叉淡化。
 local SoundSynth = require("urhox-libs/Audio/SoundSynth")
 local SoundPlayer = require("urhox-libs/Audio/SoundPlayer")
 
@@ -16,6 +16,9 @@ local RainWeather = {}
 ---@field moonLight Light|nil
 ---@field puddleMaterial Material|nil
 ---@field cameraNode Node|nil
+
+local TWO_PI = math.pi * 2.0
+local CUSTOM_DEFINED = false
 
 local enabled_ = true
 local weather_ = 0.84          -- 当前雨势（0 晴夜 ~ 1 丰沛夜雨）
@@ -48,24 +51,19 @@ local splashNode_
 ---@type Material|nil
 local splashMaterial_
 
--- 音频总线与循环句柄
+-- 音频循环句柄（双轨纯净交叉淡化，无运行时动态滤镜拉链噪）
 local audioReady_ = false
----@type AudioBiquadEffect|nil
-local muffleFilter_
 ---@type SoundPlayerLoop|nil
 local outdoorLoop_
 ---@type SoundPlayerLoop|nil
-local roofLoop_
----@type SoundPlayerLoop|nil
-local windLoop_
+local indoorLoop_
 
--- 平滑后的声学状态
-local smoothOutdoor_ = 0.10
-local smoothRoof_ = 0.90
-local smoothFreq_ = 1000.0
+-- 平滑后的声学空间状态
+local smoothOutdoor_ = 0.06
+local smoothIndoor_ = 0.94
 
 -- 远空微闪与声速延迟滚雷
-local lightningTimer_ = 18.0
+local lightningTimer_ = 22.0
 local flashAge_ = 99.0
 local flashLevel_ = 0.0
 local pendingThunder_ = -1.0
@@ -113,46 +111,206 @@ local function Clamp(v, lo, hi)
     return v
 end
 
---- 根据玩家位置与自动门开合度，返回目标声学参数：
---- outdoorMix（室外雨声占比）、roofMix（屋顶/伞面敲雨声占比）、muffleFreq（低通截止 Hz）。
+--- 定义定制的 44.1kHz 纯净 ASMR 雨夜声景（零高频白噪刺耳、零爆豆脉冲、零高 Q 共振啸叫）
+local function DefineCleanRainSounds()
+    if CUSTOM_DEFINED then
+        return
+    end
+    CUSTOM_DEFINED = true
+
+    -- 1. 室外纯净夜雨：温暖粉红雨幕底托 + 柔润中频细雨 + 极克制柔和雨滴，44.1kHz 立体声 8 秒无缝循环
+    SoundSynth.Define("cozy_rain_outdoor", {
+        sampleRate = 44100,
+        peak = 0.42,
+        loop = true,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local sr = ctx.sampleRate
+            local seconds = 8.0
+            local overlap = 0.65
+
+            ---@param rng RandomGenerator
+            ---@param phase number
+            local function BuildChannel(rng, phase)
+                -- 层 A：温暖厚实雨幕底托（一阶平滑滚降，如绸缎般柔和）
+                local bed = T.NoiseLoop(sr, seconds, rng, function(buf)
+                    buf:OnePole(320):OnePole(620):Biquad(BIQUAD_HIGHPASS, 85, 0.707)
+                end, overlap)
+                coroutine.yield()
+
+                -- 层 B：中频均匀落雨纱（干净宽带，无共振尖峰）
+                local mid = T.NoiseLoop(sr, seconds, rng, function(buf)
+                    buf:OnePole(1350)
+                        :Biquad(BIQUAD_HIGHPASS, 340, 0.65)
+                        :Biquad(BIQUAD_LOWPASS, 2400, 0.65)
+                end, overlap)
+                coroutine.yield()
+
+                -- 层 C：轻柔室外雨丝空气感（严格切掉 >4.5kHz 刺耳嘶嘶白噪）
+                local air = T.NoiseLoop(sr, seconds, rng, function(buf)
+                    buf:Biquad(BIQUAD_HIGHPASS, 1500, 0.65)
+                        :Biquad(BIQUAD_LOWPASS, 4200, 0.65)
+                        :OnePole(3200)
+                end, overlap)
+                coroutine.yield()
+
+                -- 层 D：柔和自然雨滴水花（6~16ms 长柔颗粒 + 末端等功率无缝淡化，杜绝咔哒爆豆与循环接缝）
+                local drops = AudioBuffer(sr, seconds + overlap):AddGrains(rng, 450, {
+                    from = 0.02,
+                    to = seconds + overlap - 0.04,
+                    minLength = 0.006,
+                    maxLength = 0.016,
+                    minGain = 0.15,
+                    maxGain = 0.62,
+                    gainCurve = 2.4,
+                    decay = 4.2,
+                })
+                drops:OnePole(1900)
+                    :Biquad(BIQUAD_HIGHPASS, 450, 0.65)
+                    :Biquad(BIQUAD_LOWPASS, 2400, 0.65)
+                drops = drops:LoopCrossfade(seconds, true)
+                coroutine.yield()
+
+                local out = AudioBuffer(sr, seconds)
+                    :Mix(bed, 0, 0.95)
+                    :Mix(mid, 0, 0.62)
+                    :Mix(air, 0, 0.15)
+                    :Mix(drops, 0, 0.14)
+
+                -- 1 个整数周期的极轻微呼吸起伏，自然不死板且首尾严格连续
+                local breath = AudioBuffer(sr, seconds):Time()
+                    :Multiply(TWO_PI / seconds):Add(phase):Sin():Multiply(0.06):Add(0.94)
+                return out:Multiply(breath):SoftClip(1.05)
+            end
+
+            local left = BuildChannel(RandomGenerator(math.floor(ctx.rng:Next() * 1e9)), 0.0)
+            local right = BuildChannel(RandomGenerator(math.floor(ctx.rng:Next() * 1e9)), 1.9)
+            return { left, right }
+        end,
+    })
+
+    -- 2. 室内温暖隔音雨声：隔着玻璃窗与木吊顶听到的低沉治愈雨声，44.1kHz 立体声 8 秒无缝循环
+    SoundSynth.Define("cozy_rain_indoor", {
+        sampleRate = 44100,
+        peak = 0.36,
+        loop = true,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local sr = ctx.sampleRate
+            local seconds = 8.0
+            local overlap = 0.65
+
+            ---@param rng RandomGenerator
+            ---@param phase number
+            local function BuildChannel(rng, phase)
+                -- 温暖低频隔音雨幕（>720Hz 平滑滚降，丝滑治愈零杂音）
+                local muffle = T.NoiseLoop(sr, seconds, rng, function(buf)
+                    buf:OnePole(230):OnePole(460)
+                        :Biquad(BIQUAD_HIGHPASS, 65, 0.707)
+                        :Biquad(BIQUAD_LOWPASS, 720, 0.65)
+                end, overlap)
+                coroutine.yield()
+
+                -- 极柔和的隔窗/屋檐雨滴微响（10~22ms 柔颗粒 + 等功率无缝淡化，无金属尖啸与接缝）
+                local taps = AudioBuffer(sr, seconds + overlap):AddGrains(rng, 240, {
+                    from = 0.02,
+                    to = seconds + overlap - 0.04,
+                    minLength = 0.010,
+                    maxLength = 0.022,
+                    minGain = 0.14,
+                    maxGain = 0.50,
+                    gainCurve = 2.6,
+                    decay = 4.5,
+                })
+                taps:OnePole(640)
+                    :Biquad(BIQUAD_HIGHPASS, 160, 0.65)
+                    :Biquad(BIQUAD_LOWPASS, 920, 0.65)
+                taps = taps:LoopCrossfade(seconds, true)
+                coroutine.yield()
+
+                local out = AudioBuffer(sr, seconds)
+                    :Mix(muffle, 0, 1.0)
+                    :Mix(taps, 0, 0.16)
+
+                local breath = AudioBuffer(sr, seconds):Time()
+                    :Multiply(TWO_PI / seconds):Add(phase):Sin():Multiply(0.05):Add(0.95)
+                return out:Multiply(breath):SoftClip(1.02)
+            end
+
+            local left = BuildChannel(RandomGenerator(math.floor(ctx.rng:Next() * 1e9)), 0.7)
+            local right = BuildChannel(RandomGenerator(math.floor(ctx.rng:Next() * 1e9)), 2.8)
+            return { left, right }
+        end,
+    })
+
+    -- 3. 温柔低沉远雷：纯净 40~220Hz 低频滚过，彻底滤净高频沙沙噪，不吓人
+    SoundSynth.Define("cozy_thunder", {
+        sampleRate = 44100,
+        variants = 2,
+        peak = 0.52,
+        fadeIn = 0.06,
+        fadeOut = 0.35,
+        build = function(ctx)
+            local T = ctx.toolbox
+            local sr = ctx.sampleRate
+            local seconds = 5.4
+            local roar = T.Noise(sr, seconds, ctx.rng)
+            coroutine.yield()
+            roar:OnePole(190)
+                :Biquad(BIQUAD_LOWPASS, 230, 0.65)
+                :Biquad(BIQUAD_HIGHPASS, 38, 0.707)
+            coroutine.yield()
+
+            local time = AudioBuffer(sr, seconds):Time()
+            local swells = AudioBuffer(sr, seconds):Fill(0.18)
+            for _ = 1, 6 do
+                local at = ctx.rng:Range(0.15, 2.8)
+                local width = ctx.rng:Range(0.24, 0.60)
+                local gain = ctx.rng:Range(0.42, 0.92)
+                swells:Add(time:Clone():Add(-at):Multiply(1.0 / width):Pow(2):Multiply(-1.0):Exp():Multiply(gain))
+            end
+            roar:Multiply(swells):Decay(1.75, 0.14)
+            return roar:SoftClip(1.05)
+        end,
+    })
+end
+
+--- 根据玩家位置与自动门开合度，返回室外清雨与室内闷雨的目标权重
 ---@param px number
 ---@param pz number
 ---@param doorOpen number
 ---@return number outdoorMix
----@return number roofMix
----@return number muffleFreq
+---@return number indoorMix
 local function EvalAcoustics(px, pz, doorOpen)
     local inMainShop = (px > -6.32 and px < 6.32 and pz > -10.10 and pz <= 3.76)
     local inKitchen  = (px >= 6.10 and px < 12.15 and pz > -10.24 and pz < -4.08)
 
     if inMainShop or inKitchen then
-        -- 室内：默认温暖隔音（屋顶雨声 + 低通闷声），靠近正在开启的玻璃大门时室外雨声迎面涌入
+        -- 室内：温暖隔音雨声主导；靠近正在滑开的自动玻璃门时，室外清雨平滑涌入
         local dx = px
         local dz = pz - 3.74
         local doorDist = math.sqrt(dx * dx + dz * dz)
-        local nearDoor = 1.0 - Clamp(doorDist / 5.8, 0.0, 1.0)
+        local nearDoor = 1.0 - Clamp(doorDist / 5.5, 0.0, 1.0)
         local doorLeak = Clamp(doorOpen, 0.0, 1.0) * nearDoor * nearDoor
-        -- 靠大落地窗（z 接近 3.0）也会略微透进一点窗外雨声
-        local nearWindow = inMainShop and (1.0 - Clamp((3.4 - pz) / 4.2, 0.0, 1.0)) * 0.14 or 0.0
-        local outdoorMix = Clamp(0.10 + nearWindow + 0.56 * doorLeak, 0.08, 0.72)
-        local roofMix = Clamp(0.96 - 0.34 * doorLeak, 0.55, 1.0)
-        local freq = 940.0 + nearWindow * 1800.0 + 7200.0 * doorLeak
-        return outdoorMix, roofMix, freq
+        local nearWindow = inMainShop and (1.0 - Clamp((3.4 - pz) / 3.8, 0.0, 1.0)) * 0.12 or 0.0
+        local outdoorMix = Clamp(0.05 + nearWindow + 0.58 * doorLeak, 0.04, 0.68)
+        local indoorMix  = Clamp(0.96 - 0.38 * doorLeak, 0.45, 1.0)
+        return outdoorMix, indoorMix
     end
 
-    -- 室外：判断是否站在正门大红雨棚下或两把庭院八角伞下
+    -- 室外：雨棚或两把红白庭院伞下，略带遮蔽温润感
     local underAwning = (px > -6.85 and px < 6.85 and pz > 3.65 and pz < 4.86)
     local dLeftUmb = math.sqrt((px + 3.20) * (px + 3.20) + (pz - 5.95) * (pz - 5.95))
     local dRightUmb = math.sqrt((px - 3.25) * (px - 3.25) + (pz - 6.05) * (pz - 6.05))
     if underAwning or dLeftUmb < 1.18 or dRightUmb < 1.18 then
-        return 0.80, 0.54, 11200.0
+        return 0.78, 0.42
     end
 
-    -- 室外完全露天街道
-    return 1.00, 0.08, 19500.0
+    -- 室外露天街道：清透立体室外夜雨
+    return 1.00, 0.08
 end
 
---- 搭建程序化雨夜音频总线与无缝循环声轨
+--- 搭建纯净立体雨夜音效（双轨无缝交叉淡化，彻底告别动态滤镜杂音与尖锐金属共振）
 ---@param scene Scene
 local function SetupAudio(scene)
     if audio == nil then
@@ -166,42 +324,33 @@ local function SetupAudio(scene)
         audio:SetListener(listener)
     end
 
-    -- 混音总线：RainOutdoor & RainThunder 经低通闷声总线 RainMuffle 进 Master；RainRoof 直出 Master
-    audio:SetBusOutput("RainOutdoor", "RainMuffle")
-    audio:SetBusOutput("RainThunder", "RainMuffle")
-    local biquad = AudioBiquadEffect()
-    biquad:SetFrequency(1000.0)
-    biquad:SetQ(0.707)
-    audio:AddBusEffect("RainMuffle", biquad)
-    muffleFilter_ = biquad
+    DefineCleanRainSounds()
 
-    -- 分帧后台合成雨夜四组高品质预设（32kHz 立体声无缝循环 + 远雷），零卡顿、零外链资源
-    SoundSynth.Prepare({ "rain_loop", "rain_roof_loop", "wind_loop", "thunder_far" })
+    -- 分帧后台合成 44.1kHz 纯净立体声雨夜音轨，零卡顿、零重采样毛刺
+    SoundSynth.Prepare({ "cozy_rain_outdoor", "cozy_rain_indoor", "cozy_thunder" })
 
     SoundPlayer.Init({
         scene = scene,
-        voices = { RainThunder = 3 },
+        voices = { RainAmbient = 3 },
         seed = 20261225,
     })
 
-    SoundPlayer.Register("rain_loop",      { bus = "RainOutdoor", gain = 1.0 })
-    SoundPlayer.Register("wind_loop",      { bus = "RainOutdoor", gain = 1.0 })
-    SoundPlayer.Register("rain_roof_loop", { bus = "RainRoof",    gain = 1.0 })
-    SoundPlayer.Register("thunder_far", {
-        bus = "RainThunder",
+    SoundPlayer.Register("cozy_rain_outdoor", { bus = "RainAmbient", gain = 1.0 })
+    SoundPlayer.Register("cozy_rain_indoor",  { bus = "RainAmbient", gain = 1.0 })
+    SoundPlayer.Register("cozy_thunder", {
+        bus = "RainAmbient",
         max = 2,
         priority = 2,
-        gain = 0.85,
-        pitchJitter = 0.06,
-        gainJitter = 0.12,
+        gain = 0.75,
+        pitchJitter = 0.05,
+        gainJitter = 0.10,
         wait = 4.0,
     })
 
-    outdoorLoop_ = SoundPlayer.Loop("rain_loop",      { gain = 0.05, smoothing = 2.4 })
-    roofLoop_    = SoundPlayer.Loop("rain_roof_loop", { gain = 0.28, smoothing = 2.4 })
-    windLoop_    = SoundPlayer.Loop("wind_loop",      { gain = 0.02, smoothing = 1.8 })
+    outdoorLoop_ = SoundPlayer.Loop("cozy_rain_outdoor", { gain = 0.02, smoothing = 2.6 })
+    indoorLoop_  = SoundPlayer.Loop("cozy_rain_indoor",  { gain = 0.24, smoothing = 2.6 })
     audioReady_ = true
-    print("[RainWeather] 程序化立体声雨夜音效系统已就绪（室外雨 / 瓦楞屋顶雨 / 夜风 / 远处滚雷 + 室内外低通闷声过渡）")
+    print("[RainWeather] 纯净 44.1kHz 立体声雨夜音效已就绪（室外柔雨 / 室内隔音闷雨 / 低沉远雷 + 自动门交叉淡化）")
 end
 
 --- 生成 3D 雨丝与地面落雨溅水花粒子实例
@@ -254,7 +403,7 @@ function RainWeather.Build(scene, opts)
     flashAge_ = 99.0
     flashLevel_ = 0.0
     pendingThunder_ = -1.0
-    lightningTimer_ = 16.0 + NextRand() * 14.0
+    lightningTimer_ = 22.0 + NextRand() * 16.0
 
     SetupParticles(scene)
     SetupAudio(scene)
@@ -265,8 +414,8 @@ end
 function RainWeather.SetEnabled(on)
     enabled_ = on and true or false
     targetWeather_ = enabled_ and 0.84 or 0.0
-    print(enabled_ and "[RainWeather] 已切换为：雨夜模式（中雨 + 立体雨声）"
-        or "[RainWeather] 已切换为：雨后晴夜模式（微风静谧）")
+    print(enabled_ and "[RainWeather] 已切换为：雨夜模式（中雨 + 纯净雨声）"
+        or "[RainWeather] 已切换为：雨后晴夜模式（静谧夜色）")
 end
 
 --- 切换下雨 / 晴夜
@@ -286,7 +435,7 @@ function RainWeather.GetIntensity()
     return weather_
 end
 
---- 每帧推进天气视觉、水洼涟漪、天空雨雾、远空微闪与室内外立体雨声过渡
+--- 每帧推进天气视觉、水洼涟漪、天空雨雾、远空微闪与室内外纯净雨声过渡
 ---@param dt number
 ---@param px number
 ---@param pz number
@@ -294,7 +443,7 @@ end
 function RainWeather.Update(dt, px, pz, doorOpen)
     clock_ = clock_ + dt
 
-    -- 1. 自然阵雨呼吸起伏（中雨在 0.68 ~ 0.96 间缓慢变化；关雨时约 5 秒平滑收止）
+    -- 1. 自然阵雨呼吸起伏（中雨在 0.64 ~ 0.98 间缓慢变化；关雨时约 5 秒平滑收止）
     if enabled_ then
         local gust = 0.82 + 0.10 * math.sin(clock_ * 0.055) + 0.05 * math.sin(clock_ * 0.13 + 1.4)
         targetWeather_ = Clamp(gust, 0.64, 0.98)
@@ -310,18 +459,17 @@ function RainWeather.Update(dt, px, pz, doorOpen)
     end
     local w = Clamp(weather_, 0.0, 1.0)
 
-    -- 2. 远空偶发柔和云闪 + 声速延迟 1.5~2.4 秒的远处闷雷
+    -- 2. 远空偶发柔和云闪 + 声速延迟 1.5~2.5 秒的低沉远雷
     flashAge_ = flashAge_ + dt
     if w > 0.55 then
         lightningTimer_ = lightningTimer_ - dt
         if lightningTimer_ <= 0.0 then
             flashAge_ = 0.0
-            pendingThunder_ = 1.4 + NextRand() * 1.1
-            lightningTimer_ = 28.0 + NextRand() * 22.0
+            pendingThunder_ = 1.5 + NextRand() * 1.0
+            lightningTimer_ = 30.0 + NextRand() * 24.0
         end
     end
     if flashAge_ < 0.42 then
-        -- 温柔的双脉冲远云闪光，不刺眼
         flashLevel_ = math.exp(-flashAge_ * 15.0) * 0.72
             + math.exp(-math.abs(flashAge_ - 0.19) * 28.0) * 0.52
     else
@@ -333,10 +481,10 @@ function RainWeather.Update(dt, px, pz, doorOpen)
         if pendingThunder_ <= 0.0 then
             pendingThunder_ = -1.0
             if audioReady_ and w > 0.35 then
-                local thunderGain = Lerp(0.24, 0.52, smoothOutdoor_) * w
-                SoundPlayer.Play("thunder_far", {
+                local thunderGain = Lerp(0.18, 0.40, smoothOutdoor_) * w
+                SoundPlayer.Play("cozy_thunder", {
                     gain = thunderGain,
-                    pitch = 0.88 + NextRand() * 0.18,
+                    pitch = 0.90 + NextRand() * 0.14,
                 })
             end
         end
@@ -351,7 +499,6 @@ function RainWeather.Update(dt, px, pz, doorOpen)
         followZ = camPos.z
     end
     if rainInstance_ ~= nil and rainNode_ ~= nil then
-        -- 略向上风向 (-X, -Z) 偏移 1.2m，让斜落雨丝正好落满镜头前方并穿透至地面
         rainNode_.position = Vector3(followX - 1.2, 10.0, followZ - 0.4)
         rainInstance_:SetFloatParameter("Rain", w > 0.02 and w or 0.0)
     end
@@ -389,26 +536,18 @@ function RainWeather.Update(dt, px, pz, doorOpen)
         moonLight_.brightness = BASE_MOON_BRIGHT * Lerp(1.0, 0.72, w) + flashLevel_ * 0.65
     end
 
-    -- 5. 室内外立体雨声与低通闷声实时平滑过渡
-    local targetOutdoor, targetRoof, targetFreq = EvalAcoustics(px, pz, doorOpen or 0.0)
-    local k = 1.0 - math.exp(-dt * 3.8)
+    -- 5. 纯净双轨交叉淡化（室内温暖隔音闷雨 ↔ 室外清透夜雨），无动态滤波拉链杂音
+    local targetOutdoor, targetIndoor = EvalAcoustics(px, pz, doorOpen or 0.0)
+    local k = 1.0 - math.exp(-dt * 3.5)
     smoothOutdoor_ = smoothOutdoor_ + (targetOutdoor - smoothOutdoor_) * k
-    smoothRoof_    = smoothRoof_    + (targetRoof    - smoothRoof_)    * k
-    smoothFreq_    = smoothFreq_    + (targetFreq    - smoothFreq_)    * k
+    smoothIndoor_  = smoothIndoor_  + (targetIndoor  - smoothIndoor_)  * k
 
     if audioReady_ then
-        if muffleFilter_ ~= nil then
-            muffleFilter_:SetFrequency(smoothFreq_)
-        end
-        -- 音量精心克制，既有身临其境的治愈雨夜感，又绝不盖过烧烤滋滋声、按铃声、炒菜与洗盘音效
         if outdoorLoop_ ~= nil then
-            outdoorLoop_:SetGain(w * (0.04 + 0.50 * smoothOutdoor_))
+            outdoorLoop_:SetGain(w * (0.38 * smoothOutdoor_))
         end
-        if roofLoop_ ~= nil then
-            roofLoop_:SetGain(w * (0.03 + 0.31 * smoothRoof_))
-        end
-        if windLoop_ ~= nil then
-            windLoop_:SetGain((0.03 + 0.11 * w) * smoothOutdoor_)
+        if indoorLoop_ ~= nil then
+            indoorLoop_:SetGain(w * (0.28 * smoothIndoor_))
         end
     end
 end
