@@ -1567,18 +1567,18 @@ local function ApplyHouseWholeStyle(styleKey)
     end
 
     if isPink then
-        -- 真正雪白×甜粉洋楼：用清冷微蓝白补光 (0.70,0.80,0.90) 中和场景暖棕环境光与 ACES 压白，实现清透纯雪白！
-        SetMat("mortar",   Color(1.00, 1.00, 1.00, 1.0), Color(0.70, 0.80, 0.90, 1.0))
-        SetMat("base",     Color(1.00, 1.00, 1.00, 1.0), Color(0.62, 0.72, 0.82, 1.0))
-        SetMat("brickA",   Color(1.00, 0.98, 1.00, 1.0), Color(0.64, 0.74, 0.84, 1.0))
-        SetMat("brickB",   Color(1.00, 1.00, 1.00, 1.0), Color(0.72, 0.82, 0.92, 1.0)) -- 同步成为雨棚的真正纯雪白交替条纹！
-        SetMat("brickC",   Color(1.00, 0.58, 0.76, 1.0), Color(0.22, 0.08, 0.15, 1.0))
-        SetMat("frame",    Color(1.00, 0.42, 0.68, 1.0), Color(0.20, 0.05, 0.12, 1.0))
-        SetMat("red",      Color(1.00, 0.36, 0.64, 1.0), Color(0.32, 0.06, 0.17, 1.0))
+        -- 樱花粉红主墙 × 纯雪白欧式线脚、窗框、招牌边框与雨棚白条（零灰污、微蓝补光去黄偏色）
+        SetMat("mortar",   Color(1.00, 0.62, 0.78, 1.0), Color(0.56, 0.22, 0.39, 1.0))
+        SetMat("base",     Color(1.00, 1.00, 1.00, 1.0), Color(0.64, 0.74, 0.84, 1.0))
+        SetMat("brickA",   Color(1.00, 0.50, 0.70, 1.0), Color(0.46, 0.14, 0.30, 1.0))
+        SetMat("brickB",   Color(1.00, 1.00, 1.00, 1.0), Color(0.70, 0.80, 0.90, 1.0)) -- 同步成为雨棚的真正纯雪白交替条纹！
+        SetMat("brickC",   Color(1.00, 0.40, 0.64, 1.0), Color(0.38, 0.10, 0.24, 1.0))
+        SetMat("frame",    Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
+        SetMat("red",      Color(1.00, 0.32, 0.60, 1.0), Color(0.40, 0.06, 0.22, 1.0))
         SetMat("redGlow",  Color(1.00, 0.42, 0.74, 1.0), Color(2.55, 0.62, 1.48, 1.0))
         SetMat("glass",    Color(1.00, 0.97, 0.99, 0.13))
         SetMat("interior", Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
-        SetMat("kitchenRoof", Color(1.00, 0.56, 0.74, 1.0), Color(0.22, 0.08, 0.14, 1.0))
+        SetMat("kitchenRoof", Color(1.00, 0.50, 0.70, 1.0), Color(0.42, 0.14, 0.28, 1.0))
     else
         SetMat("mortar",   COLORS.mortar)
         SetMat("base",     COLORS.base)
