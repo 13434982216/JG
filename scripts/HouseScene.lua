@@ -1167,6 +1167,13 @@ local function CreateLightingAndSky()
     zone.autoExposureMaxBrightness = 0.0
     zone.autoExposureBias = 0.0
     zone.autoExposureForceTarget = true
+    -- 漫画风顾客的 Zone 级 Toon 配置（确保前向与延迟渲染管线下暗部色调与暖边缘光一致）
+    local toon = zone:GetToonShadingParams()
+    toon.shadowHSV = Vector3(-0.02, 0.24, 0.72)
+    toon.skinShadowTint = Color(0.95, 0.68, 0.60, 1.0)
+    toon.rimTint = Color(1.0, 0.82, 0.56, 1.0)
+    toon.rimIntensity = 3.2
+    zone:SetToonShadingParams(toon)
 
     -- 夜空：自写 sky shader（渐变 + 星空闪烁 + 月亮 + 薄云），由 SkyLightCapture 提供环境光
     local skyNode = scene_:CreateChild("RainyNightSky")

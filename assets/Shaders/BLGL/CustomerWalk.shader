@@ -1,16 +1,26 @@
-// 顾客走路动画：顾客是静态三视图模型（无骨骼），用顶点形变做摆腿、摆臂和身体起伏。
+// 顾客走路动画 + 二次元漫画赛璐璐卡渲与描边：
+// 顾客是静态三视图模型（无骨骼），用顶点形变做摆腿、摆臂和坐姿；
+// 描边 pass 复用同一段 vertex()，行走与坐下时轮廓线同步贴合不脱壳。
 // 模型局部空间：y ∈ [-0.5, 0.5]（脚底 -0.5，头顶 +0.5），正面朝 +X，左右沿 Z 轴。
 shader_type spatial;
-render_mode shading_model_pbr, cull_back;
+render_mode shading_model_toon, outline, cull_back;
 
 // 不声明 source_color：部分平台/压缩贴图路径下贴图可能没带 sRGB 标志，
 // 由 srgb_decode 在贴图未标 sRGB 时手动做 sRGB→线性解码，避免校验报错且颜色正确。
 uniform sampler2D albedo_map : filter_linear_mipmap, repeat_enable;
 uniform float srgb_decode = 0.0;
-uniform float roughness_value : hint_range(0.0, 1.0, 0.01) = 0.82;
+uniform float roughness_value : hint_range(0.0, 1.0, 0.01) = 0.85;
 uniform float walk_phase = 0.0;
 uniform float walk_amount = 0.0;
 uniform float sit_amount = 0.0;
+
+// 漫画赛璐璐卡渲参数（贴合雨夜烧烤酒吧的暖光氛围与动漫画风 UI）
+uniform float toon_softness : hint_range(0.005, 0.5, 0.005) = 0.055;
+uniform float color_boost : hint_range(0.8, 1.6, 0.02) = 1.16;
+uniform float ambient_lift : hint_range(0.0, 0.25, 0.005) = 0.045;
+uniform vec3 toon_shadow_hsv = vec3(-0.02, 0.24, 0.72);
+uniform vec4 toon_skin_shadow_tint = vec4(0.95, 0.68, 0.60, 0.85);
+uniform vec4 toon_rim_color = vec4(1.0, 0.82, 0.56, 3.2);
 
 const float HIP_Y = -0.02;
 const float KNEE_Y = -0.27;
@@ -117,8 +127,20 @@ void fragment() {
         albedo = mix(albedo / 12.92, pow((albedo + vec3(0.055)) / 1.055, vec3(2.4)),
             step(vec3(0.04045), albedo));
     }
+    // 漫画风色彩提纯：适度提升饱和度让人物色块在暖暗雨夜店里更鲜明通透
+    float luma = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
+    albedo = clamp(mix(vec3(luma), albedo, color_boost), vec3(0.0), vec3(1.0));
+
+    // 两阶赛璐璐明暗色带（按主光 + 顶部室内暖光方向综合，避免夜店室内脸部全暗）
+    vec3 keyDir = normalize(MAIN_LIGHT_DIRECTION * 0.55 + vec3(0.15, 0.80, 0.35));
+    float ndotl = dot(NORMAL, keyDir);
+    TOON_RAMP = smoothstep(-toon_softness, toon_softness, ndotl + 0.08);
+    TOON_AREA_TYPE = 0.0;
+
     ALBEDO = albedo;
     ROUGHNESS = roughness_value;
     METALLIC = 0.0;
-    AO = 0.9;
+    AO = 0.94;
+    // 轻微暖色环境提亮，防止暗部死黑
+    EMISSION = albedo * ambient_lift;
 }

@@ -185,6 +185,12 @@ local CUSTOMER_IDS = {
     "30c94588db7a4e5785ea51070113566e",
 }
 local CUSTOMER_HEIGHTS = { 1.76, 1.62 }
+FrontBBQProps.CUSTOMER_VARIANT_COUNT = #CUSTOMER_IDS
+
+-- 漫画描边参数（深靛墨线，呼应 AnimeUI 粗描边配色，隔着吧台看也有清晰手绘漫画轮廓）
+local CUSTOMER_OUTLINE_THICKNESS = 0.0044
+local CUSTOMER_OUTLINE_COLOR = Color(0.10, 0.07, 0.17, 0.90)
+local CUSTOMER_OUTLINE_ZBIAS = 0.028
 
 -- 一个炉位可同时烤一摞同种串（最多显示 4 支），一单的串一起上炉一起翻/起
 local SLOT_BATCH_VISUAL = 4
@@ -276,7 +282,7 @@ local function ApplyCustomerTexture(m, path)
     return true
 end
 
---- 带顶点走路动画的顾客材质（静态模型无骨骼，由 CustomerWalk.shader 做摆腿摆臂）
+--- 带顶点走路动画 + 漫画卡渲描边的顾客材质（静态模型无骨骼，由 CustomerWalk.shader 做摆腿摆臂与 Toon 渲染）
 ---@param path string
 ---@param rough number
 ---@return Material|nil
@@ -288,9 +294,13 @@ local function CustomerWalkMat(path, rough)
     if not ApplyCustomerTexture(m, path) then
         return nil
     end
-    m:SetShaderParameter("roughness_value", Variant(rough or 0.82))
+    m:SetShaderParameter("roughness_value", Variant(rough or 0.85))
     m:SetShaderParameter("walk_phase", Variant(0.0))
     m:SetShaderParameter("walk_amount", Variant(0.0))
+    m:SetShaderParameter("sit_amount", Variant(0.0))
+    m:SetShaderParameter("toon_softness", Variant(0.055))
+    m:SetShaderParameter("color_boost", Variant(1.16))
+    m:SetShaderParameter("ambient_lift", Variant(0.045))
     return m
 end
 
@@ -688,14 +698,14 @@ function FrontBBQProps.Build(scene, root, opts)
         end
     end
 
-    -- 顾客模型与材质（三视图贴图）
-    for gi = 1, 2 do
+    -- 顾客模型与材质（三视图贴图，动态支持任意数量外观）
+    for gi = 1, #CUSTOMER_IDS do
         local id = CUSTOMER_IDS[gi]
         local mdl = cache:GetResource("Model", "model/" .. id .. "/Meshes/" .. id .. ".mdl")
         st.customerModels[gi] = mdl --[[@as Model]]
         local texPath = "model/" .. id .. "/Textures/" .. id .. "_00_D.jpg"
         st.customerTexPaths[gi] = texPath
-        st.customerMats[gi] = TexturedMat(texPath, 0.82, Color(0.06, 0.05, 0.045, 1.0))
+        st.customerMats[gi] = TexturedMat(texPath, 0.85, Color(0.06, 0.05, 0.045, 1.0))
     end
 
     -- ===== 静态结构合并 =====
@@ -1057,17 +1067,22 @@ function FrontBBQProps.Build(scene, root, opts)
         st.openRingNode = node
     end
 
-    -- ===== 动态：顾客模型池（12 个，覆盖等餐/取餐/吃饭/离店）=====
+    -- ===== 动态：顾客模型池（12 个，覆盖等餐/取餐/吃饭/离店；启用漫画风法线外拓描边）=====
     for i = 1, CUSTOMER_POOL_SIZE do
         local node = root:CreateChild("Customer" .. i)
         local sm = node:CreateComponent("StaticModel")
         -- 每个槽位一份独立材质，便于分别驱动走路相位
-        local walkMat = CustomerWalkMat(st.customerTexPaths[1], 0.82)
+        local walkMat = CustomerWalkMat(st.customerTexPaths[1], 0.85)
         st.customerSlotMats[i] = walkMat
         st.customerSlotGender[i] = 1
         sm:SetModel(st.customerModels[1])
         sm:SetMaterial(walkMat or st.customerMats[1])
         sm.castShadows = true
+        -- 漫画深靛墨色描边（由 CustomerWalk.shader 的 render_mode outline 驱动）
+        sm:SetOutlineEnabled(true)
+        sm:SetOutlineThickness(CUSTOMER_OUTLINE_THICKNESS)
+        sm:SetOutlineColor(CUSTOMER_OUTLINE_COLOR)
+        sm:SetOutlineZBias(CUSTOMER_OUTLINE_ZBIAS)
         node:SetDeepEnabled(false)
         st.customerNodes[i] = node
     end
@@ -1404,7 +1419,8 @@ function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, l
         return
     end
     node:SetDeepEnabled(true)
-    local g = (gender == 2) and 2 or 1
+    local count = #CUSTOMER_IDS
+    local g = ((math.max(1, math.floor(gender or 1)) - 1) % count) + 1
     local sit = math.max(0.0, math.min(1.0, sitAmount or 0.0))
     local sm = node:GetComponent("StaticModel")
     if sm ~= nil then
@@ -1450,9 +1466,12 @@ function FrontBBQProps.FaceDir(dx, dz)
     return math.atan2(-dz / len, dx / len)
 end
 
----@return integer
+---@param gender integer
+---@return number
 function FrontBBQProps.CustomerHeight(gender)
-    return (gender == 2) and CUSTOMER_HEIGHTS[2] or CUSTOMER_HEIGHTS[1]
+    local count = #CUSTOMER_IDS
+    local g = ((math.max(1, math.floor(gender or 1)) - 1) % count) + 1
+    return CUSTOMER_HEIGHTS[g] or 1.70
 end
 
 --- 每帧的通用呼吸动画：开局光圈、选中框闪动、铃铛归位
