@@ -7,6 +7,9 @@ local ShopEconomy = {}
 
 local SAVE_PATH = "shop_economy_v1.json"
 local DEFAULT_COINS = 180
+-- 测试模式开关：置 true 开启无限金额（采购/装修/叠楼均不扣光，随时可置 false 恢复正常经济）
+local UNLIMITED_TEST_COINS = true
+local UNLIMITED_COINS_AMOUNT = 999999
 
 ---@class ShopItemDef
 ---@field key string
@@ -149,7 +152,7 @@ local function Notify()
 end
 
 local function ResetDefaults()
-    coins_ = DEFAULT_COINS
+    coins_ = UNLIMITED_TEST_COINS and UNLIMITED_COINS_AMOUNT or DEFAULT_COINS
     day_ = 1
     totalEarned_ = 0
     totalSpent_ = 0
@@ -223,14 +226,19 @@ function ShopEconomy.Init()
                         end
                     end
                 end
-                print(string.format("[ShopEconomy] 已读档：第 %d 天 · 资金 ¥%d · 总库存 %d",
-                    day_, coins_, ShopEconomy.GetTotalStock()))
+                if UNLIMITED_TEST_COINS then
+                    coins_ = UNLIMITED_COINS_AMOUNT
+                end
+                print(string.format("[ShopEconomy] 已读档：第 %d 天 · 资金 ¥%d · 总库存 %d%s",
+                    day_, coins_, ShopEconomy.GetTotalStock(),
+                    UNLIMITED_TEST_COINS and " [无限金额测试模式]" or ""))
                 return
             end
         end
     end
-    print(string.format("[ShopEconomy] 新店开张初始化：第 %d 天 · 启动资金 ¥%d · 总库存 %d",
-        day_, coins_, ShopEconomy.GetTotalStock()))
+    print(string.format("[ShopEconomy] 新店开张初始化：第 %d 天 · 启动资金 ¥%d · 总库存 %d%s",
+        day_, coins_, ShopEconomy.GetTotalStock(),
+        UNLIMITED_TEST_COINS and " [无限金额测试模式]" or ""))
 end
 
 ---@param key string
@@ -316,10 +324,14 @@ function ShopEconomy.SpendCoins(amount)
     if cost <= 0 then
         return true, "无需扣费"
     end
-    if coins_ < cost then
-        return false, string.format("资金不足，还差 ¥%d", cost - coins_)
+    if not UNLIMITED_TEST_COINS then
+        if coins_ < cost then
+            return false, string.format("资金不足，还差 ¥%d", cost - coins_)
+        end
+        coins_ = coins_ - cost
+    else
+        coins_ = UNLIMITED_COINS_AMOUNT
     end
-    coins_ = coins_ - cost
     totalSpent_ = totalSpent_ + cost
     ShopEconomy.Save()
     Notify()
@@ -430,10 +442,14 @@ function ShopEconomy.BuyCart(cart)
     if totalQty <= 0 then
         return false, 0, 0, "进货单还是空的哦"
     end
-    if totalCost > coins_ then
-        return false, totalCost, totalQty, string.format("资金不足，还差 ¥%d", totalCost - coins_)
+    if not UNLIMITED_TEST_COINS then
+        if totalCost > coins_ then
+            return false, totalCost, totalQty, string.format("资金不足，还差 ¥%d", totalCost - coins_)
+        end
+        coins_ = coins_ - totalCost
+    else
+        coins_ = UNLIMITED_COINS_AMOUNT
     end
-    coins_ = coins_ - totalCost
     totalSpent_ = totalSpent_ + totalCost
     for _, entry in ipairs(toAdd) do
         stock_[entry.key] = (stock_[entry.key] or 0) + entry.qty
