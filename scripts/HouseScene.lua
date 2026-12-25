@@ -29,7 +29,6 @@ local MarketUI = require("Game.MarketUI")
 local RenovationUI = require("Game.RenovationUI")
 local LedgerUI = require("Game.LedgerUI")
 local MainHomeUI = require("Game.MainHomeUI")
-local FullHouseCrowd = require("Game.FullHouseCrowd")
 
 ---@type Scene
 local scene_
@@ -1603,7 +1602,6 @@ local function HandleUpdate(eventType, eventData)
     RainWeather.Update(dt, px, pz, AutoDoor.GetOpen(), py)
     CharcoalBed.Update(dt)
     Fireworks.Update(dt)
-    FullHouseCrowd.Update(dt, FrontBBQ.GetActiveCustomerPositions())
     if skyMaterial_ ~= nil then
         skyTime_ = skyTime_ + dt
         skyMaterial_:SetShaderParameter("sky_time", Variant(skyTime_))
@@ -1792,10 +1790,8 @@ end
             ApplyHouseWholeStyle(RenovationState.GetWholeStyle())
             RainWeather.SetBuildingBounds(mainRoofY, stairRoofY)
             MainHomeUI.SetBuildingFloors(topFloor)
-            FullHouseCrowd.Rebuild(scene_)
         end,
     })
-    FullHouseCrowd.Rebuild(scene_)
     -- 天气切入/切出飘雪模式时，实时显隐全场景 3D 立体积雪覆盖
     RainWeather.OnModeChange(function(newMode)
         WinterNightDecor.RebuildSnowCover(scene_, RenovationState.GetBuiltFloors(), newMode == "snow")
