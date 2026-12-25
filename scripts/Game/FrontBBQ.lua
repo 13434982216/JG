@@ -177,6 +177,55 @@ local ORDERS = {
 }
 local LANE_LETTERS = { "A", "B", "C" }
 
+--- 随机点餐生成器：每桌顾客真正随机组合 2~3 种烧烤生串（共 5~6 串）+ 1~2 杯随机酒水
+---@return BBQOrderDef
+function FrontBBQ._ext.generateRandomOrder()
+    -- 1. 从 9 种烧烤生串洗牌随机挑选 2 或 3 种
+    local pool = {} ---@type string[]
+    for i = 1, #KIND_ORDER do
+        pool[i] = KIND_ORDER[i]
+    end
+    for i = #pool, 2, -1 do
+        local j = math.random(1, i)
+        pool[i], pool[j] = pool[j], pool[i]
+    end
+    local kindCount = (math.random() < 0.55) and 2 or 3
+    local items = {} ---@type { kind: string, count: integer }[]
+    if kindCount == 2 then
+        local c1 = math.random(2, 3)
+        local c2 = (c1 == 3) and math.random(2, 3) or 3
+        items[1] = { kind = pool[1], count = c1 }
+        items[2] = { kind = pool[2], count = c2 }
+    else
+        items[1] = { kind = pool[1], count = 2 }
+        items[2] = { kind = pool[2], count = 2 }
+        items[3] = { kind = pool[3], count = (math.random() < 0.5) and 1 or 2 }
+    end
+
+    -- 2. 从 4 种吧台酒水随机挑选 1 或 2 杯（支持同款 2 杯或两款各 1 杯）
+    local dPool = {} ---@type string[]
+    for i = 1, #DRINK_ORDER do
+        dPool[i] = DRINK_ORDER[i]
+    end
+    for i = #dPool, 2, -1 do
+        local j = math.random(1, i)
+        dPool[i], dPool[j] = dPool[j], dPool[i]
+    end
+    local drinks = {} ---@type { kind: string, count: integer }[]
+    local drinkMode = math.random(1, 3)
+    if drinkMode == 1 then
+        drinks[1] = { kind = dPool[1], count = 1 }
+    elseif drinkMode == 2 then
+        drinks[1] = { kind = dPool[1], count = 2 }
+    else
+        drinks[1] = { kind = dPool[1], count = 1 }
+        drinks[2] = { kind = dPool[2], count = 1 }
+    end
+
+    local patience = (kindCount == 3) and math.random(84, 96) or math.random(88, 102)
+    return { patience = patience, items = items, drinks = drinks }
+end
+
 --- 按当晚固定客流数量计算本晚目标营业额（基础餐酒价之和，小费另计）
 ---@param quota integer
 ---@return integer
@@ -972,7 +1021,7 @@ local function SpawnTicket(orderId)
         if laneTickets_[l] == nil then lane = l; break end
     end
     if lane == nil then return false end
-    local def = ORDERS[((orderId - 1) % #ORDERS) + 1]
+    local def = FrontBBQ._ext.generateRandomOrder()
     local need, done, activeRaw = {}, {}, {}
     local total = 0
     for _, item in ipairs(def.items) do
@@ -1985,21 +2034,55 @@ local function UpdateDiners(dt)
             if d.standT <= 0.0 then
                 d.standT = 0.0
                 d.sitAmt = 0.0
-                -- 座位空出来；端起空餐盘走向门口右侧的餐盘回收台
-                if d.seat ~= nil then
-                    seatOwner_[d.seat] = nil
+                if FrontBBQ._ext.onLeaveDirtyTray ~= nil then
+                    -- 吃完把油污脏餐盘与空杯留在餐桌/吧台上，由玩家亲手收走翻台并端去后厨洗碗！
+                    local tx, ty, tz = DinerTrayPos(d)
+                    local occupiedSeat = d.seat
+                    local seatLabel = d.seatIsTable and string.format("%02d 号圆桌", d.id)
+                        or string.format("吧台 %d 号位", occupiedSeat or d.id)
+                    FrontBBQProps.HideDinerTray(d.trayIndex)
+                    FrontBBQ._ext.onLeaveDirtyTray(
+                        Vector3(tx, ty, tz),
+                        occupiedSeat or 0,
+                        seatLabel,
+                        not d.seatIsTable,
+                        function()
+                            if occupiedSeat ~= nil then
+                                seatOwner_[occupiedSeat] = nil
+                            end
+                        end)
+                    -- 顾客吃饱空手满意离店
+                    local exitPath = FrontBBQProps.BuildExitPath(d.seatX, d.seatZ, FLOOR_Y)
+                    local exitLen = PathLength(exitPath)
+                    local exitDur = Clamp(exitLen / CUSTOMER_EXIT_SPEED, 0.8, 40.0)
+                    ---@type BBQReturning
+                    local r = {
+                        pool = d.pool, gender = d.gender, lane = d.lane,
+                        x = d.seatX, z = d.seatZ, y = FLOOR_Y,
+                        path = exitPath, pathLen = exitLen, moveX = 0.0, moveZ = 0.0,
+                        t = 0.0, dur = exitDur, yaw = d.seatYaw,
+                        bubble = "吃饱喝足，太香了！", bubbleT = 2.8,
+                        walkPhase = 0.0, walkAmt = 0.0, sitAmt = 0.0, seatTop = d.seatTop,
+                    }
+                    returning_[#returning_ + 1] = r
+                    table.remove(diners_, i)
+                else
+                    -- 兜底：无桌面脏盘回调时沿用旧回收台路径
+                    if d.seat ~= nil then
+                        seatOwner_[d.seat] = nil
+                    end
+                    local path = FrontBBQProps.BuildSeatToBayPath(d.seatX, d.seatZ,
+                        TRAY_RETURN_STAND_X, TRAY_RETURN_STAND_Z, d.seatIsTable)
+                    local pathLen = PathLength(path)
+                    d.state = "toReturn"
+                    d.t = 0.0
+                    d.dur = Clamp(pathLen / 1.10, 1.0, 14.0)
+                    d.path = path
+                    d.pathLen = pathLen
+                    d.moveX, d.moveZ = 0.0, 0.0
+                    d.walkAmt = 0.0
+                    d.walkPhase = 0.0
                 end
-                local path = FrontBBQProps.BuildSeatToBayPath(d.seatX, d.seatZ,
-                    TRAY_RETURN_STAND_X, TRAY_RETURN_STAND_Z, d.seatIsTable)
-                local pathLen = PathLength(path)
-                d.state = "toReturn"
-                d.t = 0.0
-                d.dur = Clamp(pathLen / 1.10, 1.0, 14.0)
-                d.path = path
-                d.pathLen = pathLen
-                d.moveX, d.moveZ = 0.0, 0.0
-                d.walkAmt = 0.0
-                d.walkPhase = 0.0
             end
         elseif d.state == "toReturn" then
             d.t = d.t + dt
@@ -3560,6 +3643,12 @@ end
 function FrontBBQ.SetDishwashHooks(onReturn, getCount)
     FrontBBQ._ext.onTrayReturned = onReturn
     FrontBBQ._ext.getReturnedCount = getCount
+end
+
+--- 注册顾客吃完把脏餐盘留在桌面由玩家亲手收走的回调
+---@param fn (fun(pos: Vector3, seatIdx: integer, label: string, isBar: boolean, onCleaned?: fun()))|nil
+function FrontBBQ.SetTableDirtyHook(fn)
+    FrontBBQ._ext.onLeaveDirtyTray = fn
 end
 
 --- 玩家正端着脏盘去后厨时，空闲态经过吧台附近不弹出吧台 HUD 抢走指引

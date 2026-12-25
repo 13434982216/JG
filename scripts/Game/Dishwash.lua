@@ -1393,6 +1393,25 @@ function Dishwash.GetReturnedCount()
     return returnCount_
 end
 
+--- 玩家双手是否还能继续多收一只桌面脏盘（最多同时叠端 4 只）
+---@return boolean
+function Dishwash.CanCarryMore()
+    return carryCount_ < MAX_STACK
+end
+
+--- 玩家亲手从顾客餐桌/吧台收起 1 只吃完的脏餐盘，直接叠到第一人称手里的脏盘摞上端去后厨洗碗
+---@return boolean
+function Dishwash.AddCarriedPlate()
+    if carryCount_ >= MAX_STACK then
+        return false
+    end
+    carryCount_ = carryCount_ + 1
+    RefreshAllStacks()
+    PlayScrub(1.35, 0.45)
+    print(string.format("[Dishwash] 玩家从餐桌收起脏餐盘（手持 %d/%d，端进后厨水槽清洗）", carryCount_, MAX_STACK))
+    return true
+end
+
 --- 玩家是否正端着一摞脏盘
 ---@return boolean
 function Dishwash.IsCarrying()

@@ -1574,22 +1574,26 @@ local function HandleUpdate(eventType, eventData)
     else
         FrontBBQHUD.SetOverlayVisible(true)
         local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
+        local bbqActiveNow = FrontBBQ.IsShiftActive()
+        local allowBarDrink = (not bbqActiveNow) or (pz > -6.6)
         local cookingCarrying = Cooking.IsCarrying()
-        -- 端着脏盘或端着后厨热菜走出大厅时，前台吧台 HUD 与动作按钮礼貌避让
-        FrontBBQ.SetExternalCarry(Dishwash.IsCarrying() or cookingCarrying)
+        local wantsTableAct = Cooking.WantsTableAction(px, pz, allowBarDrink)
+        -- 端着脏盘、端着后厨热菜/酒水，或靠近桌边收空盘/端堂食酒时，前台吧台 HUD 与动作按钮礼貌避让
+        FrontBBQ.SetExternalCarry(Dishwash.IsCarrying() or cookingCarrying or wantsTableAct)
         FrontBBQ.Update(dt, px, pz)
         local bbqActive = FrontBBQ.IsShiftActive()
         local bbqHudShown = FrontBBQ.IsHudVisible()
-        local riceBusy = Cooking.IsBusy() or cookingCarrying
+        local riceBusy = Cooking.IsBusy() or cookingCarrying or wantsTableAct
         Dishwash.Update(dt, px, pz, {
             bbqActive = bbqActive,
             bbqHudShown = bbqHudShown,
             riceBusy = riceBusy,
             paused = false,
         })
-        -- 端着热菜送餐或身在后厨/正在做菜时后厨交互始终畅通；仅在洗碗接管或前台吧台占着画面时避让
-        local suppressCooking = (not cookingCarrying) and (Dishwash.WantsCookingHUD() or (bbqHudShown and not inKitchen and not Cooking.IsBusy()))
-        Cooking.Update(dt, px, pz, suppressCooking)
+        -- 端着热菜/酒水、桌边收空盘或身在后厨/正在做菜时交互始终畅通
+        local suppressCooking = (not cookingCarrying) and (not wantsTableAct)
+            and (Dishwash.WantsCookingHUD() or (bbqHudShown and not inKitchen and not Cooking.IsBusy()))
+        Cooking.Update(dt, px, pz, suppressCooking, allowBarDrink)
     end
 
     -- 顾客进出店经过自动门时也感应开门（楼上/首页待机不误触 1F 自动门；营业态开门清脆响起「叮当」风铃！）
@@ -1656,7 +1660,8 @@ function HouseScene.Start()
     })
     Dishwash.Build(scene_)
     FrontBBQ.SetDishwashHooks(Dishwash.AddReturnedTray, Dishwash.GetReturnedCount)
-    Cooking.SetDeliveryHooks(FrontBBQ.GetSeatedDiners, Dishwash.AddReturnedTray)
+    FrontBBQ.SetTableDirtyHook(Cooking.AddTableDirtyTray)
+    Cooking.SetDeliveryHooks(FrontBBQ.GetSeatedDiners, Dishwash.CanCarryMore, Dishwash.AddCarriedPlate)
     FrontBBQ.SetCustomerEnterHook(function()
         if not MainHomeUI.IsHomeActive() then
             AutoDoor.RingBell(1.0)
