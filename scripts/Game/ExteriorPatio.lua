@@ -924,19 +924,20 @@ function Patio.Build(scene, extAtlas)
     PlanterRailing(b, 6.25, 6.75, 2.9, false)
 
     -- 两张圆桌 + 八把木椅 + 两把穿桌式八角庭院雨伞（复古酒红 × 暖米白，略错相位更自然）
+    -- Chair 局部 +Z 为面向桌心，绕 Y 旋转 yaw 后 +Z 指向 (sin(yaw), cos(yaw))，故朝向 (-cos(a), -sin(a)) 的 yaw = atan2(-cos(a), -sin(a))
     RoundTable(b, -3.20, 5.95, true)
     PatioUmbrella(b, -3.20, 5.95, 12)
     for i = 0, 3 do
         local a = i * math.pi / 2 + math.pi / 4
         Chair(b, -3.20 + math.cos(a) * 0.82, 5.95 + math.sin(a) * 0.82,
-            math.deg(a) + 180)
+            math.deg(math.atan2(-math.cos(a), -math.sin(a))))
     end
     RoundTable(b, 3.25, 6.05, true)
     PatioUmbrella(b, 3.25, 6.05, -10)
     for i = 0, 3 do
         local a = i * math.pi / 2 + math.pi / 4
         Chair(b, 3.25 + math.cos(a) * 0.82, 6.05 + math.sin(a) * 0.82,
-            math.deg(a) + 180)
+            math.deg(math.atan2(-math.cos(a), -math.sin(a))))
     end
 
     -- 取暖炉、落地弯灯（微左移 20 cm 给左桌雨伞留足 17 cm 呼吸间隙）、门口菜单牌
