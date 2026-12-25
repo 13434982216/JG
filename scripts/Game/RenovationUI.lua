@@ -501,9 +501,22 @@ local function RefreshUI()
         if cur.swatch ~= nil then
             swatchRow_:SetVisible(true)
             local lbls = cur.swatchLabels or { "地板色", "墙面色", "氛围灯" }
-            if swatchFloorLbl_ ~= nil then swatchFloorLbl_:SetText(lbls[1] or "地板色") end
-            if swatchWallLbl_ ~= nil then swatchWallLbl_:SetText(lbls[2] or "墙面色") end
-            if swatchGlowLbl_ ~= nil then swatchGlowLbl_:SetText(lbls[3] or "氛围灯") end
+            local function ContrastText(rgb)
+                local lum = rgb[1] * 0.30 + rgb[2] * 0.59 + rgb[3] * 0.11
+                return lum > 170 and INK or WHITE
+            end
+            if swatchFloorLbl_ ~= nil then
+                swatchFloorLbl_:SetText(lbls[1] or "地板色")
+                swatchFloorLbl_:SetStyle({ fontColor = ContrastText(cur.swatch.floor) })
+            end
+            if swatchWallLbl_ ~= nil then
+                swatchWallLbl_:SetText(lbls[2] or "墙面色")
+                swatchWallLbl_:SetStyle({ fontColor = ContrastText(cur.swatch.wall) })
+            end
+            if swatchGlowLbl_ ~= nil then
+                swatchGlowLbl_:SetText(lbls[3] or "氛围灯")
+                swatchGlowLbl_:SetStyle({ fontColor = ContrastText(cur.swatch.glow) })
+            end
             if swatchFloorBox_ ~= nil then
                 swatchFloorBox_:SetStyle({ backgroundColor = { cur.swatch.floor[1], cur.swatch.floor[2], cur.swatch.floor[3], 255 } })
             end

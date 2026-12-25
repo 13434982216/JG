@@ -1566,15 +1566,15 @@ local function ApplyHouseWholeStyle(styleKey)
     end
 
     if isPink then
-        -- 纯正明快粉红城堡：高饱和低绿通道 + 柔粉自发光提亮，夜色里依旧粉嫩透亮绝不发灰！
-        SetMat("mortar",   Color(1.00, 0.40, 0.64, 1.0), Color(0.24, 0.05, 0.13, 1.0))
-        SetMat("brickA",   Color(1.00, 0.32, 0.58, 1.0), Color(0.24, 0.04, 0.12, 1.0))
-        SetMat("brickB",   Color(1.00, 0.66, 0.82, 1.0), Color(0.32, 0.13, 0.22, 1.0)) -- 同步成为雨棚的甜桃奶昔浅粉条纹！
-        SetMat("brickC",   Color(0.94, 0.18, 0.48, 1.0), Color(0.22, 0.02, 0.10, 1.0))
-        SetMat("frame",    Color(0.66, 0.12, 0.36, 1.0), Color(0.10, 0.01, 0.05, 1.0))
-        SetMat("red",      Color(1.00, 0.24, 0.54, 1.0), Color(0.45, 0.06, 0.22, 1.0))
-        SetMat("redGlow",  Color(1.00, 0.30, 0.68, 1.0), Color(2.85, 0.48, 1.60, 1.0))
-        SetMat("interior", Color(1.00, 0.64, 0.78, 1.0), Color(0.20, 0.07, 0.13, 1.0))
+        -- 经典粉白配色：纯净珍珠白外墙 × 樱花粉砖饰与粉红窗框 × 草莓粉与纯奶白条纹大雨棚！
+        SetMat("mortar",   Color(0.99, 0.96, 0.98, 1.0), Color(0.25, 0.22, 0.24, 1.0))
+        SetMat("brickA",   Color(1.00, 0.52, 0.72, 1.0), Color(0.22, 0.07, 0.14, 1.0))
+        SetMat("brickB",   Color(1.00, 0.97, 0.99, 1.0), Color(0.28, 0.25, 0.27, 1.0)) -- 同步成为雨棚的纯奶白交替条纹！
+        SetMat("brickC",   Color(1.00, 0.36, 0.64, 1.0), Color(0.22, 0.04, 0.13, 1.0))
+        SetMat("frame",    Color(1.00, 0.44, 0.68, 1.0), Color(0.18, 0.05, 0.11, 1.0))
+        SetMat("red",      Color(1.00, 0.36, 0.64, 1.0), Color(0.34, 0.07, 0.18, 1.0))
+        SetMat("redGlow",  Color(1.00, 0.38, 0.72, 1.0), Color(2.70, 0.58, 1.55, 1.0))
+        SetMat("interior", Color(1.00, 0.96, 0.98, 1.0), Color(0.26, 0.23, 0.25, 1.0))
     else
         SetMat("mortar",   COLORS.mortar)
         SetMat("brickA",   COLORS.brickA)
