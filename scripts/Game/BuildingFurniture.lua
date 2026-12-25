@@ -302,31 +302,35 @@ function BuildingFurniture.AddLanternWall(b, floorY, ceilY, blocks)
         end
     end
 
-    -- 实墙艺术画框（严格落在实墙区，绝不遮挡落地观景窗！）：
-    -- 1) 东墙两窗之间的实墙宽柱（z = -3.60, 宽 2.0 m）挂主画框 + 上下短灯条
-    local wallX = 5.70
+    -- 实墙艺术画框（严格落在实墙区，绝不遮挡落地观景窗！黄铜深框 + 奶油白卡纸画垫 + 高清画芯 + 极简画灯）：
+    -- 1) 东墙两窗之间的实墙宽柱（z = -3.60, 宽 2.0 m）挂主画框
+    local wallX = 5.71
     local fy = floorY + 1.84
-    CBox(b, "woodDark", wallX, fy, -3.60, 0.055, 1.38, 0.96, 0.008)
-    CBox(b, "brass", wallX - 0.015, fy + 0.66, -3.60, 0.05, 0.05, 0.96, 0.005)
-    CBox(b, "brass", wallX - 0.015, fy - 0.66, -3.60, 0.05, 0.05, 0.96, 0.005)
-    CBox(b, "brass", wallX - 0.015, fy, -4.06, 0.05, 1.32, 0.05, 0.005)
-    CBox(b, "brass", wallX - 0.015, fy, -3.14, 0.05, 1.32, 0.05, 0.005)
-    Geo(b, "posterArt1", BoxGeometry(0.004, 1.24, 0.84):Translate(wallX - 0.032, fy, -3.60), false)
-    Box(b, "themeGlow", wallX - 0.04, floorY + 2.66, -3.60, 0.04, 0.042, 1.48, false)
-    Box(b, "themeGlow", wallX - 0.04, floorY + 1.00, -3.60, 0.04, 0.042, 1.48, false)
+    CBox(b, "brass", wallX, fy + 0.675, -3.60, 0.056, 0.05, 1.00, 0.006)
+    CBox(b, "brass", wallX, fy - 0.675, -3.60, 0.056, 0.05, 1.00, 0.006)
+    CBox(b, "brass", wallX, fy, -4.075, 0.056, 1.30, 0.05, 0.006)
+    CBox(b, "brass", wallX, fy, -3.125, 0.056, 1.30, 0.05, 0.006)
+    Box(b, "porcelain", wallX + 0.014, fy, -3.60, 0.018, 1.30, 0.90, false)
+    Geo(b, "posterArt1", BoxGeometry(0.004, 1.14, 0.76):Translate(wallX - 0.002, fy, -3.60), false)
+    CBox(b, "brass", wallX + 0.015, fy + 0.78, -3.60, 0.030, 0.042, 0.12, 0.004, false)
+    Box(b, "brass", wallX - 0.055, fy + 0.79, -3.60, 0.12, 0.014, 0.016, false)
+    CBox(b, "brass", wallX - 0.11, fy + 0.78, -3.60, 0.036, 0.026, 0.42, 0.006, false)
+    Box(b, "warmGlow", wallX - 0.11, fy + 0.765, -3.60, 0.016, 0.008, 0.36, false)
 
-    -- 2) 后墙左右两侧实墙（x = ±4.35，避开中央威士忌酒柜 [-3.1..+3.1]）对称双画框 + 暖光条
-    local backWallZ = -9.55
+    -- 2) 后墙左右两侧实墙（x = ±4.35，避开中央威士忌酒柜 [-3.1..+3.1]）对称双画框
+    local backWallZ = -9.56
     for idx, bx in ipairs({ -4.35, 4.35 }) do
         local artMat = (idx == 1) and "posterArt2" or "posterArt1"
-        CBox(b, "woodDark", bx, fy, backWallZ, 0.96, 1.38, 0.055, 0.008)
-        CBox(b, "brass", bx, fy + 0.66, backWallZ + 0.015, 0.96, 0.05, 0.05, 0.005)
-        CBox(b, "brass", bx, fy - 0.66, backWallZ + 0.015, 0.96, 0.05, 0.05, 0.005)
-        CBox(b, "brass", bx - 0.46, fy, backWallZ + 0.015, 0.05, 1.32, 0.05, 0.005)
-        CBox(b, "brass", bx + 0.46, fy, backWallZ + 0.015, 0.05, 1.32, 0.05, 0.005)
-        Geo(b, artMat, BoxGeometry(0.84, 1.24, 0.004):Translate(bx, fy, backWallZ + 0.032), false)
-        Box(b, "themeGlow", bx, floorY + 2.66, backWallZ + 0.04, 1.28, 0.042, 0.04, false)
-        Box(b, "themeGlow", bx, floorY + 1.00, backWallZ + 0.04, 1.28, 0.042, 0.04, false)
+        CBox(b, "brass", bx, fy + 0.675, backWallZ, 1.00, 0.05, 0.056, 0.006)
+        CBox(b, "brass", bx, fy - 0.675, backWallZ, 1.00, 0.05, 0.056, 0.006)
+        CBox(b, "brass", bx - 0.475, fy, backWallZ, 0.05, 1.30, 0.056, 0.006)
+        CBox(b, "brass", bx + 0.475, fy, backWallZ, 0.05, 1.30, 0.056, 0.006)
+        Box(b, "porcelain", bx, fy, backWallZ - 0.014, 0.90, 1.30, 0.018, false)
+        Geo(b, artMat, BoxGeometry(0.76, 1.14, 0.004):Translate(bx, fy, backWallZ + 0.002), false)
+        CBox(b, "brass", bx, fy + 0.78, backWallZ - 0.015, 0.12, 0.042, 0.030, 0.004, false)
+        Box(b, "brass", bx, fy + 0.79, backWallZ + 0.055, 0.016, 0.014, 0.12, false)
+        CBox(b, "brass", bx, fy + 0.78, backWallZ + 0.11, 0.42, 0.026, 0.036, 0.006, false)
+        Box(b, "warmGlow", bx, fy + 0.765, backWallZ + 0.11, 0.36, 0.008, 0.016, false)
     end
 
     -- 四角大型落地琴叶榕绿植（留出西墙楼梯口通道）

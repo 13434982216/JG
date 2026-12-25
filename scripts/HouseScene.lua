@@ -135,6 +135,8 @@ local function CreateMaterials()
     CreateMaterial("brickB", COLORS.brickB, 0.83)
     CreateMaterial("brickC", COLORS.brickC, 0.90)
     CreateMaterial("base", COLORS.base, 0.72)
+    CreateMaterial("posterFrame", Color(0.76, 0.58, 0.30, 1.0), 0.28, 0.62, Color(0.10, 0.07, 0.025, 1.0))
+    CreateMaterial("posterMat", Color(0.94, 0.90, 0.82, 1.0), 0.78, 0.0, Color(0.16, 0.14, 0.11, 1.0))
     CreateMaterial("stepRiser", Color(0.095, 0.105, 0.15, 1.0), 0.76)
     CreateMaterial("stepNose", Color(0.42, 0.34, 0.22, 1.0), 0.32, 0.55)
     CreateMaterial("stepTreadClassic", Color(0.15, 0.16, 0.21, 1.0), 0.68)
@@ -455,23 +457,56 @@ local function TexturedMaterial(texturePath, roughness)
     return m
 end
 
--- 侧墙海报画框:深木背板 + 黑色框条四边 + 贴图海报面(薄盒,凹进框条防 z-fighting)。
--- 竖长方形:框高 1.32 m × 宽 0.92 m,海报 1.20 × 0.80(竖版 2:3 美食特写)。
----@param sideDir number -1 = 右墙(面朝店内 -x),1 = 左墙(面朝 +x)
+-- 侧墙画廊级双层立体相框：完整四边闭合香槟金/古铜深框 + 凹入式奶油白艺术卡纸画垫 + 细金内边 + 高清美食画芯 + 顶部极简画灯。
+-- 尺寸：外框高 1.40 m × 宽 1.00 m；画芯 1.14 × 0.76（竖版 2:3 美食特写），零缺口、零 Z-Fighting。
+---@param sideDir number -1 = 西墙(内表面 -5.75, 朝 +X), 1 = 东墙(内表面 +5.75, 朝 -X)
 ---@param matName string materials_ 中的贴图材质名
 local function AddWallPoster(builder, sideDir, y, z, matName)
-    AddChamferBox(builder, "barBase", sideDir * 5.725, y, z,
-        0.05, 1.32, 0.92, 0.008)
-    AddChamferBox(builder, "frame", sideDir * 5.717, y + 0.63, z,
-        0.05, 0.06, 0.92, 0.004)
-    AddChamferBox(builder, "frame", sideDir * 5.717, y - 0.63, z,
-        0.05, 0.06, 0.92, 0.004)
-    AddChamferBox(builder, "frame", sideDir * 5.717, y, z + 0.43,
-        0.05, 0.80, 0.06, 0.004)
-    AddChamferBox(builder, "frame", sideDir * 5.717, y, z - 0.43,
-        0.05, 0.80, 0.06, 0.004)
+    local outW, outH = 1.00, 1.40
+    local bar = 0.048
+    local innerW, innerH = outW - bar * 2, outH - bar * 2
+    local frameX = sideDir * 5.722 -- 紧贴墙面 ±5.75，向室内立体凸出 5.6 cm
+
+    -- 1. 外框四边严丝合缝闭合（上下满宽，左右严卡上下之间，彻底杜绝四角缺口/叠面）
+    AddChamferBox(builder, "posterFrame", frameX, y + (outH - bar) * 0.5, z,
+        0.056, bar, outW, 0.006)
+    AddChamferBox(builder, "posterFrame", frameX, y - (outH - bar) * 0.5, z,
+        0.056, bar, outW, 0.006)
+    AddChamferBox(builder, "posterFrame", frameX, y, z + (outW - bar) * 0.5,
+        0.056, innerH, bar, 0.006)
+    AddChamferBox(builder, "posterFrame", frameX, y, z - (outW - bar) * 0.5,
+        0.056, innerH, bar, 0.006)
+
+    -- 2. 博物馆奶油白艺术卡纸画垫（凹进外框 3.3 cm，四周呈现高级装裱白边与立体框影）
+    AddBox(builder, "posterMat", sideDir * 5.736, y, z, 0.018, innerH, innerW, nil, false)
+
+    -- 3. 画芯外圈极细金线内衬（宽 1.2 cm，微凸出卡纸 4 mm）
+    local artW, artH = 0.76, 1.14
+    local inBar = 0.012
+    local lineX = sideDir * 5.724
+    AddBox(builder, "posterFrame", lineX, y + (artH + inBar) * 0.5, z,
+        0.008, inBar, artW + inBar * 2, nil, false)
+    AddBox(builder, "posterFrame", lineX, y - (artH + inBar) * 0.5, z,
+        0.008, inBar, artW + inBar * 2, nil, false)
+    AddBox(builder, "posterFrame", lineX, y, z + (artW + inBar) * 0.5,
+        0.008, artH, inBar, nil, false)
+    AddBox(builder, "posterFrame", lineX, y, z - (artW + inBar) * 0.5,
+        0.008, artH, inBar, nil, false)
+
+    -- 4. 高清美食海报画芯（稳浮于卡纸前方 6 mm，绝不闪烁）
     AddGeometry(builder, matName,
-        BoxGeometry(0.002, 1.20, 0.80):Translate(sideDir * 5.696, y, z), nil, false)
+        BoxGeometry(0.003, artH, artW):Translate(sideDir * 5.721, y, z), nil, false)
+
+    -- 5. 顶部极简画廊小射灯（墙座 + 细悬臂 + 精致灯管）
+    local lampY = y + outH * 0.5 + 0.085
+    AddChamferBox(builder, "posterFrame", sideDir * 5.735, lampY, z,
+        0.030, 0.042, 0.12, 0.004, false)
+    AddBox(builder, "posterFrame", sideDir * 5.665, lampY + 0.012, z,
+        0.13, 0.014, 0.016, nil, false)
+    AddChamferBox(builder, "posterFrame", sideDir * 5.595, lampY, z,
+        0.036, 0.026, 0.42, 0.006, false)
+    AddBox(builder, "warmGlow", sideDir * 5.598, lampY - 0.015, z,
+        0.016, 0.008, 0.36, nil, false)
 end
 
 -- 啤酒瓶:绿玻璃长颈瓶(330 ml,总高 0.245)+ 金色瓶盖。
@@ -1607,6 +1642,8 @@ local function ApplyHouseWholeStyle(styleKey)
         SetMat("base",      Color(1.00, 1.00, 1.00, 1.0), Color(0.46, 0.54, 0.62, 1.0))
         SetMat("stepRiser", Color(0.98, 0.62, 0.78, 1.0), Color(0.24, 0.09, 0.17, 1.0))
         SetMat("stepNose",  Color(0.96, 0.82, 0.58, 1.0), Color(0.26, 0.18, 0.10, 1.0))
+        SetMat("posterFrame", Color(0.84, 0.62, 0.30, 1.0), Color(0.14, 0.09, 0.03, 1.0))
+        SetMat("posterMat",   Color(1.00, 0.99, 0.98, 1.0), Color(0.56, 0.64, 0.72, 1.0))
         SetMat("brickA",    Color(1.00, 0.50, 0.70, 1.0), Color(0.46, 0.14, 0.30, 1.0))
         SetMat("brickB",    Color(1.00, 1.00, 1.00, 1.0), Color(0.70, 0.80, 0.90, 1.0)) -- 同步成为雨棚的真正纯雪白交替条纹！
         SetMat("brickC",    Color(1.00, 0.40, 0.64, 1.0), Color(0.38, 0.10, 0.24, 1.0))
@@ -1621,6 +1658,8 @@ local function ApplyHouseWholeStyle(styleKey)
         SetMat("base",      COLORS.base)
         SetMat("stepRiser", Color(0.095, 0.105, 0.15, 1.0))
         SetMat("stepNose",  Color(0.42, 0.34, 0.22, 1.0))
+        SetMat("posterFrame", Color(0.76, 0.58, 0.30, 1.0), Color(0.10, 0.07, 0.025, 1.0))
+        SetMat("posterMat",   Color(0.94, 0.90, 0.82, 1.0), Color(0.16, 0.14, 0.11, 1.0))
         SetMat("brickA",    COLORS.brickA)
         SetMat("brickB",    COLORS.brickB)
         SetMat("brickC",    COLORS.brickC)
