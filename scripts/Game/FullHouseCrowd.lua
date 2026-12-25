@@ -206,21 +206,23 @@ function FullHouseCrowd.Rebuild(scene)
     local seats, nFloor1, nPatio, nUpper = CollectAllSeats()
     local varCount = FrontBBQProps.CUSTOMER_VARIANT_COUNT or 7
 
-    -- 错峰挑选 7 款不同角色模型 + 3 种自然坐姿混搭（双手趴桌 1.0 / 微倾搭桌 0.58 / 端坐聊天 0.0）
+    -- 错峰挑选 7 款不同角色模型 + 3 种自然无撕裂整体坐姿（前倾热聊 0.9 / 端坐 0.0 / 放松后靠 -0.3）+ 侧身交谈微转角
     local pickOrder = { 1, 5, 2, 6, 3, 7, 4 }
-    local posePattern = { 1.0, 0.0, 0.58, 1.0, 0.58, 0.0, 1.0, 0.0, 1.0, 0.58 }
+    local posePattern = { 0.9, -0.3, 0.0, 0.9, 0.0, -0.3, 0.9, 0.0, -0.3, 0.9 }
+    local chatYawOffsets = { -11, 8, 12, -9, 5, -13, 10 }
     for idx, s in ipairs(seats) do
         local variant = pickOrder[((idx - 1) % #pickOrder) + 1] or (((idx - 1) % varCount) + 1)
         local leanTable = posePattern[((idx - 1) % #posePattern) + 1] or 0.0
-        -- 趴桌/微倾顾客顺着朝向往桌边微挪 5.5cm，双肘与双手更稳当地趴在桌面上
+        local chatDeg = chatYawOffsets[((idx - 1) % #chatYawOffsets) + 1] or 0
+        local yawRad = s.yaw + math.rad(chatDeg)
         local fx = math.cos(s.yaw)
         local fz = -math.sin(s.yaw)
-        local nudge = leanTable * 0.055
+        local nudge = math.max(0.0, leanTable) * 0.025
         local px = s.x + fx * nudge
         local pz = s.z + fz * nudge
         local node, baseY = FrontBBQProps.AttachSeatedCustomer(
             root_, string.format("FullPatron_%d", idx),
-            variant, px, pz, s.yaw, s.seatTop, leanTable
+            variant, px, pz, yawRad, s.seatTop, leanTable
         )
         if node ~= nil then
             patrons_[#patrons_ + 1] = {
@@ -228,7 +230,7 @@ function FullHouseCrowd.Rebuild(scene)
                 x = px,
                 z = pz,
                 baseY = baseY,
-                yawDeg = math.deg(s.yaw),
+                yawDeg = math.deg(yawRad),
                 phase = idx * 1.17,
                 speed = 1.45 + (idx % 5) * 0.22,
                 floor = s.floor,

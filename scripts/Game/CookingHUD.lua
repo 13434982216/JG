@@ -456,7 +456,7 @@ function CookingHUD.Init()
     }
     guideChildren[#guideChildren + 1] = guideFooter_
     guidePanel_ = UI.Panel {
-        position = "absolute", top = 14, right = 14, width = 240,
+        position = "absolute", top = 56, right = 14, width = 240,
         flexDirection = "column", alignItems = "flex-start",
         paddingHorizontal = 14, paddingVertical = 11,
         backgroundColor = PANEL_BG, borderRadius = 18, borderWidth = 3,

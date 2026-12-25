@@ -120,21 +120,21 @@ void vertex() {
         NORMAL = vec3(NORMAL.x * cna - NORMAL.y * sna, NORMAL.x * sna + NORMAL.y * cna, NORMAL.z);
     }
 
-    // 坐姿 + 伏案/双手趴桌：严格使用站姿坐标 baseP 分离「腿部」与「手臂/上半身」，
-    // 两者互不串扰，绝不会把裤腿或裙摆误判成手臂扯到桌面上。
+    // 坐姿 + 自然俯身姿态：
+    //   1. 腿部绕髋/膝弯折坐上座椅；
+    //   2. 仅对腰部以上整块躯干做温和光滑前倾（绝不单独大角度掀扯手臂，7 款静态无骨模型 100% 零拉丝零扭曲）。
     float sit = clamp(sit_amount, 0.0, 1.0);
     if (sit > 0.001) {
         vec3 baseP = VERTEX;
-        float sideSign = (baseP.z >= 0.0) ? 1.0 : -1.0;
         float absZ = abs(baseP.z);
 
-        // 站姿下严格识别双臂（位于躯干/大腿外侧 |z| > 0.116，垂直涵盖从肩到最底端手指尖 -0.24）
-        float armMask = smoothstep(0.116, 0.145, absZ)
-            * smoothstep(-0.24, -0.18, baseP.y)
-            * smoothstep(SHOULDER_Y + 0.05, SHOULDER_Y - 0.02, baseP.y);
+        // 仅用于保护垂落手部不被腿部坐姿一起带弯
+        float armProtect = smoothstep(0.125, 0.160, absZ)
+            * smoothstep(-0.22, -0.14, baseP.y)
+            * smoothstep(SHOULDER_Y + 0.04, SHOULDER_Y - 0.02, baseP.y);
 
-        // 1) 下半身坐姿（严格排除双臂，避免垂落的手跟着大腿前弯）
-        float legMask = smoothstep(HIP_Y + 0.02, HIP_Y - 0.06, baseP.y) * (1.0 - armMask);
+        // 1) 下半身坐姿
+        float legMask = smoothstep(HIP_Y + 0.02, HIP_Y - 0.06, baseP.y) * (1.0 - armProtect);
         vec3 sp = baseP;
         vec3 sn = NORMAL;
         if (legMask > 0.001) {
@@ -165,79 +165,36 @@ void vertex() {
             sn = vec3(sn.x * cln - sn.y * sln, sn.x * sln + sn.y * cln, sn.z);
         }
 
-        // 2) 伏案 / 双手趴桌姿态（lean_table ∈ [0, 1]）：
-        //    基于站姿 baseP 区分手臂与躯干，双臂前伸折肘收拢平贴桌面，上半身前倾，头部微仰对视好友
-        float lean = clamp(lean_table, 0.0, 1.0) * sit;
-        if (lean > 0.001) {
-            vec3 tp = sp;
-            vec3 tn = sn;
-
-            // 2a) 双臂绕肩前抬至桌面齐平 + 肘以下前臂平铺向桌心合拢，双手稳稳趴在桌面上表面
-            if (armMask > 0.001) {
-                float raiseAng = 1.24 * lean * armMask;
-                float cr = cos(raiseAng);
-                float sr = sin(raiseAng);
-                float dySh = baseP.y - SHOULDER_Y;
-                vec3 ap = vec3(
-                    baseP.x * cr - dySh * sr,
-                    baseP.x * sr + dySh * cr + SHOULDER_Y,
-                    baseP.z
-                );
-                // 肘关节（原始 y ≈ 0.08 绕肩旋转后的位置）
-                float elDy = 0.08 - SHOULDER_Y;
-                float elX = -elDy * sr;
-                float elY = elDy * cr + SHOULDER_Y;
-                float foreMask = smoothstep(0.10, 0.00, baseP.y) * armMask;
-                if (foreMask > 0.001) {
-                    float elAng = 0.24 * lean * foreMask;
-                    float ce = cos(elAng);
-                    float se = sin(elAng);
-                    float edx = ap.x - elX;
-                    float edy = ap.y - elY;
-                    ap.x = edx * ce - edy * se + elX;
-                    ap.y = edx * se + edy * ce + elY;
-                    // 前臂与双手往桌心略微收拢，呈惬意趴桌姿
-                    ap.z -= sideSign * 0.085 * lean * foreMask;
-                }
-                tp = mix(tp, ap, armMask);
-                float ana = raiseAng + 0.24 * lean * foreMask;
-                float can = cos(ana);
-                float san = sin(ana);
-                tn = vec3(tn.x * can - tn.y * san, tn.x * san + tn.y * can, tn.z);
-            }
-
-            // 2b) 上半身（站姿 baseP.y > HIP_Y）与已抬起的双臂一起绕髋部自然前倾俯身
-            float torsoMask = max(smoothstep(HIP_Y - 0.02, HIP_Y + 0.09, baseP.y), armMask);
+        // 2) 温和的整块上半身前倾/后靠（lean_table ∈ [-0.35, 1.0]，沿 Y 轴连续平滑，绝无拉丝）
+        float lean = clamp(lean_table, -0.35, 1.0) * sit;
+        if (abs(lean) > 0.001) {
+            float torsoMask = smoothstep(HIP_Y - 0.03, HIP_Y + 0.14, baseP.y);
             if (torsoMask > 0.001) {
-                float bendAng = -0.32 * lean * torsoMask;
+                float bendAng = -0.24 * lean * torsoMask;
                 float cb = cos(bendAng);
                 float sb = sin(bendAng);
-                float dyHip = tp.y - HIP_Y;
-                tp = vec3(
-                    tp.x * cb - dyHip * sb,
-                    tp.x * sb + dyHip * cb + HIP_Y,
-                    tp.z
+                float dyHip = sp.y - HIP_Y;
+                sp = vec3(
+                    sp.x * cb - dyHip * sb,
+                    sp.x * sb + dyHip * cb + HIP_Y,
+                    sp.z
                 );
-                tn = vec3(tn.x * cb - tn.y * sb, tn.x * sb + tn.y * cb, tn.z);
+                sn = vec3(sn.x * cb - sn.y * sb, sn.x * sb + sn.y * cb, sn.z);
             }
-
-            // 2c) 头部绕颈部微幅回仰，自然看向同桌好友或桌上烧烤
-            float headMask = smoothstep(0.30, 0.36, baseP.y) * (1.0 - armMask);
+            // 头部轻柔回仰，保持与同桌好友自然平视
+            float headMask = smoothstep(0.30, 0.37, baseP.y);
             if (headMask > 0.001) {
                 float neckY = 0.31;
-                float neckX = 0.32 * lean * (neckY - HIP_Y);
-                float headAng = 0.22 * lean * headMask;
+                float neckX = 0.24 * lean * (neckY - HIP_Y);
+                float headAng = 0.16 * lean * headMask;
                 float ch = cos(headAng);
                 float sh = sin(headAng);
-                float hdx = tp.x - neckX;
-                float hdy = tp.y - neckY;
-                tp.x = hdx * ch - hdy * sh + neckX;
-                tp.y = hdx * sh + hdy * ch + neckY;
-                tn = vec3(tn.x * ch - tn.y * sh, tn.x * sh + tn.y * ch, tn.z);
+                float hdx = sp.x - neckX;
+                float hdy = sp.y - neckY;
+                sp.x = hdx * ch - hdy * sh + neckX;
+                sp.y = hdx * sh + hdy * ch + neckY;
+                sn = vec3(sn.x * ch - sn.y * sh, sn.x * sh + sn.y * ch, sn.z);
             }
-
-            sp = tp;
-            sn = tn;
         }
 
         VERTEX = sp;

@@ -1637,9 +1637,9 @@ function FrontBBQProps.AttachSeatedCustomer(parent, name, variant, x, z, yaw, se
         return nil, seatTop
     end
 
-    -- 量化为 0 / 58 / 100 三档共享材质，海量满座不增多余材质开销
-    local leanVal = math.max(0.0, math.min(1.0, leanTable or 0.0))
-    local poseBucket = (leanVal >= 0.8) and 100 or ((leanVal >= 0.3) and 58 or 0)
+    -- 量化为 -30（后靠）/ 0（端坐）/ 90（前倾热聊）三档共享材质，海量满座零额外贴图开销且绝无手臂扭曲
+    local leanVal = math.max(-0.35, math.min(1.0, leanTable or 0.0))
+    local poseBucket = (leanVal >= 0.45) and 90 or ((leanVal <= -0.15) and -30 or 0)
     local realLean = poseBucket * 0.01
     local matKey = string.format("%d_%d", g, poseBucket)
 
