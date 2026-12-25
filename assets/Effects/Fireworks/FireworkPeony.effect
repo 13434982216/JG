@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ParticleSystem version="2" maxPoolSize="16" useFixedRelativeBoundingBox="true">
+    <Parameters>
+        <Parameter name="Tint" paramType="Color" color="1 0.35 0.32 1"/>
+        <Parameter name="CoreTint" paramType="Color" color="1 0.88 0.45 1"/>
+    </Parameters>
+    <FixedRelativeBoundingBox min="-16 -2 -16" max="16 24 16"/>
+
+    <!-- 升空火箭尾迹：从路平台炮口喷出，1.15s 疾速攀升至 +14.5m 高空 -->
+    <Emitter emitterName="Rocket">
+        <Required material="Effects/Fireworks/Firework.material" screenAlignment="Velocity"
+                  emitterDuration="1.15" emitterLoops="1" killOnCompleted="true" maxDrawCount="220"/>
+        <Spawn><Rate type="Constant" constant="135"/></Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="0.22" max="0.40"/></Module>
+            <Module type="Location">
+                <StartLocation type="ConstantCurve">
+                    <Point inVal="0" outVal="0 0.05 0" interpMode="CurveAutoClamped"/>
+                    <Point inVal="1.15" outVal="0 14.50 0"/>
+                </StartLocation>
+            </Module>
+            <Module type="Velocity"><StartVelocity type="Uniform" min="-0.25 -2.2 -0.25" max="0.25 -0.8 0.25"/></Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.09 0.32 0.09" max="0.16 0.56 0.16"/></Module>
+            <Module type="Color"><StartColor type="Uniform" min="1 0.86 0.52" max="1 0.98 0.82"/></Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1 0.95 0.72"/>
+                    <Point inVal="1" outVal="1 0.42 0.12"/>
+                </ColorOverLife>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+            <Module type="ColorScaleOverLife">
+                <ColorScaleOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="4.2 4.2 4.2"/>
+                    <Point inVal="1" outVal="0.3 0.3 0.3"/>
+                </ColorScaleOverLife>
+            </Module>
+        </Modules>
+    </Emitter>
+
+    <!-- 外层牡丹主花冠：240 颗高饱和主色星团饱满球面炸开 -->
+    <Emitter emitterName="OuterPeony">
+        <Required material="Effects/Fireworks/Firework.material"
+                  emitterOrigin="0 14.5 0" emitterDuration="0.06" emitterLoops="1" emitterDelay="1.15"
+                  maxDrawCount="400"/>
+        <Spawn>
+            <Rate type="Constant" constant="0"/>
+            <BurstList><Burst count="240" time="0"/></BurstList>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="1.5" max="2.2"/></Module>
+            <Module type="LocationPrimitiveSphere" surfaceOnly="true" velocity="true">
+                <StartRadius type="Uniform" min="0.14" max="0.22"/>
+                <VelocityScale type="Uniform" min="36.0" max="46.0"/>
+            </Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.28 0.28 0.28" max="0.52 0.52 0.52"/></Module>
+            <Module type="SizeScale">
+                <SizeScale type="ConstantCurve">
+                    <Point inVal="0" outVal="1.15 1.15 1.15"/>
+                    <Point inVal="0.6" outVal="0.82 0.82 0.82"/>
+                    <Point inVal="1" outVal="0.10 0.10 0.10"/>
+                </SizeScale>
+            </Module>
+            <Module type="Color"><StartColor type="ParticleParameter" parameterName="Tint" paramModes="Direct Direct Direct"/></Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ParticleParameter" parameterName="Tint" paramModes="Direct Direct Direct"/>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1"/>
+                    <Point inVal="0.55" outVal="1"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+            <Module type="ColorScaleOverLife">
+                <ColorScaleOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="3.6 3.6 3.6"/>
+                    <Point inVal="0.35" outVal="2.0 2.0 2.0"/>
+                    <Point inVal="1" outVal="0.2 0.2 0.2"/>
+                </ColorScaleOverLife>
+            </Module>
+            <Module type="AccelerationConstant" acceleration="0 -2.2 0"/>
+            <Module type="AccelerationDrag"><DragCoefficientRaw type="Constant" constant="0.52"/></Module>
+            <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
+            <Module type="RotationRate"><StartRotationRate type="Uniform" min="-90" max="90"/></Module>
+        </Modules>
+    </Emitter>
+
+    <!-- 内层撞色牡丹花芯：110 颗对比色内球，呈现华丽双层套球效果！ -->
+    <Emitter emitterName="InnerCore">
+        <Required material="Effects/Fireworks/Firework.material"
+                  emitterOrigin="0 14.5 0" emitterDuration="0.06" emitterLoops="1" emitterDelay="1.15"
+                  maxDrawCount="200"/>
+        <Spawn>
+            <Rate type="Constant" constant="0"/>
+            <BurstList><Burst count="110" time="0"/></BurstList>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="1.1" max="1.7"/></Module>
+            <Module type="LocationPrimitiveSphere" surfaceOnly="true" velocity="true">
+                <StartRadius type="Uniform" min="0.10" max="0.15"/>
+                <VelocityScale type="Uniform" min="22.0" max="29.0"/>
+            </Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.22 0.22 0.22" max="0.40 0.40 0.40"/></Module>
+            <Module type="Color"><StartColor type="ParticleParameter" parameterName="CoreTint" paramModes="Direct Direct Direct"/></Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ParticleParameter" parameterName="CoreTint" paramModes="Direct Direct Direct"/>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1"/>
+                    <Point inVal="0.5" outVal="0.95"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+            <Module type="ColorScaleOverLife">
+                <ColorScaleOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="3.8 3.8 3.8"/>
+                    <Point inVal="0.4" outVal="1.9 1.9 1.9"/>
+                    <Point inVal="1" outVal="0.15 0.15 0.15"/>
+                </ColorScaleOverLife>
+            </Module>
+            <Module type="AccelerationConstant" acceleration="0 -1.8 0"/>
+            <Module type="AccelerationDrag"><DragCoefficientRaw type="Constant" constant="0.56"/></Module>
+            <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
+        </Modules>
+    </Emitter>
+
+    <!-- 闪烁细钻余烬 -->
+    <Emitter emitterName="Glitter">
+        <Required material="Effects/Fireworks/Firework.material"
+                  emitterOrigin="0 14.5 0" emitterDuration="0.06" emitterLoops="1" emitterDelay="1.32"
+                  maxDrawCount="250"/>
+        <Spawn>
+            <Rate type="Constant" constant="0"/>
+            <BurstList><Burst count="140" time="0"/></BurstList>
+        </Spawn>
+        <Modules>
+            <Module type="Lifetime"><Lifetime type="Uniform" min="1.8" max="2.6"/></Module>
+            <Module type="LocationPrimitiveSphere" surfaceOnly="true" velocity="true">
+                <StartRadius type="Uniform" min="0.12" max="0.28"/>
+                <VelocityScale type="Uniform" min="16.0" max="26.0"/>
+            </Module>
+            <Module type="Size"><StartSize type="Uniform" min="0.12 0.12 0.12" max="0.24 0.24 0.24"/></Module>
+            <Module type="Color"><StartColor type="Uniform" min="1 0.86 0.56" max="1 0.98 0.88"/></Module>
+            <Module type="ColorOverLife">
+                <ColorOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="1 0.94 0.72"/>
+                    <Point inVal="1" outVal="1 0.50 0.16"/>
+                </ColorOverLife>
+                <AlphaOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="0.95"/>
+                    <Point inVal="0.18" outVal="0.12"/>
+                    <Point inVal="0.34" outVal="1.0"/>
+                    <Point inVal="0.52" outVal="0.14"/>
+                    <Point inVal="0.72" outVal="0.90"/>
+                    <Point inVal="1" outVal="0"/>
+                </AlphaOverLife>
+            </Module>
+            <Module type="ColorScaleOverLife">
+                <ColorScaleOverLife type="ConstantCurve">
+                    <Point inVal="0" outVal="4.6 4.6 4.6"/>
+                    <Point inVal="1" outVal="0.2 0.2 0.2"/>
+                </ColorScaleOverLife>
+            </Module>
+            <Module type="AccelerationConstant" acceleration="0 -2.4 0"/>
+            <Module type="AccelerationDrag"><DragCoefficientRaw type="Constant" constant="0.72"/></Module>
+            <Module type="Rotation"><StartRotation type="Uniform" min="0" max="360"/></Module>
+        </Modules>
+    </Emitter>
+</ParticleSystem>
