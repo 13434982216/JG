@@ -621,9 +621,10 @@ end
 ---@param served integer
 ---@param target integer
 ---@param coins integer
-function CookingHUD.SetStats(served, target, coins)
+---@param prefix? string 默认为 "出餐"
+function CookingHUD.SetStats(served, target, coins, prefix)
     if servedLabel_ ~= nil then
-        servedLabel_:SetText(string.format("出餐 %d/%d", served, target))
+        servedLabel_:SetText(string.format("%s %d/%d", prefix or "出餐", served, target))
     end
     if coinsLabel_ ~= nil then
         coinsLabel_:SetText(string.format("¥%d", coins))

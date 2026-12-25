@@ -1785,7 +1785,8 @@ end
 ---@param dt number
 ---@param px number 玩家 X
 ---@param pz number 玩家 Z
-function FriedRice.Update(dt, px, pz)
+---@param suppressUI? boolean true = 后厨洗碗区正在接管 CookingHUD / 按钮 / 聚焦，本模块暂停 UI 输出
+function FriedRice.Update(dt, px, pz, suppressUI)
     lastPx_, lastPz_ = px, pz
     if root_ == nil then
         return
@@ -1828,6 +1829,21 @@ function FriedRice.Update(dt, px, pz)
         SetSteam(wokSteam_, false)
     end
 
+    if suppressUI then
+        action_, actionLabel_, actionStation_ = nil, nil, nil
+        if button_ ~= nil then
+            button_:setEnabled(false)
+            button_:setVisible(false)
+        end
+        for _, node in ipairs(markers_) do
+            node:SetDeepEnabled(false)
+        end
+        for _, node in ipairs(waypoints_) do
+            node:SetDeepEnabled(false)
+        end
+        return
+    end
+
     local act, label, station = Evaluate(px, pz)
     action_ = act
     actionLabel_ = label
@@ -1853,7 +1869,7 @@ function FriedRice.Update(dt, px, pz)
     local focusSt = FocusStation(px, pz)
     if focusSt ~= nil then
         Player.SetFocus(focusSt.focus)
-    else
+    elseif focusActive_ then
         Player.SetFocus(nil)
         focusActive_ = false
     end
@@ -1861,12 +1877,19 @@ function FriedRice.Update(dt, px, pz)
     local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
     if inKitchen and not wasInKitchen_ and not tutorialShown_ then
         tutorialShown_ = true
-        CookingHUD.Toast("站进光圈 → 按 E / 点右下按钮 → 跟着空中箭头用铁锅炒饭", 3.4)
+        CookingHUD.Toast("灶台可铁锅炒饭，里侧双槽水槽可体验洗盘子！", 3.4)
     end
     wasInKitchen_ = inKitchen
     UpdateMarkers(inKitchen, px, pz, dt)
+    CookingHUD.SetStats(servedCount_, TARGET_SERVED, coins_, "出餐")
     UpdateHud(inKitchen)
     CookingHUD.Update(dt)
+end
+
+--- 后厨蛋炒饭是否正在做菜流程中（供洗碗区协调优先级）
+---@return boolean
+function FriedRice.IsBusy()
+    return recipe_ ~= "idle"
 end
 
 --- 供输入层/自动化测试触发的统一动作入口（与右下角按钮等价）

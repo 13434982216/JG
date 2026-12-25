@@ -38,6 +38,21 @@ local IZ0 = KZ0 + WALL_T    -- -9.96 后墙内表面
 local IZ1 = KZ1 - WALL_T    -- -4.38 前墙内表面
 local CT = FLOOR_Y + 0.90   -- 操作台面高度 1.47
 
+-- L 型洗碗区共享几何常量（供 Game/Dishwash.lua 对齐，避免写两份魔法数字）
+BarKitchen.CT = CT
+BarKitchen.SINK_BOTTOM_Y = CT - 0.18  -- 下沉槽底顶面 1.29
+BarKitchen.LEFT_SINK_X = 10.72        -- 左槽（浸泡/刷洗）中心 X
+BarKitchen.RIGHT_SINK_X = 11.38       -- 右槽（高压冲洗）中心 X
+BarKitchen.SINK_Z = -9.635            -- 双槽中心 Z
+BarKitchen.DIRTY_X = 9.95             -- 水槽左侧脏盘暂存区中心 X
+BarKitchen.DIRTY_Z = -9.58            -- 脏盘暂存区中心 Z
+BarKitchen.RACK_X = 11.56             -- 东墙 L 型台面沥水架中心 X
+BarKitchen.RACK_Z0 = -9.00            -- 第 1 个干净盘插槽 Z
+BarKitchen.RACK_STEP = 0.14           -- 沥水架盘槽间距
+BarKitchen.RACK_SLOTS = 8             -- 沥水架总插槽数
+BarKitchen.STERILIZER_X = 11.58       -- 东墙商用消毒碗柜中心 X
+BarKitchen.STERILIZER_Z = -6.57       -- 东墙商用消毒碗柜中心 Z
+
 -- ===== 通用几何工具（与 HouseScene 同一套 PropBuilder 管线） =====
 
 ---@param b PropBuilder
@@ -183,6 +198,14 @@ local function CreateKitchenMaterials(materials)
     Solid("ktTomato", Color(0.76, 0.12, 0.08, 1.0), 0.44)
     Solid("ktEgg", Color(0.93, 0.89, 0.79, 1.0), 0.55)
     Solid("ktScallion", Color(0.19, 0.46, 0.15, 1.0), 0.66)
+    -- L 型洗碗区专用材质（洗洁精瓶 / 防滑胶垫 / 冷热阀 / 消毒柜玻璃与 UV 灯 / 干抹布）
+    Solid("ktSoapBottle", Color(0.20, 0.72, 0.55, 0.86), 0.14, 0.0, nil, true)
+    Solid("ktRubberMat", Color(0.15, 0.20, 0.25, 1.0), 0.84)
+    Solid("ktRedValve", Color(0.82, 0.16, 0.14, 1.0), 0.36)
+    Solid("ktBlueValve", Color(0.14, 0.46, 0.86, 1.0), 0.36)
+    Solid("ktUvGlass", Color(0.22, 0.36, 0.50, 0.38), 0.08, 0.12, nil, true)
+    Solid("ktUvGlow", Color(0.56, 0.84, 1.0, 1.0), 0.28, 0.0, Color(0.55, 1.15, 1.90, 1.0))
+    Solid("ktTowel", Color(0.90, 0.86, 0.76, 1.0), 0.90)
 end
 
 -- ===== 砖面外立面 =====
@@ -350,38 +373,55 @@ end
 -- ===== 厨房设备与陈设 =====
 
 ---@param b PropBuilder
-local function BuildKitchenInterior(b)
-    -- ===== 后墙整排操作台（z -9.96..-9.30，台面顶 CT=1.47） =====
+---@param bGlass PropBuilder 半透明装饰件（洗洁精瓶 / 消毒柜玻璃门），独立合批防深度排序穿帮
+---@param atlas any
+local function BuildKitchenInterior(b, bGlass, atlas)
+    -- ===== 后墙整排操作台（z -9.96..-9.29，台面顶 CT=1.47） =====
     local BACK_Z = -9.66
-    -- 踢脚 + 深色柜体 + 7 扇不锈钢柜门 + 横向拉手
+    -- 踢脚 + 深色柜体（顶面收到 1.25，给右端下沉双槽水槽留出完整槽腔）
     Box(b, "ktDark", 9.40, FLOOR_Y + 0.05, -9.62, 4.62, 0.10, 0.54)
-    CBox(b, "ktDark", 9.40, (FLOOR_Y + 1.40) * 0.5, BACK_Z, 4.70, 0.83, 0.60, 0.008)
+    CBox(b, "ktDark", 9.40, (FLOOR_Y + 0.10 + 1.25) * 0.5, BACK_Z, 4.70, 0.58, 0.60, 0.008)
+    -- 前脸上沿不锈钢水槽围裙板（y 1.25..1.40，视觉连贯又不遮挡槽腔内部）
+    CBox(b, "ktSteel", 9.40, 1.325, -9.355, 4.76, 0.15, 0.05, 0.006)
     local doorW = 0.62
     local doorStep = 0.64
     local firstDoorX = 7.05 + 0.12 + doorW * 0.5 -- 7.48
     for i = 0, 6 do
         local dx = firstDoorX + i * doorStep
-        CBox(b, "ktSteel", dx, 0.99, -9.345, doorW, 0.74, 0.03, 0.008)
-        Box(b, "ktDark", dx, 1.28, -9.322, 0.30, 0.025, 0.025)
+        CBox(b, "ktSteel", dx, 0.955, -9.345, doorW, 0.57, 0.03, 0.008)
+        Box(b, "ktDark", dx, 1.18, -9.322, 0.30, 0.025, 0.025)
         for _, sx in ipairs({ -0.13, 0.13 }) do
-            Box(b, "ktDark", dx + sx, 1.28, -9.330, 0.02, 0.02, 0.02)
+            Box(b, "ktDark", dx + sx, 1.18, -9.330, 0.02, 0.02, 0.02)
         end
     end
-    -- 整条不锈钢台面
-    CBox(b, "ktSteel", 9.40, CT - 0.035, -9.64, 4.86, 0.07, 0.70, 0.012)
+
+    -- 围绕真正下沉双槽水槽的不锈钢台面（无盖板遮洞、无共面冲突）
+    local STOVE_Z = -9.64
+    local SINK_Z = BarKitchen.SINK_Z
+    local SINK_BTM = BarKitchen.SINK_BOTTOM_Y
+    local LEFT_SX = BarKitchen.LEFT_SINK_X
+    local RIGHT_SX = BarKitchen.RIGHT_SINK_X
+    -- 左侧主台面（x 6.97..10.42，覆盖案板 + 灶台 + 脏盘暂存区）
+    CBox(b, "ktSteel", 8.695, CT - 0.035, -9.64, 3.45, 0.07, 0.70, 0.010)
+    -- 水槽东侧收边（x 11.68..11.88）
+    CBox(b, "ktSteel", 11.78, CT - 0.035, -9.64, 0.20, 0.07, 0.70, 0.008)
+    -- 水槽后缘（z -9.99..-9.85）与前缘（z -9.42..-9.29）
+    CBox(b, "ktSteel", 11.05, CT - 0.035, -9.92, 1.26, 0.07, 0.14, 0.008)
+    CBox(b, "ktSteel", 11.05, CT - 0.035, -9.355, 1.26, 0.07, 0.13, 0.008)
+    -- 双槽中间隔梁（x 11.02..11.08）
+    CBox(b, "ktSteel", 11.05, CT - 0.035, SINK_Z, 0.06, 0.07, 0.43, 0.006)
 
     -- 后墙瓷砖挡水板（台面到吊柜下沿）+ 勾缝
-    Box(b, "porcelainW", 9.40, CT + 0.45, -9.90, 4.70, 0.90, 0.02)
-    Box(b, "ktDark", 9.40, CT + 0.915, -9.895, 4.74, 0.03, 0.03)
+    Box(b, "porcelainW", 9.42, CT + 0.45, -9.90, 4.86, 0.90, 0.02)
+    Box(b, "ktDark", 9.42, CT + 0.915, -9.895, 4.90, 0.03, 0.03)
     for i = 0, 9 do
         local gx = 7.15 + i * 0.50
-        if gx < 11.65 then
+        if gx < 11.80 then
             Box(b, "ktDark", gx, CT + 0.45, -9.888, 0.008, 0.90, 0.006, false)
         end
     end
 
     -- 燃气灶（x 7.95..9.45）：黑色面板 + 两个炉头 + 十字锅架 + 前脸旋钮
-    local STOVE_Z = -9.64
     Box(b, "ktCharcoal", 8.70, CT + 0.008, STOVE_Z, 1.50, 0.016, 0.56)
     for _, bx in ipairs({ 8.34, 9.06 }) do
         Cyl(b, "ktIron", 0.135, 0.145, 0.022, 20, bx, CT + 0.025, STOVE_Z)
@@ -392,32 +432,172 @@ local function BuildKitchenInterior(b)
             b:Pop()
         end
         -- 灶前旋钮（朝 +Z 面向厨师）
-        b:Push(Vector3(bx, 1.26, -9.325), Quaternion(90.0, Vector3.RIGHT))
+        b:Push(Vector3(bx, 1.325, -9.322), Quaternion(90.0, Vector3.RIGHT))
         Cyl(b, "ktDark", 0.036, 0.038, 0.03, 16, 0, 0, 0)
         b:Pop()
-        Box(b, "ktSteel", bx, 1.26, -9.306, 0.010, 0.032, 0.008)
+        Box(b, "ktSteel", bx, 1.325, -9.303, 0.010, 0.032, 0.008)
     end
 
     -- 左灶眼的中式铁炒锅由 Game/FriedRice.lua 创建（锅体、火苗、食材与颠锅动画），
     -- 右灶眼汤锅是后厨陈设，同样由 FriedRice.lua 创建。
 
-    -- 台面右侧留出备餐空位
+    -- ===== 下沉式商用双槽洗碗池（左槽浸泡刷洗 x=10.72 / 右槽高压冲洗 x=11.38） =====
+    -- 槽底与四面内壁（下沉至 SINK_BTM=1.29）
+    local basinH = (CT - 0.04) - SINK_BTM
+    local basinMidY = SINK_BTM + basinH * 0.5
+    Box(b, "ktSteel", 11.05, SINK_BTM - 0.012, SINK_Z, 1.30, 0.024, 0.46)
+    -- 外周槽壁（后/前/左/右）与中央分隔壁
+    Box(b, "ktSteel", 11.05, basinMidY, -9.855, 1.28, basinH, 0.016)
+    Box(b, "ktSteel", 11.05, basinMidY, -9.415, 1.28, basinH, 0.016)
+    Box(b, "ktSteel", 10.415, basinMidY, SINK_Z, 0.016, basinH, 0.44)
+    Box(b, "ktSteel", 11.685, basinMidY, SINK_Z, 0.016, basinH, 0.44)
+    Box(b, "ktSteel", 11.05, basinMidY, SINK_Z, 0.044, basinH, 0.44)
+    -- 双槽下水口滤网
+    for _, sx in ipairs({ LEFT_SX, RIGHT_SX }) do
+        Cyl(b, "ktDark", 0.044, 0.044, 0.008, 18, sx, SINK_BTM + 0.004, SINK_Z)
+        RingFlat(b, "ktSteel", 0.044, 0.006, sx, SINK_BTM + 0.007, SINK_Z)
+        Cyl(b, "ktSteel", 0.024, 0.024, 0.010, 14, sx, SINK_BTM + 0.006, SINK_Z)
+    end
+    -- 水槽上方不锈钢挡水护沿
+    Box(b, "ktSteel", 11.05, CT + 0.035, -9.89, 1.32, 0.07, 0.025)
 
-    -- 双槽水槽（x 10.61..11.49）+ 弯管水龙头
-    local SINK_X = 11.05
-    Box(b, "ktDark", SINK_X, CT - 0.025, STOVE_Z, 0.76, 0.02, 0.42)
-    for _, sz in ipairs({ -0.23, 0.23 }) do
-        Box(b, "ktSteel", SINK_X, CT + 0.006, STOVE_Z + sz, 0.84, 0.014, 0.04)
-    end
-    for _, sx in ipairs({ -0.42, 0.42 }) do
-        Box(b, "ktSteel", SINK_X + sx, CT + 0.006, STOVE_Z, 0.04, 0.014, 0.50)
-    end
-    Tube(b, "ktSteel", Vector3(SINK_X, CT, -9.88), Vector3(SINK_X, CT + 0.36, -9.88), 0.022, 10)
+    -- 商业高压预冲洗鹅颈花洒 + 左槽常规鹅颈龙头（基座立在两槽中间后沿 x=11.05, z=-9.88）
+    local fx, fz = 11.05, -9.88
+    Cyl(b, "ktSteel", 0.036, 0.042, 0.03, 16, fx, CT + 0.015, fz)
+    Box(b, "ktSteel", fx, CT + 0.06, fz, 0.24, 0.045, 0.045)
+    -- 红热/蓝冷双水阀拨片
+    Cyl(b, "ktRedValve", 0.020, 0.020, 0.026, 12, fx - 0.11, CT + 0.095, fz)
+    Box(b, "ktRedValve", fx - 0.11, CT + 0.11, fz + 0.028, 0.014, 0.014, 0.056)
+    Cyl(b, "ktBlueValve", 0.020, 0.020, 0.026, 12, fx + 0.11, CT + 0.095, fz)
+    Box(b, "ktBlueValve", fx + 0.11, CT + 0.11, fz + 0.028, 0.014, 0.014, 0.056)
+    -- 左槽注水龙头（弯向 LEFT_SX=10.72, SINK_Z=-9.635）
     Geo(b, "ktSteel", TubeGeometry({
-        Vector3(SINK_X, CT + 0.36, -9.88), Vector3(SINK_X, CT + 0.41, -9.84),
-        Vector3(SINK_X, CT + 0.39, -9.70), Vector3(SINK_X, CT + 0.31, -9.66),
-    }, 16, 0.018, 10, false))
-    Box(b, "ktDark", SINK_X + 0.10, CT + 0.03, -9.88, 0.10, 0.025, 0.025)
+        Vector3(fx - 0.05, CT + 0.07, fz),
+        Vector3(fx - 0.10, CT + 0.30, fz + 0.02),
+        Vector3(LEFT_SX + 0.04, CT + 0.34, SINK_Z - 0.05),
+        Vector3(LEFT_SX, CT + 0.26, SINK_Z),
+    }, 18, 0.014, 10, false))
+    Cyl(b, "ktDark", 0.016, 0.019, 0.024, 12, LEFT_SX, CT + 0.25, SINK_Z)
+    -- 右槽高压预冲洗弹簧花洒（高挑主立管 + 弹簧环 + 喷淋握柄，悬在 RIGHT_SX=11.38 上方）
+    Tube(b, "ktSteel", Vector3(fx + 0.03, CT + 0.07, fz), Vector3(fx + 0.03, CT + 0.50, fz), 0.018, 12)
+    -- 靠墙加固短支架
+    Tube(b, "ktDark", Vector3(fx + 0.03, CT + 0.34, -9.90), Vector3(fx + 0.03, CT + 0.34, fz), 0.012, 8)
+    for ci = 0, 6 do
+        RingFlat(b, "ktSteel", 0.027, 0.005, fx + 0.03, CT + 0.18 + ci * 0.042, fz)
+    end
+    Geo(b, "ktSteel", TubeGeometry({
+        Vector3(fx + 0.03, CT + 0.50, fz),
+        Vector3(fx + 0.12, CT + 0.61, fz + 0.06),
+        Vector3(RIGHT_SX - 0.03, CT + 0.58, SINK_Z - 0.04),
+        Vector3(RIGHT_SX, CT + 0.42, SINK_Z),
+    }, 20, 0.014, 10, false))
+    -- 高压花洒黑色防烫握把 + 不锈钢宽幅喷盘
+    Cyl(b, "ktDark", 0.020, 0.022, 0.08, 12, RIGHT_SX, CT + 0.39, SINK_Z)
+    Cyl(b, "ktSteel", 0.024, 0.042, 0.045, 16, RIGHT_SX, CT + 0.34, SINK_Z)
+    Cyl(b, "ktDark", 0.038, 0.038, 0.008, 16, RIGHT_SX, CT + 0.315, SINK_Z)
+
+    -- 脏盘暂存区（水槽左侧台面 x=9.95, z=-9.58）：防滑硅胶垫 + 洗洁精瓶 + 清洁篮
+    CBox(b, "ktRubberMat", BarKitchen.DIRTY_X, CT + 0.006, BarKitchen.DIRTY_Z, 0.56, 0.012, 0.44, 0.004)
+    -- 洗洁精瓶（半透明瓶身进 bGlass，白泵头进 b）
+    Cyl(bGlass, "ktSoapBottle", 0.038, 0.042, 0.16, 16, 10.28, CT + 0.08, -9.83)
+    Cyl(b, "porcelainW", 0.018, 0.022, 0.032, 12, 10.28, CT + 0.175, -9.83)
+    Box(b, "porcelainW", 10.28, CT + 0.195, -9.805, 0.014, 0.014, 0.055)
+    -- 洁具小篮（放钢丝球/小刷）
+    CBox(b, "ktSteel", 9.96, CT + 0.035, -9.84, 0.24, 0.07, 0.10, 0.006)
+    Geo(b, "ktSteel", SphereGeometry(0.032, 10, 8):Scale(1.1, 0.75, 1.0)
+        :Translate(9.90, CT + 0.068, -9.84))
+
+    -- ===== 东墙 L 型洗碗延伸区：不锈钢沥水台 + 厨余残渣桶 + 商用消毒碗柜 =====
+    -- 1. L 型沥水台（x 11.24..11.88, z -9.29..-7.84，与后墙台面无缝转角）
+    local EX = 11.56
+    local EZ0, EZ1 = -9.29, -7.84
+    local EZC = (EZ0 + EZ1) * 0.5
+    local ELEN = EZ1 - EZ0
+    Box(b, "ktDark", EX + 0.02, FLOOR_Y + 0.05, EZC, 0.54, 0.10, ELEN - 0.06)
+    CBox(b, "ktDark", EX, (FLOOR_Y + 0.10 + 1.40) * 0.5, EZC, 0.60, 0.73, ELEN - 0.04, 0.008)
+    for i = 0, 1 do
+        local dz = EZ0 + 0.38 + i * 0.68
+        CBox(b, "ktSteel", 11.255, 1.02, dz, 0.03, 0.70, 0.64, 0.008)
+        Box(b, "ktDark", 11.232, 1.28, dz, 0.025, 0.025, 0.28)
+    end
+    CBox(b, "ktSteel", EX, CT - 0.035, EZC, 0.64, 0.07, ELEN, 0.010)
+    -- 沥水台面：深灰排水胶垫 + 8 格不锈钢立式沥水盘架
+    CBox(b, "ktRubberMat", BarKitchen.RACK_X, CT + 0.007, -8.51, 0.48, 0.014, 1.22, 0.004)
+    local rackMinZ = BarKitchen.RACK_Z0 - BarKitchen.RACK_STEP * 0.5
+    local rackMaxZ = BarKitchen.RACK_Z0 + (BarKitchen.RACK_SLOTS - 0.5) * BarKitchen.RACK_STEP
+    local rackMidZ = (rackMinZ + rackMaxZ) * 0.5
+    local rackLen = rackMaxZ - rackMinZ
+    -- 沥水架外框（两侧底栏 + 两侧上护栏）
+    for _, rx in ipairs({ BarKitchen.RACK_X - 0.19, BarKitchen.RACK_X + 0.19 }) do
+        Box(b, "ktSteel", rx, CT + 0.030, rackMidZ, 0.016, 0.018, rackLen + 0.02)
+        Box(b, "ktSteel", rx, CT + 0.135, rackMidZ, 0.014, 0.014, rackLen + 0.02)
+        for _, rz in ipairs({ rackMinZ, rackMaxZ }) do
+            Box(b, "ktSteel", rx, CT + 0.082, rz, 0.016, 0.115, 0.016)
+        end
+    end
+    -- 9 根分隔细钢条，清晰划出 8 个餐盘卡槽
+    for si = 0, BarKitchen.RACK_SLOTS do
+        local sz = rackMinZ + si * BarKitchen.RACK_STEP
+        Box(b, "ktSteel", BarKitchen.RACK_X, CT + 0.030, sz, 0.38, 0.012, 0.012)
+        Box(b, "ktSteel", BarKitchen.RACK_X, CT + 0.092, sz, 0.38, 0.010, 0.010)
+    end
+    -- 东墙瓷砖挡水板（与后墙挡水板无缝转角，覆盖 z -9.90..-7.84）
+    Box(b, "porcelainW", 11.87, CT + 0.45, -8.87, 0.02, 0.90, 2.06)
+    Box(b, "ktDark", 11.865, CT + 0.915, -8.87, 0.03, 0.03, 2.08)
+    for j = 0, 3 do
+        local gz = -9.60 + j * 0.50
+        Box(b, "ktDark", 11.858, CT + 0.45, gz, 0.006, 0.90, 0.008, false)
+    end
+    -- 东墙上方「洗碗区 · DISHWASH」门牌（贴在瓷砖压条上方，平视清晰入画）
+    CBox(b, "ktDark", 11.875, 2.55, -8.56, 0.03, 0.34, 1.00, 0.006)
+    if atlas ~= nil then
+        local decalAtlas = atlas --[[@as any]]
+        Geo(b, "decal",
+            decalAtlas:MapUV(decalAtlas:Plane("dishwashSign", 0.28), "dishwashSign")
+                :ApplyQuaternion(Quaternion(Vector3(0, 0, -1), Vector3(-1, 0, 0)))
+                :Translate(11.855, 2.55, -8.56),
+            false)
+    end
+
+    -- 2. 厨余残渣滤水桶（紧靠沥水台南侧，x=11.56, z=-7.52）
+    local TR_X, TR_Z = 11.56, -7.52
+    Cyl(b, "ktSteel", 0.18, 0.16, 0.58, 22, TR_X, FLOOR_Y + 0.29, TR_Z)
+    RingFlat(b, "ktDark", 0.18, 0.014, TR_X, FLOOR_Y + 0.58, TR_Z)
+    Cyl(b, "ktDark", 0.165, 0.165, 0.02, 20, TR_X, FLOOR_Y + 0.57, TR_Z)
+    Box(b, "ktDark", TR_X - 0.17, FLOOR_Y + 0.035, TR_Z, 0.07, 0.024, 0.10) -- 脚踏板
+
+    -- 3. 商用立式不锈钢消毒碗柜（x 11.28..11.88, z -7.12..-6.02，与冰箱间留 0.46m 间距）
+    local ST_X = BarKitchen.STERILIZER_X
+    local ST_Z = BarKitchen.STERILIZER_Z
+    local ST_H = 1.44
+    local ST_MID_Y = FLOOR_Y + ST_H * 0.5
+    -- 机身外框（背板 + 顶底板 + 两侧板，留出内部空腔透出柔和 UV 消毒光）
+    Box(b, "ktSteel", 11.85, ST_MID_Y, ST_Z, 0.06, ST_H, 1.10)
+    CBox(b, "ktSteel", ST_X, FLOOR_Y + 0.05, ST_Z, 0.60, 0.10, 1.10, 0.008)
+    CBox(b, "ktSteel", ST_X, FLOOR_Y + ST_H - 0.06, ST_Z, 0.60, 0.12, 1.10, 0.008)
+    Box(b, "ktSteel", ST_X, ST_MID_Y, ST_Z - 0.52, 0.60, ST_H, 0.06)
+    Box(b, "ktSteel", ST_X, ST_MID_Y, ST_Z + 0.52, 0.60, ST_H, 0.06)
+    -- 顶部深色控制面板 + UV 工作指示灯
+    Box(b, "ktDark", 11.275, FLOOR_Y + ST_H - 0.06, ST_Z, 0.02, 0.07, 0.94)
+    Box(b, "ktUvGlow", 11.262, FLOOR_Y + ST_H - 0.06, ST_Z - 0.28, 0.012, 0.024, 0.12, false)
+    -- 内部双层不锈钢隔板 + 紫外杀菌柔光条 + 备用餐碟
+    for _, sy in ipairs({ FLOOR_Y + 0.50, FLOOR_Y + 0.94 }) do
+        Box(b, "ktSteel", ST_X + 0.04, sy, ST_Z, 0.48, 0.024, 0.96)
+        Box(b, "ktUvGlow", 11.79, sy + 0.36, ST_Z, 0.02, 0.022, 0.82, false)
+        for k = 0, 3 do
+            Cyl(b, "porcelainW", 0.11, 0.11, 0.016, 18, ST_X + 0.02, sy + 0.022 + k * 0.018, ST_Z - 0.24)
+            Cyl(b, "porcelainW", 0.11, 0.11, 0.016, 18, ST_X + 0.02, sy + 0.022 + k * 0.018, ST_Z + 0.22)
+        end
+    end
+    -- 前门金属边框 + 拉手 + 半透茶蓝玻璃门（玻璃进 bGlass）
+    for _, sz in ipairs({ -0.26, 0.26 }) do
+        Box(b, "ktDark", 11.285, FLOOR_Y + 0.72, ST_Z + sz, 0.025, 1.18, 0.035) -- 中竖框
+        Box(b, "ktDark", 11.258, FLOOR_Y + 0.72, ST_Z + sz * 0.22, 0.022, 0.42, 0.022) -- 门把手
+        Box(bGlass, "ktUvGlass", 11.295, FLOOR_Y + 0.72, ST_Z + sz, 0.016, 1.16, 0.47, false)
+    end
+    -- 消毒柜顶面：叠放两块浅米干擦盘抹布
+    CBox(b, "ktTowel", ST_X - 0.04, FLOOR_Y + ST_H + 0.018, ST_Z - 0.22, 0.28, 0.028, 0.24, 0.006)
+    CBox(b, "ktTowel", ST_X - 0.02, FLOOR_Y + ST_H + 0.046, ST_Z - 0.21, 0.26, 0.024, 0.22, 0.006)
 
     -- 左段台面：案板（案板上的蛋碗、鸡蛋、生米碗、葱花小碟是动态做菜道具，由 Game/FriedRice.lua 创建，用于铁锅蛋炒饭）
     CBox(b, "bkWoodLight", 7.50, CT + 0.025, -9.58, 0.66, 0.045, 0.44, 0.01)
@@ -447,18 +627,18 @@ local function BuildKitchenInterior(b)
         end
     end
 
-    -- 右段墙面：不锈钢置物架 + 盘子/碗/罐
-    Box(b, "ktSteel", 11.10, 2.20, -9.79, 1.30, 0.04, 0.24)
-    for _, sx in ipairs({ 10.55, 11.65 }) do
-        Box(b, "ktDark", sx, 2.12, -9.88, 0.03, 0.12, 0.14)
+    -- 右段墙面：不锈钢置物架（上移到 2.40，给高挑预冲洗花洒留足空间）+ 盘子/碗/罐
+    Box(b, "ktSteel", 10.95, 2.40, -9.79, 1.40, 0.04, 0.24)
+    for _, sx in ipairs({ 10.35, 11.55 }) do
+        Box(b, "ktDark", sx, 2.32, -9.88, 0.03, 0.12, 0.14)
     end
     for i = 0, 4 do
-        Cyl(b, "porcelainW", 0.14, 0.14, 0.016, 20, 10.85, 2.228 + i * 0.018, -9.78)
+        Cyl(b, "porcelainW", 0.14, 0.14, 0.016, 20, 10.68, 2.428 + i * 0.018, -9.78)
     end
-    Cyl(b, "porcelainW", 0.10, 0.07, 0.08, 18, 10.85, 2.32, -9.78)
-    Cyl(b, "porcelainW", 0.10, 0.07, 0.08, 18, 10.85, 2.41, -9.78)
-    Cyl(b, "ktSteel", 0.09, 0.09, 0.20, 16, 11.30, 2.32, -9.79)
-    Cyl(b, "porcelainW", 0.07, 0.07, 0.16, 16, 11.52, 2.30, -9.79)
+    Cyl(b, "porcelainW", 0.10, 0.07, 0.08, 18, 10.68, 2.52, -9.78)
+    Cyl(b, "porcelainW", 0.10, 0.07, 0.08, 18, 10.68, 2.61, -9.78)
+    Cyl(b, "ktSteel", 0.09, 0.09, 0.20, 16, 11.18, 2.52, -9.79)
+    Cyl(b, "porcelainW", 0.07, 0.07, 0.16, 16, 11.42, 2.50, -9.79)
 
     -- 抽油烟机（灶台正上方）：大罩 + 上箱 + 到顶风管 + 底面灯带
     CBox(b, "ktSteel", 8.70, 2.50, -9.70, 1.50, 0.30, 0.54, 0.02)
@@ -605,6 +785,9 @@ local function BuildLights(scene)
         Color(1.0, 0.86, 0.68, 1.0), 4.0, 6.0)
     AddPointLight(scene, "KitchenHood", Vector3(8.70, 2.15, -9.55),
         Color(1.0, 0.62, 0.32, 1.0), 2.4, 3.2)
+    -- 洗碗区清爽暖白顶灯：照亮双槽水面、泡泡与东墙沥水架高光
+    AddPointLight(scene, "KitchenSinkLight", Vector3(11.05, 2.55, -8.85),
+        Color(0.95, 0.96, 1.0, 1.0), 3.2, 4.4)
 end
 
 --- 搭建后厨附楼与门洞。由 HouseScene.Start 调用一次。
@@ -615,18 +798,20 @@ function BarKitchen.Build(scene, materials, atlas)
     CreateKitchenMaterials(materials)
     local shell = PropBuilder.new()
     local interior = PropBuilder.new()
+    local interiorGlass = PropBuilder.new()
     local doorway = PropBuilder.new()
 
     BuildShell(shell)
     BuildDoorway(doorway, atlas)
-    BuildKitchenInterior(interior)
+    BuildKitchenInterior(interior, interiorGlass, atlas)
     BuildLights(scene)
 
     local root = scene:CreateChild("BarKitchenAnnex")
     PropBuilder.Attach(root, shell:Build(), materials)
     PropBuilder.Attach(root, interior:Build(), materials)
+    PropBuilder.Attach(root, interiorGlass:Build(), materials)
     PropBuilder.Attach(root, doorway:Build(), materials)
-    print("[BarKitchen] 左侧墙厨房门洞与后厨附楼已搭建（x 6.58..12.20，z -10.24..-4.10）")
+    print("[BarKitchen] 左侧墙厨房门洞与后厨附楼已搭建（含下沉双槽洗碗池 + 东墙 L 型沥水台与商用消毒柜）")
 end
 
 return BarKitchen

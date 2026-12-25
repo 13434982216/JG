@@ -14,6 +14,7 @@ local Fireworks = require("Game.Fireworks")
 local BarKitchen = require("Game.BarKitchen")
 local KitchenCurtain = require("Game.KitchenCurtain")
 local Cooking = require("Game.FriedRice")
+local Dishwash = require("Game.Dishwash")
 local FrontBBQ = require("Game.FrontBBQ")
 
 ---@type Scene
@@ -294,6 +295,38 @@ local function CreateLabelAtlas()
             { size = 78, spacing = 10, color = nvgRGBA(232, 198, 128, 255) })
         DecalAtlas.Text(vg, "KITCHEN", w / 2, h * 0.76,
             { size = 42, spacing = 12, color = nvgRGBA(206, 162, 84, 255) })
+    end)
+    -- 洗碗区挂牌:深海钢蓝底 + 清爽水蓝双框 + 盘子水花小图标（挂在后厨东墙 L 型洗碗区上方）
+    atlas_:Add("dishwashSign", 640, 200, function(vg, w, h)
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, w, h)
+        nvgFillColor(vg, nvgRGBA(24, 44, 62, 255))
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRect(vg, 10, 10, w - 20, h - 20)
+        nvgStrokeColor(vg, nvgRGBA(112, 214, 232, 255))
+        nvgStrokeWidth(vg, 5)
+        nvgStroke(vg)
+        -- 左侧盘子与泡泡小图标
+        nvgBeginPath(vg)
+        nvgCircle(vg, 86, h * 0.50, 44)
+        nvgStrokeColor(vg, nvgRGBA(232, 248, 252, 235))
+        nvgStrokeWidth(vg, 5)
+        nvgStroke(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 86, h * 0.50, 26)
+        nvgStrokeColor(vg, nvgRGBA(112, 214, 232, 200))
+        nvgStrokeWidth(vg, 3)
+        nvgStroke(vg)
+        nvgBeginPath(vg)
+        nvgCircle(vg, 122, h * 0.28, 9)
+        nvgCircle(vg, 136, h * 0.44, 6)
+        nvgFillColor(vg, nvgRGBA(168, 238, 248, 240))
+        nvgFill(vg)
+        DecalAtlas.Text(vg, "洗 碗 区", w * 0.58, h * 0.40,
+            { size = 76, spacing = 10, color = nvgRGBA(240, 250, 255, 255) })
+        DecalAtlas.Text(vg, "DISHWASH", w * 0.58, h * 0.76,
+            { size = 40, spacing = 10, color = nvgRGBA(126, 220, 238, 255) })
     end)
     -- 白酒标:白底红字红框
     atlas_:Add("labelBaijiu", 384, 320, function(vg, w, h)
@@ -1231,11 +1264,21 @@ local function HandleUpdate(eventType, eventData)
     Player.Update(dt)
     local px, pz = Player.GetPosition()
     KitchenCurtain.Update(dt, px, pz)
-    -- 前台烧烤营业中（含结账）暂停后厨交互，避免两套动作按钮/指引同时出现
-    if not FrontBBQ.IsShiftActive() then
-        Cooking.Update(dt, px, pz)
-    end
+    -- 端着脏盘路过吧台去后厨时，暂不弹出空闲吧台 HUD 抢走指引
+    FrontBBQ.SetExternalCarry(Dishwash.IsCarrying())
     FrontBBQ.Update(dt, px, pz)
+    local bbqActive = FrontBBQ.IsShiftActive()
+    local bbqHudShown = FrontBBQ.IsHudVisible()
+    local riceBusy = (not bbqActive) and Cooking.IsBusy()
+    Dishwash.Update(dt, px, pz, {
+        bbqActive = bbqActive,
+        bbqHudShown = bbqHudShown,
+        riceBusy = riceBusy,
+    })
+    -- 前台烧烤营业中（含结账）暂停后厨蛋炒饭交互；洗碗区或吧台占着 HUD 时静默避让
+    if not bbqActive then
+        Cooking.Update(dt, px, pz, Dishwash.WantsCookingHUD() or bbqHudShown)
+    end
     -- 顾客进出店经过自动门时也感应开门
     local doorX, doorZ = AutoDoor.GetDoorPos()
     AutoDoor.Update(dt, px, pz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3))
@@ -1285,6 +1328,8 @@ function HouseScene.Start()
             end
         end,
     })
+    Dishwash.Build(scene_)
+    FrontBBQ.SetDishwashHooks(Dishwash.AddReturnedTray, Dishwash.GetReturnedCount)
     Fireworks.Build(scene_)
 
     SubscribeToEvent("Update", HandleUpdate)
@@ -1292,7 +1337,7 @@ function HouseScene.Start()
         .. "吧台离墙留 1.5 m 玩家操作通道（矮台阶 8 炉位炭火烤炉）、后部水池工作台、墙上酒柜；"
         .. "矮台阶左端出票机、前台吧台左端 4 种酒水台、右端 A/B/C 自取窗与保温灯；"
         .. "前台自取烧烤：从吧台右端绕进吧内，站到烤炉前光圈按 E 开烤（3 车道订单、绿区翻面/金区起串、对号入位按铃，顾客自己到取餐口取餐）；"
-        .. "左侧墙酒柜旁开厨房门洞，外接后厨附楼，后厨铁锅蛋炒饭玩法保留。玩家移动：手机虚拟摇杆 / 桌面 WASD。")
+        .. "左侧墙酒柜旁开厨房门洞，外接后厨附楼（左侧铁锅蛋炒饭 + 右侧 L 型双槽洗碗区与东墙沥水架/消毒柜，和门口餐盘回收台联动）。玩家移动：手机虚拟摇杆 / 桌面 WASD。")
 end
 
 return HouseScene

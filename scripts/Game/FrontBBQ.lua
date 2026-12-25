@@ -9,6 +9,11 @@ local Player = require("Game.Player")
 require "urhox-libs.UI.VirtualControls"
 
 local FrontBBQ = {}
+FrontBBQ._ext = {
+    onTrayReturned = nil, ---@type (fun())|nil
+    getReturnedCount = nil, ---@type (fun(): integer)|nil
+    externalCarry = false,
+}
 
 local FLOOR_Y = FrontBBQProps.FLOOR_Y
 local TIER_TOP = FrontBBQProps.TIER_TOP
@@ -1860,9 +1865,14 @@ local function UpdateDiners(dt)
             -- 吃完了：端的是空餐盘回回收台
             FrontBBQProps.PlaceDinerTray(d.trayIndex, hx, hy + bob, hz, {}, {}, d.yaw)
             if u >= 1.0 then
-                -- 到回收台：空餐盘放到台面叠好，顾客转身出店
+                -- 到回收台：空餐盘交给洗碗系统叠成油污脏盘（打烊也不消失）；无回调时走原叠放
                 d.x, d.z, d.y = TRAY_RETURN_STAND_X, TRAY_RETURN_STAND_Z, FLOOR_Y
-                FrontBBQProps.PlaceReturnedTray(d.trayIndex)
+                if FrontBBQ._ext.onTrayReturned ~= nil then
+                    FrontBBQProps.HideDinerTray(d.trayIndex)
+                    FrontBBQ._ext.onTrayReturned()
+                else
+                    FrontBBQProps.PlaceReturnedTray(d.trayIndex)
+                end
                 local path = FrontBBQProps.BuildExitPath(d.x, d.z, FLOOR_Y)
                 local pathLen = PathLength(path)
                 local dur = Clamp(pathLen / CUSTOMER_EXIT_SPEED, 0.8, 40.0)
@@ -2540,7 +2550,9 @@ FrontBBQ.StationLabels = function()
     -- 餐盘回收台
     u, v = ProjectPoint(FrontBBQProps.TRAY_RETURN_X, FrontBBQProps.TRAY_RETURN_TOP + 0.55, FrontBBQProps.TRAY_RETURN_Z)
     if u ~= nil and v ~= nil then
-        items[#items + 1] = { kind = "tag", u = u, v = v, text = "餐盘回收台", accent = C_AMBER }
+        local dirtyN = (FrontBBQ._ext.getReturnedCount ~= nil) and FrontBBQ._ext.getReturnedCount() or 0
+        local retText = (dirtyN > 0) and string.format("餐盘回收台 · %d 只待洗", dirtyN) or "餐盘回收台"
+        items[#items + 1] = { kind = "tag", u = u, v = v, text = retText, accent = C_AMBER }
     end
     return items
 end
@@ -2750,7 +2762,7 @@ local function BuildMarkers()
 end
 
 local function UpdateHUD(dt)
-    local show = (mode_ ~= "idle") or NearBar(lastPx_, lastPz_)
+    local show = (mode_ ~= "idle") or (NearBar(lastPx_, lastPz_) and not FrontBBQ._ext.externalCarry)
     if show then
         CookingHUD.SetGroupVisible(false)
         CookingHUD.SetArrow(false, 0.5, 0.5, 0.0, false, "", 0.0)
@@ -3219,6 +3231,25 @@ end
 ---@return boolean
 function FrontBBQ.IsShiftActive()
     return mode_ == "playing" or mode_ == "ending" or mode_ == "summary"
+end
+
+---@return boolean
+function FrontBBQ.IsHudVisible()
+    return prevShowBBQ_
+end
+
+--- 注册顾客归还空餐盘到门口回收台时的回调（与后厨洗碗区联动）
+---@param onReturn (fun())|nil
+---@param getCount (fun(): integer)|nil
+function FrontBBQ.SetDishwashHooks(onReturn, getCount)
+    FrontBBQ._ext.onTrayReturned = onReturn
+    FrontBBQ._ext.getReturnedCount = getCount
+end
+
+--- 玩家正端着脏盘去后厨时，空闲态经过吧台附近不弹出吧台 HUD 抢走指引
+---@param carrying boolean
+function FrontBBQ.SetExternalCarry(carrying)
+    FrontBBQ._ext.externalCarry = carrying == true
 end
 
 --- 是否有顾客（进店 / 离店途中）靠近指定点，供自动门感应使用
