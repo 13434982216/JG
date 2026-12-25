@@ -583,6 +583,7 @@ end
 ---@field staticNode Node
 ---@field rawStockNodes table<string, Node[]>
 ---@field drinkStockVisuals table<string, { bottles: Node[], glass?: Node, liquidNode?: Node, foamNode?: Node, liquidBaseY?: number, liquidMaxH?: number }>
+---@field seatedSharedMats table<integer, Material>
 local state_ = nil ---@type FrontBBQPropsState|nil
 
 ---@return FrontBBQPropsState|nil
@@ -621,6 +622,7 @@ function FrontBBQProps.Build(scene, root, opts)
         bellRest = {},
         rawStockNodes = {},
         drinkStockVisuals = {},
+        seatedSharedMats = {},
     }
     local st = state_
     local mats = st.mats
@@ -1607,6 +1609,63 @@ function FrontBBQProps.CustomerHeight(gender)
     local count = #CUSTOMER_IDS
     local g = ((math.max(1, math.floor(gender or 1)) - 1) % count) + 1
     return CUSTOMER_HEIGHTS[g] or 1.70
+end
+
+--- 在任意位置生成一位完整就座的 3D 顾客（共享 7 份坐姿 Shader 材质 + 漫画描边，海量满座零额外贴图开销）
+---@param parent Node
+---@param name string
+---@param variant integer 1..7 外观编号
+---@param x number
+---@param z number
+---@param yaw number 朝向弧度（0 = +X，π/2 = -Z，π = -X，-π/2 = +Z）
+---@param seatTop number 椅面/凳面顶高度（米）
+---@return Node|nil node
+---@return number baseY
+function FrontBBQProps.AttachSeatedCustomer(parent, name, variant, x, z, yaw, seatTop)
+    local st = S()
+    if st == nil or parent == nil then
+        return nil, seatTop
+    end
+    local count = #CUSTOMER_IDS
+    local g = ((math.max(1, math.floor(variant or 1)) - 1) % count) + 1
+    local mdl = st.customerModels[g]
+    if mdl == nil then
+        return nil, seatTop
+    end
+
+    -- 延迟创建并复用 7 款静态坐姿材质（sit_amount = 1.0, walk_amount = 0.0）
+    local mat = st.seatedSharedMats[g]
+    if mat == nil then
+        mat = CustomerWalkMat(st.customerTexPaths[g], 0.85)
+        if mat ~= nil then
+            mat:SetShaderParameter("walk_phase", Variant(0.0))
+            mat:SetShaderParameter("walk_amount", Variant(0.0))
+            mat:SetShaderParameter("sit_amount", Variant(1.0))
+            mat:SetShaderParameter("arm_drop", Variant(CUSTOMER_ARM_DROPS[g] or 0.0))
+            st.seatedSharedMats[g] = mat
+        else
+            mat = st.customerMats[g]
+        end
+    end
+
+    local node = parent:CreateChild(name)
+    local sm = node:CreateComponent("StaticModel")
+    sm:SetModel(mdl)
+    sm:SetMaterial(mat)
+    sm.castShadows = true
+    sm:SetOutlineEnabled(true)
+    sm:SetOutlineThickness(CUSTOMER_OUTLINE_THICKNESS)
+    sm:SetOutlineColor(CUSTOMER_OUTLINE_COLOR)
+    sm:SetOutlineZBias(CUSTOMER_OUTLINE_ZBIAS)
+
+    local h = CUSTOMER_HEIGHTS[g] or 1.70
+    local normScale = (st.customerNormScale and st.customerNormScale[g]) or 1.0
+    local seatedY = (seatTop or FLOOR_Y) + 0.04 + 0.02 * h
+    local sc = h * normScale
+    node.position = Vector3(x, seatedY, z)
+    node.scale = Vector3(sc, sc, sc)
+    node.rotation = QY(math.deg(yaw))
+    return node, seatedY
 end
 
 --- 每帧的通用呼吸动画：开局光圈、选中框闪动、铃铛归位

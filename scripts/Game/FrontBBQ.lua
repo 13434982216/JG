@@ -3568,6 +3568,26 @@ function FrontBBQ.SetCustomerEnterHook(fn)
     FrontBBQ._ext.onCustomerEnter = fn
 end
 
+--- 返回当前 1F 正在点单/就座/用餐的动态顾客平面位置列表（供全店满座测试自动避让，防重叠）
+---@return { x: number, z: number }[]
+function FrontBBQ.GetActiveCustomerPositions()
+    local out = {} ---@type { x: number, z: number }[]
+    for l = 1, 3 do
+        local t = laneTickets_[l]
+        if t ~= nil then
+            out[#out + 1] = { x = t.cx, z = t.cz }
+            if t.seat ~= nil then
+                out[#out + 1] = { x = t.seatX, z = t.seatZ }
+            end
+        end
+    end
+    for _, d in ipairs(diners_) do
+        out[#out + 1] = { x = d.x, z = d.z }
+        out[#out + 1] = { x = d.seatX, z = d.seatZ }
+    end
+    return out
+end
+
 --- 是否有顾客（进店 / 离店途中）靠近指定点，供自动门感应使用
 ---@param x number
 ---@param z number
