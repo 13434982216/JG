@@ -1573,20 +1573,23 @@ local function HandleUpdate(eventType, eventData)
         Cooking.Update(dt, 0.0, 50.0, true)
     else
         FrontBBQHUD.SetOverlayVisible(true)
-        -- 端着脏盘路过吧台去后厨时，暂不弹出空闲吧台 HUD 抢走指引
-        FrontBBQ.SetExternalCarry(Dishwash.IsCarrying())
+        local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
+        local cookingCarrying = Cooking.IsCarrying()
+        -- 端着脏盘或端着后厨热菜走出大厅时，前台吧台 HUD 与动作按钮礼貌避让
+        FrontBBQ.SetExternalCarry(Dishwash.IsCarrying() or cookingCarrying)
         FrontBBQ.Update(dt, px, pz)
         local bbqActive = FrontBBQ.IsShiftActive()
         local bbqHudShown = FrontBBQ.IsHudVisible()
-        local riceBusy = (not bbqActive) and Cooking.IsBusy()
+        local riceBusy = Cooking.IsBusy() or cookingCarrying
         Dishwash.Update(dt, px, pz, {
             bbqActive = bbqActive,
             bbqHudShown = bbqHudShown,
             riceBusy = riceBusy,
             paused = false,
         })
-        -- 前台烧烤营业中（含结账）暂停后厨做菜交互；洗碗区或吧台占着 HUD 时静默避让
-        Cooking.Update(dt, px, pz, bbqActive or Dishwash.WantsCookingHUD() or bbqHudShown)
+        -- 端着热菜送餐或身在后厨/正在做菜时后厨交互始终畅通；仅在洗碗接管或前台吧台占着画面时避让
+        local suppressCooking = (not cookingCarrying) and (Dishwash.WantsCookingHUD() or (bbqHudShown and not inKitchen and not Cooking.IsBusy()))
+        Cooking.Update(dt, px, pz, suppressCooking)
     end
 
     -- 顾客进出店经过自动门时也感应开门（楼上/首页待机不误触 1F 自动门；营业态开门清脆响起「叮当」风铃！）
@@ -1653,6 +1656,7 @@ function HouseScene.Start()
     })
     Dishwash.Build(scene_)
     FrontBBQ.SetDishwashHooks(Dishwash.AddReturnedTray, Dishwash.GetReturnedCount)
+    Cooking.SetDeliveryHooks(FrontBBQ.GetSeatedDiners, Dishwash.AddReturnedTray)
     FrontBBQ.SetCustomerEnterHook(function()
         if not MainHomeUI.IsHomeActive() then
             AutoDoor.RingBell(1.0)

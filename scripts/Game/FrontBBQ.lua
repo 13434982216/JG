@@ -2271,6 +2271,10 @@ end
 
 local function UpdateActionButton()
     if button_ == nil then return end
+    if FrontBBQ._ext.externalCarry then
+        HideActionButton()
+        return
+    end
     if mode_ == "playing" and target_ ~= nil and target_.kind ~= "none" and IsBehindBar(lastPx_, lastPz_) then
         button_.warning = target_.warning
         button_.softDisabled = not target_.enabled
@@ -2931,7 +2935,9 @@ local function UpdateHUD(dt)
     local remainSec = (mode_ == "playing" or mode_ == "ending" or mode_ == "summary")
         and FrontBBQ._ext.nightRemaining or FrontBBQ._ext.nightDuration
 
-    local show = (mode_ ~= "idle") or (NearBar(lastPx_, lastPz_) and not FrontBBQ._ext.externalCarry)
+    local inKitchen = lastPx_ > 6.2 and lastPx_ < 12.3 and lastPz_ > -10.1 and lastPz_ < -4.1
+    local show = (not FrontBBQ._ext.externalCarry) and (not inKitchen)
+        and ((mode_ ~= "idle") or NearBar(lastPx_, lastPz_))
     if show then
         CookingHUD.SetGroupVisible(false)
         CookingHUD.SetArrow(false, 0.5, 0.5, 0.0, false, "", 0.0)
@@ -3566,6 +3572,44 @@ end
 ---@param fn fun()
 function FrontBBQ.SetCustomerEnterHook(fn)
     FrontBBQ._ext.onCustomerEnter = fn
+end
+
+--- 返回当前 1F 已就座（等待取餐或正在用餐）的真实营业顾客列表（供后厨端盘送餐直达顾客桌前）
+---@return { seatIdx: integer, x: number, z: number, yaw: number, seatTop: number, isTable: boolean, label: string }[]
+function FrontBBQ.GetSeatedDiners()
+    local out = {} ---@type { seatIdx: integer, x: number, z: number, yaw: number, seatTop: number, isTable: boolean, label: string }[]
+    local seen = {} ---@type table<integer, boolean>
+    for l = 1, 3 do
+        local t = laneTickets_[l]
+        if t ~= nil and t.seat ~= nil and t.custState == "wait" and not seen[t.seat] then
+            seen[t.seat] = true
+            out[#out + 1] = {
+                seatIdx = t.seat,
+                x = t.seatX,
+                z = t.seatZ,
+                yaw = t.seatYaw,
+                seatTop = t.seatTop,
+                isTable = t.seatIsTable,
+                label = string.format("%02d 号顾客", t.id),
+            }
+        end
+    end
+    for _, d in ipairs(diners_) do
+        if d.seat ~= nil and d.state == "eat" and not seen[d.seat] then
+            seen[d.seat] = true
+            local s = SEATS[d.seat]
+            out[#out + 1] = {
+                seatIdx = d.seat,
+                x = d.seatX,
+                z = d.seatZ,
+                yaw = d.seatYaw,
+                seatTop = s and s.seatTop or FLOOR_Y,
+                isTable = d.seatIsTable,
+                label = string.format("%02d 号用餐客", d.id),
+            }
+        end
+    end
+    return out
 end
 
 --- 返回当前 1F 正在点单/就座/用餐的动态顾客平面位置列表（供全店满座测试自动避让，防重叠）

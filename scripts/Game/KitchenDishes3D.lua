@@ -1032,10 +1032,11 @@ end
 
 ---@param recipeId string
 ---@param spot Vector3
+---@param parent? Node
 ---@return Node, table[]
-function KitchenDishes3D.CreateServedDish(recipeId, spot)
+function KitchenDishes3D.CreateServedDish(recipeId, spot, parent)
     local m = models_ --[[@as CachedFoodModels]]
-    local node = NewNode(root_, "Served_" .. recipeId, spot)
+    local node = NewNode(parent or root_, "Served_" .. recipeId, spot)
     local pb = PropBuilder.new()
 
     if recipeId == "stirClam" then

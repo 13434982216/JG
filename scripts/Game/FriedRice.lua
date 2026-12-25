@@ -12,6 +12,7 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 local CookingHUD = require("Game.CookingHUD")
 local KitchenMenu = require("Game.KitchenMenu")
 local KitchenDishes3D = require("Game.KitchenDishes3D")
+local KitchenDelivery = require("Game.KitchenDelivery")
 local Player = require("Game.Player")
 local ShopEconomy = require("Game.ShopEconomy")
 require "urhox-libs.UI.VirtualControls"
@@ -139,6 +140,8 @@ local multi_ = {
     bellSound = nil,        ---@type Sound|nil
     sfxSource = nil,        ---@type SoundSource|nil
     openMarketCb = nil,     ---@type fun()|nil
+    getBbqDinersFn = nil,   ---@type (fun(): table[])|nil
+    onDishFinishedFn = nil, ---@type fun()|nil
 }
 
 -- 动画计时（-1 = 未进行）
@@ -893,9 +896,10 @@ end
 -- ===== 成品：铁锅蛋炒饭盘 =====
 
 ---@param spot Vector3
+---@param parent? Node
 ---@return Node, SteamPuff[]
-local function CreateFriedRicePlate(spot)
-    local node = NewNode(root_, "ServedFriedRice", spot)
+local function CreateFriedRicePlate(spot, parent)
+    local node = NewNode(parent or root_, "ServedFriedRice", spot)
     local pb = PropBuilder.new()
     pb:Add("porcelainW", CylinderGeometry(0.155, 0.110, 0.018, 28):Translate(0, 0.009, 0))
     pb:Add("porcelainW", TorusGeometry(0.153, 0.008, 8, 28)
@@ -1041,8 +1045,21 @@ local function Evaluate(px, pz)
     if Animating() then
         return nil, nil, nil
     end
+    local inPass = InStation(px, pz, STATIONS.pass)
+    -- 手里正端着热菜餐盘：优先判断是否已走到顾客桌前上菜，或回岛台暂放
+    if KitchenDelivery.IsCarrying() then
+        local dAct, dLabel = KitchenDelivery.EvaluateAction(px, pz, inPass)
+        if dAct ~= nil then
+            return dAct, dLabel, nil
+        end
+        return nil, nil, nil
+    end
     local def = ActiveRecipeDef()
     if recipe_ == "idle" then
+        -- 岛台上有刚做好等待端出去的热菜餐盘：站在出餐口优先端盘送给顾客
+        if inPass and KitchenDelivery.HasPendingTray() then
+            return "pickupTray", "端起餐盘", STATIONS.pass
+        end
         if InStation(px, pz, STATIONS.prep) then
             return "startRecipe", def.startLabel, STATIONS.prep
         end
@@ -1066,7 +1083,7 @@ local function Evaluate(px, pz)
             return "stir", def.cookVerb, stoveSt
         end
     elseif step_ == "toPlate" then
-        if InStation(px, pz, STATIONS.pass) then
+        if inPass then
             return "serveDish", def.serveVerb, STATIONS.pass
         end
     end
@@ -1302,41 +1319,24 @@ local function ServeDish()
     local def = ActiveRecipeDef()
     local spotIdx = nextSpot_
     nextSpot_ = nextSpot_ % #PASS_SPOTS + 1
-    for i = #served_, 1, -1 do
-        if served_[i].spot == spotIdx then
-            served_[i].node:Remove()
-            table.remove(served_, i)
-        end
-    end
     local spot = PASS_SPOTS[spotIdx]
     if spot == nil then
         return
     end
-    local node, puffs
-    if recipe_ == "friedRice" then
-        node, puffs = CreateFriedRicePlate(spot)
-    else
-        node, puffs = KitchenDishes3D.CreateServedDish(recipe_, spot)
-    end
-    node.scale = Vector3(0.6, 0.6, 0.6)
-    served_[#served_ + 1] = { node = node, spot = spotIdx, puffs = puffs, pop = 0.0 }
     local rating, bonus = KitchenMenu.RatingOf(def, perfect_, def.cookNeed)
     local reward = def.baseReward + bonus
-    servedCount_ = servedCount_ + 1
-    coins_ = coins_ + reward
-    ShopEconomy.AddCoins(reward, true)
-    PlayMultiSfx(multi_.bellSound, 1.0, 0.95)
-    CookingHUD.SetStats(servedCount_, TARGET_SERVED, ShopEconomy.GetCoins())
-    local msg = string.format("出餐：%s（%s）+¥%d", def.name, rating, reward)
-    if servedCount_ == TARGET_SERVED then
-        msg = msg .. " · 今晚后厨目标达成！"
-        CookingHUD.Toast(msg, 2.8)
-    else
-        CookingHUD.Toast(msg, 2.0)
-    end
+    -- 放到中央岛台的 3D 胡桃木餐盘上，等玩家亲手端出去送给顾客才结算入账！
+    KitchenDelivery.PlaceOnIslandTray(spotIdx, spot, {
+        recipeId = recipe_,
+        recipeName = def.name,
+        rating = rating,
+        reward = reward,
+    })
+    PlayMultiSfx(multi_.bellSound, 1.0, 0.90)
+    CookingHUD.Toast(string.format("已放上餐盘：%s（%s）· 点【端起餐盘】送给顾客！", def.name, rating), 2.2)
     ResetToIdle()
     focusHoldStation_ = STATIONS.pass
-    focusHoldT_ = 1.6
+    focusHoldT_ = 0.85
 end
 
 local function Press()
@@ -1344,6 +1344,35 @@ local function Press()
     if act == nil then
         return
     end
+    if act == "pickupTray" then
+        focusActive_ = false
+        focusHoldT_ = 0.0
+        focusHoldStation_ = nil
+        Player.ClearFocus()
+        local picked = KitchenDelivery.PickupTray(lastPx_, lastPz_)
+        if picked ~= nil then
+            PlayChop(1.35, 0.55)
+            CookingHUD.Toast(string.format("已端起 %s！走出厨房送到顾客桌前", picked.recipeName), 2.2)
+        end
+        return
+    elseif act == "deliverDish" then
+        focusActive_ = false
+        focusHoldT_ = 0.0
+        focusHoldStation_ = nil
+        Player.ClearFocus()
+        KitchenDelivery.DeliverToCustomer(lastPx_, lastPz_)
+        return
+    elseif act == "putBackTray" then
+        local spotIdx = nextSpot_
+        nextSpot_ = nextSpot_ % #PASS_SPOTS + 1
+        local spot = PASS_SPOTS[spotIdx]
+        if spot ~= nil and KitchenDelivery.PutBackTray(spotIdx, spot) then
+            PlayChop(1.10, 0.5)
+            CookingHUD.Toast("已将餐盘放回出餐岛台", 1.4)
+        end
+        return
+    end
+
     focusActive_ = true
     if act == "startRecipe" then
         local targetId = multi_.selected
@@ -1739,15 +1768,49 @@ end
 -- ===== HUD / 按钮 =====
 
 local function UpdateHud(inKitchen)
-    local visible = inKitchen or recipe_ ~= "idle"
+    local carrying = KitchenDelivery.IsCarrying()
+    local pendingCount = KitchenDelivery.GetPendingCount()
+    local visible = inKitchen or recipe_ ~= "idle" or carrying or pendingCount > 0
     CookingHUD.SetVisible(visible)
+
+    -- 1. 玩家正端着热菜餐盘送餐给顾客：全流程清晰送餐指引
+    if carrying then
+        local dish = KitchenDelivery.GetCarryDish()
+        local dishName = dish ~= nil and dish.recipeName or "招牌热菜"
+        local tg = KitchenDelivery.GetRecommendedTarget(lastPx_, lastPz_)
+        local targetLabel = tg ~= nil and tg.label or "大厅顾客"
+        local stepText = (action_ == "deliverDish") and ("已到 " .. targetLabel .. " 桌前")
+            or ("端着餐盘送给 " .. targetLabel)
+        local hint = (action_ == "deliverDish")
+            and "按 E / 空格 或点右下按钮【端给顾客】上菜收款"
+            or (inKitchen and "穿过左侧门帘走出厨房，把热菜端到顾客桌前"
+                or ("跟着地面光圈走到 " .. targetLabel .. " 旁上菜"))
+        CookingHUD.SetState("端盘送餐 · " .. dishName, stepText, hint)
+        CookingHUD.SetGauge(false, 0.0, ZONE_HALF, "")
+        CookingHUD.SetGuide("端盘送餐", {
+            { text = "热菜已放上胡桃木餐盘", state = "done" },
+            { text = "端起餐盘走出厨房门", state = inKitchen and "current" or "done" },
+            { text = "送到 " .. targetLabel .. " 桌前上菜", state = inKitchen and "todo" or "current" },
+        }, action_ == "deliverDish" and "按 E / 点右下按钮上菜收钱" or "跟着指引箭头走")
+        return
+    end
+
     local def = ActiveRecipeDef()
     local stoveLabel = (def.stove == "pot") and STATION_LABELS.pot or STATION_LABELS.wok
     local stepText = "准备开做 · 按 1-4 切菜"
     local hint = "从左侧墙「厨房」门进入后厨"
     if recipe_ == "idle" then
         local stockOk = KitchenMenu.CheckIngredients(def.id)
-        if not inKitchen then
+        if pendingCount > 0 then
+            stepText = string.format("岛台有 %d 份热菜待端给顾客", pendingCount)
+            if action_ == "pickupTray" then
+                hint = "按 E / 空格 或点右下按钮【端起餐盘】送出厨房"
+            elseif not inKitchen then
+                hint = "进后厨岛台端起餐盘，送给大厅等菜顾客"
+            else
+                hint = "走到出餐岛台按【端起餐盘】送给顾客（也可继续做新菜）"
+            end
+        elseif not inKitchen then
             hint = "从左侧墙「厨房」门进入后厨"
         elseif not stockOk then
             stepText = "食材缺货"
@@ -1787,7 +1850,7 @@ local function UpdateHud(inKitchen)
         hint = ""
     elseif step_ == "toPlate" then
         stepText = def.serveReadyText
-        hint = action_ ~= nil and ("按 E / 空格 或点右下按钮" .. def.serveVerb) or "走到出餐口前的光圈处"
+        hint = action_ ~= nil and ("按 E / 空格 或点右下按钮" .. def.serveVerb) or "走到出餐岛台前的光圈处"
     end
     CookingHUD.SetState(def.name, stepText, hint)
     local showGauge = step_ == "stir"
@@ -1799,12 +1862,19 @@ local function UpdateHud(inKitchen)
     end
 
     -- 右侧常驻步骤指引
-    local guideTitle = def.name
+    local guideTitle = (pendingCount > 0 and recipe_ == "idle") and "等待端盘送餐" or def.name
     ---@type { text: string, state: string }[]
     local guideLines = {}
     local footer = ""
     if recipe_ == "idle" then
-        if not inKitchen then
+        if pendingCount > 0 then
+            guideLines = {
+                { text = string.format("岛台餐盘已备好 %d 份热菜", pendingCount), state = "done" },
+                { text = "走到岛台前按【端起餐盘】", state = "current" },
+                { text = "端出厨房送到大厅顾客桌前", state = "todo" },
+            }
+            footer = action_ == "pickupTray" and "按 E / 点右下按钮端起餐盘" or "站到出餐岛台光圈端起"
+        elseif not inKitchen then
             guideLines = {
                 { text = "从左侧墙「厨房」门进入后厨", state = "info" },
                 { text = def.idleSummary, state = "todo" },
@@ -1908,6 +1978,13 @@ end
 ---@return string label
 ---@return boolean wantArrow
 local function GuideTarget(px, pz, inKitchen)
+    if KitchenDelivery.IsCarrying() then
+        local tg = KitchenDelivery.GetRecommendedTarget(px, pz)
+        if tg ~= nil then
+            return tg.wayPos.x, tg.wayPos.y, tg.wayPos.z, "送餐 · " .. tg.label, action_ ~= "deliverDish"
+        end
+        return nil, nil, nil, "", false
+    end
     if recipe_ ~= "idle" then
         local st = StepStation()
         if st == nil then
@@ -1924,6 +2001,9 @@ local function GuideTarget(px, pz, inKitchen)
             label = STATION_LABELS.pass
         end
         return st.way.x, st.way.y, st.way.z, label, not InStation(px, pz, st)
+    elseif KitchenDelivery.HasPendingTray() then
+        local st = STATIONS.pass
+        return st.way.x, st.way.y, st.way.z, "端起餐盘", not InStation(px, pz, st)
     elseif inKitchen then
         local st = STATIONS.prep
         return st.way.x, st.way.y, st.way.z, STATION_LABELS.prep, not InStation(px, pz, st)
@@ -2003,12 +2083,21 @@ local function UpdateMarkers(inKitchen, px, pz, dt)
     local target = nil ---@type Vector3|nil
     local way = nil ---@type Vector3|nil
     local active = action_ ~= nil
-    if recipe_ ~= "idle" then
+    if KitchenDelivery.IsCarrying() then
+        local tg = KitchenDelivery.GetRecommendedTarget(px, pz)
+        if tg ~= nil then
+            target = tg.standPos
+            way = tg.wayPos
+        end
+    elseif recipe_ ~= "idle" then
         local st = StepStation()
         if st ~= nil then
             target = st.stand
             way = st.way
         end
+    elseif KitchenDelivery.HasPendingTray() then
+        target = STATIONS.pass.stand
+        way = STATIONS.pass.way
     elseif inKitchen then
         target = STATIONS.prep.stand
         way = STATIONS.prep.way
@@ -2082,6 +2171,8 @@ function FriedRice.Update(dt, px, pz, suppressUI)
     UpdateSteamList(wokSteam_, steamTime_)
     UpdateSteamList(KitchenDishes3D.GetPotSteam(), steamTime_)
     KitchenDishes3D.Update(dt, flameTime_)
+    local bbqDiners = multi_.getBbqDinersFn ~= nil and multi_.getBbqDinersFn() or nil
+    KitchenDelivery.Update(dt, px, pz, steamTime_, UpdateSteamList, bbqDiners)
     UpdateServed(dt)
 
     -- 火舌随火候抖动，锅铲闲置时轻微摆动
@@ -2128,8 +2219,8 @@ function FriedRice.Update(dt, px, pz, suppressUI)
     end
 
     local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
-    -- 仅在进入后厨且空闲时显示顶部单行紧凑选菜条，开做即隐藏，绝不挡视野
-    KitchenMenu.SetBarVisible(inKitchen and recipe_ == "idle")
+    -- 仅在进入后厨、空闲且未端餐盘时显示顶部单行紧凑选菜条，开做或端盘即隐藏，绝不挡视野
+    KitchenMenu.SetBarVisible(inKitchen and recipe_ == "idle" and not KitchenDelivery.IsCarrying())
     KitchenMenu.PollHotkeys()
 
     local act, label, station = Evaluate(px, pz)
@@ -2179,6 +2270,21 @@ function FriedRice.IsBusy()
     return recipe_ ~= "idle"
 end
 
+--- 玩家当前是否正端着后厨热菜餐盘准备送给顾客
+---@return boolean
+function FriedRice.IsCarrying()
+    return KitchenDelivery.IsCarrying()
+end
+
+--- 绑定外部大厅在座顾客查询与用餐完脏盘回流洗碗区的回调
+---@param getBbqDinersFn (fun(): table[])|nil
+---@param onDishFinishedFn fun()|nil
+function FriedRice.SetDeliveryHooks(getBbqDinersFn, onDishFinishedFn)
+    multi_.getBbqDinersFn = getBbqDinersFn
+    multi_.onDishFinishedFn = onDishFinishedFn
+    KitchenDelivery.SetOnDishFinished(onDishFinishedFn)
+end
+
 --- 切换当前预选的后厨菜品（仅在空闲态生效）
 ---@param id "friedRice"|"stirClam"|"beefBallSoup"|"prawnPorridge"
 function FriedRice.SelectRecipe(id)
@@ -2203,8 +2309,9 @@ end
 --- 供输入层/自动化测试触发的统一动作入口（与右下角按钮等价）
 FriedRice.Press = Press
 
----@return { recipe: string, selected: string, step: string, egg: integer, load: integer, stir: integer, perfect: integer, served: integer, coins: integer }
+---@return { recipe: string, selected: string, step: string, egg: integer, load: integer, stir: integer, perfect: integer, served: integer, coins: integer, carrying: boolean, pendingTrays: integer }
 function FriedRice.GetState()
+    local ds = KitchenDelivery.GetState()
     return {
         recipe = recipe_,
         selected = multi_.selected,
@@ -2215,6 +2322,8 @@ function FriedRice.GetState()
         perfect = perfect_,
         served = servedCount_,
         coins = coins_,
+        carrying = ds.carrying,
+        pendingTrays = ds.pendingTrays,
     }
 end
 
@@ -2285,6 +2394,30 @@ function FriedRice.Build(scene, materials)
     BuildPrepBoard()
     BuildWok()
     KitchenDishes3D.Build(root_, wokNode_, materials_, BuildSteam, SetSteam)
+    KitchenDelivery.Build(scene_, materials_, BuildSteam, SetSteam, function(rid, parentNode, localPos)
+        if rid == "friedRice" then
+            return CreateFriedRicePlate(localPos, parentNode)
+        end
+        return KitchenDishes3D.CreateServedDish(rid, localPos, parentNode)
+    end)
+    KitchenDelivery.SetOnDelivered(function(info, totalReward, tip, targetLabel)
+        servedCount_ = servedCount_ + 1
+        coins_ = coins_ + totalReward
+        ShopEconomy.AddCoins(totalReward, true)
+        PlayMultiSfx(multi_.bellSound, 1.06, 0.96)
+        CookingHUD.SetStats(servedCount_, TARGET_SERVED, ShopEconomy.GetCoins())
+        local msg = string.format("上菜给%s：%s（%s）+¥%d（含小费+¥%d）",
+            targetLabel, info.recipeName, info.rating, totalReward, tip)
+        if servedCount_ == TARGET_SERVED then
+            msg = msg .. " · 今晚后厨目标达成！"
+            CookingHUD.Toast(msg, 2.8)
+        else
+            CookingHUD.Toast(msg, 2.2)
+        end
+    end)
+    if multi_.onDishFinishedFn ~= nil then
+        KitchenDelivery.SetOnDishFinished(multi_.onDishFinishedFn)
+    end
     BuildMarkers()
     BuildWaypoints()
     BuildAudio()
