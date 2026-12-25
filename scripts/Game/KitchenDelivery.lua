@@ -97,14 +97,28 @@ local RECIPE_IDS = { "friedRice", "stirClam", "beefBallSoup", "prawnPorridge" }
 ---@field label string
 ---@field shortTag string
 ---@field variant integer
----@field node Node
+---@field dynHandle DynamicCustomerHandle|nil
 ---@field custX number
 ---@field custZ number
+---@field seatYaw number
+---@field seatTop number
+---@field curX number
+---@field curY number
+---@field curZ number
+---@field yaw number
+---@field path CustomerWaypoint[]|nil
+---@field pathLen number
+---@field walkT number
+---@field walkDur number
+---@field walkPhase number
+---@field walkAmt number
+---@field sitAmt number
+---@field enteredDoor boolean
 ---@field platePos Vector3
 ---@field drinkPos Vector3
 ---@field standPos Vector3
 ---@field wayPos Vector3
----@field state "ordering"|"eating"|"dirty"|"respawning"
+---@field state "walking_in"|"ordering"|"eating"|"dirty"|"respawning"
 ---@field wantDishId string
 ---@field wantDrinkKey string|nil
 ---@field dishServed boolean
@@ -114,6 +128,23 @@ local RECIPE_IDS = { "friedRice", "stirClam", "beefBallSoup", "prawnPorridge" }
 ---@field drinkNode Node|nil
 ---@field timer number
 ---@field hiddenByBBQ boolean
+
+---@class AmbientLeavingUnit
+---@field dynHandle DynamicCustomerHandle
+---@field state "standup"|"walking_out"
+---@field standT number
+---@field x number
+---@field y number
+---@field z number
+---@field yaw number
+---@field seatTop number
+---@field sitAmt number
+---@field path CustomerWaypoint[]
+---@field pathLen number
+---@field t number
+---@field dur number
+---@field walkPhase number
+---@field walkAmt number
 
 ---@type Scene
 local scene_
@@ -150,11 +181,21 @@ local handBobT_ = 0.0
 local lastPlayerX_ = 0.0
 local lastPlayerZ_ = 0.0
 
--- 堂食随机点餐顾客（东前、东后靠窗圆桌，各自动随机点菜 + 点酒，吃完留脏盘等玩家亲手收走翻台！）
+-- 堂食随机点餐动态顾客（真行走从店外进门、随机选空桌椅、随机不重样造型、吃完留脏盘走下台阶离店）
 ---@type AmbientDiner[]
 local ambientDiners_ = {}
+---@type AmbientLeavingUnit[]
+local leavingAmbient_ = {}
 local ambientBuilt_ = false
 local nextOrderNo_ = 1
+local ambientClock_ = 0.0
+---@type integer[]
+local variantDeck_ = {}
+local variantPos_ = 0
+---@type (fun())|nil
+local onCustomerEnterCb_
+local AMBIENT_WALK_SPEED = 1.48
+local AMBIENT_EXIT_SPEED = 1.55
 -- 前台营业在座顾客桌上的热菜/酒水（吃完后同样留脏盘由玩家收）
 ---@type { targetKey: string, seatIdx: integer, label: string, platePos: Vector3, isTable: boolean, node: Node, puffs: table[], remain: number, pop: number }[]
 local bbqServed_ = {}
@@ -423,74 +464,197 @@ local function ComputeSeatGeometry(seatIdx, seat)
     end
 end
 
--- ===== 堂食随机点餐顾客：一单一单来！每完成一单+收盘翻台后，在 1F 四张圆桌间轮换下一位新随机点单顾客 =====
+-- ===== 动态堂食随机顾客：随机洗牌造型 + 随机空圆桌空椅子 + 真推门走路进店/吃完起身离店 =====
 
----@type { tx: number, tz: number, tag: string }[]
-local TABLE_ROTATION = {
-    { tx =  3.55, tz = -3.60, tag = "东前" },
-    { tx =  3.55, tz = -0.20, tag = "东后" },
-    { tx = -3.55, tz = -3.60, tag = "西前" },
-    { tx = -3.55, tz = -0.20, tag = "西后" },
-}
-local rotationCursor_ = 1
+---@param ax number
+---@param az number
+---@param bx number
+---@param bz number
+---@return number
+local function Dist2D(ax, az, bx, bz)
+    local dx, dz = ax - bx, az - bz
+    return math.sqrt(dx * dx + dz * dz)
+end
 
----@param rotIdx integer
----@param prevDishId? string
----@return AmbientDiner|nil
-local function SpawnSingleAmbientDiner(rotIdx, prevDishId)
-    local seats = FrontBBQProps.SEATS
-    local pk = TABLE_ROTATION[((rotIdx - 1) % #TABLE_ROTATION) + 1]
-    if pk == nil then
-        return nil
+---@param path CustomerWaypoint[]
+---@return number
+local function CalcPathLen(path)
+    local total = 0.0
+    for i = 2, #path do
+        total = total + Dist2D(path[i - 1].x, path[i - 1].z, path[i].x, path[i].z)
     end
-    local bestSeatIdx = nil ---@type integer|nil
-    local bestDist = 999.0
+    return total
+end
+
+---@param path CustomerWaypoint[]
+---@param s number
+---@return number x, number z, number y, number dx, number dz
+local function SampleWalkPath(path, s)
+    local remain = s
+    for i = 2, #path do
+        local a, b = path[i - 1], path[i]
+        local seg = Dist2D(a.x, a.z, b.x, b.z)
+        if remain <= seg or i == #path then
+            local u = (seg > 1e-5) and math.max(0.0, math.min(1.0, remain / seg)) or 1.0
+            return a.x + (b.x - a.x) * u,
+                a.z + (b.z - a.z) * u,
+                a.y + (b.y - a.y) * u,
+                b.x - a.x, b.z - a.z
+        end
+        remain = remain - seg
+    end
+    local last = path[#path]
+    return last.x, last.z, last.y, 0.0, 0.0
+end
+
+---@param from number
+---@param to number
+---@param maxStep number
+---@return number
+local function TurnAngleToward(from, to, maxStep)
+    local d = (to - from + math.pi) % (2.0 * math.pi) - math.pi
+    if math.abs(d) <= maxStep then
+        return to
+    end
+    return from + (d > 0 and maxStep or -maxStep)
+end
+
+--- 洗牌抽取不重样 3D 顾客造型编号（1..CUSTOMER_VARIANT_COUNT）
+---@return integer
+local function NextRandomVariant()
+    local total = FrontBBQProps.CUSTOMER_VARIANT_COUNT or 7
+    if #variantDeck_ ~= total or variantPos_ >= total then
+        variantDeck_ = {}
+        for i = 1, total do
+            variantDeck_[i] = i
+        end
+        for i = total, 2, -1 do
+            local j = math.random(1, i)
+            variantDeck_[i], variantDeck_[j] = variantDeck_[j], variantDeck_[i]
+        end
+        variantPos_ = 0
+    end
+    variantPos_ = variantPos_ + 1
+    return variantDeck_[variantPos_] or 1
+end
+
+---@param seat CustomerSeat
+---@return string
+local function TableTagOf(seat)
+    local side = (seat.x > 0) and "东" or "西"
+    local row = (seat.z < -1.9) and "前" or "后"
+    return side .. row
+end
+
+--- 从 1F 全部 12 把圆桌椅中真正随机挑一把空椅子（避开前台在座顾客与有脏盘的座位，优先换一张新桌子）
+---@param occupiedSeats? table<integer, boolean>
+---@param prevTableTag? string
+---@return integer|nil seatIdx
+local function PickRandomTableSeat(occupiedSeats, prevTableTag)
+    local seats = FrontBBQProps.SEATS
+    local dirtySeats = {} ---@type table<integer, boolean>
+    for _, dt in ipairs(dirtyTrays_) do
+        if dt.seatIdx ~= nil and dt.seatIdx > 0 then
+            dirtySeats[dt.seatIdx] = true
+        end
+    end
+    local preferred = {} ---@type integer[]
+    local fallback = {} ---@type integer[]
     for sIdx, s in ipairs(seats) do
         if s.isTable then
-            local stx = (s.x > 0) and 3.55 or -3.55
-            local stz = (s.z < -1.9) and -3.60 or -0.20
-            if math.abs(stx - pk.tx) < 0.2 and math.abs(stz - pk.tz) < 0.2 then
-                local d = math.abs(s.x)
-                if d < bestDist then
-                    bestDist = d
-                    bestSeatIdx = sIdx
+            local busy = (occupiedSeats ~= nil and occupiedSeats[sIdx] == true) or (dirtySeats[sIdx] == true)
+            if not busy then
+                fallback[#fallback + 1] = sIdx
+                if prevTableTag == nil or TableTagOf(s) ~= prevTableTag then
+                    preferred[#preferred + 1] = sIdx
                 end
             end
         end
     end
-    if bestSeatIdx == nil then
+    local pool = (#preferred > 0) and preferred or fallback
+    if #pool == 0 then
+        -- 极端满座兜底：任选一把圆桌椅
+        for sIdx, s in ipairs(seats) do
+            if s.isTable then
+                pool[#pool + 1] = sIdx
+            end
+        end
+    end
+    if #pool == 0 then
         return nil
     end
-    local seat = seats[bestSeatIdx]
+    return pool[math.random(1, #pool)]
+end
+
+---@param prevDishId? string
+---@param prevTableTag? string
+---@param occupiedSeats? table<integer, boolean>
+---@return AmbientDiner|nil
+local function SpawnSingleAmbientDiner(prevDishId, prevTableTag, occupiedSeats)
+    local seats = FrontBBQProps.SEATS
+    local seatIdx = PickRandomTableSeat(occupiedSeats, prevTableTag)
+    if seatIdx == nil then
+        return nil
+    end
+    local seat = seats[seatIdx]
     if seat == nil then
         return nil
     end
-    local variant = ((nextOrderNo_ * 2) % 7) + 1
-    local platePos, drinkPos, standPos, wayPos, label = ComputeSeatGeometry(bestSeatIdx, seat)
-    local node = FrontBBQProps.AttachSeatedCustomer(
-        root_, "KitchenAmbientDiner_" .. tostring(nextOrderNo_), variant,
-        seat.x, seat.z, seat.yaw, seat.seatTop, 0.25)
-    if node == nil then
+    local variant = NextRandomVariant()
+    local leanChoices = { 0.0, 0.30, 0.65, 0.85 }
+    local leanVal = leanChoices[math.random(1, #leanChoices)]
+    local platePos, drinkPos, standPos, wayPos, label = ComputeSeatGeometry(seatIdx, seat)
+    local dynHandle = FrontBBQProps.CreateDynamicCustomer(
+        root_, "KitchenAmbientDiner_" .. tostring(nextOrderNo_), variant, leanVal)
+    if dynHandle == nil then
         return nil
     end
+    -- 从店外经台阶、自动门走进来，经中央过道走向自己随机选中的圆桌椅子
+    local via = { { x = 0.60, z = seat.z, y = FLOOR_Y } }
+    local path = FrontBBQProps.BuildEntryPath(seat.x, seat.z, via)
+    local pathLen = CalcPathLen(path)
+    local startP = path[1]
+    local startYaw = math.pi * 0.5
+    if #path >= 2 then
+        startYaw = FrontBBQProps.FaceDir(path[2].x - startP.x, path[2].z - startP.z)
+    end
+    FrontBBQProps.UpdateDynamicCustomer(dynHandle, startP.x, startP.z, startYaw, true,
+        0.0, 0.0, 0.0, 0.0, startP.y, 0.0, seat.seatTop)
+
     local wantDish, wantDrink = RollRandomDinerOrder(prevDishId)
     local orderNo = nextOrderNo_
     nextOrderNo_ = nextOrderNo_ + 1
+    print(string.format("[KitchenDelivery] 第 #%02d 位堂食顾客（造型 %d）从门外进店，随机走向 %s（座位 %d）",
+        orderNo, variant, label, seatIdx))
     return {
         orderNo = orderNo,
-        seatIdx = bestSeatIdx,
-        key = "ambient:" .. tostring(bestSeatIdx),
+        seatIdx = seatIdx,
+        key = "ambient:" .. tostring(seatIdx),
         label = label,
-        shortTag = pk.tag,
+        shortTag = TableTagOf(seat),
         variant = variant,
-        node = node,
+        dynHandle = dynHandle,
         custX = seat.x,
         custZ = seat.z,
+        seatYaw = seat.yaw,
+        seatTop = seat.seatTop,
+        curX = startP.x,
+        curY = startP.y,
+        curZ = startP.z,
+        yaw = startYaw,
+        path = path,
+        pathLen = pathLen,
+        walkT = 0.0,
+        walkDur = math.max(1.2, pathLen / AMBIENT_WALK_SPEED),
+        walkPhase = 0.0,
+        walkAmt = 0.0,
+        sitAmt = 0.0,
+        enteredDoor = false,
         platePos = platePos,
         drinkPos = drinkPos,
         standPos = standPos,
         wayPos = wayPos,
-        state = "ordering",
+        state = "walking_in",
         wantDishId = wantDish,
         wantDrinkKey = wantDrink,
         dishServed = false,
@@ -508,8 +672,7 @@ local function BuildAmbientDiners()
         return
     end
     ambientDiners_ = {}
-    rotationCursor_ = 1
-    local first = SpawnSingleAmbientDiner(rotationCursor_, nil)
+    local first = SpawnSingleAmbientDiner(nil, nil, nil)
     if first ~= nil then
         ambientDiners_[1] = first
         ambientBuilt_ = true
@@ -749,7 +912,9 @@ local function RebuildActiveTargets(bbqDiners)
         local hide = (occupiedSeats[ad.seatIdx] == true) or (ad.state == "dirty") or (ad.state == "respawning")
         if ad.hiddenByBBQ ~= hide then
             ad.hiddenByBBQ = hide
-            ad.node:SetDeepEnabled(not hide)
+            if ad.dynHandle ~= nil and ad.dynHandle.node ~= nil then
+                ad.dynHandle.node:SetDeepEnabled(not hide)
+            end
         end
         if not hide and ad.state == "ordering" then
             activeTargets_[#activeTargets_ + 1] = {
@@ -774,6 +939,22 @@ local function RebuildActiveTargets(bbqDiners)
 end
 
 -- ===== 岛台餐盘管理 =====
+
+--- 查找空闲的岛台出餐槽位（1..maxSpots），防止新装盘覆盖旧盘造成餐盘丢失
+---@param maxSpots integer
+---@return integer|nil
+function KitchenDelivery.FindFreeIslandSpot(maxSpots)
+    local used = {} ---@type table<integer, boolean>
+    for _, tr in ipairs(islandTrays_) do
+        used[tr.spotIdx] = true
+    end
+    for i = 1, maxSpots do
+        if not used[i] then
+            return i
+        end
+    end
+    return nil
+end
 
 ---@param spotIdx integer
 ---@param spotPos Vector3
@@ -1070,9 +1251,9 @@ end
 ---@param activeRecipeId string
 ---@return DeliveryOrderTicketData|nil
 function KitchenDelivery.BuildSingleOrderTicket(activeRecipeId)
-    -- 1. 优先展示当前唯一活跃的堂食点餐单（点餐中 / 制作中 / 配送中 / 享用中）
+    -- 1. 优先展示当前唯一活跃的堂食点餐单（进店中 / 点餐中 / 制作中 / 配送中 / 享用中）
     for _, ad in ipairs(ambientDiners_) do
-        if not ad.hiddenByBBQ and (ad.state == "ordering" or ad.state == "eating") then
+        if not ad.hiddenByBBQ and (ad.state == "walking_in" or ad.state == "ordering" or ad.state == "eating") then
             local rec = KitchenMenu.GetRecipe(ad.wantDishId)
             local drinkDef = ad.wantDrinkKey ~= nil and KitchenDelivery.GetDrinkDef(ad.wantDrinkKey) or nil
             local items = {
@@ -1097,7 +1278,14 @@ function KitchenDelivery.BuildSingleOrderTicket(activeRecipeId)
                 or (carryingDrink_ ~= nil and ad.wantDrinkKey == carryingDrink_ and not ad.drinkServed)
             local headerBg = { 255, 212, 76, 255 } -- 经典外卖平台明黄抬头
             local status, statusBg, actionText, progress, barCol
-            if ad.state == "eating" then
+            if ad.state == "walking_in" then
+                status = "进店中"
+                statusBg = { 74, 166, 232, 255 }
+                headerBg = { 196, 232, 255, 255 }
+                actionText = "顾客正走向 " .. ad.label .. "，可提前备菜"
+                progress = math.max(0.08, math.min(0.95, ad.walkT / math.max(0.1, ad.walkDur)))
+                barCol = { 74, 166, 232, 255 }
+            elseif ad.state == "eating" then
                 status = "享用中"
                 statusBg = { 66, 188, 120, 255 }
                 headerBg = { 174, 240, 198, 255 }
@@ -1274,7 +1462,36 @@ function KitchenDelivery.SetDirtyClearHooks(canCarryFn, addCarryFn, onClearedCb)
     onClearedDirtyCb_ = onClearedCb
 end
 
---- 每帧更新手持轻晃、热气、堂食顾客享用倒计时（吃完留在桌面成油污脏盘！）与翻台新随机点单
+---@param fn (fun())|nil
+function KitchenDelivery.SetCustomerEnterHook(fn)
+    onCustomerEnterCb_ = fn
+end
+
+--- 是否有堂食动态顾客正在进出店门口附近（供自动玻璃门感应滑开）
+---@param x number
+---@param z number
+---@param radius number
+---@return boolean
+function KitchenDelivery.IsCustomerNearPoint(x, z, radius)
+    local r2 = radius * radius
+    for _, ad in ipairs(ambientDiners_) do
+        if ad.state == "walking_in" and not ad.hiddenByBBQ then
+            local dx, dz = ad.curX - x, ad.curZ - z
+            if dx * dx + dz * dz < r2 then
+                return true
+            end
+        end
+    end
+    for _, lv in ipairs(leavingAmbient_) do
+        local dx, dz = lv.x - x, lv.z - z
+        if dx * dx + dz * dz < r2 then
+            return true
+        end
+    end
+    return false
+end
+
+--- 每帧更新手持轻晃、热气、动态堂食顾客进店/落座/享用/起身离店与翻台新随机点单
 ---@param dt number
 ---@param px number
 ---@param pz number
@@ -1285,6 +1502,7 @@ function KitchenDelivery.Update(dt, px, pz, steamTime, updateSteamFn, bbqDiners)
     if root_ == nil then
         return
     end
+    ambientClock_ = ambientClock_ + dt
     if not ambientBuilt_ then
         BuildAmbientDiners()
     end
@@ -1316,44 +1534,149 @@ function KitchenDelivery.Update(dt, px, pz, steamTime, updateSteamFn, bbqDiners)
             * Quaternion(math.cos(handBobT_ * 0.5) * (walking and 2.2 or 0.4), Vector3.FORWARD)
     end
 
-    -- 3. 堂食随机点餐顾客享用完毕 → 原地留油污脏餐盘在桌上，等玩家亲手收走后才翻台迎新随机点单顾客！
+    -- 3. 动态堂食顾客状态机：真走路进店 → 坐下点餐 → 享用完毕留脏盘并起身步行离店 → 翻台迎新随机顾客！
+    local occupiedSeats = {} ---@type table<integer, boolean>
+    if bbqDiners ~= nil then
+        for _, bd in ipairs(bbqDiners) do
+            occupiedSeats[bd.seatIdx] = true
+        end
+    end
     for _, ad in ipairs(ambientDiners_) do
         if ad.dishPuffs ~= nil and #ad.dishPuffs > 0 then
             updateSteamFn(ad.dishPuffs, steamTime)
         end
-        if ad.state == "eating" then
-            ad.timer = ad.timer - dt
-            if ad.timer <= 0.0 then
-                -- 移除食物餐盘与酒杯，原地留下待收的油污脏餐盘！
-                if ad.dishNode ~= nil then
-                    ad.dishNode:Remove()
-                    ad.dishNode = nil
+        if ad.state == "walking_in" then
+            ad.walkT = ad.walkT + dt
+            local u = math.max(0.0, math.min(1.0, ad.walkT / math.max(0.1, ad.walkDur)))
+            local moveX, moveZ = 0.0, 0.0
+            if ad.path ~= nil then
+                ad.curX, ad.curZ, ad.curY, moveX, moveZ = SampleWalkPath(ad.path, u * ad.pathLen)
+            end
+            if not ad.enteredDoor and ad.curZ <= 3.74 then
+                ad.enteredDoor = true
+                if onCustomerEnterCb_ ~= nil then
+                    onCustomerEnterCb_()
                 end
-                ad.dishPuffs = {}
-                if ad.drinkNode ~= nil then
-                    ad.drinkNode:Remove()
-                    ad.drinkNode = nil
+            end
+            if math.abs(moveX) + math.abs(moveZ) > 1e-4 then
+                ad.yaw = TurnAngleToward(ad.yaw, FrontBBQProps.FaceDir(moveX, moveZ), 7.5 * dt)
+            end
+            ad.walkPhase = ad.walkPhase + dt * 9.5
+            ad.walkAmt = math.min(1.0, ad.walkAmt + dt * 8.0)
+            ad.sitAmt = 0.0
+            local lean = 0.035 * math.sin(ad.walkPhase) * ad.walkAmt
+            if not ad.hiddenByBBQ and ad.dynHandle ~= nil then
+                FrontBBQProps.UpdateDynamicCustomer(ad.dynHandle, ad.curX, ad.curZ, ad.yaw, true,
+                    0.0, lean, ad.walkPhase, ad.walkAmt, ad.curY, 0.0, ad.seatTop)
+            end
+            if u >= 1.0 then
+                ad.curX, ad.curY, ad.curZ = ad.custX, FLOOR_Y, ad.custZ
+                ad.state = "ordering"
+            end
+        elseif ad.state == "ordering" or ad.state == "eating" then
+            ad.walkAmt = math.max(0.0, ad.walkAmt - dt * 10.0)
+            ad.yaw = TurnAngleToward(ad.yaw, ad.seatYaw, 5.5 * dt)
+            if ad.walkAmt < 0.15 then
+                ad.sitAmt = math.min(1.0, ad.sitAmt + dt * 4.2)
+            end
+            local bob = 0.003 * math.sin(ambientClock_ * 2.1 + ad.orderNo)
+            if not ad.hiddenByBBQ and ad.dynHandle ~= nil then
+                FrontBBQProps.UpdateDynamicCustomer(ad.dynHandle, ad.custX, ad.custZ, ad.yaw, true,
+                    bob, 0.0, 0.0, ad.walkAmt, FLOOR_Y, ad.sitAmt, ad.seatTop)
+            end
+            if ad.state == "eating" then
+                ad.timer = ad.timer - dt
+                if ad.timer <= 0.0 then
+                    -- 移除食物餐盘与酒杯，原地留下待收的油污脏餐盘！
+                    if ad.dishNode ~= nil then
+                        ad.dishNode:Remove()
+                        ad.dishNode = nil
+                    end
+                    ad.dishPuffs = {}
+                    if ad.drinkNode ~= nil then
+                        ad.drinkNode:Remove()
+                        ad.drinkNode = nil
+                    end
+                    -- 把顾客模型交接给离店队列：自然站起并走下台阶离开，绝不凭空瞬移消失！
+                    if ad.dynHandle ~= nil then
+                        local exitPath = FrontBBQProps.BuildExitPath(ad.custX, ad.custZ, FLOOR_Y)
+                        local exitLen = CalcPathLen(exitPath)
+                        leavingAmbient_[#leavingAmbient_ + 1] = {
+                            dynHandle = ad.dynHandle,
+                            state = "standup",
+                            standT = 0.34,
+                            x = ad.custX,
+                            y = FLOOR_Y,
+                            z = ad.custZ,
+                            yaw = ad.yaw,
+                            seatTop = ad.seatTop,
+                            sitAmt = ad.sitAmt,
+                            path = exitPath,
+                            pathLen = exitLen,
+                            t = 0.0,
+                            dur = math.max(1.2, exitLen / AMBIENT_EXIT_SPEED),
+                            walkPhase = 0.0,
+                            walkAmt = 0.0,
+                        }
+                        ad.dynHandle = nil
+                    end
+                    ad.state = "dirty"
+                    ad.hiddenByBBQ = true
+                    local targetAd = ad
+                    KitchenDelivery.AddTableDirtyTray(ad.platePos, ad.seatIdx, ad.label, false, function()
+                        targetAd.state = "respawning"
+                        targetAd.timer = RESPAWN_DELAY
+                    end)
                 end
-                ad.state = "dirty"
-                ad.node:SetDeepEnabled(false)
-                ad.hiddenByBBQ = true
-                local targetAd = ad
-                KitchenDelivery.AddTableDirtyTray(ad.platePos, ad.seatIdx, ad.label, false, function()
-                    targetAd.state = "respawning"
-                    targetAd.timer = RESPAWN_DELAY
-                end)
             end
         elseif ad.state == "respawning" then
             ad.timer = ad.timer - dt
             if ad.timer <= 0.0 then
-                -- 一单一单轮换到下一张圆桌，迎接全新造型与全新随机点餐的下一单顾客！
+                -- 随机挑选全新圆桌空椅 + 洗牌随机造型，从门外推门走进来点全新随机菜！
                 local oldDish = ad.wantDishId
-                ad.node:Remove()
-                rotationCursor_ = (rotationCursor_ % #TABLE_ROTATION) + 1
-                local nextDiner = SpawnSingleAmbientDiner(rotationCursor_, oldDish)
+                local oldTag = ad.shortTag
+                if ad.dynHandle ~= nil and ad.dynHandle.node ~= nil then
+                    ad.dynHandle.node:Remove()
+                    ad.dynHandle = nil
+                end
+                local nextDiner = SpawnSingleAmbientDiner(oldDish, oldTag, occupiedSeats)
                 if nextDiner ~= nil then
                     ambientDiners_[1] = nextDiner
                 end
+            end
+        end
+    end
+
+    -- 3b. 吃饱起身离店的堂食顾客：站起来 → 走经中央过道 → 推开自动门走下台阶离开
+    for i = #leavingAmbient_, 1, -1 do
+        local lv = leavingAmbient_[i]
+        if lv.state == "standup" then
+            lv.standT = lv.standT - dt
+            lv.sitAmt = math.max(0.0, lv.sitAmt - dt * 5.5)
+            FrontBBQProps.UpdateDynamicCustomer(lv.dynHandle, lv.x, lv.z, lv.yaw, true,
+                0.0, 0.0, 0.0, 0.0, lv.y, lv.sitAmt, lv.seatTop)
+            if lv.standT <= 0.0 then
+                lv.state = "walking_out"
+                lv.sitAmt = 0.0
+            end
+        else
+            lv.t = lv.t + dt
+            local u = math.max(0.0, math.min(1.0, lv.t / math.max(0.1, lv.dur)))
+            local moveX, moveZ = 0.0, 0.0
+            lv.x, lv.z, lv.y, moveX, moveZ = SampleWalkPath(lv.path, u * lv.pathLen)
+            if math.abs(moveX) + math.abs(moveZ) > 1e-4 then
+                lv.yaw = TurnAngleToward(lv.yaw, FrontBBQProps.FaceDir(moveX, moveZ), 7.5 * dt)
+            end
+            lv.walkPhase = lv.walkPhase + dt * 9.5
+            lv.walkAmt = math.min(1.0, lv.walkAmt + dt * 7.0)
+            local lean = 0.035 * math.sin(lv.walkPhase) * lv.walkAmt
+            FrontBBQProps.UpdateDynamicCustomer(lv.dynHandle, lv.x, lv.z, lv.yaw, true,
+                0.0, lean, lv.walkPhase, lv.walkAmt, lv.y, 0.0, lv.seatTop)
+            if u >= 1.0 then
+                if lv.dynHandle.node ~= nil then
+                    lv.dynHandle.node:Remove()
+                end
+                table.remove(leavingAmbient_, i)
             end
         end
     end
@@ -1419,9 +1742,12 @@ function KitchenDelivery.Build(scene, materials, buildSteamFn, setSteamFn, attac
     dirtyTrays_ = {}
     activeTargets_ = {}
     ambientDiners_ = {}
+    leavingAmbient_ = {}
     ambientBuilt_ = false
     nextOrderNo_ = 1
-    rotationCursor_ = 1
+    ambientClock_ = 0.0
+    variantDeck_ = {}
+    variantPos_ = 0
     carryingDish_ = nil
     carryingDrink_ = nil
     handTrayNode_ = nil

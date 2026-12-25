@@ -4,6 +4,7 @@ local UI = require("urhox-libs/UI")
 local Widget = require("urhox-libs/UI/Core/Widget")
 local CookingHUD = require("Game.CookingHUD")
 local AnimeUI = require("Game.AnimeUI")
+local PlateStock = require("Game.PlateStock")
 local C = AnimeUI.C
 
 local FrontBBQHUD = {}
@@ -471,6 +472,8 @@ local progressValueLabel_
 local progressFill_
 ---@type Label|nil
 local repLabel_
+---@type Label|nil
+local plateValueLabel_
 ---@type Panel|nil
 local railPanel_
 ---@type Panel|nil
@@ -725,6 +728,12 @@ function FrontBBQHUD.Init()
     repLabel_ = UI.Label {
         text = "口碑 ♥♥♥", fontSize = 11.2, fontWeight = "bold", fontColor = RED, pointerEvents = "none",
     }
+    local plateTitleLabel = UI.Label {
+        text = "干净餐盘", fontSize = 11.0, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
+    }
+    plateValueLabel_ = UI.Label {
+        text = "4/6", fontSize = 11.5, fontWeight = "bold", fontColor = GREEN, pointerEvents = "none",
+    }
     statsPanel_ = UI.Panel {
         width = "100%",
         flexDirection = "column", alignItems = "flex-start",
@@ -750,8 +759,28 @@ function FrontBBQHUD.Init()
                 pointerEvents = "none", marginTop = 7,
                 children = { servedLabel_, repLabel_ },
             },
+            UI.Panel {
+                width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
+                pointerEvents = "none", marginTop = 5,
+                children = { plateTitleLabel, plateValueLabel_ },
+            },
         },
     }
+    local function SyncBBQPlates(clean, total)
+        if plateValueLabel_ == nil then return end
+        if clean <= 0 then
+            SetText(plateValueLabel_, string.format("0/%d · 去后厨洗碗!", total))
+            plateValueLabel_:SetStyle({ fontColor = RED })
+        elseif clean == 1 then
+            SetText(plateValueLabel_, string.format("1/%d · 快用完了", total))
+            plateValueLabel_:SetStyle({ fontColor = ACCENT })
+        else
+            SetText(plateValueLabel_, string.format("%d/%d 可用", clean, total))
+            plateValueLabel_:SetStyle({ fontColor = GREEN })
+        end
+    end
+    SyncBBQPlates(PlateStock.GetCleanCount(), PlateStock.GetTotal())
+    PlateStock.OnChange(SyncBBQPlates)
 
     -- 三张订单卡
     local cardChildren = {}

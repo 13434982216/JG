@@ -11,6 +11,7 @@ local CookingHUD = require("Game.CookingHUD")
 local Player = require("Game.Player")
 local AnimeUI = require("Game.AnimeUI")
 local ShopEconomy = require("Game.ShopEconomy")
+local PlateStock = require("Game.PlateStock")
 require "urhox-libs.UI.VirtualControls"
 
 local Dishwash = {}
@@ -48,7 +49,7 @@ local DOOR_WAY = Vector3(5.42, 1.98, -8.30)
 
 -- ===== 玩法数值 =====
 local MAX_STACK = 8
-local INITIAL_DIRTY = 3           -- 开局后厨预摆 3 只烧烤油盘，进后厨就能直接体验洗碗
+local INITIAL_DIRTY = PlateStock.INITIAL_DIRTY -- 开局后厨预摆 2 只待洗油盘，与 4 只可用净盘严格凑成全店 6 只有限餐盘
 local SCRUB_NEED = 3              -- 每只盘子刷 3 下去油
 local ZONE_HALF = 0.20            -- 节奏条绿区半宽（温和解压）
 local GAUGE_SPEED = 0.78          -- 指针往返频率（次/秒）
@@ -93,9 +94,12 @@ local mats_ = {}
 local returnCount_ = 0            -- 门口餐盘回收台上的脏盘数量
 local carryCount_ = 0             -- 玩家第一人称手里正端着的脏盘数量
 local dirtyCount_ = INITIAL_DIRTY -- 后厨水槽左侧脏盘暂存区数量
-local cleanCount_ = 0             -- 东墙不锈钢沥水架上的干净盘数量
+local cleanCount_ = 0             -- 东墙不锈钢沥水架上的干净盘数量（与 PlateStock.GetRackCount() 实时同步）
 local totalWashed_ = 0            -- 累计洗净盘数
 local totalCoins_ = 0             -- 累计洗碗收益
+---@type (fun(): integer)|nil
+local getTableDirtyCountFn_       -- 外部查询餐桌/吧台当前待收脏盘数
+local plateStockBound_ = false
 
 -- 当前洗碗步骤状态机：
 -- 'idle' | 'soaking' | 'scrubbing' | 'scrubAnim' | 'readyRinse' | 'rinsing' | 'storing'
@@ -704,7 +708,11 @@ local function Evaluate(px, pz, riceBusy)
         if returnCount_ > 0 then
             return "goReturn", "去门口收盘", false
         end
-        return "restockDirty", "再洗 3 只盘", true
+        local tableDirty = (getTableDirtyCountFn_ ~= nil) and getTableDirtyCountFn_() or 0
+        if tableDirty > 0 then
+            return "goTable", string.format("去餐桌收盘(%d)", tableDirty), false
+        end
+        return nil, nil, false
     end
 
     -- 3. 空闲态：站在商用消毒碗柜前也能一键收纳干净盘
@@ -832,12 +840,6 @@ local function Press(riceBusy)
         return true
     elseif act == "storeClean" then
         StartStoreClean()
-        return true
-    elseif act == "restockDirty" then
-        dirtyCount_ = math.min(MAX_STACK, dirtyCount_ + 3)
-        RefreshAllStacks()
-        PlayScrub(1.0, 0.45)
-        CookingHUD.Toast("已补上 3 只烧烤油盘，开工洗碗！", 1.3)
         return true
     end
     return false
@@ -984,23 +986,25 @@ local function UpdateAnimations(dt)
             if rightWater_ ~= nil then rightWater_:SetDeepEnabled(false) end
             activePlate_.node:SetDeepEnabled(false)
 
-            cleanCount_ = math.min(RACK_SLOTS, cleanCount_ + 1)
+            PlateStock.OnPlateWashed()
+            cleanCount_ = PlateStock.GetRackCount()
             totalWashed_ = totalWashed_ + 1
             local bonus = (perfectScrub_ >= 3) and 4 or ((perfectScrub_ >= 2) and 2 or 0)
             local reward = 4 + bonus
             totalCoins_ = totalCoins_ + reward
             ShopEconomy.AddCoins(reward)
-            lastRackSlot_ = cleanCount_
+            lastRackSlot_ = math.max(1, math.min(RACK_SLOTS, cleanCount_))
             popRackSlot_ = cleanCount_
             popRackT_ = 0.0
             sparkleT_ = 0.0
             RefreshAllStacks()
             PlaySparkle(1.0, 0.92)
             local grade = (perfectScrub_ >= 3) and "锃亮如新" or ((perfectScrub_ >= 2) and "干干净净" or "洗好了")
-            CookingHUD.Toast(string.format("%s！+¥%d（沥水架 %d/%d）",
-                grade, reward, cleanCount_, RACK_SLOTS), 1.7)
-            print(string.format("[Dishwash] 洗净第 %d 只餐盘（完美 %d/%d，+¥%d，沥水架 %d/%d）",
-                totalWashed_, perfectScrub_, SCRUB_NEED, reward, cleanCount_, RACK_SLOTS))
+            CookingHUD.Toast(string.format("%s！+¥%d（可用净盘 %d/%d）",
+                grade, reward, PlateStock.GetCleanCount(), PlateStock.GetTotal()), 1.8)
+            print(string.format("[Dishwash] 洗净第 %d 只餐盘（完美 %d/%d，+¥%d，可用净盘 %d/%d，沥水架 %d/%d）",
+                totalWashed_, perfectScrub_, SCRUB_NEED, reward,
+                PlateStock.GetCleanCount(), PlateStock.GetTotal(), cleanCount_, RACK_SLOTS))
             step_ = "idle"
         end
 
@@ -1022,13 +1026,18 @@ local function UpdateAnimations(dt)
             end
         end
         if p >= 1.0 then
-            local stored = cleanCount_
+            local stored = PlateStock.StoreRackToCabinet()
             local tidyBonus = stored * 2
             totalCoins_ = totalCoins_ + tidyBonus
-            cleanCount_ = 0
+            if tidyBonus > 0 then
+                ShopEconomy.AddCoins(tidyBonus)
+            end
+            cleanCount_ = PlateStock.GetRackCount()
             RefreshAllStacks()
-            CookingHUD.Toast(string.format("已收纳 %d 只净盘进消毒柜！整理奖 +¥%d", stored, tidyBonus), 1.9)
-            print(string.format("[Dishwash] 收纳 %d 只净盘进消毒柜（整理奖励 +¥%d）", stored, tidyBonus))
+            CookingHUD.Toast(string.format("已收纳 %d 只净盘进消毒柜！整理奖 +¥%d（可用净盘 %d/%d）",
+                stored, tidyBonus, PlateStock.GetCleanCount(), PlateStock.GetTotal()), 1.9)
+            print(string.format("[Dishwash] 收纳 %d 只净盘进消毒柜（整理奖励 +¥%d，可用净盘 %d/%d）",
+                stored, tidyBonus, PlateStock.GetCleanCount(), PlateStock.GetTotal()))
             step_ = "idle"
         end
     end
@@ -1319,8 +1328,17 @@ local function UpdateVisualGuides(dt, px, pz, opts)
             stepText = string.format("门口回收台还有 %d 只脏盘", returnCount_)
             hint = "去大门旁餐盘回收台抱进后厨洗"
         elseif dirtyCount_ == 0 then
-            stepText = "洗碗台干净整洁"
-            hint = "按 E 再洗 3 只油盘，或去前台开烤接待顾客"
+            local tableDirty = (getTableDirtyCountFn_ ~= nil) and getTableDirtyCountFn_() or 0
+            if tableDirty > 0 then
+                stepText = string.format("餐桌有 %d 只空脏盘待收", tableDirty)
+                hint = "去 1F 餐桌/吧台按 E 收走脏盘，抱回水槽清洗"
+            elseif PlateStock.GetCleanCount() >= PlateStock.GetTotal() then
+                stepText = string.format("全店 %d 只餐盘已全部洗净", PlateStock.GetTotal())
+                hint = "净盘充足！去前台烤串或后厨炒菜出餐吧"
+            else
+                stepText = string.format("当前可用净盘 %d/%d", PlateStock.GetCleanCount(), PlateStock.GetTotal())
+                hint = "其余餐盘顾客正在使用，吃完后去桌前收回来洗"
+            end
         end
         CookingHUD.SetState("后厨洗碗区", stepText, hint)
 
@@ -1377,6 +1395,44 @@ local function UpdateVisualGuides(dt, px, pz, opts)
 end
 
 -- ===== 对外接口 =====
+
+--- 绑定查询桌面待收脏盘数量的回调（由 HouseScene 注入 KitchenDelivery.GetDirtyTrayCount）
+---@param fn (fun(): integer)|nil
+function Dishwash.SetTableDirtyCountProvider(fn)
+    getTableDirtyCountFn_ = fn
+end
+
+--- 将 1 只已弄脏的餐盘直接送回后厨脏盘暂存区（供订单异常取消/打烊重置防丢盘守恒兜底）
+---@return boolean
+function Dishwash.AddDirtyPlateToSink()
+    if dirtyCount_ < MAX_STACK then
+        dirtyCount_ = dirtyCount_ + 1
+        RefreshAllStacks()
+        print(string.format("[Dishwash] 回收 1 只脏餐盘至后厨暂存区（待洗 %d/%d）", dirtyCount_, MAX_STACK))
+        return true
+    elseif returnCount_ < MAX_STACK then
+        returnCount_ = returnCount_ + 1
+        RefreshAllStacks()
+        print(string.format("[Dishwash] 水槽暂存区已满，1 只脏餐盘转放门口回收台（%d/%d）", returnCount_, MAX_STACK))
+        return true
+    end
+    return false
+end
+
+--- 返回全店脏盘分布汇总（供缺盘提示精确告诉玩家去哪收/洗盘子）
+---@return { tableDirty: integer, returnDirty: integer, carryDirty: integer, sinkDirty: integer, washing: integer }
+function Dishwash.GetDirtySummary()
+    local tableDirty = (getTableDirtyCountFn_ ~= nil) and getTableDirtyCountFn_() or 0
+    local washing = (step_ == "soaking" or step_ == "scrubbing" or step_ == "scrubAnim"
+        or step_ == "readyRinse" or step_ == "rinsing") and 1 or 0
+    return {
+        tableDirty = tableDirty,
+        returnDirty = returnCount_,
+        carryDirty = carryCount_,
+        sinkDirty = dirtyCount_,
+        washing = washing,
+    }
+end
 
 --- 顾客在门口「餐盘回收台」放下一只吃完的脏餐盘（由 FrontBBQ 回调调用）
 function Dishwash.AddReturnedTray()
@@ -1574,14 +1630,23 @@ function Dishwash.Build(scene)
     returnCount_ = 0
     carryCount_ = 0
     dirtyCount_ = INITIAL_DIRTY
-    cleanCount_ = 0
+    cleanCount_ = PlateStock.GetRackCount()
     totalWashed_ = 0
     totalCoins_ = 0
     step_ = "idle"
+    if not plateStockBound_ then
+        plateStockBound_ = true
+        PlateStock.OnChange(function(_, _, onRack)
+            if step_ ~= "storing" and cleanCount_ ~= onRack then
+                cleanCount_ = onRack
+                RefreshAllStacks()
+            end
+        end)
+    end
     RefreshAllStacks()
 
-    print(string.format("[Dishwash] 后厨 L 型洗碗区交互已就绪：预摆 %d 只油盘 · 双槽浸泡/刷洗/高压喷淋 · 8 槽沥水架 · 消毒柜收纳 · 门口回收台闭环联动",
-        dirtyCount_))
+    print(string.format("[Dishwash] 后厨 L 型洗碗区交互已就绪：预摆 %d 只油盘 · 可用净盘 %d/%d · 双槽浸泡/刷洗/高压喷淋 · 8 槽沥水架 · 消毒柜收纳 · 有限餐盘全店闭环",
+        dirtyCount_, PlateStock.GetCleanCount(), PlateStock.GetTotal()))
 end
 
 return Dishwash

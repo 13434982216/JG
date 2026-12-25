@@ -3,6 +3,7 @@
 local UI = require("urhox-libs/UI")
 local Widget = require("urhox-libs/UI/Core/Widget")
 local AnimeUI = require("Game.AnimeUI")
+local PlateStock = require("Game.PlateStock")
 local C = AnimeUI.C
 
 local CookingHUD = {}
@@ -313,6 +314,8 @@ local gaugeLabel_
 local statsPanel_
 ---@type Label|nil
 local servedLabel_
+---@type Label|nil
+local platesLabel_
 ---@type Label|nil
 local coinsLabel_
 ---@type Panel|nil
@@ -795,6 +798,11 @@ function CookingHUD.Init()
     servedLabel_ = UI.Label {
         text = "出餐 0/5", fontSize = 14, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
     }
+    platesLabel_ = UI.Label {
+        text = "净盘 4/6", fontSize = 14, fontWeight = "bold",
+        fontColor = { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 },
+        pointerEvents = "none",
+    }
     coinsLabel_ = UI.Label {
         text = "¥0", fontSize = 14, fontWeight = "bold", fontColor = ACCENT,
         pointerEvents = "none",
@@ -810,9 +818,26 @@ function CookingHUD.Init()
         children = {
             servedLabel_,
             UI.Panel { width = 2, height = 14, borderRadius = 1, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 } },
+            platesLabel_,
+            UI.Panel { width = 2, height = 14, borderRadius = 1, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 } },
             coinsLabel_,
         },
     }
+    local function SyncPlatesLabel(clean, total)
+        if platesLabel_ == nil then return end
+        if clean <= 0 then
+            platesLabel_:SetText(string.format("净盘 0/%d·去洗碗!", total))
+            platesLabel_:SetStyle({ fontColor = { C.redDeep[1], C.redDeep[2], C.redDeep[3], 255 } })
+        elseif clean == 1 then
+            platesLabel_:SetText(string.format("净盘 1/%d·告急", total))
+            platesLabel_:SetStyle({ fontColor = ACCENT })
+        else
+            platesLabel_:SetText(string.format("净盘 %d/%d", clean, total))
+            platesLabel_:SetStyle({ fontColor = { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 } })
+        end
+    end
+    SyncPlatesLabel(PlateStock.GetCleanCount(), PlateStock.GetTotal())
+    PlateStock.OnChange(SyncPlatesLabel)
 
     -- 右上角「长方形复古热敏纸质外卖小票」（带上下锯齿撕边、图钉、倾斜印章、穿孔虚线与条形码，一单一单来）
     ticketPanel_ = OrderReceiptWidget {

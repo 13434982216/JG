@@ -25,6 +25,8 @@ FrontBBQProps.RAW_TOP = TIER_TOP + 0.21
 FrontBBQProps.PASS_X = { 1.82, 2.14, 2.46 }
 FrontBBQProps.PASS_Z = -7.48
 FrontBBQProps.PASS_Y = TIER_TOP + 0.028
+FrontBBQProps.CLEAN_STACK_X = 2.86
+FrontBBQProps.CLEAN_STACK_Z = -7.48
 FrontBBQProps.BAY_X = { 2.98, 3.50, 4.02 }
 FrontBBQProps.BAY_Z = -6.93
 FrontBBQProps.BAY_TOP = 1.649
@@ -584,6 +586,7 @@ end
 ---@field rawStockNodes table<string, Node[]>
 ---@field drinkStockVisuals table<string, { bottles: Node[], glass?: Node, liquidNode?: Node, foamNode?: Node, liquidBaseY?: number, liquidMaxH?: number }>
 ---@field seatedSharedMats table<string, Material>
+---@field cleanStackNodes Node[]
 local state_ = nil ---@type FrontBBQPropsState|nil
 
 ---@return FrontBBQPropsState|nil
@@ -623,6 +626,7 @@ function FrontBBQProps.Build(scene, root, opts)
         rawStockNodes = {},
         drinkStockVisuals = {},
         seatedSharedMats = {},
+        cleanStackNodes = {},
     }
     local st = state_
     local mats = st.mats
@@ -1117,6 +1121,37 @@ function FrontBBQProps.Build(scene, root, opts)
         st.dinerTrays[i] = { node = node, skewers = skewers, drinks = drinks }
     end
 
+    -- ===== 动态：前台干净备用餐盘摞（与 PlateStock 1:1 联动，用完实时见底！）=====
+    do
+        local padNode = root:CreateChild("CleanStackPad")
+        padNode.position = Vector3(FrontBBQProps.CLEAN_STACK_X, TIER_TOP + 0.004, FrontBBQProps.CLEAN_STACK_Z)
+        local padPb = PropBuilder.new()
+        CBox(padPb, "steelDark", 0, 0.003, 0, 0.34, 0.006, 0.44, 0.003)
+        PropBuilder.Attach(padNode, padPb:Build(), { steelDark = mats["steelDark"] })
+
+        local stackPb = PropBuilder.new()
+        CBox(stackPb, "woodLight", 0, 0.011, 0, 0.30, 0.022, 0.42, 0.008)
+        CBox(stackPb, "woodLight", -0.140, 0.024, 0, 0.022, 0.026, 0.42, 0.006)
+        CBox(stackPb, "woodLight", 0.140, 0.024, 0, 0.022, 0.026, 0.42, 0.006)
+        CBox(stackPb, "woodLight", 0, 0.024, -0.202, 0.30, 0.026, 0.022, 0.006)
+        CBox(stackPb, "woodLight", 0, 0.024, 0.202, 0.30, 0.026, 0.022, 0.006)
+        stackPb:Add("paper", BoxGeometry(0.258, 0.004, 0.378):Translate(0, 0.024, 0),
+            { color = Color.WHITE, castShadows = false })
+        local stackProp = stackPb:Build()
+        local stackMats = { woodLight = st.trayWoodMat, paper = st.trayPaperMat }
+        for si = 1, 8 do
+            local sn = root:CreateChild("CleanStackPlate" .. si)
+            sn.position = Vector3(
+                FrontBBQProps.CLEAN_STACK_X,
+                TIER_TOP + 0.008 + (si - 1) * 0.028,
+                FrontBBQProps.CLEAN_STACK_Z)
+            sn.rotation = QY(((si % 3) - 1) * 2.5)
+            PropBuilder.Attach(sn, stackProp, stackMats)
+            sn:SetDeepEnabled(false)
+            st.cleanStackNodes[si] = sn
+        end
+    end
+
     -- ===== 动态：取餐口号码牌（双面 Plane，换单时同时换两面贴图）=====
     for i = 1, 3 do
         local holder = root:CreateChild("BayFlag" .. i)
@@ -1462,20 +1497,35 @@ function FrontBBQProps.SetBayFlag(bayIndex, lane, orderNum)
     if st == nil then return end
     local node = st.flagNodes[bayIndex]
     if node == nil then return end
-    if lane == nil or orderNum == nil or orderNum < 1 or orderNum > 8 then
+    if lane == nil or orderNum == nil or orderNum < 1 then
         node:SetDeepEnabled(false)
         return
     end
+    local flagNum = ((math.floor(orderNum) - 1) % 8) + 1
     local L = ({ "A", "B", "C" })[lane]
     if st.flagMats[L] ~= nil then
         local flip = node:GetChild("Front")
         local back = node:GetChild("Back")
         local smF = flip and flip:GetComponent("StaticModel") or nil
         local smB = back and back:GetComponent("StaticModel") or nil
-        if smF ~= nil then smF:SetMaterial(st.flagMatsFlip[L][orderNum]) end
-        if smB ~= nil then smB:SetMaterial(st.flagMats[L][orderNum]) end
+        if smF ~= nil then smF:SetMaterial(st.flagMatsFlip[L][flagNum]) end
+        if smB ~= nil then smB:SetMaterial(st.flagMats[L][flagNum]) end
     end
     node:SetDeepEnabled(true)
+end
+
+--- 同步前台矮台阶右侧的 3D 干净备用餐盘摞（1:1 对应全店可用干净盘数）
+---@param count integer
+function FrontBBQProps.SyncCleanPlateStack(count)
+    local st = S()
+    if st == nil or st.cleanStackNodes == nil then return end
+    local n = math.max(0, math.floor(count or 0))
+    for i = 1, #st.cleanStackNodes do
+        local sn = st.cleanStackNodes[i]
+        if sn ~= nil then
+            sn:SetDeepEnabled(i <= n)
+        end
+    end
 end
 
 ---@param bayIndex integer
@@ -1676,6 +1726,95 @@ function FrontBBQProps.AttachSeatedCustomer(parent, name, variant, x, z, yaw, se
     node.scale = Vector3(sc, sc, sc)
     node.rotation = QY(math.deg(yaw))
     return node, seatedY
+end
+
+---@class DynamicCustomerHandle
+---@field node Node
+---@field mat Material|nil
+---@field variant integer
+---@field height number
+---@field normScale number
+---@field footOff number
+---@field leanTable number
+
+--- 创建一位可自由行走、转身、坐下、起身的独立 3D 动态顾客（供后厨堂食顾客等外部模块复用完整步态与卡通描边）
+---@param parent Node
+---@param name string
+---@param variant integer 1..7 外观编号
+---@param leanTable? number 坐下时的身体前倾程度（0.0 端坐 .. 0.9 前倾）
+---@return DynamicCustomerHandle|nil
+function FrontBBQProps.CreateDynamicCustomer(parent, name, variant, leanTable)
+    local st = S()
+    if st == nil or parent == nil then
+        return nil
+    end
+    local count = #CUSTOMER_IDS
+    local g = ((math.max(1, math.floor(variant or 1)) - 1) % count) + 1
+    local mdl = st.customerModels[g]
+    if mdl == nil then
+        return nil
+    end
+    local mat = CustomerWalkMat(st.customerTexPaths[g], 0.85)
+    if mat ~= nil then
+        mat:SetShaderParameter("arm_drop", Variant(CUSTOMER_ARM_DROPS[g] or 0.0))
+        mat:SetShaderParameter("lean_table", Variant(leanTable or 0.35))
+    end
+    local node = parent:CreateChild(name)
+    local sm = node:CreateComponent("StaticModel")
+    sm:SetModel(mdl)
+    sm:SetMaterial(mat or st.customerMats[g])
+    sm.castShadows = true
+    sm:SetOutlineEnabled(true)
+    sm:SetOutlineThickness(CUSTOMER_OUTLINE_THICKNESS)
+    sm:SetOutlineColor(CUSTOMER_OUTLINE_COLOR)
+    sm:SetOutlineZBias(CUSTOMER_OUTLINE_ZBIAS)
+    node:SetDeepEnabled(true)
+    return {
+        node = node,
+        mat = mat,
+        variant = g,
+        height = CUSTOMER_HEIGHTS[g] or 1.70,
+        normScale = (st.customerNormScale and st.customerNormScale[g]) or 1.0,
+        footOff = (st.customerFootOffset and st.customerFootOffset[g]) or 0.5,
+        leanTable = leanTable or 0.35,
+    }
+end
+
+--- 每帧更新独立动态顾客的位置、朝向、步态与坐姿
+---@param h DynamicCustomerHandle|nil
+---@param x number
+---@param z number
+---@param yaw number
+---@param visible boolean
+---@param bob number
+---@param lean number
+---@param walkPhase number
+---@param walkAmount number
+---@param floorY number
+---@param sitAmount number
+---@param seatTop number
+function FrontBBQProps.UpdateDynamicCustomer(h, x, z, yaw, visible, bob, lean, walkPhase, walkAmount, floorY, sitAmount, seatTop)
+    if h == nil or h.node == nil then return end
+    if not visible then
+        h.node:SetDeepEnabled(false)
+        return
+    end
+    h.node:SetDeepEnabled(true)
+    local sit = math.max(0.0, math.min(1.0, sitAmount or 0.0))
+    if h.mat ~= nil then
+        h.mat:SetShaderParameter("walk_phase", Variant(walkPhase or 0.0))
+        h.mat:SetShaderParameter("walk_amount", Variant(walkAmount or 0.0))
+        h.mat:SetShaderParameter("sit_amount", Variant(sit))
+        h.mat:SetShaderParameter("arm_drop", Variant(CUSTOMER_ARM_DROPS[h.variant] or 0.0))
+        h.mat:SetShaderParameter("lean_table", Variant(h.leanTable or 0.35))
+    end
+    local standY = (floorY or FLOOR_Y) + h.height * h.footOff
+    local seatedY = (seatTop or FLOOR_Y) + 0.04 + 0.02 * h.height
+    local y = standY + (seatedY - standY) * sit + (bob or 0.0)
+    local sc = h.height * h.normScale
+    h.node.position = Vector3(x, y, z)
+    h.node.scale = Vector3(sc, sc, sc)
+    h.node.rotation = QY(math.deg(yaw)) * QZ(math.deg(lean or 0.0))
 end
 
 --- 每帧的通用呼吸动画：开局光圈、选中框闪动、铃铛归位

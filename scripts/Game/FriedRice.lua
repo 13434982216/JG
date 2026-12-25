@@ -15,6 +15,7 @@ local KitchenDishes3D = require("Game.KitchenDishes3D")
 local KitchenDelivery = require("Game.KitchenDelivery")
 local Player = require("Game.Player")
 local ShopEconomy = require("Game.ShopEconomy")
+local PlateStock = require("Game.PlateStock")
 require "urhox-libs.UI.VirtualControls"
 
 local FriedRice = {}
@@ -1069,6 +1070,9 @@ local function Evaluate(px, pz)
             return dAct, dLabel, (dAct == "pickupTray") and STATIONS.pass or nil
         end
         if InStation(px, pz, STATIONS.prep) then
+            if not PlateStock.HasClean() then
+                return "startRecipe", "缺盘·先洗碗", STATIONS.prep
+            end
             return "startRecipe", def.startLabel, STATIONS.prep
         end
         return nil, nil, nil
@@ -1092,6 +1096,9 @@ local function Evaluate(px, pz)
         end
     elseif step_ == "toPlate" then
         if inPass then
+            if not PlateStock.HasClean() then
+                return "serveDish", "缺盘·先洗碗", STATIONS.pass
+            end
             return "serveDish", def.serveVerb, STATIONS.pass
         end
     end
@@ -1325,12 +1332,22 @@ end
 
 local function ServeDish()
     local def = ActiveRecipeDef()
-    local spotIdx = nextSpot_
-    nextSpot_ = nextSpot_ % #PASS_SPOTS + 1
+    local spotIdx = KitchenDelivery.FindFreeIslandSpot(#PASS_SPOTS)
+    if spotIdx == nil then
+        CookingHUD.Toast("岛台出餐位放满啦，先【端起餐盘】送给顾客！", 2.0)
+        return
+    end
     local spot = PASS_SPOTS[spotIdx]
     if spot == nil then
         return
     end
+    if not PlateStock.ConsumeClean("kitchen") then
+        CookingHUD.Toast(string.format("干净餐盘用光啦（0/%d）！转身去旁边洗碗池洗一只盘子就能装盘！",
+            PlateStock.GetTotal()), 2.6)
+        focusActive_ = false
+        return
+    end
+    nextSpot_ = (spotIdx % #PASS_SPOTS) + 1
     local rating, bonus = KitchenMenu.RatingOf(def, perfect_, def.cookNeed)
     local reward = def.baseReward + bonus
     -- 放到中央岛台的 3D 胡桃木餐盘上，等玩家亲手端出去送给顾客才结算入账！
@@ -1341,7 +1358,8 @@ local function ServeDish()
         reward = reward,
     })
     PlayMultiSfx(multi_.bellSound, 1.0, 0.90)
-    CookingHUD.Toast(string.format("已放上餐盘：%s（%s）· 点【端起餐盘】送给顾客！", def.name, rating), 2.2)
+    CookingHUD.Toast(string.format("已装盘：%s（%s，余净盘 %d/%d）· 点【端起餐盘】送给顾客！",
+        def.name, rating, PlateStock.GetCleanCount(), PlateStock.GetTotal()), 2.2)
     ResetToIdle()
     focusHoldStation_ = STATIONS.pass
     focusHoldT_ = 0.85
@@ -1395,18 +1413,25 @@ local function Press()
         end
         return
     elseif act == "putBackTray" then
-        local spotIdx = nextSpot_
-        nextSpot_ = nextSpot_ % #PASS_SPOTS + 1
-        local spot = PASS_SPOTS[spotIdx]
-        if spot ~= nil and KitchenDelivery.PutBackTray(spotIdx, spot) then
+        local spotIdx = KitchenDelivery.FindFreeIslandSpot(#PASS_SPOTS)
+        local spot = spotIdx and PASS_SPOTS[spotIdx] or nil
+        if spotIdx ~= nil and spot ~= nil and KitchenDelivery.PutBackTray(spotIdx, spot) then
             PlayChop(1.10, 0.5)
             CookingHUD.Toast("已将餐盘放回出餐岛台", 1.4)
+        else
+            CookingHUD.Toast("岛台出餐位已满，直接端给顾客吧！", 1.6)
         end
         return
     end
 
     focusActive_ = true
     if act == "startRecipe" then
+        if not PlateStock.HasClean() then
+            CookingHUD.Toast(string.format("干净餐盘用光啦（0/%d）！先去收桌上的脏盘，到旁边洗碗池洗净再来做菜！",
+                PlateStock.GetTotal()), 2.6)
+            focusActive_ = false
+            return
+        end
         local targetId = multi_.selected
         if not KitchenMenu.CheckIngredients(targetId) then
             CookingHUD.Toast(KitchenMenu.FormatLackMessage(targetId), 2.4)
@@ -2401,6 +2426,24 @@ end
 ---@param onCleaned? fun()
 function FriedRice.AddTableDirtyTray(pos, seatIdx, label, isBar, onCleaned)
     KitchenDelivery.AddTableDirtyTray(pos, seatIdx, label, isBar, onCleaned)
+end
+
+---@return integer
+function FriedRice.GetDirtyTrayCount()
+    return KitchenDelivery.GetDirtyTrayCount()
+end
+
+---@param fn (fun())|nil
+function FriedRice.SetCustomerEnterHook(fn)
+    KitchenDelivery.SetCustomerEnterHook(fn)
+end
+
+---@param x number
+---@param z number
+---@param radius number
+---@return boolean
+function FriedRice.IsAmbientCustomerNearPoint(x, z, radius)
+    return KitchenDelivery.IsCustomerNearPoint(x, z, radius)
 end
 
 --- 玩家当前是否正在大厅桌旁准备收空盘，或准备在酒水台端酒给堂食客（供 HouseScene 避让前台 HUD）

@@ -12,6 +12,10 @@ local FrontBBQ = {}
 FrontBBQ._ext = {
     onTrayReturned = nil, ---@type (fun())|nil
     getReturnedCount = nil, ---@type (fun(): integer)|nil
+    plateStock = require("Game.PlateStock"),
+    onRecoverDirtyPlate = nil, ---@type (fun(): boolean)|nil
+    getDirtySummary = nil, ---@type (fun(): { tableDirty: integer, returnDirty: integer, carryDirty: integer, sinkDirty: integer, washing: integer })|nil
+    plateVisualBound = false,
     externalCarry = false,
     variantDeck = {}, ---@type integer[]
     variantPos = 0,
@@ -30,6 +34,84 @@ FrontBBQ._ext = {
     getNightQuota = nil, ---@type (fun(): integer)|nil
     getShopMeta = nil, ---@type (fun(): integer, integer)|nil
 }
+
+--- 根据全店脏盘分布拼出贴心缺盘提示文案（告诉玩家盘子在哪、去哪收/洗）
+---@return string
+function FrontBBQ._ext.formatNoPlateMsg()
+    local ps = FrontBBQ._ext.plateStock
+    local total = ps.GetTotal()
+    local info = FrontBBQ._ext.getDirtySummary and FrontBBQ._ext.getDirtySummary() or nil
+    if info ~= nil then
+        if info.sinkDirty > 0 or info.washing > 0 then
+            return string.format("干净餐盘用光了（0/%d）！后厨水槽还有 %d 只待洗，掀暖帘进去洗盘子！",
+                total, info.sinkDirty + info.washing)
+        elseif info.carryDirty > 0 then
+            return string.format("干净餐盘用光了（0/%d）！先把手里 %d 只脏盘抱进后厨水槽洗净！",
+                total, info.carryDirty)
+        elseif info.tableDirty > 0 then
+            return string.format("干净餐盘用光了（0/%d）！餐桌上有 %d 只空脏盘，快去收进后厨洗碗！",
+                total, info.tableDirty)
+        elseif info.returnDirty > 0 then
+            return string.format("干净餐盘用光了（0/%d）！门口回收台有 %d 只脏盘，抱进后厨洗碗！",
+                total, info.returnDirty)
+        end
+    end
+    return string.format("干净餐盘用光了（0/%d）！等顾客吃完去收脏盘，进后厨双槽洗碗池洗净！", total)
+end
+
+--- 为订单领用并锁定 1 只干净餐盘（已有盘直接返回 true；没盘返回 false）
+---@param t BBQTicket
+---@return boolean
+function FrontBBQ._ext.ensureTicketPlate(t)
+    if t.hasPlate then
+        return true
+    end
+    local ps = FrontBBQ._ext.plateStock
+    if not ps.ConsumeClean("bbq") then
+        return false
+    end
+    t.hasPlate = true
+    if t.trayLoc == "none" then
+        t.trayLoc = "pass"
+    end
+    return true
+end
+
+--- 释放订单时回收它占用的餐盘（没装过菜/酒退回干净盘；已装菜/酒送后厨脏盘暂存区，保证全店总盘守恒）
+---@param t BBQTicket
+function FrontBBQ._ext.recoverTicketPlate(t)
+    if not t.hasPlate then
+        return
+    end
+    t.hasPlate = false
+    local ps = FrontBBQ._ext.plateStock
+    local dirty = (t.doneCount > 0) or (t.drinkDone > 0)
+    if dirty and FrontBBQ._ext.onRecoverDirtyPlate ~= nil then
+        if not FrontBBQ._ext.onRecoverDirtyPlate() then
+            ps.ReturnClean(1, "bbq_fallback")
+        end
+    else
+        ps.ReturnClean(1, "bbq_cancel_clean")
+    end
+end
+
+--- 查找空闲的顾客用餐托盘槽位（1..DINER_TRAY_COUNT），修复超过 8 单时 trayIndex 越界问题
+---@param diners BBQDiner[]
+---@return integer
+function FrontBBQ._ext.acquireDinerTrayIndex(diners)
+    local used = {} ---@type table<integer, boolean>
+    for _, d in ipairs(diners) do
+        if d.trayIndex ~= nil then
+            used[d.trayIndex] = true
+        end
+    end
+    for i = 1, FrontBBQProps.DINER_TRAY_COUNT do
+        if not used[i] then
+            return i
+        end
+    end
+    return 1
+end
 
 --- 不重样洗牌抽取下一位顾客外观编号（1..CUSTOMER_VARIANT_COUNT）
 ---@return integer
@@ -301,6 +383,7 @@ local STATUS_BG_RED = { 255, 86, 96, 255 }
 ---@field normalSkewers integer
 ---@field flips integer
 ---@field rawTaken integer
+---@field hasPlate boolean
 ---@field complete boolean
 ---@field trayLoc string 'none'|'pass'|'carried'|'bay'
 ---@field trayBay integer|nil
@@ -734,16 +817,27 @@ local function ReleasePool(pool)
     end
 end
 
---- 分配一个空座位：先吧台前吧凳，坐满再圆桌椅子
+--- 随机分配一个空座位：优先在空闲吧凳中随机挑一张，吧凳坐满后在空闲圆桌椅中随机挑一把
 ---@return integer|nil
 local function AcquireSeat()
+    local stools = {} ---@type integer[]
+    local tables = {} ---@type integer[]
     for i = 1, #SEATS do
         if not seatOwner_[i] then
-            seatOwner_[i] = true
-            return i
+            if SEATS[i].isTable then
+                tables[#tables + 1] = i
+            else
+                stools[#stools + 1] = i
+            end
         end
     end
-    return nil
+    local pool = (#stools > 0) and stools or tables
+    if #pool == 0 then
+        return nil
+    end
+    local pick = pool[math.random(1, #pool)]
+    seatOwner_[pick] = true
+    return pick
 end
 
 ---@param t BBQTicket
@@ -820,7 +914,7 @@ local function SyncTray(t)
     local lane = t.lane
     local trayNode = FrontBBQProps.GetTrayNode(lane)
     if trayNode == nil then return end
-    if t.trayLoc == "none" or (t.doneCount <= 0 and t.drinkDone <= 0) then
+    if t.trayLoc == "none" or ((not t.hasPlate) and t.doneCount <= 0 and t.drinkDone <= 0) then
         FrontBBQProps.SetTrayVisible(lane, false)
         return
     end
@@ -860,6 +954,24 @@ end
 
 -- ===== 对局重置 =====
 local function ResetSession()
+    -- 先把上一班未结完的活跃订单 / 用餐中顾客占用的盘子安全回收，严格保证全店总盘数守恒！
+    for lane = 1, 3 do
+        local oldT = laneTickets_[lane]
+        if oldT ~= nil then
+            FrontBBQ._ext.recoverTicketPlate(oldT)
+        end
+    end
+    for _, oldD in ipairs(diners_) do
+        local _ = oldD
+        if FrontBBQ._ext.onRecoverDirtyPlate ~= nil then
+            if not FrontBBQ._ext.onRecoverDirtyPlate() then
+                FrontBBQ._ext.plateStock.ReturnClean(1, "bbq_reset_diner")
+            end
+        else
+            FrontBBQ._ext.plateStock.ReturnClean(1, "bbq_reset_diner")
+        end
+    end
+
     laneTickets_ = { nil, nil, nil }
     ticketById_ = {}
     slots_ = {}
@@ -1066,7 +1178,7 @@ local function SpawnTicket(orderId)
         needDrinks = needDrinks, doneDrinks = doneDrinks, drinkTotal = drinkTotal, drinkDone = 0,
         drinkKinds = {}, perfectDrinks = 0, normalDrinks = 0,
         total = total, doneCount = 0, doneKinds = {},
-        perfectSkewers = 0, normalSkewers = 0, flips = 0, rawTaken = 0, complete = false,
+        perfectSkewers = 0, normalSkewers = 0, flips = 0, rawTaken = 0, hasPlate = false, complete = false,
         trayLoc = "none", trayBay = nil, heat = 0.0, cold = false, warnedHeat = false, tipsOk = true,
         called = false, confused = false, pendingBay = false, custState = "toWait",
         seat = seatIdx, seatX = targetX, seatZ = targetZ, seatYaw = seatYaw, seatTop = seatTop,
@@ -1215,12 +1327,14 @@ end
 ---@param t BBQTicket
 local function StartDiner(t)
     if t.seat == nil then
+        FrontBBQ._ext.recoverTicketPlate(t)
         StartReturning(t, "谢谢！")
         return
     end
-    -- 座位所有权转交给 diner（t.seat 置空，FreeTicketCore 不再释放这个座位）
+    -- 座位与餐盘所有权转交给 diner（t.seat / t.hasPlate 置空，FreeTicketCore 不再释放）
     local seatIdx = t.seat
     t.seat = nil
+    t.hasPlate = false
     local kinds = {}
     for i = 1, #t.doneKinds do
         kinds[i] = t.doneKinds[i]
@@ -1238,12 +1352,13 @@ local function StartDiner(t)
     end
     local pathLen = PathLength(path)
     local dur = Clamp(pathLen / 1.15, 1.0, 8.0)
+    local trayIndex = FrontBBQ._ext.acquireDinerTrayIndex(diners_)
     ---@type BBQDiner
     local d = {
         id = t.id, pool = t.pool, gender = t.gender, lane = t.lane, seat = seatIdx,
         seatX = t.seatX, seatZ = t.seatZ, seatYaw = t.seatYaw, seatTop = t.seatTop,
         seatIsTable = t.seatIsTable,
-        trayIndex = t.id, trayKinds = kinds, trayDrinks = drinks,
+        trayIndex = trayIndex, trayKinds = kinds, trayDrinks = drinks,
         state = "toSeat", standT = 0.0,
         x = t.cx, z = t.cz, y = FLOOR_Y,
         path = path, pathLen = pathLen, moveX = 0.0, moveZ = 0.0,
@@ -1299,6 +1414,7 @@ local function LeaveAngry(t)
     FrontBBQ._ext.leftCount = (FrontBBQ._ext.leftCount or 0) + 1
     Say(string.format("%02d 号等不及走了… 口碑 -1", t.id), 2.4, { 255, 128, 104, 255 })
     StartReturning(t, "算了，不吃了！")
+    FrontBBQ._ext.recoverTicketPlate(t)
     FreeTicketCore(t)
     print(string.format("[FrontBBQ] %02d 号顾客离开，剩余口碑 %d", t.id, reputation_))
     if reputation_ <= 0 and mode_ == "playing" then
@@ -1510,6 +1626,11 @@ local function TakeRaw(lane)
         Say("手里拿不下了，先上炉", 1.1, C_MUTED)
         return
     end
+    -- 有限餐盘校验：尚未领盘且干净盘已用完时，禁止开烤并提示去后厨洗碗！
+    if (not t.hasPlate) and (not FrontBBQ._ext.plateStock.HasClean()) then
+        Say(FrontBBQ._ext.formatNoPlateMsg(), 2.8, C_RED)
+        return
+    end
     -- 食材库存校验与实时扣减（与采购系统闭环联动）
     local econ = FrontBBQ._ext.economy
     if econ ~= nil then
@@ -1530,6 +1651,12 @@ local function TakeRaw(lane)
         end
         for _, entry in ipairs(takeList) do
             econ.Consume(entry.kind, entry.count)
+        end
+    end
+    -- 首次领用并锁定 1 只干净餐盘放到装盘位，烤熟后绝不会因无盘卡死烤焦！
+    if not t.hasPlate then
+        if FrontBBQ._ext.ensureTicketPlate(t) then
+            SyncTray(t)
         end
     end
     local parts = {}
@@ -1707,6 +1834,11 @@ local function StartPour(stationIndex)
         Say(string.format("没有要%s的单", DRINK_DEFS[station.kind].name), 1.1, C_MUTED)
         return false
     end
+    -- 有限餐盘校验：该单尚未领盘且无干净盘时，先去后厨洗盘子！
+    if (not t.hasPlate) and (not FrontBBQ._ext.plateStock.HasClean()) then
+        Say(FrontBBQ._ext.formatNoPlateMsg(), 2.8, C_RED)
+        return false
+    end
     -- 酒水库存校验与扣减
     local econ = FrontBBQ._ext.economy
     if econ ~= nil then
@@ -1719,6 +1851,11 @@ local function StartPour(stationIndex)
             return false
         end
         econ.Consume(station.kind, 1)
+    end
+    if not t.hasPlate then
+        if FrontBBQ._ext.ensureTicketPlate(t) then
+            SyncTray(t)
+        end
     end
     station.state = "pouring"
     station.ticketId = t.id
@@ -2213,7 +2350,12 @@ local function Evaluate(px, pz)
             if tk ~= nil then
                 t.ticket = tk
                 t.action = "pourStart"
-                t.label = string.format("接酒·%02d号", tk.id)
+                if (not tk.hasPlate) and (not FrontBBQ._ext.plateStock.HasClean()) then
+                    t.label = "缺盘·去洗碗"
+                    t.warning = true
+                else
+                    t.label = string.format("接酒·%02d号", tk.id)
+                end
                 t.enabled = true
             else
                 t.label = string.format("%s · 暂无单", dd.short)
@@ -2235,6 +2377,8 @@ local function Evaluate(px, pz)
             local remain = RemainingRawCount(tk)
             if remain <= 0 then
                 t.label = "已取完"
+            elseif (not tk.hasPlate) and (not FrontBBQ._ext.plateStock.HasClean()) then
+                t.action = "take"; t.label = "缺盘·去洗碗"; t.enabled = true; t.warning = true
             elseif HandSkewerCount() + remain > HAND_MAX then
                 t.label = "手满了"
             else
@@ -2648,6 +2792,12 @@ local function GuideArrowTarget(kind, index)
         local st = drinkStations_[index]
         local name = (st ~= nil) and DRINK_DEFS[st.kind].name or "酒水"
         return DRINK_X[index], DRINK_Z, name .. "台"
+    elseif kind == "wash" then
+        local info = FrontBBQ._ext.getDirtySummary and FrontBBQ._ext.getDirtySummary() or nil
+        if info ~= nil and info.sinkDirty <= 0 and info.carryDirty <= 0 and info.returnDirty > 0 then
+            return FrontBBQProps.TRAY_RETURN_X, FrontBBQProps.TRAY_RETURN_Z, "缺盘·去门口收脏盘"
+        end
+        return 5.80, -8.30, "缺盘·去后厨洗碗"
     end
     return nil, nil, ""
 end
@@ -2719,7 +2869,9 @@ local function NextGuideTarget()
         end
         if emptyIdx ~= nil then return "slot", emptyIdx end
     end
-    -- 8) 有待接的酒 → 去对应酒水台
+    -- 8) 有待接的酒 → 去对应酒水台（仅对已领盘或当前有净盘的单）
+    local hasClean = FrontBBQ._ext.plateStock.HasClean()
+    local blockedByPlate = false
     for l = 1, 3 do
         local t = laneTickets_[l]
         if t ~= nil then
@@ -2727,16 +2879,26 @@ local function NextGuideTarget()
                 local need = t.needDrinks[kind] or 0
                 local done = t.doneDrinks[kind] or 0
                 if done < need then
-                    local st = drinkStations_[di]
-                    if st ~= nil and st.state == "idle" then return "drink", di end
+                    if t.hasPlate or hasClean then
+                        local st = drinkStations_[di]
+                        if st ~= nil and st.state == "idle" then return "drink", di end
+                    else
+                        blockedByPlate = true
+                    end
                 end
             end
         end
     end
-    -- 9) 有单还没取生串 → 去对应生串盒
+    -- 9) 有单还没取生串 → 去对应生串盒（仅对已领盘或当前有净盘的单）
     for l = 1, 3 do
         local t = laneTickets_[l]
-        if t ~= nil and RemainingRawCount(t) > 0 then return "box", l end
+        if t ~= nil and RemainingRawCount(t) > 0 then
+            if t.hasPlate or hasClean then
+                return "box", l
+            else
+                blockedByPlate = true
+            end
+        end
     end
     -- 10) 炉上还有串在烤（未到窗口）→ 指向最接近窗口的炉位
     local watchSlot, watchT = nil, math.huge
@@ -2750,6 +2912,7 @@ local function NextGuideTarget()
         end
     end
     if watchSlot ~= nil then return "slot", watchSlot end
+    if blockedByPlate then return "wash", 0 end
     return "none", 0
 end
 
@@ -2770,6 +2933,16 @@ FrontBBQ.StationLabels = function()
     u, v = ProjectPoint(PASS_X[2], TIER_TOP + 0.048 + 0.42, PASS_Z)
     if u ~= nil and v ~= nil then
         items[#items + 1] = { kind = "tag", u = u, v = v, text = "装盘位", accent = C_AMBER }
+    end
+    -- 干净备用餐盘摞（实时显示有限餐盘余量；用光时变红提醒洗碗）
+    u, v = ProjectPoint(FrontBBQProps.CLEAN_STACK_X, TIER_TOP + 0.36, FrontBBQProps.CLEAN_STACK_Z)
+    if u ~= nil and v ~= nil then
+        local ps = FrontBBQ._ext.plateStock
+        local c, tot = ps.GetCleanCount(), ps.GetTotal()
+        local txt = (c <= 0) and string.format("净盘 0/%d · 去洗碗!", tot)
+            or string.format("净盘 %d/%d", c, tot)
+        local acc = (c <= 0) and C_RED or ((c == 1) and C_AMBER or C_GREEN)
+        items[#items + 1] = { kind = "tag", u = u, v = v, text = txt, accent = acc }
     end
     -- 取餐口（A/B/C 三个取餐口中间，高于餐盘提醒气泡）
     u, v = ProjectPoint(BAY_X[2], 2.55, BAY_Z + 0.25)
@@ -3645,6 +3818,14 @@ function FrontBBQ.SetDishwashHooks(onReturn, getCount)
     FrontBBQ._ext.getReturnedCount = getCount
 end
 
+--- 注册有限餐盘的脏盘回收与分布查询回调（防丢盘守恒 + 精准缺盘引导）
+---@param onRecoverDirty (fun(): boolean)|nil
+---@param getDirtySummary (fun(): { tableDirty: integer, returnDirty: integer, carryDirty: integer, sinkDirty: integer, washing: integer })|nil
+function FrontBBQ.SetPlateHooks(onRecoverDirty, getDirtySummary)
+    FrontBBQ._ext.onRecoverDirtyPlate = onRecoverDirty
+    FrontBBQ._ext.getDirtySummary = getDirtySummary
+end
+
 --- 注册顾客吃完把脏餐盘留在桌面由玩家亲手收走的回调
 ---@param fn (fun(pos: Vector3, seatIdx: integer, label: string, isBar: boolean, onCleaned?: fun()))|nil
 function FrontBBQ.SetTableDirtyHook(fn)
@@ -3670,7 +3851,7 @@ function FrontBBQ.GetSeatedDiners()
     local seen = {} ---@type table<integer, boolean>
     for l = 1, 3 do
         local t = laneTickets_[l]
-        if t ~= nil and t.seat ~= nil and t.custState == "wait" and not seen[t.seat] then
+        if t ~= nil and t.seat ~= nil and (t.custState == "seated" or t.custState == "waiting") and not seen[t.seat] then
             seen[t.seat] = true
             out[#out + 1] = {
                 seatIdx = t.seat,
@@ -3684,7 +3865,7 @@ function FrontBBQ.GetSeatedDiners()
         end
     end
     for _, d in ipairs(diners_) do
-        if d.seat ~= nil and d.state == "eat" and not seen[d.seat] then
+        if d.seat ~= nil and d.state == "eating" and not seen[d.seat] then
             seen[d.seat] = true
             local s = SEATS[d.seat]
             out[#out + 1] = {
@@ -3750,6 +3931,13 @@ function FrontBBQ.Build(scene, materials, opts)
     root_ = scene:CreateChild("FrontBBQDynamics")
     cameraNode_ = Player.GetCameraNode()
     FrontBBQProps.Build(scene, root_, opts)
+    FrontBBQProps.SyncCleanPlateStack(FrontBBQ._ext.plateStock.GetCleanCount())
+    if not FrontBBQ._ext.plateVisualBound then
+        FrontBBQ._ext.plateVisualBound = true
+        FrontBBQ._ext.plateStock.OnChange(function(clean)
+            FrontBBQProps.SyncCleanPlateStack(clean)
+        end)
+    end
     FrontBBQHUD.Init()
     if not FrontBBQ._ext.focusClearBound then
         FrontBBQ._ext.focusClearBound = true

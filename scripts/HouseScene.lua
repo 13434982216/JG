@@ -21,6 +21,7 @@ local FrontBBQHUD = require("Game.FrontBBQHUD")
 local CookingHUD = require("Game.CookingHUD")
 local RainWeather = require("Game.RainWeather")
 local ShopEconomy = require("Game.ShopEconomy")
+local PlateStock = require("Game.PlateStock")
 local RenovationState = require("Game.RenovationState")
 local BuildingManager = require("Game.BuildingManager")
 local ShopSignage = require("Game.ShopSignage")
@@ -1604,7 +1605,9 @@ local function HandleUpdate(eventType, eventData)
     local allowDoor = onGround and not blocked
     local doorPx = allowDoor and px or 0.0
     local doorPz = allowDoor and pz or 50.0
-    AutoDoor.Update(dt, doorPx, doorPz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3), not MainHomeUI.IsHomeActive())
+    local custNearDoor = FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3)
+        or Cooking.IsAmbientCustomerNearPoint(doorX, doorZ, 2.3)
+    AutoDoor.Update(dt, doorPx, doorPz, custNearDoor, not MainHomeUI.IsHomeActive())
     MainHomeUI.Update(dt)
     MarketUI.Update(dt)
     CookingHUD.SetLeaveFocusVisible(not blocked and Player.IsControlEnabled() and Player.HasFocus())
@@ -1621,12 +1624,19 @@ end
 local HouseScene = {}
 
 function HouseScene.Start()
+    -- 使用当前系统时间播种并预热随机数，避免每次重启游戏的顾客造型、座位与随机点餐顺序重复
+    math.randomseed(os.time())
+    math.random()
+    math.random()
+    math.random()
+
     graphics.windowTitle = "雨夜烧烤酒吧 · 3D 房屋"
     renderer.hdrRendering = true
 
     scene_ = Scene()
     scene_:CreateComponent("Octree")
     ShopEconomy.Init()
+    PlateStock.Reset()
     RenovationState.Init()
 
     CreateMaterials()
@@ -1662,14 +1672,18 @@ function HouseScene.Start()
         end,
     })
     Dishwash.Build(scene_)
+    Dishwash.SetTableDirtyCountProvider(Cooking.GetDirtyTrayCount)
     FrontBBQ.SetDishwashHooks(Dishwash.AddReturnedTray, Dishwash.GetReturnedCount)
+    FrontBBQ.SetPlateHooks(Dishwash.AddDirtyPlateToSink, Dishwash.GetDirtySummary)
     FrontBBQ.SetTableDirtyHook(Cooking.AddTableDirtyTray)
     Cooking.SetDeliveryHooks(FrontBBQ.GetSeatedDiners, Dishwash.CanCarryMore, Dishwash.AddCarriedPlate)
-    FrontBBQ.SetCustomerEnterHook(function()
+    local function RingEnterBell()
         if not MainHomeUI.IsHomeActive() then
             AutoDoor.RingBell(1.0)
         end
-    end)
+    end
+    FrontBBQ.SetCustomerEnterHook(RingEnterBell)
+    Cooking.SetCustomerEnterHook(RingEnterBell)
     FrontBBQ.SetEconomy(ShopEconomy, function(tab)
         -- 缺货时若当前未打开采购弹窗，自动呼出对应分类方便老板秒补货
         if not MarketUI.IsOpen() then
