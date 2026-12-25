@@ -350,31 +350,363 @@ local leaveFocusVisible_ = false
 ---@field barColor number[]     {r,g,b,a}
 ---@field dishId? string        关联的后厨菜品 ID（点击小票可一键选中该菜）
 
----@type Panel|nil
+local OrderReceiptWidget = Widget:Extend("OrderReceiptWidget")
+---@class OrderReceiptWidget : Widget
+---@field ticket_ DeliveryOrderTicketData|nil
+---@field hovered_ boolean
+---@field SetTicket fun(self: OrderReceiptWidget, ticket: DeliveryOrderTicketData|nil)
+
+-- 伪条形码固定宽度序列（纯粹纸质外卖小票装饰，不依赖随机数保证稳定美观）
+local BARCODE_WEIGHTS = {
+    2, 1, 1, 3, 1, 2, 1, 1, 2, 3, 1, 1, 2, 1, 3, 1, 2, 1, 1, 2, 1, 3, 1, 2, 1, 2,
+}
+
+function OrderReceiptWidget:Init(props)
+    props = props or {}
+    props.width = props.width or 218
+    props.height = props.height or 232
+    Widget.Init(self, props)
+    self.ticket_ = nil
+    self.hovered_ = false
+end
+
+---@param ticket DeliveryOrderTicketData|nil
+function OrderReceiptWidget:SetTicket(ticket)
+    self.ticket_ = ticket
+end
+
+function OrderReceiptWidget:OnMouseEnter()
+    self.hovered_ = true
+end
+
+function OrderReceiptWidget:OnMouseLeave()
+    self.hovered_ = false
+end
+
+--- 绘出带上下热敏纸撕口锯齿的长方形纸张路径
+---@param nvg NVGContextWrapper
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param teeth integer
+---@param toothH number
+local function TracePaperPath(nvg, x, y, w, h, teeth, toothH)
+    local step = w / teeth
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, x, y + toothH)
+    -- 顶边撕纸锯齿
+    for i = 0, teeth - 1 do
+        local x0 = x + i * step
+        nvgLineTo(nvg, x0 + step * 0.5, y)
+        nvgLineTo(nvg, x0 + step, y + toothH)
+    end
+    -- 右边直下
+    nvgLineTo(nvg, x + w, y + h - toothH)
+    -- 底边撕纸锯齿（从右向左）
+    for i = teeth - 1, 0, -1 do
+        local x1 = x + (i + 1) * step
+        nvgLineTo(nvg, x1 - step * 0.5, y + h)
+        nvgLineTo(nvg, x1 - step, y + h - toothH)
+    end
+    -- 左边直上闭合
+    nvgClosePath(nvg)
+end
+
+---@param nvg NVGContextWrapper
+---@param x number
+---@param y number
+---@param w number
+---@param withNotches boolean
+local function DrawReceiptDashedLine(nvg, x, y, w, withNotches)
+    local dashW = 6.0
+    local gapW = 4.0
+    local cx = x + 10
+    local endX = x + w - 10
+    nvgBeginPath(nvg)
+    while cx < endX do
+        local nx = math.min(cx + dashW, endX)
+        nvgMoveTo(nvg, cx, y)
+        nvgLineTo(nvg, nx, y)
+        cx = cx + dashW + gapW
+    end
+    nvgStrokeColor(nvg, nvgRGBA(138, 114, 86, 150))
+    nvgStrokeWidth(nvg, 1.2)
+    nvgStroke(nvg)
+    if withNotches then
+        -- 左右两侧半圆撕口小缺口（真实票据穿孔感）
+        for _, sx in ipairs({ x, x + w }) do
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, sx, y, 4.2)
+            nvgFillColor(nvg, nvgRGBA(44, 34, 54, 175))
+            nvgFill(nvg)
+            nvgStrokeColor(nvg, nvgRGBA(72, 52, 38, 180))
+            nvgStrokeWidth(nvg, 1.2)
+            nvgStroke(nvg)
+        end
+    end
+end
+
+---@param nvg NVGContextWrapper
+function OrderReceiptWidget:Render(nvg)
+    local tk = self.ticket_
+    if tk == nil then
+        return
+    end
+    local l = self:GetAbsoluteLayout()
+    if l.w <= 0 or l.h <= 0 then
+        return
+    end
+
+    local px = l.x + 4
+    local py = l.y + 8
+    local pw = l.w - 8
+    local ph = l.h - 14
+    local teeth = 18
+    local toothH = 4.8
+
+    -- 1. 纸张立体落影（沿锯齿轮廓投影）
+    TracePaperPath(nvg, px + 3.5, py + 5.0, pw, ph, teeth, toothH)
+    nvgFillColor(nvg, nvgRGBA(24, 18, 36, 98))
+    nvgFill(nvg)
+
+    -- 2. 热敏暖米黄纸张本体（微微悬停提亮）
+    local hoverBoost = self.hovered_ and 4 or 0
+    local paperGrad = nvgLinearGradient(nvg, px, py, px, py + ph,
+        nvgRGBA(math.min(255, 254 + hoverBoost), math.min(255, 251 + hoverBoost), math.min(255, 240 + hoverBoost), 252),
+        nvgRGBA(math.min(255, 243 + hoverBoost), math.min(255, 232 + hoverBoost), math.min(255, 210 + hoverBoost), 252))
+    TracePaperPath(nvg, px, py, pw, ph, teeth, toothH)
+    nvgFillPaint(nvg, paperGrad)
+    nvgFill(nvg)
+
+    -- 淡淡的复古纸面横向纤维微纹
+    nvgBeginPath(nvg)
+    for gy = py + 16, py + ph - 14, 14 do
+        nvgMoveTo(nvg, px + 6, gy)
+        nvgLineTo(nvg, px + pw - 6, gy)
+    end
+    nvgStrokeColor(nvg, nvgRGBA(168, 142, 106, 22))
+    nvgStrokeWidth(nvg, 1.0)
+    nvgStroke(nvg)
+
+    -- 右下角微卷折角高光细节
+    nvgBeginPath(nvg)
+    nvgMoveTo(nvg, px + pw - 16, py + ph - toothH)
+    nvgLineTo(nvg, px + pw, py + ph - toothH - 16)
+    nvgLineTo(nvg, px + pw, py + ph - toothH)
+    nvgClosePath(nvg)
+    nvgFillColor(nvg, nvgRGBA(218, 198, 168, 95))
+    nvgFill(nvg)
+
+    -- 纸张深墨棕粗描边
+    TracePaperPath(nvg, px, py, pw, ph, teeth, toothH)
+    nvgStrokeColor(nvg, nvgRGBA(62, 44, 34, 240))
+    nvgStrokeWidth(nvg, 2.2)
+    nvgStroke(nvg)
+
+    -- 顶部小圆图钉 / 票夹钉（把纸质外卖小票牢牢钉在出餐板上）
+    local pinX = px + pw * 0.5
+    local pinY = py + 4.5
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, pinX + 1.2, pinY + 2.0, 5.8)
+    nvgFillColor(nvg, nvgRGBA(30, 22, 24, 95))
+    nvgFill(nvg)
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, pinX, pinY, 5.6)
+    nvgFillColor(nvg, nvgRGBA(224, 78, 62, 255))
+    nvgFill(nvg)
+    nvgStrokeColor(nvg, nvgRGBA(62, 34, 28, 255))
+    nvgStrokeWidth(nvg, 1.6)
+    nvgStroke(nvg)
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, pinX - 1.6, pinY - 1.6, 1.8)
+    nvgFillColor(nvg, nvgRGBA(255, 232, 220, 220))
+    nvgFill(nvg)
+
+    local padX = 12
+    local leftX = px + padX
+    local rightX = px + pw - padX
+    local innerW = pw - padX * 2
+    nvgFontFace(nvg, "sans")
+
+    -- 3. 顶头店名小票横标
+    local yTopBrand = py + 18.5
+    nvgFontSize(nvg, 9.8)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    nvgFillColor(nvg, nvgRGBA(134, 102, 74, 230))
+    local brandText = "— 雨夜小馆 · " .. (tk.headerTag or "堂食点单") .. " —"
+    nvgText(nvg, px + pw * 0.5, yTopBrand, brandText, nil)
+
+    -- 4. 超大热敏粗黑单号（#01） + 复古微斜印章（新订单 / 制作中 / 配送中 / 待收盘）
+    local yNo = py + 39.5
+    nvgFontSize(nvg, 22)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    nvgFillColor(nvg, nvgRGBA(44, 30, 24, 255))
+    local orderNoStr = tk.orderNo or "#01"
+    nvgText(nvg, leftX, yNo, orderNoStr, nil)
+    nvgText(nvg, leftX + 0.6, yNo, orderNoStr, nil) -- 模拟热敏粗黑字体
+
+    -- 复古双线手盖状态印章（微斜 -6°）
+    local sc = tk.statusBg or { 226, 76, 62, 255 }
+    local sr, sg, sb = sc[1] or 226, sc[2] or 76, sc[3] or 62
+    local stampCx = rightX - 27
+    local stampCy = yNo - 1
+    nvgSave(nvg)
+    nvgTranslate(nvg, stampCx, stampCy)
+    nvgRotate(nvg, math.rad(-6.0))
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, -27, -10.5, 54, 21, 3.5)
+    nvgFillColor(nvg, nvgRGBA(sr, sg, sb, 28))
+    nvgFill(nvg)
+    nvgStrokeColor(nvg, nvgRGBA(sr, sg, sb, 228))
+    nvgStrokeWidth(nvg, 1.9)
+    nvgStroke(nvg)
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, -24.5, -8.2, 49, 16.4, 2.2)
+    nvgStrokeColor(nvg, nvgRGBA(sr, sg, sb, 130))
+    nvgStrokeWidth(nvg, 0.9)
+    nvgStroke(nvg)
+    nvgFontSize(nvg, 10.5)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    nvgFillColor(nvg, nvgRGBA(sr, sg, sb, 245))
+    nvgText(nvg, 0, 0.3, tk.status or "新订单", nil)
+    nvgRestore(nvg)
+
+    -- 5. 带两侧穿孔缺口的虚线撕裂线
+    DrawReceiptDashedLine(nvg, px, py + 55, pw, true)
+
+    -- 6. 桌位地址行 + 备注行
+    nvgFontSize(nvg, 11.5)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    nvgFillColor(nvg, nvgRGBA(58, 42, 34, 255))
+    nvgText(nvg, leftX, py + 68, tk.address or "", nil)
+
+    nvgFontSize(nvg, 9.6)
+    nvgFillColor(nvg, nvgRGBA(136, 114, 92, 225))
+    local noteText = (tk.orderNo == "收盘") and "备注：顾客已离席，请收空餐盘" or "备注：现点现做，趁热放餐盘端出"
+    nvgText(nvg, leftX, py + 82, noteText, nil)
+
+    -- 7. 明细区细虚线 + 表头 + 菜品/酒水条目（手绘方框与绿色对勾，零缺字！）
+    DrawReceiptDashedLine(nvg, px, py + 92, pw, false)
+    nvgFontSize(nvg, 9.4)
+    nvgFillColor(nvg, nvgRGBA(146, 122, 98, 220))
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    nvgText(nvg, leftX, py + 102, "点单品项", nil)
+    nvgTextAlign(nvg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
+    nvgText(nvg, rightX, py + 102, "数量/状态", nil)
+
+    local items = tk.items or {}
+    local rowBaseY = py + 118
+    for i = 1, 2 do
+        local it = items[i]
+        if it ~= nil then
+            local ry = rowBaseY + (i - 1) * 19.5
+            -- 手绘小勾选方框
+            local bx, by, bs = leftX, ry - 5.2, 10.4
+            nvgBeginPath(nvg)
+            nvgRoundedRect(nvg, bx, by, bs, bs, 2.0)
+            if it.done then
+                nvgFillColor(nvg, nvgRGBA(58, 178, 104, 255))
+                nvgFill(nvg)
+                nvgBeginPath(nvg)
+                nvgMoveTo(nvg, bx + 2.4, by + 5.2)
+                nvgLineTo(nvg, bx + 4.4, by + 7.6)
+                nvgLineTo(nvg, bx + 8.2, by + 2.8)
+                nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 255))
+                nvgStrokeWidth(nvg, 1.8)
+                nvgStroke(nvg)
+            else
+                nvgStrokeColor(nvg, nvgRGBA(92, 68, 52, 220))
+                nvgStrokeWidth(nvg, 1.4)
+                nvgStroke(nvg)
+            end
+            -- 品名
+            nvgFontSize(nvg, 12.6)
+            nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+            if it.done then
+                nvgFillColor(nvg, nvgRGBA(48, 146, 86, 255))
+            else
+                nvgFillColor(nvg, nvgRGBA(42, 28, 22, 255))
+            end
+            nvgText(nvg, leftX + 15, ry, it.name or "", nil)
+            -- 数量 / 已上
+            nvgFontSize(nvg, 11.5)
+            nvgTextAlign(nvg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
+            if it.done then
+                nvgFillColor(nvg, nvgRGBA(48, 146, 86, 255))
+            else
+                nvgFillColor(nvg, nvgRGBA(198, 72, 46, 255))
+            end
+            nvgText(nvg, rightX, ry, it.qty or "x1", nil)
+        end
+    end
+
+    -- 8. 合计区细虚线 + 实收金额 + 复古纸面进度条
+    DrawReceiptDashedLine(nvg, px, py + 151, pw, false)
+    local ySum = py + 164
+    nvgFontSize(nvg, 11.8)
+    nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
+    nvgFillColor(nvg, nvgRGBA(196, 98, 24, 255))
+    nvgText(nvg, leftX, ySum, tk.priceText or "", nil)
+
+    local barW, barH = 58, 7.5
+    local barX, barY = rightX - barW, ySum - barH * 0.5
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, barX, barY, barW, barH, 3.5)
+    nvgFillColor(nvg, nvgRGBA(88, 66, 48, 42))
+    nvgFill(nvg)
+    nvgStrokeColor(nvg, nvgRGBA(88, 66, 48, 170))
+    nvgStrokeWidth(nvg, 1.1)
+    nvgStroke(nvg)
+    local prog = math.max(0.0, math.min(1.0, tk.progress or 0.0))
+    local fillW = math.max(5.0, (barW - 2.4) * prog)
+    local bc = tk.barColor or { 236, 134, 46, 255 }
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, barX + 1.2, barY + 1.2, fillW, barH - 2.4, 2.4)
+    nvgFillColor(nvg, nvgRGBA(bc[1] or 236, bc[2] or 134, bc[3] or 46, 255))
+    nvgFill(nvg)
+
+    -- 9. 纸底热敏小票条形码装饰（超高辨识度外卖纸单灵魂！）
+    local codeY = py + 175
+    local codeH = 10.5
+    local totalUnits = 0
+    for _, wv in ipairs(BARCODE_WEIGHTS) do
+        totalUnits = totalUnits + wv + 1
+    end
+    local unitW = (innerW - 14) / totalUnits
+    local bxCur = leftX + 7
+    nvgFillColor(nvg, nvgRGBA(58, 42, 34, 155))
+    for i, wv in ipairs(BARCODE_WEIGHTS) do
+        local bw = math.max(1.0, wv * unitW)
+        if i % 2 == 1 then
+            nvgBeginPath(nvg)
+            nvgRect(nvg, bxCur, codeY, bw, codeH)
+            nvgFill(nvg)
+        end
+        bxCur = bxCur + bw + unitW * 0.9
+    end
+
+    -- 10. 底部纸签行动提示栏
+    local actY = py + 190
+    local actH = 20
+    local hbg = tk.headerBg or { 255, 224, 122, 255 }
+    nvgBeginPath(nvg)
+    nvgRoundedRect(nvg, leftX - 1, actY, innerW + 2, actH, 4.0)
+    nvgFillColor(nvg, nvgRGBA(hbg[1] or 255, hbg[2] or 224, hbg[3] or 122, 165))
+    nvgFill(nvg)
+    nvgStrokeColor(nvg, nvgRGBA(88, 64, 44, 160))
+    nvgStrokeWidth(nvg, 1.2)
+    nvgStroke(nvg)
+    nvgFontSize(nvg, 10.4)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+    nvgFillColor(nvg, nvgRGBA(54, 34, 22, 255))
+    nvgText(nvg, px + pw * 0.5, actY + actH * 0.5 + 0.4, tk.actionText or "", nil)
+end
+
+---@type OrderReceiptWidget|nil
 local ticketPanel_
----@type Panel|nil
-local ticketHeader_
----@type Label|nil
-local ticketNoLabel_
----@type Label|nil
-local ticketTagLabel_
----@type Panel|nil
-local ticketStatusPill_
----@type Label|nil
-local ticketStatusLabel_
----@type Label|nil
-local ticketAddrLabel_
----@type { row: Panel, name: Label, qty: Label }[]
-local ticketItemRows_ = {}
----@type Label|nil
-local ticketPriceLabel_
----@type Panel|nil
-local ticketBarFill_
----@type Label|nil
-local ticketActionLabel_
 ---@type string|nil
 local ticketDishId_
-local ticketLastPct_ = ""
 local ticketHasData_ = false
 local groupVisible_ = true
 ---@type (fun(dishId: string))|nil
@@ -482,141 +814,16 @@ function CookingHUD.Init()
         },
     }
 
-    -- 右上角「外卖订单小票风格」单张订单卡（紧贴 30:00 倒计时正下方，一单一单来，清爽零堆叠）
-    local function MakeDashedLine()
-        local dashes = {} ---@type Widget[]
-        for _ = 1, 14 do
-            dashes[#dashes + 1] = UI.Panel {
-                width = 8, height = 1.6, borderRadius = 1,
-                backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 52 },
-                pointerEvents = "none",
-            }
-        end
-        return UI.Panel {
-            width = "100%", flexDirection = "row", alignItems = "center",
-            justifyContent = "space-between", marginTop = 5, marginBottom = 5,
-            pointerEvents = "none", children = dashes,
-        }
-    end
-
-    ticketNoLabel_ = UI.Label {
-        text = "#01", fontSize = 15, fontWeight = "bold",
-        fontColor = TEXT_MAIN, pointerEvents = "none",
-    }
-    ticketTagLabel_ = UI.Label {
-        text = "堂食单", fontSize = 10.5, fontWeight = "bold",
-        fontColor = { 82, 54, 24, 255 }, pointerEvents = "none",
-    }
-    ticketStatusLabel_ = UI.Label {
-        text = "待制作", fontSize = 10, fontWeight = "bold",
-        fontColor = { 255, 255, 255, 255 }, pointerEvents = "none",
-        textStroke = { width = 1.4, color = PANEL_BORDER },
-    }
-    ticketStatusPill_ = UI.Panel {
-        paddingHorizontal = 7, paddingVertical = 2, borderRadius = 9,
-        backgroundColor = { C.coral[1], C.coral[2], C.coral[3], 255 },
-        borderWidth = 1.8, borderColor = PANEL_BORDER,
-        pointerEvents = "none", children = { ticketStatusLabel_ },
-    }
-    ticketHeader_ = UI.Panel {
-        width = "100%", flexDirection = "row", alignItems = "center",
-        justifyContent = "space-between",
-        paddingHorizontal = 10, paddingVertical = 6,
-        backgroundColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
-        borderRadius = 12, borderWidth = 2, borderColor = PANEL_BORDER,
-        pointerEvents = "none",
-        children = {
-            UI.Panel {
-                flexDirection = "row", alignItems = "center", gap = 6,
-                pointerEvents = "none",
-                children = { ticketNoLabel_, ticketTagLabel_ },
-            },
-            ticketStatusPill_,
-        },
-    }
-
-    ticketAddrLabel_ = UI.Label {
-        text = "送至：东前圆桌", fontSize = 11.5, fontWeight = "bold",
-        fontColor = TEXT_STEP, marginTop = 6, pointerEvents = "none",
-    }
-
-    ticketItemRows_ = {}
-    local itemRowWidgets = {} ---@type Widget[]
-    for i = 1, 2 do
-        local nameLbl = UI.Label {
-            text = "", fontSize = 12.5, fontWeight = "bold",
-            fontColor = TEXT_MAIN, pointerEvents = "none",
-        }
-        local qtyLbl = UI.Label {
-            text = "x1", fontSize = 11.5, fontWeight = "bold",
-            fontColor = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 },
-            pointerEvents = "none",
-        }
-        local rowPanel = UI.Panel {
-            width = "100%", flexDirection = "row", alignItems = "center",
-            justifyContent = "space-between", marginTop = (i == 1) and 0 or 4,
-            pointerEvents = "none", visible = false,
-            children = { nameLbl, qtyLbl },
-        }
-        ticketItemRows_[i] = { row = rowPanel, name = nameLbl, qty = qtyLbl }
-        itemRowWidgets[i] = rowPanel
-    end
-
-    ticketPriceLabel_ = UI.Label {
-        text = "预计实收 ¥48", fontSize = 11.5, fontWeight = "bold",
-        fontColor = ACCENT, pointerEvents = "none",
-    }
-    ticketBarFill_ = UI.Panel {
-        width = "15%", height = 5, borderRadius = 2.5,
-        backgroundColor = ACCENT, pointerEvents = "none",
-    }
-    local ticketBarOuter = UI.Panel {
-        width = 58, height = 9, borderRadius = 4.5,
-        backgroundColor = PANEL_BORDER, padding = 2, pointerEvents = "none",
-        children = { ticketBarFill_ },
-    }
-    local summaryRow = UI.Panel {
-        width = "100%", flexDirection = "row", alignItems = "center",
-        justifyContent = "space-between", pointerEvents = "none",
-        children = { ticketPriceLabel_, ticketBarOuter },
-    }
-
-    ticketActionLabel_ = UI.Label {
-        text = "点小票切菜 · 去案板开做", fontSize = 11, fontWeight = "bold",
-        fontColor = TEXT_MAIN, textAlign = "center", pointerEvents = "none",
-    }
-    local actionBar = UI.Panel {
-        width = "100%", marginTop = 6,
-        paddingHorizontal = 8, paddingVertical = 5,
-        backgroundColor = { 255, 243, 206, 255 },
-        borderRadius = 10, borderWidth = 1.8, borderColor = PANEL_BORDER,
-        alignItems = "center", justifyContent = "center", pointerEvents = "none",
-        children = { ticketActionLabel_ },
-    }
-
-    ticketPanel_ = UI.Panel {
-        position = "absolute", top = 54, right = 14, width = 230,
-        flexDirection = "column", alignItems = "stretch",
-        paddingHorizontal = 10, paddingVertical = 9,
-        backgroundColor = PANEL_BG, borderRadius = 18, borderWidth = 3,
-        borderColor = PANEL_BORDER, visible = false,
-        boxShadow = AnimeUI.stickerShadow(4, 5, 135),
+    -- 右上角「长方形复古热敏纸质外卖小票」（带上下锯齿撕边、图钉、倾斜印章、穿孔虚线与条形码，一单一单来）
+    ticketPanel_ = OrderReceiptWidget {
+        position = "absolute", top = 58, right = 14, width = 218, height = 232,
+        visible = false,
         onClick = function()
             if ticketDishId_ ~= nil and onOrderCardClick_ ~= nil then
                 onOrderCardClick_(ticketDishId_)
             end
         end,
-        children = {
-            ticketHeader_,
-            ticketAddrLabel_,
-            MakeDashedLine(),
-            itemRowWidgets[1],
-            itemRowWidgets[2],
-            MakeDashedLine(),
-            summaryRow,
-            actionBar,
-        },
-    }
+    } --[[@as OrderReceiptWidget]]
 
     -- 保留旧 guidePanel_ 为隐藏兜底节点（仅在洗碗等无外卖订单时按需显示）
     guideTitle_ = UI.Label {
@@ -651,7 +858,7 @@ function CookingHUD.Init()
     }
 
     toastLabel_ = UI.Label {
-        text = "", fontSize = 20, fontWeight = "bold", fontColor = TEXT_MAIN,
+        text = "", fontSize = 15.5, fontWeight = "bold", fontColor = TEXT_MAIN,
         textAlign = "center", pointerEvents = "none",
     }
     toastPanel_ = UI.Panel {
@@ -660,9 +867,9 @@ function CookingHUD.Init()
         pointerEvents = "none", visible = false,
         children = {
             UI.Panel {
-                paddingHorizontal = 20, paddingVertical = 9,
-                backgroundColor = PANEL_BG, borderRadius = 16,
-                borderWidth = 3, borderColor = PANEL_BORDER, pointerEvents = "none",
+                paddingHorizontal = 16, paddingVertical = 7,
+                backgroundColor = PANEL_BG, borderRadius = 14,
+                borderWidth = 2.6, borderColor = PANEL_BORDER, pointerEvents = "none",
                 boxShadow = AnimeUI.stickerShadow(3, 4, 130),
                 children = { toastLabel_ },
             },
@@ -731,7 +938,7 @@ function CookingHUD.SetOnOrderCardClick(cb)
     onOrderCardClick_ = cb
 end
 
---- 设置右上角「外卖订单小票风格」单张订单卡（传入 nil 表示暂无订单，自动隐藏）
+--- 设置右上角「长方形纸质外卖小票」单张订单卡（传入 nil 表示暂无订单，自动隐藏）
 ---@param ticket DeliveryOrderTicketData|nil
 function CookingHUD.SetSingleOrderTicket(ticket)
     if ticketPanel_ == nil then
@@ -740,55 +947,14 @@ function CookingHUD.SetSingleOrderTicket(ticket)
     if ticket == nil then
         ticketHasData_ = false
         ticketDishId_ = nil
+        ticketPanel_:SetTicket(nil)
         ticketPanel_:SetVisible(false)
         return
     end
     ticketHasData_ = true
     ticketDishId_ = ticket.dishId
-    if ticketNoLabel_ ~= nil then ticketNoLabel_:SetText(ticket.orderNo or "#01") end
-    if ticketTagLabel_ ~= nil then ticketTagLabel_:SetText(ticket.headerTag or "堂食单") end
-    if ticketHeader_ ~= nil and ticket.headerBg ~= nil then
-        ticketHeader_:SetStyle({ backgroundColor = ticket.headerBg })
-    end
-    if ticketStatusLabel_ ~= nil then ticketStatusLabel_:SetText(ticket.status or "") end
-    if ticketStatusPill_ ~= nil and ticket.statusBg ~= nil then
-        ticketStatusPill_:SetStyle({ backgroundColor = ticket.statusBg })
-    end
-    if ticketAddrLabel_ ~= nil then ticketAddrLabel_:SetText(ticket.address or "") end
-    local items = ticket.items or {}
-    for i = 1, 2 do
-        local rw = ticketItemRows_[i]
-        local it = items[i]
-        if rw ~= nil then
-            if it == nil then
-                rw.row:SetVisible(false)
-            else
-                rw.row:SetVisible(true)
-                local prefix = it.done and "✓ " or "○ "
-                rw.name:SetText(prefix .. (it.name or ""))
-                rw.name:SetStyle({
-                    fontColor = it.done and { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 } or TEXT_MAIN,
-                })
-                rw.qty:SetText(it.qty or "x1")
-                rw.qty:SetStyle({
-                    fontColor = it.done and { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 }
-                        or { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 },
-                })
-            end
-        end
-    end
-    if ticketPriceLabel_ ~= nil then ticketPriceLabel_:SetText(ticket.priceText or "") end
-    if ticketActionLabel_ ~= nil then ticketActionLabel_:SetText(ticket.actionText or "") end
-    local pct = math.max(0, math.min(100, math.floor((ticket.progress or 0.0) * 100 + 0.5)))
-    local pctStr = string.format("%d%%", pct)
-    if ticketBarFill_ ~= nil and ticketLastPct_ ~= pctStr then
-        ticketLastPct_ = pctStr
-        ticketBarFill_:SetStyle({
-            width = pctStr,
-            backgroundColor = ticket.barColor or ACCENT,
-        })
-    end
-    -- 外卖小票激活时自动隐藏旧 guidePanel_，避免右上角双面板重叠！
+    ticketPanel_:SetTicket(ticket)
+    -- 外卖纸质小票激活时自动隐藏旧 guidePanel_，避免右上角双面板重叠！
     if guidePanel_ ~= nil then
         guidePanel_:SetVisible(false)
     end
