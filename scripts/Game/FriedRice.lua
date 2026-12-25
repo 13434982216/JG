@@ -1901,7 +1901,7 @@ local function UpdateHud(inKitchen)
         elseif action_ == "startRecipe" then
             hint = "按 E / 空格 或点右下按钮，开始做" .. def.name
         else
-            hint = "看左侧订单选菜 (1-4)，站案板光圈开做"
+            hint = "看右上订单小票选菜 (1-4)，站案板光圈开做"
         end
     elseif step_ == "egg" then
         stepText = string.format("%s %d/%d", def.prepStepName, eggDone_, def.prepNeed)
@@ -2252,8 +2252,7 @@ end
 ---@param pz number 玩家 Z
 ---@param suppressUI? boolean true = 其他系统接管 HUD / 按钮 / 聚焦，本模块暂停 UI 输出
 ---@param allowBarDrink? boolean 是否允许在 1F 吧台酒水台直接端酒给堂食顾客（默认 true）
----@param bbqHudVisible? boolean 前台烧烤左上统计卡是否正在显示（用于自动错开左侧非烧烤订单栏高度）
-function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink, bbqHudVisible)
+function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink)
     lastPx_, lastPz_ = px, pz
     multi_.allowBarDrink = (allowBarDrink ~= false)
     if root_ == nil then
@@ -2272,9 +2271,6 @@ function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink, bbqHudVisible)
     local bbqDiners = multi_.getBbqDinersFn ~= nil and multi_.getBbqDinersFn() or nil
     KitchenDelivery.Update(dt, px, pz, steamTime_, UpdateSteamList, bbqDiners)
     UpdateServed(dt)
-
-    -- 实时同步左侧「非烧烤堂食订单栏」（前台烧烤统计显示时自动顺移到其正下方，零重叠）
-    CookingHUD.SetKitchenOrders(KitchenDelivery.BuildOrderCards(recipe_), bbqHudVisible and 150 or 58)
 
     -- 火舌随火候抖动，锅铲闲置时轻微摆动
     if flameNode_ ~= nil and flameNode_:IsEnabled() then
@@ -2306,6 +2302,7 @@ function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink, bbqHudVisible)
     if suppressUI then
         action_, actionLabel_, actionStation_ = nil, nil, nil
         KitchenMenu.SetBarVisible(false)
+        CookingHUD.SetSingleOrderTicket(nil)
         if button_ ~= nil then
             button_:setEnabled(false)
             button_:setVisible(false)
@@ -2361,6 +2358,8 @@ function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink, bbqHudVisible)
     wasInKitchen_ = inKitchen
     UpdateMarkers(inKitchen, px, pz, dt)
     CookingHUD.SetStats(servedCount_, TARGET_SERVED, ShopEconomy.GetCoins(), "出餐")
+    -- 右上角单张外卖订单小票（一单一单来，清爽直观！）
+    CookingHUD.SetSingleOrderTicket(KitchenDelivery.BuildSingleOrderTicket(recipe_))
     UpdateHud(inKitchen)
     CookingHUD.Update(dt)
 end
@@ -2563,7 +2562,7 @@ function FriedRice.Build(scene, materials)
     CookingHUD.SetOnOrderCardClick(function(dishId)
         if recipe_ == "idle" then
             FriedRice.SelectRecipe(dishId --[[@as "friedRice"|"stirClam"|"beefBallSoup"|"prawnPorridge"]])
-            CookingHUD.Toast("已按左侧订单选菜：" .. KitchenMenu.GetRecipe(dishId).name, 1.3)
+            CookingHUD.Toast("已按订单小票选菜：" .. KitchenMenu.GetRecipe(dishId).name, 1.3)
         end
     end)
     KitchenMenu.BuildUI(CookingHUD.GetRoot(), function(id)

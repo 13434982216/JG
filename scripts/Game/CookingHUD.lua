@@ -335,29 +335,48 @@ local leaveFocusHost_
 ---@type (fun())|nil
 local onLeaveFocusCb_
 local leaveFocusVisible_ = false
--- 左侧非烧烤堂食订单栏（后厨热菜 + 吧台酒水随机点单 / 吃完待收空盘）
----@class KitchenOrderCardView
----@field root Panel
----@field strip Panel
----@field tagLabel Label
----@field titleLabel Label
----@field statusPill Panel
----@field statusLabel Label
----@field itemsLabel Label
----@field footLabel Label
----@field barFill Panel
----@field dishId string|nil
----@field lastPct string
----@field lastVisible boolean
+-- 右上角「外卖订单小票风格」单张订单卡（一单一单来，取代旧右侧指引框）
+---@class DeliveryOrderTicketData
+---@field orderNo string        单号（如 "#01" 或 "收盘"）
+---@field headerTag string      抬头短标（如 "堂食外卖单" / "餐桌收盘单"）
+---@field headerBg number[]     抬头背景色 {r,g,b,a}
+---@field status string         右上状态药丸（如 "待制作" / "制作中" / "待上酒" / "配送中" / "享用中" / "待收盘"）
+---@field statusBg number[]     状态药丸底色 {r,g,b,a}
+---@field address string        桌位/送达地（如 "送至：东前圆桌"）
+---@field items { name: string, qty: string, done: boolean }[]
+---@field priceText string      底部金额（如 "预计实收 ¥69"）
+---@field actionText string     底部当前一步行动条文案（如 "点小票切菜 · 去案板开做"）
+---@field progress number       0..1
+---@field barColor number[]     {r,g,b,a}
+---@field dishId? string        关联的后厨菜品 ID（点击小票可一键选中该菜）
 
 ---@type Panel|nil
-local orderColumn_
----@type KitchenOrderCardView[]
-local orderCards_ = {}
-local orderOverlayVisible_ = true
-local orderHasAny_ = false
-local orderTopOffset_ = 58
-local orderVisibleCount_ = 0
+local ticketPanel_
+---@type Panel|nil
+local ticketHeader_
+---@type Label|nil
+local ticketNoLabel_
+---@type Label|nil
+local ticketTagLabel_
+---@type Panel|nil
+local ticketStatusPill_
+---@type Label|nil
+local ticketStatusLabel_
+---@type Label|nil
+local ticketAddrLabel_
+---@type { row: Panel, name: Label, qty: Label }[]
+local ticketItemRows_ = {}
+---@type Label|nil
+local ticketPriceLabel_
+---@type Panel|nil
+local ticketBarFill_
+---@type Label|nil
+local ticketActionLabel_
+---@type string|nil
+local ticketDishId_
+local ticketLastPct_ = ""
+local ticketHasData_ = false
+local groupVisible_ = true
 ---@type (fun(dishId: string))|nil
 local onOrderCardClick_
 local toastTimer_ = 0.0
@@ -463,16 +482,152 @@ function CookingHUD.Init()
         },
     }
 
-    -- 右侧操作指引面板：列出当前菜品的全部步骤，高亮当前步骤
+    -- 右上角「外卖订单小票风格」单张订单卡（紧贴 30:00 倒计时正下方，一单一单来，清爽零堆叠）
+    local function MakeDashedLine()
+        local dashes = {} ---@type Widget[]
+        for _ = 1, 14 do
+            dashes[#dashes + 1] = UI.Panel {
+                width = 8, height = 1.6, borderRadius = 1,
+                backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 52 },
+                pointerEvents = "none",
+            }
+        end
+        return UI.Panel {
+            width = "100%", flexDirection = "row", alignItems = "center",
+            justifyContent = "space-between", marginTop = 5, marginBottom = 5,
+            pointerEvents = "none", children = dashes,
+        }
+    end
+
+    ticketNoLabel_ = UI.Label {
+        text = "#01", fontSize = 15, fontWeight = "bold",
+        fontColor = TEXT_MAIN, pointerEvents = "none",
+    }
+    ticketTagLabel_ = UI.Label {
+        text = "堂食单", fontSize = 10.5, fontWeight = "bold",
+        fontColor = { 82, 54, 24, 255 }, pointerEvents = "none",
+    }
+    ticketStatusLabel_ = UI.Label {
+        text = "待制作", fontSize = 10, fontWeight = "bold",
+        fontColor = { 255, 255, 255, 255 }, pointerEvents = "none",
+        textStroke = { width = 1.4, color = PANEL_BORDER },
+    }
+    ticketStatusPill_ = UI.Panel {
+        paddingHorizontal = 7, paddingVertical = 2, borderRadius = 9,
+        backgroundColor = { C.coral[1], C.coral[2], C.coral[3], 255 },
+        borderWidth = 1.8, borderColor = PANEL_BORDER,
+        pointerEvents = "none", children = { ticketStatusLabel_ },
+    }
+    ticketHeader_ = UI.Panel {
+        width = "100%", flexDirection = "row", alignItems = "center",
+        justifyContent = "space-between",
+        paddingHorizontal = 10, paddingVertical = 6,
+        backgroundColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
+        borderRadius = 12, borderWidth = 2, borderColor = PANEL_BORDER,
+        pointerEvents = "none",
+        children = {
+            UI.Panel {
+                flexDirection = "row", alignItems = "center", gap = 6,
+                pointerEvents = "none",
+                children = { ticketNoLabel_, ticketTagLabel_ },
+            },
+            ticketStatusPill_,
+        },
+    }
+
+    ticketAddrLabel_ = UI.Label {
+        text = "送至：东前圆桌", fontSize = 11.5, fontWeight = "bold",
+        fontColor = TEXT_STEP, marginTop = 6, pointerEvents = "none",
+    }
+
+    ticketItemRows_ = {}
+    local itemRowWidgets = {} ---@type Widget[]
+    for i = 1, 2 do
+        local nameLbl = UI.Label {
+            text = "", fontSize = 12.5, fontWeight = "bold",
+            fontColor = TEXT_MAIN, pointerEvents = "none",
+        }
+        local qtyLbl = UI.Label {
+            text = "x1", fontSize = 11.5, fontWeight = "bold",
+            fontColor = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 },
+            pointerEvents = "none",
+        }
+        local rowPanel = UI.Panel {
+            width = "100%", flexDirection = "row", alignItems = "center",
+            justifyContent = "space-between", marginTop = (i == 1) and 0 or 4,
+            pointerEvents = "none", visible = false,
+            children = { nameLbl, qtyLbl },
+        }
+        ticketItemRows_[i] = { row = rowPanel, name = nameLbl, qty = qtyLbl }
+        itemRowWidgets[i] = rowPanel
+    end
+
+    ticketPriceLabel_ = UI.Label {
+        text = "预计实收 ¥48", fontSize = 11.5, fontWeight = "bold",
+        fontColor = ACCENT, pointerEvents = "none",
+    }
+    ticketBarFill_ = UI.Panel {
+        width = "15%", height = 5, borderRadius = 2.5,
+        backgroundColor = ACCENT, pointerEvents = "none",
+    }
+    local ticketBarOuter = UI.Panel {
+        width = 58, height = 9, borderRadius = 4.5,
+        backgroundColor = PANEL_BORDER, padding = 2, pointerEvents = "none",
+        children = { ticketBarFill_ },
+    }
+    local summaryRow = UI.Panel {
+        width = "100%", flexDirection = "row", alignItems = "center",
+        justifyContent = "space-between", pointerEvents = "none",
+        children = { ticketPriceLabel_, ticketBarOuter },
+    }
+
+    ticketActionLabel_ = UI.Label {
+        text = "点小票切菜 · 去案板开做", fontSize = 11, fontWeight = "bold",
+        fontColor = TEXT_MAIN, textAlign = "center", pointerEvents = "none",
+    }
+    local actionBar = UI.Panel {
+        width = "100%", marginTop = 6,
+        paddingHorizontal = 8, paddingVertical = 5,
+        backgroundColor = { 255, 243, 206, 255 },
+        borderRadius = 10, borderWidth = 1.8, borderColor = PANEL_BORDER,
+        alignItems = "center", justifyContent = "center", pointerEvents = "none",
+        children = { ticketActionLabel_ },
+    }
+
+    ticketPanel_ = UI.Panel {
+        position = "absolute", top = 54, right = 14, width = 230,
+        flexDirection = "column", alignItems = "stretch",
+        paddingHorizontal = 10, paddingVertical = 9,
+        backgroundColor = PANEL_BG, borderRadius = 18, borderWidth = 3,
+        borderColor = PANEL_BORDER, visible = false,
+        boxShadow = AnimeUI.stickerShadow(4, 5, 135),
+        onClick = function()
+            if ticketDishId_ ~= nil and onOrderCardClick_ ~= nil then
+                onOrderCardClick_(ticketDishId_)
+            end
+        end,
+        children = {
+            ticketHeader_,
+            ticketAddrLabel_,
+            MakeDashedLine(),
+            itemRowWidgets[1],
+            itemRowWidgets[2],
+            MakeDashedLine(),
+            summaryRow,
+            actionBar,
+        },
+    }
+
+    -- 保留旧 guidePanel_ 为隐藏兜底节点（仅在洗碗等无外卖订单时按需显示）
     guideTitle_ = UI.Label {
-        text = "后厨做菜", fontSize = 15, fontWeight = "bold",
+        text = "后厨操作", fontSize = 14, fontWeight = "bold",
         fontColor = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 }, pointerEvents = "none",
         textStroke = { width = 1.5, color = { 255, 255, 255, 255 } },
     }
     local guideChildren = { guideTitle_ }
     for i = 1, GUIDE_ROW_COUNT do
         local row = UI.Label {
-            text = "", fontSize = 13, fontColor = TEXT_MAIN,
+            text = "", fontSize = 12.5, fontColor = TEXT_MAIN,
             pointerEvents = "none", marginTop = 3, visible = false,
             whiteSpace = "normal",
         }
@@ -480,17 +635,17 @@ function CookingHUD.Init()
         guideChildren[#guideChildren + 1] = row
     end
     guideFooter_ = UI.Label {
-        text = "", fontSize = 12, fontColor = TEXT_HINT,
+        text = "", fontSize = 11.5, fontColor = TEXT_HINT,
         pointerEvents = "none", marginTop = 5, visible = false,
         whiteSpace = "normal",
     }
     guideChildren[#guideChildren + 1] = guideFooter_
     guidePanel_ = UI.Panel {
-        position = "absolute", top = 56, right = 14, width = 240,
+        position = "absolute", top = 54, right = 14, width = 230,
         flexDirection = "column", alignItems = "flex-start",
-        paddingHorizontal = 14, paddingVertical = 11,
+        paddingHorizontal = 13, paddingVertical = 10,
         backgroundColor = PANEL_BG, borderRadius = 18, borderWidth = 3,
-        borderColor = PANEL_BORDER, pointerEvents = "none",
+        borderColor = PANEL_BORDER, pointerEvents = "none", visible = false,
         boxShadow = AnimeUI.stickerShadow(4, 5, 130),
         children = guideChildren,
     }
@@ -551,129 +706,6 @@ function CookingHUD.Init()
         children = { leaveBtn },
     }
 
-    -- 左侧「堂食非烧烤订单栏」（热菜 + 酒水随机点单 & 吃完待收空盘，紧凑不挡左下摇杆）
-    local function MakeKitchenOrderCard(idx)
-        local tagLabel = UI.Label {
-            text = "堂", fontSize = 11.5, fontWeight = "bold",
-            fontColor = { 255, 255, 255, 255 }, pointerEvents = "none",
-            textStroke = { width = 1.6, color = PANEL_BORDER },
-        }
-        local strip = UI.Panel {
-            width = 30, alignSelf = "stretch",
-            justifyContent = "center", alignItems = "center",
-            backgroundColor = { C.coral[1], C.coral[2], C.coral[3], 255 },
-            borderRadius = 10, borderWidth = 2, borderColor = PANEL_BORDER,
-            pointerEvents = "none",
-            children = { tagLabel },
-        }
-        local titleLabel = UI.Label {
-            text = "", fontSize = 12.5, fontWeight = "bold",
-            fontColor = TEXT_MAIN, pointerEvents = "none",
-        }
-        local statusLabel = UI.Label {
-            text = "", fontSize = 9.5, fontWeight = "bold",
-            fontColor = { 255, 255, 255, 255 }, pointerEvents = "none",
-            textStroke = { width = 1.4, color = PANEL_BORDER },
-        }
-        local statusPill = UI.Panel {
-            paddingHorizontal = 6, paddingVertical = 2, borderRadius = 8,
-            backgroundColor = { C.coral[1], C.coral[2], C.coral[3], 255 },
-            borderWidth = 1.8, borderColor = PANEL_BORDER,
-            pointerEvents = "none",
-            children = { statusLabel },
-        }
-        local headerRow = UI.Panel {
-            width = "100%", flexDirection = "row", alignItems = "center",
-            justifyContent = "space-between", pointerEvents = "none",
-            children = { titleLabel, statusPill },
-        }
-        local itemsLabel = UI.Label {
-            text = "", width = "100%", fontSize = 11.2, fontWeight = "bold",
-            fontColor = { 74, 46, 108, 255 }, pointerEvents = "none",
-            whiteSpace = "normal", lineHeight = 1.22, marginTop = 2,
-        }
-        local footLabel = UI.Label {
-            text = "", fontSize = 10.0, fontWeight = "bold",
-            fontColor = ACCENT, pointerEvents = "none",
-        }
-        local barFill = UI.Panel {
-            width = "0%", height = 5, borderRadius = 2.5,
-            backgroundColor = ACCENT, pointerEvents = "none",
-        }
-        local barOuter = UI.Panel {
-            width = 50, height = 9, borderRadius = 4.5,
-            backgroundColor = PANEL_BORDER, padding = 2, pointerEvents = "none",
-            children = { barFill },
-        }
-        local footerRow = UI.Panel {
-            width = "100%", flexDirection = "row", alignItems = "center",
-            justifyContent = "space-between", marginTop = "auto", pointerEvents = "none",
-            children = { footLabel, barOuter },
-        }
-        local content = UI.Panel {
-            flexGrow = 1, flexShrink = 1, flexDirection = "column",
-            paddingHorizontal = 7, paddingVertical = 4, pointerEvents = "none",
-            children = { headerRow, itemsLabel, footerRow },
-        }
-        ---@type KitchenOrderCardView
-        local view
-        local cardRoot = UI.Panel {
-            width = "100%", height = 74, flexDirection = "row",
-            backgroundColor = PANEL_BG, borderRadius = 15,
-            borderWidth = 2.8, borderColor = PANEL_BORDER,
-            visible = false,
-            boxShadow = AnimeUI.stickerShadow(3, 4, 125),
-            onClick = function()
-                if view ~= nil and view.dishId ~= nil and onOrderCardClick_ ~= nil then
-                    onOrderCardClick_(view.dishId)
-                end
-            end,
-            children = { strip, content },
-        }
-        view = {
-            root = cardRoot,
-            strip = strip,
-            tagLabel = tagLabel,
-            titleLabel = titleLabel,
-            statusPill = statusPill,
-            statusLabel = statusLabel,
-            itemsLabel = itemsLabel,
-            footLabel = footLabel,
-            barFill = barFill,
-            dishId = nil,
-            lastPct = "",
-            lastVisible = false,
-        }
-        orderCards_[idx] = view
-        return cardRoot
-    end
-
-    local orderHeader = UI.Panel {
-        flexDirection = "row", alignItems = "center", gap = 6,
-        paddingHorizontal = 10, paddingVertical = 3,
-        backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 228 },
-        borderRadius = 10, pointerEvents = "none",
-        alignSelf = "flex-start",
-        children = {
-            UI.Label {
-                text = "堂食订单（非烧烤）", fontSize = 11, fontWeight = "bold",
-                fontColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
-                pointerEvents = "none",
-            },
-        },
-    }
-    orderCards_ = {}
-    local orderChildren = { orderHeader } ---@type Widget[]
-    for i = 1, 3 do
-        orderChildren[#orderChildren + 1] = MakeKitchenOrderCard(i)
-    end
-    orderColumn_ = UI.Panel {
-        position = "absolute", top = 58, left = 14, width = 224,
-        flexDirection = "column", alignItems = "stretch", gap = 6,
-        pointerEvents = "box-none", visible = false,
-        children = orderChildren,
-    }
-
     root_ = UI.Panel {
         width = "100%", height = "100%", pointerEvents = "box-none",
         children = {
@@ -683,7 +715,7 @@ function CookingHUD.Init()
                 children = { card_ },
             },
             statsPanel_,
-            orderColumn_,
+            ticketPanel_,
             guidePanel_,
             toastPanel_,
             guideArrow_,
@@ -699,92 +731,73 @@ function CookingHUD.SetOnOrderCardClick(cb)
     onOrderCardClick_ = cb
 end
 
----@param visible boolean
-function CookingHUD.SetOrdersOverlayVisible(visible)
-    local v = visible and true or false
-    if orderOverlayVisible_ == v then
+--- 设置右上角「外卖订单小票风格」单张订单卡（传入 nil 表示暂无订单，自动隐藏）
+---@param ticket DeliveryOrderTicketData|nil
+function CookingHUD.SetSingleOrderTicket(ticket)
+    if ticketPanel_ == nil then
         return
     end
-    orderOverlayVisible_ = v
-    if orderColumn_ ~= nil then
-        orderColumn_:SetVisible(orderOverlayVisible_ and orderHasAny_)
-    end
-end
-
----@class KitchenOrderCardData
----@field tag string            左竖条短字（如 "东前" / "收盘"）
----@field stripColor number[]   {r,g,b,a}
----@field title string          顶行标题（如 "#01 东前圆桌"）
----@field status string         右上药丸文字（如 "待出餐" / "待上酒" / "享用中" / "待收盘"）
----@field statusBg number[]     {r,g,b,a}
----@field items string          品项内容（如 "○ 爆炒花甲  ○ 扎啤"）
----@field foot string           底部短提示（如 "点卡切菜 · 约¥48"）
----@field progress number       0..1
----@field barColor number[]     {r,g,b,a}
----@field highlight? boolean    是否金边高亮（当前正在做/正在端这道菜）
----@field dishId? string        关联的后厨菜品 ID（点击卡片一键选中该菜）
-
----@param cards KitchenOrderCardData[]
----@param topOffset? number     左侧顶部偏移（非烧烤 58 / 前台烧烤统计下 148）
-function CookingHUD.SetKitchenOrders(cards, topOffset)
-    if orderColumn_ == nil then
+    if ticket == nil then
+        ticketHasData_ = false
+        ticketDishId_ = nil
+        ticketPanel_:SetVisible(false)
         return
     end
-    local top = topOffset or 58
-    if orderTopOffset_ ~= top then
-        orderTopOffset_ = top
-        orderColumn_:SetStyle({ top = top })
+    ticketHasData_ = true
+    ticketDishId_ = ticket.dishId
+    if ticketNoLabel_ ~= nil then ticketNoLabel_:SetText(ticket.orderNo or "#01") end
+    if ticketTagLabel_ ~= nil then ticketTagLabel_:SetText(ticket.headerTag or "堂食单") end
+    if ticketHeader_ ~= nil and ticket.headerBg ~= nil then
+        ticketHeader_:SetStyle({ backgroundColor = ticket.headerBg })
     end
-    local shown = 0
-    for i = 1, 3 do
-        local data = cards[i]
-        local view = orderCards_[i]
-        if view ~= nil then
-            if data == nil then
-                view.dishId = nil
-                if view.lastVisible then
-                    view.lastVisible = false
-                    view.root:SetVisible(false)
-                end
+    if ticketStatusLabel_ ~= nil then ticketStatusLabel_:SetText(ticket.status or "") end
+    if ticketStatusPill_ ~= nil and ticket.statusBg ~= nil then
+        ticketStatusPill_:SetStyle({ backgroundColor = ticket.statusBg })
+    end
+    if ticketAddrLabel_ ~= nil then ticketAddrLabel_:SetText(ticket.address or "") end
+    local items = ticket.items or {}
+    for i = 1, 2 do
+        local rw = ticketItemRows_[i]
+        local it = items[i]
+        if rw ~= nil then
+            if it == nil then
+                rw.row:SetVisible(false)
             else
-                shown = shown + 1
-                view.dishId = data.dishId
-                if not view.lastVisible then
-                    view.lastVisible = true
-                    view.root:SetVisible(true)
-                end
-                view.tagLabel:SetText(data.tag or "堂")
-                view.strip:SetStyle({ backgroundColor = data.stripColor or { C.coral[1], C.coral[2], C.coral[3], 255 } })
-                view.titleLabel:SetText(data.title or "")
-                view.statusLabel:SetText(data.status or "")
-                view.statusPill:SetStyle({ backgroundColor = data.statusBg or { C.coral[1], C.coral[2], C.coral[3], 255 } })
-                view.itemsLabel:SetText(data.items or "")
-                view.footLabel:SetText(data.foot or "")
-                local pct = math.max(0, math.min(100, math.floor((data.progress or 0.0) * 100 + 0.5)))
-                local pctStr = string.format("%d%%", pct)
-                if view.lastPct ~= pctStr then
-                    view.lastPct = pctStr
-                    view.barFill:SetStyle({
-                        width = pctStr,
-                        backgroundColor = data.barColor or ACCENT,
-                    })
-                end
-                view.root:SetStyle({
-                    backgroundColor = data.highlight and { 255, 247, 214, 255 } or PANEL_BG,
-                    borderColor = data.highlight and { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 } or PANEL_BORDER,
-                    borderWidth = data.highlight and 3.4 or 2.8,
+                rw.row:SetVisible(true)
+                local prefix = it.done and "✓ " or "○ "
+                rw.name:SetText(prefix .. (it.name or ""))
+                rw.name:SetStyle({
+                    fontColor = it.done and { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 } or TEXT_MAIN,
+                })
+                rw.qty:SetText(it.qty or "x1")
+                rw.qty:SetStyle({
+                    fontColor = it.done and { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 }
+                        or { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 },
                 })
             end
         end
     end
-    orderVisibleCount_ = shown
-    orderHasAny_ = shown > 0
-    orderColumn_:SetVisible(orderOverlayVisible_ and orderHasAny_)
+    if ticketPriceLabel_ ~= nil then ticketPriceLabel_:SetText(ticket.priceText or "") end
+    if ticketActionLabel_ ~= nil then ticketActionLabel_:SetText(ticket.actionText or "") end
+    local pct = math.max(0, math.min(100, math.floor((ticket.progress or 0.0) * 100 + 0.5)))
+    local pctStr = string.format("%d%%", pct)
+    if ticketBarFill_ ~= nil and ticketLastPct_ ~= pctStr then
+        ticketLastPct_ = pctStr
+        ticketBarFill_:SetStyle({
+            width = pctStr,
+            backgroundColor = ticket.barColor or ACCENT,
+        })
+    end
+    -- 外卖小票激活时自动隐藏旧 guidePanel_，避免右上角双面板重叠！
+    if guidePanel_ ~= nil then
+        guidePanel_:SetVisible(false)
+    end
+    ticketPanel_:SetVisible(groupVisible_)
 end
 
----@return integer
-function CookingHUD.GetVisibleOrderCardCount()
-    return (orderOverlayVisible_ and orderHasAny_) and orderVisibleCount_ or 0
+---@return boolean
+function CookingHUD.IsOrderTicketVisible()
+    return groupVisible_ and ticketHasData_
 end
 
 ---@param cb fun()|nil
@@ -826,16 +839,20 @@ end
 --- 前台烧烤接管画面时用它整组隐藏，离开后再整组恢复。
 ---@param visible boolean
 function CookingHUD.SetGroupVisible(visible)
+    groupVisible_ = visible and true or false
     if card_ ~= nil then
-        card_:SetVisible(visible)
+        card_:SetVisible(groupVisible_)
     end
     if statsPanel_ ~= nil then
-        statsPanel_:SetVisible(visible)
+        statsPanel_:SetVisible(groupVisible_)
+    end
+    if ticketPanel_ ~= nil then
+        ticketPanel_:SetVisible(groupVisible_ and ticketHasData_)
     end
     if guidePanel_ ~= nil then
-        guidePanel_:SetVisible(visible)
+        guidePanel_:SetVisible(groupVisible_ and (not ticketHasData_))
     end
-    if not visible then
+    if not groupVisible_ then
         if guideArrow_ ~= nil then
             guideArrow_:SetVisible(false)
         end
@@ -853,6 +870,12 @@ function CookingHUD.SetGuide(title, lines, footer)
     if guidePanel_ == nil then
         return
     end
+    -- 当右上角正在展示外卖小票风订单时，不覆盖显示旧指引框（洗碗区等需要时仍会先清掉或自动接管）
+    if ticketHasData_ then
+        guidePanel_:SetVisible(false)
+        return
+    end
+    guidePanel_:SetVisible(groupVisible_)
     if guideTitle_ ~= nil then
         guideTitle_:SetText(title)
     end
