@@ -13,6 +13,7 @@ uniform float roughness_value : hint_range(0.0, 1.0, 0.01) = 0.85;
 uniform float walk_phase = 0.0;
 uniform float walk_amount = 0.0;
 uniform float sit_amount = 0.0;
+uniform float arm_drop = 0.0;
 
 // 漫画赛璐璐卡渲参数（贴合雨夜烧烤酒吧的暖光氛围与动漫画风 UI）
 uniform float toon_softness : hint_range(0.005, 0.5, 0.005) = 0.055;
@@ -27,6 +28,33 @@ const float KNEE_Y = -0.27;
 const float SHOULDER_Y = 0.27;
 
 void vertex() {
+    // A-pose 角色自然收臂（绕肩在 YZ 平面向体侧内收，避免站立/就座时双臂僵硬外张）
+    float drop = clamp(arm_drop, 0.0, 0.65);
+    if (drop > 0.001) {
+        vec3 ap = VERTEX;
+        float sideSign = (ap.z >= 0.0) ? 1.0 : -1.0;
+        float absZ = abs(ap.z);
+        float armSide = smoothstep(0.105, 0.145, absZ);
+        float armY = smoothstep(SHOULDER_Y + 0.05, SHOULDER_Y - 0.02, ap.y)
+            * smoothstep(-0.24, -0.10, ap.y);
+        float mask = armSide * armY;
+        if (mask > 0.001) {
+            float a = drop * mask;
+            float cd = cos(a);
+            float sd = sin(a);
+            float shZ = 0.105;
+            float dz = absZ - shZ;
+            float dy = ap.y - SHOULDER_Y;
+            float newAbsZ = dz * cd + dy * sd + shZ;
+            float newY = -dz * sd + dy * cd + SHOULDER_Y;
+            VERTEX = vec3(ap.x, newY, sideSign * newAbsZ);
+            float nAbsZ = NORMAL.z * sideSign;
+            float newNZ = nAbsZ * cd + NORMAL.y * sd;
+            float newNY = -nAbsZ * sd + NORMAL.y * cd;
+            NORMAL = vec3(NORMAL.x, newNY, sideSign * newNZ);
+        }
+    }
+
     float amt = clamp(walk_amount, 0.0, 1.0);
     if (amt > 0.001) {
         vec3 p = VERTEX;

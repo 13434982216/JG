@@ -181,10 +181,17 @@ function FrontBBQProps.BuildExitPath(fx, fz, fy)
 end
 
 local CUSTOMER_IDS = {
-    "51c12deaac074882bdca9f4afcd0bd8d",
-    "30c94588db7a4e5785ea51070113566e",
+    "51c12deaac074882bdca9f4afcd0bd8d", -- 1. 蓝夹克小哥
+    "30c94588db7a4e5785ea51070113566e", -- 2. 白开衫女生
+    "0ba6b260bf9543dab8708309ff90d87e", -- 3. 加班上班族小哥
+    "ef3e71d4766b4300b99b5f010d893c19", -- 4. 街头潮男卫衣哥
+    "e2a951956997421190d22cfc3e00e828", -- 5. 酷飒皮衣女生
+    "9d8d882a572147628d28071761a45d5b", -- 6. 元气贝雷帽学生妹
+    "a592f365667543b4b1b4991069bd8bc8", -- 7. 热情烧烤大叔
 }
-local CUSTOMER_HEIGHTS = { 1.76, 1.62 }
+local CUSTOMER_HEIGHTS = { 1.76, 1.62, 1.77, 1.79, 1.67, 1.58, 1.74 }
+-- A-pose 生成的新顾客（3..7）自然下垂收臂弧度，避免双臂僵硬外张；老顾客（1..2）原姿已贴身传 0
+local CUSTOMER_ARM_DROPS = { 0.0, 0.0, 0.30, 0.28, 0.32, 0.30, 0.28 }
 FrontBBQProps.CUSTOMER_VARIANT_COUNT = #CUSTOMER_IDS
 
 -- 漫画描边参数（深靛墨线，呼应 AnimeUI 粗描边配色，隔着吧台看也有清晰手绘漫画轮廓）
@@ -562,6 +569,8 @@ end
 ---@field customerSlotMats table<integer, Material|nil>
 ---@field customerSlotGender table<integer, integer>
 ---@field customerTexPaths table<integer, string>
+---@field customerNormScale table<integer, number>
+---@field customerFootOffset table<integer, number>
 ---@field selectorNode Node
 ---@field openRingNode Node
 ---@field selectorMat Material
@@ -698,11 +707,25 @@ function FrontBBQProps.Build(scene, root, opts)
         end
     end
 
-    -- 顾客模型与材质（三视图贴图，动态支持任意数量外观）
+    -- 顾客模型与材质（三视图贴图，动态支持全部 7 位外观，并按真实包围盒自动对齐身高与脚底）
+    st.customerNormScale = {}
+    st.customerFootOffset = {}
     for gi = 1, #CUSTOMER_IDS do
         local id = CUSTOMER_IDS[gi]
         local mdl = cache:GetResource("Model", "model/" .. id .. "/Meshes/" .. id .. ".mdl")
         st.customerModels[gi] = mdl --[[@as Model]]
+        local rawH = 1.0
+        local minY = -0.5
+        if mdl ~= nil then
+            local bb = mdl.boundingBox
+            local h = bb.max.y - bb.min.y
+            if h > 0.05 then
+                rawH = h
+                minY = bb.min.y
+            end
+        end
+        st.customerNormScale[gi] = 1.0 / rawH
+        st.customerFootOffset[gi] = -minY / rawH
         local texPath = "model/" .. id .. "/Textures/" .. id .. "_00_D.jpg"
         st.customerTexPaths[gi] = texPath
         st.customerMats[gi] = TexturedMat(texPath, 0.85, Color(0.06, 0.05, 0.045, 1.0))
@@ -1439,18 +1462,22 @@ function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, l
             walkMat:SetShaderParameter("walk_phase", Variant(walkPhase or 0.0))
             walkMat:SetShaderParameter("walk_amount", Variant(walkAmount or 0.0))
             walkMat:SetShaderParameter("sit_amount", Variant(sit))
+            walkMat:SetShaderParameter("arm_drop", Variant(CUSTOMER_ARM_DROPS[g] or 0.0))
         elseif sm.model ~= st.customerModels[g] then
             sm:SetModel(st.customerModels[g])
             sm:SetMaterial(st.customerMats[g])
         end
     end
-    local h = CUSTOMER_HEIGHTS[g]
-    local standY = (floorY or FLOOR_Y) + h * 0.5
+    local h = CUSTOMER_HEIGHTS[g] or 1.70
+    local normScale = (st.customerNormScale and st.customerNormScale[g]) or 1.0
+    local footOff = (st.customerFootOffset and st.customerFootOffset[g]) or 0.5
+    local standY = (floorY or FLOOR_Y) + h * footOff
     -- 坐下时把髋部放到座面略上方：node.y = 座面高 + 髋部余量 + 模型髋部偏移
     local seatedY = (seatTop or FLOOR_Y) + 0.04 + 0.02 * h
     local y = standY + (seatedY - standY) * sit + (bob or 0.0)
+    local sc = h * normScale
     node.position = Vector3(x, y, z)
-    node.scale = Vector3(h, h, h)
+    node.scale = Vector3(sc, sc, sc)
     node.rotation = QY(math.deg(yaw)) * QZ(math.deg(lean or 0.0))
 end
 

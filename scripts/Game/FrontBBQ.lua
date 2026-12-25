@@ -13,7 +13,30 @@ FrontBBQ._ext = {
     onTrayReturned = nil, ---@type (fun())|nil
     getReturnedCount = nil, ---@type (fun(): integer)|nil
     externalCarry = false,
+    variantDeck = {}, ---@type integer[]
+    variantPos = 0,
 }
+
+--- 不重样洗牌抽取下一位顾客外观编号（1..CUSTOMER_VARIANT_COUNT）
+---@return integer
+function FrontBBQ._ext.nextVariant()
+    local total = FrontBBQProps.CUSTOMER_VARIANT_COUNT or 2
+    local deck = FrontBBQ._ext.variantDeck
+    if #deck ~= total or FrontBBQ._ext.variantPos >= total then
+        deck = {}
+        for i = 1, total do
+            deck[i] = i
+        end
+        for i = total, 2, -1 do
+            local j = math.random(1, i)
+            deck[i], deck[j] = deck[j], deck[i]
+        end
+        FrontBBQ._ext.variantDeck = deck
+        FrontBBQ._ext.variantPos = 0
+    end
+    FrontBBQ._ext.variantPos = FrontBBQ._ext.variantPos + 1
+    return deck[FrontBBQ._ext.variantPos] or 1
+end
 
 local FLOOR_Y = FrontBBQProps.FLOOR_Y
 local TIER_TOP = FrontBBQProps.TIER_TOP
@@ -793,6 +816,8 @@ local function ResetSession()
     reputation_ = 3
     nextOrder_ = 1
     spawnTimer_ = 0.8
+    FrontBBQ._ext.variantPos = 0
+    FrontBBQ._ext.variantDeck = {}
     target_ = nil
     FrontBBQProps.SetSelector(0, 0, 0, 1, 1, false)
 end
@@ -935,7 +960,7 @@ local function SpawnTicket(orderId)
         cx = start.x, cz = start.z, cy = start.y, sx = start.x, sz = start.z, tx = targetX, tz = targetZ,
         ct = 0.0, cdur = Clamp(pathLen / CUSTOMER_WALK_SPEED, 1.0, 40.0),
         moveX = 0.0, moveZ = 0.0, path = path, pathLen = pathLen,
-        pool = pool, gender = (orderId % 2 == 1) and 1 or 2,
+        pool = pool, gender = FrontBBQ._ext.nextVariant(),
         yaw = math.pi * 0.5, pickupT = 0.0, walkPhase = 0.0, walkAmt = 0.0,
     }
     laneTickets_[lane] = t

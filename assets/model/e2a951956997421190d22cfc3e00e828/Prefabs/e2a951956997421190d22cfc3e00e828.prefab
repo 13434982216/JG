@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<node>
+	<attribute name="Is Enabled" value="true" />
+	<attribute name="Name" value="e2a951956997421190d22cfc3e00e828" />
+	<attribute name="Tags" value="" />
+	<attribute name="Position" value="0 0 0" />
+	<attribute name="Rotation" value="1 0 0 0" />
+	<attribute name="Scale" value="1 1 1" />
+	<attribute name="Variables" value="" />
+	<component type="StaticModel">
+		<attribute name="Model" value="Model;uuid://FTyIgbm3B1rstXV1-3qq6s58" />
+		<attribute name="Material" value="Material;uuid://F3jdmQ1w0-buFJG0q1qRVv0N" />
+		<attribute name="Cast Shadows" value="true" />
+	</component>
+</node>

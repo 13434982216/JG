@@ -574,10 +574,15 @@ local function BuildPreloadList()
         end
     end
 
-    -- 顾客模型贴图（两位顾客）
+    -- 顾客模型贴图（全部 7 位不同长相着装的顾客）
     for _, id in ipairs({
         "51c12deaac074882bdca9f4afcd0bd8d",
         "30c94588db7a4e5785ea51070113566e",
+        "0ba6b260bf9543dab8708309ff90d87e",
+        "ef3e71d4766b4300b99b5f010d893c19",
+        "e2a951956997421190d22cfc3e00e828",
+        "9d8d882a572147628d28071761a45d5b",
+        "a592f365667543b4b1b4991069bd8bc8",
     }) do
         add("model/" .. id .. "/Textures/" .. id .. "_00_D.jpg")
         add("model/" .. id .. "/Textures/" .. id .. "_00_N.png")
