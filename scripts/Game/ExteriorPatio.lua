@@ -1111,7 +1111,7 @@ function Patio.ApplyWholeStyle(styleKey)
         end
         if uCream ~= nil then
             uCream:SetShaderParameter("MatDiffColor", Variant(Color(1.00, 1.00, 1.00, 1.0)))
-            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.32, 0.31, 0.32, 1.0)))
+            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.68, 0.78, 0.88, 1.0)))
         end
         if bulb ~= nil then
             bulb:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.90, 0.95, 1.0)))

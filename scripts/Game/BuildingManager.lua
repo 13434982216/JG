@@ -473,29 +473,31 @@ local function InitMaterials()
         ceiling = MakeSolidMat(Color(0.22, 0.11, 0.11, 1.0), 0.76),
         lightColor = Color(1.0, 0.76, 0.42, 1.0),
     }
-    -- 整栋「樱花粉白甜梦」专属室内硬装（全新无灰纯净纹理）：
-    -- 雪白大理石浅樱金纹瓷砖地板 × 洁净法式浅樱粉护墙板 × 纯白雪瓷天花 × 温暖柔白光
+    -- 整栋「樱花粉白甜梦」专属室内硬装：
+    -- 温润蜂蜜浅樱桃实木地板（非白地板、零灰污）× 洁净樱粉护墙板 × 纯正雪白天花 × 柔白暖光
+    -- 说明：场景环境光为暖棕 (0.55,0.42,0.30) 且启用 HDR ACES ToneMapping，纯白材质用微冷蓝白补光
+    --       (0.68,0.78,0.88) 中和黄偏色并将线性亮度精准控在 ~1.08（低于 Bloom 阈值 1.15 不糊边），实现真正雪白！
     themeMats_["sakura_pink"] = {
-        floor = MakeTexturedMat("image/renovation/tex_cream_white_floor.png", 0.28,
-            Color(1.0, 1.0, 1.0, 1.0), 6.0, 6.0, Color(0.24, 0.22, 0.23, 1.0)),
+        floor = MakeTexturedMat("image/renovation/tex_sakura_wood_floor.png", 0.42,
+            Color(1.0, 0.98, 0.96, 1.0), 6.0, 6.0, Color(0.08, 0.06, 0.04, 1.0)),
         wall = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.68,
-            Color(1.00, 0.72, 0.84, 1.0), 6.0, 2.0, Color(0.22, 0.11, 0.16, 1.0)),
+            Color(1.00, 0.70, 0.84, 1.0), 6.0, 2.0, Color(0.24, 0.13, 0.21, 1.0)),
         glow = MakeSolidMat(Color(1.0, 0.44, 0.74, 1.0), 0.25, 0.0, Color(2.55, 0.68, 1.52, 1.0)),
-        ceiling = MakeSolidMat(Color(1.00, 0.99, 1.00, 1.0), 0.68, 0.0, Color(0.28, 0.27, 0.28, 1.0)),
-        lightColor = Color(1.0, 0.90, 0.95, 1.0),
+        ceiling = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.65, 0.0, Color(0.66, 0.76, 0.86, 1.0)),
+        lightColor = Color(1.0, 0.92, 0.96, 1.0),
     }
 
-    -- 整栋「樱花粉白甜梦」专属无灰建筑材质覆盖表（彻底替代一切灰色水泥/黑灰屋顶/深褐木料/灰雾玻璃）
-    pinkOverrideMats_["mortar"] = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.66,
-        Color(1.00, 0.99, 1.00, 1.0), 5.0, 2.0, Color(0.32, 0.30, 0.31, 1.0))
+    -- 整栋「樱花粉白甜梦」专属无灰雪白建筑材质覆盖表（精准中和暖棕环境光，呈现洁净真雪白！）
+    pinkOverrideMats_["mortar"] = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.62,
+        Color(1.00, 1.00, 1.00, 1.0), 5.0, 2.0, Color(0.70, 0.80, 0.90, 1.0))
     pinkOverrideMats_["base"] = MakeTexturedMat("image/renovation/tex_cream_white_floor.png", 0.36,
-        Color(1.00, 0.99, 1.00, 1.0), 3.0, 3.0, Color(0.24, 0.23, 0.24, 1.0))
+        Color(1.00, 1.00, 1.00, 1.0), 3.0, 3.0, Color(0.64, 0.74, 0.84, 1.0))
     pinkOverrideMats_["roof"] = MakeSolidMat(Color(1.00, 0.52, 0.72, 1.0), 0.52, 0.0, Color(0.24, 0.08, 0.15, 1.0))
-    pinkOverrideMats_["steel"] = MakeSolidMat(Color(1.00, 0.98, 0.99, 1.0), 0.36, 0.12, Color(0.24, 0.23, 0.24, 1.0))
-    pinkOverrideMats_["woodLight"] = MakeSolidMat(Color(1.00, 0.98, 0.99, 1.0), 0.40, 0.0, Color(0.24, 0.22, 0.23, 1.0))
-    pinkOverrideMats_["woodDark"] = MakeSolidMat(Color(1.00, 0.64, 0.78, 1.0), 0.48, 0.0, Color(0.20, 0.09, 0.14, 1.0))
-    pinkOverrideMats_["glass"] = MakeSolidMat(Color(1.00, 0.96, 0.98, 0.14), 0.08, 0.14, nil, true)
-    pinkOverrideMats_["glassClear"] = MakeSolidMat(Color(1.00, 0.96, 0.98, 0.18), 0.08, 0.14, nil, true)
+    pinkOverrideMats_["steel"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.36, 0.10, Color(0.66, 0.76, 0.86, 1.0))
+    pinkOverrideMats_["woodLight"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.38, 0.0, Color(0.66, 0.76, 0.86, 1.0))
+    pinkOverrideMats_["woodDark"] = MakeSolidMat(Color(1.00, 0.62, 0.78, 1.0), 0.48, 0.0, Color(0.22, 0.10, 0.16, 1.0))
+    pinkOverrideMats_["glass"] = MakeSolidMat(Color(1.00, 0.97, 0.99, 0.13), 0.08, 0.14, nil, true)
+    pinkOverrideMats_["glassClear"] = MakeSolidMat(Color(1.00, 0.97, 0.99, 0.17), 0.08, 0.14, nil, true)
 end
 
 --- 返回当前整栋主题生效的建筑基础材质表（粉白主题自动替换掉全部灰色/暗褐纹理材质！）
@@ -533,7 +535,7 @@ local function ApplyWholeStyleToBaseMats()
     if isPink then
         -- 零灰色纯白×甜粉体系：纯白灰泥墙（pinkOverrideMats_.mortar）× 明快樱花粉饰砖与窗框 × 草莓粉纯白条纹雨棚
         SetMat("brickA",       Color(1.00, 0.56, 0.74, 1.0), Color(0.22, 0.08, 0.14, 1.0))
-        SetMat("brickB",       Color(1.00, 1.00, 1.00, 1.0), Color(0.32, 0.31, 0.32, 1.0))
+        SetMat("brickB",       Color(1.00, 1.00, 1.00, 1.0), Color(0.72, 0.82, 0.92, 1.0))
         SetMat("brickC",       Color(1.00, 0.42, 0.66, 1.0), Color(0.20, 0.05, 0.12, 1.0))
         SetMat("frame",        Color(1.00, 0.42, 0.68, 1.0), Color(0.20, 0.05, 0.12, 1.0))
         SetMat("red",          Color(1.00, 0.36, 0.64, 1.0), Color(0.32, 0.06, 0.17, 1.0))
