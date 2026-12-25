@@ -780,14 +780,14 @@ end
 ---@param scene Scene
 local function BuildLights(scene)
     AddPointLight(scene, "KitchenCeilingA", Vector3(8.50, 3.05, -6.20),
-        Color(1.0, 0.86, 0.68, 1.0), 4.2, 6.2)
+        Color(1.0, 0.86, 0.68, 1.0), 8.2, 8.5)
     AddPointLight(scene, "KitchenCeilingB", Vector3(10.10, 3.05, -8.20),
-        Color(1.0, 0.86, 0.68, 1.0), 4.0, 6.0)
+        Color(1.0, 0.86, 0.68, 1.0), 7.8, 8.5)
     AddPointLight(scene, "KitchenHood", Vector3(8.70, 2.15, -9.55),
-        Color(1.0, 0.62, 0.32, 1.0), 2.4, 3.2)
+        Color(1.0, 0.66, 0.34, 1.0), 4.6, 5.2)
     -- 洗碗区清爽暖白顶灯：照亮双槽水面、泡泡与东墙沥水架高光
     AddPointLight(scene, "KitchenSinkLight", Vector3(11.05, 2.55, -8.85),
-        Color(0.95, 0.96, 1.0, 1.0), 3.2, 4.4)
+        Color(0.95, 0.96, 1.0, 1.0), 5.8, 6.2)
 end
 
 --- 搭建后厨附楼与门洞。由 HouseScene.Start 调用一次。

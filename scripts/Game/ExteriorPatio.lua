@@ -1070,24 +1070,25 @@ function Patio.Build(scene, extAtlas)
         l.castShadows = false
     end
     Light("PatioHeaterGlow", Vector3(5.20, 1.90, 7.20),
-        Color(1.0, 0.42, 0.14, 1.0), 7.0, 5.5)
+        Color(1.0, 0.46, 0.16, 1.0), 10.5, 7.5)
     Light("PatioFloorLamp", Vector3(-4.80, 2.00, 6.05),
-        Color(1.0, 0.60, 0.28, 1.0), 5.0, 5.0)
+        Color(1.0, 0.64, 0.30, 1.0), 8.5, 7.2)
+    -- 四盏复古路灯大幅提亮：在漆黑黑夜与积雪街道上打出一片片迷人的电影级温暖圆形光池！
     Light("PatioLampWest", Vector3(-8.65, 3.50, 12.9),
-        Color(1.0, 0.66, 0.32, 1.0), 7.5, 11.0)
+        Color(1.0, 0.70, 0.34, 1.0), 17.5, 17.0)
     Light("PatioLampEast", Vector3(8.85, 3.50, 12.9),
-        Color(0.48, 0.66, 1.0, 1.0), 6.0, 11.0)
-    -- 伞下暖光：兼顾桌面小灯与伞骨微灯串，温柔照亮伞面内衬与桌面
+        Color(1.0, 0.74, 0.42, 1.0), 15.5, 17.0)
+    -- 伞下暖光：温柔照亮伞面内衬、木桌酒杯与周围积雪
     Light("PatioTableWarm", Vector3(-3.20, 1.68, 5.95),
-        Color(1.0, 0.60, 0.24, 1.0), 3.6, 3.8)
+        Color(1.0, 0.64, 0.28, 1.0), 7.5, 5.8)
     Light("PatioTableWarm2", Vector3(3.25, 1.68, 6.05),
-        Color(1.0, 0.60, 0.24, 1.0), 3.6, 3.8)
+        Color(1.0, 0.64, 0.28, 1.0), 7.5, 5.8)
     Light("StreetLampFarW", Vector3(-12.45, 3.50, 16.35),
-        Color(1.0, 0.66, 0.32, 1.0), 6.5, 10.0)
+        Color(1.0, 0.70, 0.34, 1.0), 16.0, 16.0)
     Light("StreetLampFarE", Vector3(12.65, 3.50, 16.35),
-        Color(0.48, 0.66, 1.0, 1.0), 6.0, 10.0)
+        Color(1.0, 0.74, 0.42, 1.0), 15.0, 16.0)
     Light("VendingGlow", Vector3(-10.15, 1.45, 12.15),
-        Color(0.70, 0.82, 1.0, 1.0), 3.0, 4.2)
+        Color(0.72, 0.85, 1.0, 1.0), 5.2, 6.2)
 
     print("[Patio] 店外 C 方案高精度外摆区已搭建")
     return root
@@ -1112,7 +1113,7 @@ function Patio.ApplyWholeStyle(styleKey)
         end
         if uCream ~= nil then
             uCream:SetShaderParameter("MatDiffColor", Variant(Color(1.00, 1.00, 1.00, 1.0)))
-            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.68, 0.78, 0.88, 1.0)))
+            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.22, 0.26, 0.32, 1.0)))
         end
         if bulb ~= nil then
             bulb:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.90, 0.95, 1.0)))
@@ -1121,12 +1122,12 @@ function Patio.ApplyWholeStyle(styleKey)
     elseif isXmas then
         -- 醇正丝绒圣诞红 × 初雪纯白拐杖糖条纹大伞 + 璀璨圣诞暖金串灯
         if uRed ~= nil then
-            uRed:SetShaderParameter("MatDiffColor", Variant(Color(0.78, 0.065, 0.08, 1.0)))
-            uRed:SetShaderParameter("MatEmissiveColor", Variant(Color(0.24, 0.012, 0.014, 1.0)))
+            uRed:SetShaderParameter("MatDiffColor", Variant(Color(0.80, 0.068, 0.082, 1.0)))
+            uRed:SetShaderParameter("MatEmissiveColor", Variant(Color(0.11, 0.008, 0.010, 1.0)))
         end
         if uCream ~= nil then
             uCream:SetShaderParameter("MatDiffColor", Variant(Color(1.00, 1.00, 1.00, 1.0)))
-            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.68, 0.78, 0.88, 1.0)))
+            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.22, 0.26, 0.32, 1.0)))
         end
         if bulb ~= nil then
             bulb:SetShaderParameter("MatDiffColor", Variant(Color(1.00, 0.86, 0.38, 1.0)))

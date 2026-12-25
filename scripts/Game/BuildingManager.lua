@@ -15,6 +15,8 @@ local RenovationState = require("Game.RenovationState")
 local BuildingFurniture = require("Game.BuildingFurniture")
 local ShopSignage = require("Game.ShopSignage")
 local ChristmasDecor = require("Game.ChristmasDecor")
+local WinterNightDecor = require("Game.WinterNightDecor")
+local RainWeather = require("Game.RainWeather")
 
 local BuildingManager = {}
 
@@ -477,59 +479,54 @@ local function InitMaterials()
         ceiling = MakeSolidMat(Color(0.22, 0.11, 0.11, 1.0), 0.76),
         lightColor = Color(1.0, 0.76, 0.42, 1.0),
     }
-    -- 整栋「樱花粉白甜梦」专属室内硬装：
-    -- 温润蜂蜜浅樱桃实木地板（非白地板、零灰污）× 鲜甜樱花粉红护墙板 × 纯正雪白天花 × 柔白暖光
-    -- 说明：场景环境光为暖棕 (0.55,0.42,0.30) 且启用 HDR ACES ToneMapping：
-    --   · 纯白构件用微冷蓝白补光 (0.66~0.70, 0.76~0.80, 0.86~0.90) 中和黄偏色并把亮度控在 ~1.08（低于 Bloom 阈值 1.15）；
-    --   · 樱花粉红主墙同样提高红/蓝通道补光、压住绿通道，避免被暖棕环境光染黄或显灰。
+    -- 整栋「樱花粉白甜梦」专属室内硬装（真实受室内暖灯光照亮，呈现层次光影）：
     themeMats_["sakura_pink"] = {
         floor = MakeTexturedMat("image/renovation/tex_sakura_wood_floor.png", 0.42,
-            Color(1.0, 0.98, 0.96, 1.0), 6.0, 6.0, Color(0.08, 0.06, 0.04, 1.0)),
+            Color(1.0, 0.98, 0.96, 1.0), 6.0, 6.0, Color(0.05, 0.04, 0.03, 1.0)),
         wall = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.66,
-            Color(1.00, 0.62, 0.78, 1.0), 6.0, 2.0, Color(0.46, 0.18, 0.33, 1.0)),
+            Color(1.00, 0.64, 0.79, 1.0), 6.0, 2.0, Color(0.18, 0.075, 0.14, 1.0)),
         glow = MakeSolidMat(Color(1.0, 0.44, 0.74, 1.0), 0.25, 0.0, Color(2.55, 0.68, 1.52, 1.0)),
-        ceiling = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.65, 0.0, Color(0.66, 0.76, 0.86, 1.0)),
-        lightColor = Color(1.0, 0.92, 0.96, 1.0),
+        ceiling = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.65, 0.0, Color(0.24, 0.28, 0.34, 1.0)),
+        lightColor = Color(1.0, 0.88, 0.92, 1.0),
     }
 
-    -- 整栋「樱花粉白甜梦」专属外墙与构件覆盖表：甜美清透樱花粉红主墙 × 真雪白线脚/窗框 × 温润浅实木楼梯踏步（零灰色！）
+    -- 整栋「樱花粉白甜梦」专属外墙与构件覆盖表（克制自发光，由黑夜洗墙灯与跨街灯串真实照出明暗层次！）
     pinkOverrideMats_["mortar"] = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.62,
-        Color(1.00, 0.62, 0.78, 1.0), 5.0, 2.0, Color(0.56, 0.22, 0.39, 1.0))
+        Color(1.00, 0.62, 0.78, 1.0), 5.0, 2.0, Color(0.19, 0.075, 0.14, 1.0))
     pinkOverrideMats_["base"] = MakeTexturedMat("image/renovation/tex_cream_white_floor.png", 0.38,
-        Color(1.00, 1.00, 1.00, 1.0), 3.0, 3.0, Color(0.46, 0.54, 0.62, 1.0))
-    pinkOverrideMats_["roof"] = MakeSolidMat(Color(1.00, 0.50, 0.70, 1.0), 0.52, 0.0, Color(0.42, 0.14, 0.28, 1.0))
-    pinkOverrideMats_["steel"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.36, 0.10, Color(0.66, 0.76, 0.86, 1.0))
-    pinkOverrideMats_["woodLight"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.38, 0.0, Color(0.60, 0.70, 0.80, 1.0))
+        Color(1.00, 1.00, 1.00, 1.0), 3.0, 3.0, Color(0.14, 0.18, 0.24, 1.0))
+    pinkOverrideMats_["roof"] = MakeSolidMat(Color(1.00, 0.50, 0.70, 1.0), 0.52, 0.0, Color(0.14, 0.05, 0.10, 1.0))
+    pinkOverrideMats_["steel"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.36, 0.10, Color(0.24, 0.30, 0.38, 1.0))
+    pinkOverrideMats_["woodLight"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.38, 0.0, Color(0.22, 0.27, 0.34, 1.0))
     pinkOverrideMats_["stairTread"] = MakeTexturedMat("image/renovation/tex_sakura_wood_floor.png", 0.42,
-        Color(1.00, 0.98, 0.96, 1.0), 2.5, 2.5, Color(0.10, 0.075, 0.055, 1.0))
-    pinkOverrideMats_["woodDark"] = MakeSolidMat(Color(1.00, 0.36, 0.62, 1.0), 0.48, 0.0, Color(0.32, 0.08, 0.20, 1.0))
+        Color(1.00, 0.98, 0.96, 1.0), 2.5, 2.5, Color(0.05, 0.04, 0.03, 1.0))
+    pinkOverrideMats_["woodDark"] = MakeSolidMat(Color(1.00, 0.36, 0.62, 1.0), 0.48, 0.0, Color(0.12, 0.03, 0.08, 1.0))
     pinkOverrideMats_["glass"] = MakeSolidMat(Color(1.00, 0.97, 0.99, 0.13), 0.08, 0.14, nil, true)
     pinkOverrideMats_["glassClear"] = MakeSolidMat(Color(1.00, 0.97, 0.99, 0.17), 0.08, 0.14, nil, true)
 
     -- 整栋「圣诞冬日童话」专属室内硬装：
-    -- 温润复古红杉暖木地板 × 北欧复古沉稳松林墨绿护墙板（典雅不发荧光）× 初雪纯白天花 × 圣诞暖金氛围灯带
+    -- 温润复古红杉暖木地板 × 北欧复古沉稳松林墨绿护墙板 × 初雪纯白天花 × 圣诞暖金氛围灯带
     themeMats_["christmas_wonder"] = {
         floor = MakeTexturedMat("image/renovation/tex_sakura_wood_floor.png", 0.44,
-            Color(0.84, 0.58, 0.40, 1.0), 6.0, 6.0, Color(0.075, 0.04, 0.018, 1.0)),
+            Color(0.86, 0.60, 0.42, 1.0), 6.0, 6.0, Color(0.045, 0.025, 0.012, 1.0)),
         wall = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.68,
-            Color(0.06, 0.25, 0.14, 1.0), 6.0, 2.0, Color(0.015, 0.068, 0.036, 1.0)),
+            Color(0.06, 0.26, 0.145, 1.0), 6.0, 2.0, Color(0.012, 0.052, 0.028, 1.0)),
         glow = MakeSolidMat(Color(1.00, 0.84, 0.34, 1.0), 0.22, 0.0, Color(2.55, 1.82, 0.48, 1.0)),
-        ceiling = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.62, 0.0, Color(0.64, 0.74, 0.84, 1.0)),
-        lightColor = Color(1.00, 0.86, 0.60, 1.0),
+        ceiling = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.62, 0.0, Color(0.24, 0.28, 0.34, 1.0)),
+        lightColor = Color(1.00, 0.84, 0.56, 1.0),
     }
 
-    -- 整栋「圣诞冬日童话」专属外墙与构件覆盖表：
-    -- 醇厚丝绒圣诞正红主墙（不发粉不发灰）× 初雪纯白屋顶/雪檐/窗框 × 复古深松绿花箱与门套 × 温润红杉实木楼梯踏步
+    -- 整栋「圣诞冬日童话」专属外墙与构件覆盖表（真实受黑夜洗墙暖光、圣诞树灯与跨街灯串照亮，戏剧明暗感拉满！）
     xmasOverrideMats_["mortar"] = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.64,
-        Color(0.70, 0.065, 0.075, 1.0), 5.0, 2.0, Color(0.24, 0.012, 0.014, 1.0))
+        Color(0.72, 0.068, 0.078, 1.0), 5.0, 2.0, Color(0.10, 0.008, 0.010, 1.0))
     xmasOverrideMats_["base"] = MakeTexturedMat("image/renovation/tex_cream_white_floor.png", 0.38,
-        Color(1.00, 1.00, 1.00, 1.0), 3.0, 3.0, Color(0.48, 0.56, 0.66, 1.0))
-    xmasOverrideMats_["roof"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.56, 0.0, Color(0.66, 0.76, 0.86, 1.0))
-    xmasOverrideMats_["steel"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.36, 0.10, Color(0.64, 0.74, 0.84, 1.0))
-    xmasOverrideMats_["woodLight"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.38, 0.0, Color(0.58, 0.68, 0.78, 1.0))
+        Color(1.00, 1.00, 1.00, 1.0), 3.0, 3.0, Color(0.14, 0.18, 0.24, 1.0))
+    xmasOverrideMats_["roof"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.56, 0.0, Color(0.20, 0.25, 0.32, 1.0))
+    xmasOverrideMats_["steel"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.36, 0.10, Color(0.22, 0.28, 0.36, 1.0))
+    xmasOverrideMats_["woodLight"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.38, 0.0, Color(0.20, 0.25, 0.32, 1.0))
     xmasOverrideMats_["stairTread"] = MakeTexturedMat("image/renovation/tex_sakura_wood_floor.png", 0.44,
-        Color(0.86, 0.62, 0.42, 1.0), 2.5, 2.5, Color(0.08, 0.048, 0.024, 1.0))
-    xmasOverrideMats_["woodDark"] = MakeSolidMat(Color(0.05, 0.24, 0.125, 1.0), 0.50, 0.0, Color(0.012, 0.062, 0.030, 1.0))
+        Color(0.86, 0.62, 0.42, 1.0), 2.5, 2.5, Color(0.045, 0.028, 0.014, 1.0))
+    xmasOverrideMats_["woodDark"] = MakeSolidMat(Color(0.05, 0.24, 0.125, 1.0), 0.50, 0.0, Color(0.008, 0.036, 0.016, 1.0))
     xmasOverrideMats_["glass"] = MakeSolidMat(Color(0.95, 0.99, 1.00, 0.14), 0.08, 0.14, nil, true)
     xmasOverrideMats_["glassClear"] = MakeSolidMat(Color(0.95, 0.99, 1.00, 0.18), 0.08, 0.14, nil, true)
 end
@@ -573,27 +570,27 @@ local function ApplyWholeStyleToBaseMats()
     end
 
     if style == "sakura_pink" then
-        -- 粉墙×纯雪白线脚体系：清甜樱花粉红主墙（mortar）× 玫瑰樱桃浮雕砖 × 真雪白欧式窗框/腰线/女儿墙 × 莓粉白条雨棚
-        SetMat("brickA",       Color(1.00, 0.50, 0.70, 1.0), Color(0.46, 0.14, 0.30, 1.0))
-        SetMat("brickB",       Color(1.00, 1.00, 1.00, 1.0), Color(0.70, 0.80, 0.90, 1.0))
-        SetMat("brickC",       Color(1.00, 0.40, 0.64, 1.0), Color(0.38, 0.10, 0.24, 1.0))
-        SetMat("frame",        Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
-        SetMat("red",          Color(1.00, 0.32, 0.60, 1.0), Color(0.40, 0.06, 0.22, 1.0))
+        -- 粉墙×纯雪白线脚体系（克制自发光，由真实黑夜灯光照出温柔立体明暗！）
+        SetMat("brickA",       Color(1.00, 0.50, 0.70, 1.0), Color(0.16, 0.05, 0.11, 1.0))
+        SetMat("brickB",       Color(1.00, 1.00, 1.00, 1.0), Color(0.28, 0.34, 0.42, 1.0))
+        SetMat("brickC",       Color(1.00, 0.40, 0.64, 1.0), Color(0.13, 0.04, 0.09, 1.0))
+        SetMat("frame",        Color(1.00, 1.00, 1.00, 1.0), Color(0.26, 0.32, 0.40, 1.0))
+        SetMat("red",          Color(1.00, 0.32, 0.60, 1.0), Color(0.16, 0.03, 0.09, 1.0))
         SetMat("redGlow",      Color(1.00, 0.42, 0.74, 1.0), Color(2.55, 0.62, 1.48, 1.0))
         SetMat("stepGlow",     Color(1.00, 0.46, 0.76, 1.0), Color(2.35, 0.68, 1.42, 1.0))
-        SetMat("cushion",      Color(1.00, 0.36, 0.64, 1.0), Color(0.26, 0.05, 0.15, 1.0))
+        SetMat("cushion",      Color(1.00, 0.36, 0.64, 1.0), Color(0.12, 0.025, 0.07, 1.0))
         SetMat("lanternRed",   Color(1.00, 0.40, 0.68, 1.0), Color(2.25, 0.60, 1.30, 1.0))
         SetMat("lanternCream", Color(1.00, 0.99, 1.00, 1.0), Color(1.95, 1.88, 1.92, 1.0))
     elseif style == "christmas_wonder" then
-        -- 圣诞冬日童话体系：醇厚丝绒圣诞红 × 复古深松林墨绿角柱与家具 × 初雪纯白窗框/腰线/女儿墙 × 圣诞暖金彩灯
-        SetMat("brickA",       Color(0.055, 0.24, 0.125, 1.0), Color(0.014, 0.065, 0.030, 1.0))
-        SetMat("brickB",       Color(1.00, 1.00, 1.00, 1.0),   Color(0.68, 0.78, 0.88, 1.0))
-        SetMat("brickC",       Color(0.56, 0.05, 0.06, 1.0),   Color(0.16, 0.008, 0.010, 1.0))
-        SetMat("frame",        Color(1.00, 1.00, 1.00, 1.0),   Color(0.66, 0.76, 0.86, 1.0))
-        SetMat("red",          Color(0.78, 0.065, 0.08, 1.0),  Color(0.25, 0.012, 0.014, 1.0))
+        -- 圣诞冬日童话体系（克制自发光，靠真实暖金灯线与洗墙光勾勒立体暗影与圣诞暖光！）
+        SetMat("brickA",       Color(0.055, 0.24, 0.125, 1.0), Color(0.008, 0.035, 0.016, 1.0))
+        SetMat("brickB",       Color(1.00, 1.00, 1.00, 1.0),   Color(0.26, 0.32, 0.40, 1.0))
+        SetMat("brickC",       Color(0.56, 0.05, 0.06, 1.0),   Color(0.07, 0.005, 0.006, 1.0))
+        SetMat("frame",        Color(1.00, 1.00, 1.00, 1.0),   Color(0.25, 0.31, 0.39, 1.0))
+        SetMat("red",          Color(0.80, 0.068, 0.082, 1.0), Color(0.12, 0.008, 0.010, 1.0))
         SetMat("redGlow",      Color(1.00, 0.82, 0.30, 1.0),   Color(2.65, 1.88, 0.46, 1.0))
         SetMat("stepGlow",     Color(1.00, 0.84, 0.34, 1.0),   Color(2.45, 1.72, 0.44, 1.0))
-        SetMat("cushion",      Color(0.72, 0.075, 0.09, 1.0),  Color(0.18, 0.012, 0.014, 1.0))
+        SetMat("cushion",      Color(0.72, 0.075, 0.09, 1.0),  Color(0.09, 0.008, 0.010, 1.0))
         SetMat("lanternRed",   Color(0.96, 0.14, 0.14, 1.0),   Color(2.35, 0.22, 0.16, 1.0))
         SetMat("lanternCream", Color(1.00, 0.90, 0.56, 1.0),   Color(2.25, 1.65, 0.58, 1.0))
     else
@@ -882,14 +879,14 @@ local function BuildStairTower(parent, topFloor)
                     :Translate(eastCX, gy, iz0 + 0.065), false)
         end
 
-        -- 每层段半平台放置 1 盏小范围暖光点光源（垂直间隔 4~5.8m，零闪烁）
+        -- 每层段半平台放置 1 盏温暖点光源（黑夜中整座全景玻璃楼梯塔如温暖灯塔！）
         local ln = parent:CreateChild("StairLight_" .. tostring(k))
         ln.position = Vector3((ix0 + ix1) * 0.5, hy + 1.95, iz0 + 0.65)
         local lt = ln:CreateComponent("Light") --[[@as Light]]
         lt.lightType = LIGHT_POINT
-        lt.color = Color(1.0, 0.60, 0.26, 1.0)
-        lt.brightness = 2.4
-        lt.range = 5.4
+        lt.color = Color(1.0, 0.68, 0.34, 1.0)
+        lt.brightness = 5.6
+        lt.range = 7.4
         lt.castShadows = false
 
         -- === 第 2 跑：西跑（朝 +Z 上行，hy → fy1） ===
@@ -1233,17 +1230,25 @@ local function BuildUpperFloor(parent, floor)
     local fgNode = parent:CreateChild("UpperFloorGlass_" .. tostring(floor))
     PropBuilder.Attach(fgNode, bGlass:Build(), floorMats)
 
-    -- (H) 每层 2 盏温暖充足的主题点光源（前厅 + 后厅，让夜色下窗内透出温暖迷人的生活光感！）
+    -- (H) 每层 2 盏饱满温暖的室内主灯 + 1 盏外立面洗墙暖光（黑夜中窗内金黄通透、外墙光影立体！）
     for i, lz in ipairs({ -0.85, -6.25 }) do
         local ln = fNode:CreateChild(string.format("Floor%dLight%d", floor, i))
         ln.position = Vector3(0.0, fy + 2.85, lz)
         local lt = ln:CreateComponent("Light") --[[@as Light]]
         lt.lightType = LIGHT_POINT
         lt.color = tset.lightColor
-        lt.brightness = 4.4
-        lt.range = 9.2
+        lt.brightness = 13.5
+        lt.range = 14.0
         lt.castShadows = false
     end
+    local fw = fNode:CreateChild(string.format("Floor%dFacadeWash", floor))
+    fw.position = Vector3(0.0, fy + 2.15, 6.80)
+    local fwl = fw:CreateComponent("Light") --[[@as Light]]
+    fwl.lightType = LIGHT_POINT
+    fwl.color = Color(1.0, 0.78, 0.50, 1.0)
+    fwl.brightness = 11.2
+    fwl.range = 14.0
+    fwl.castShadows = false
 
     -- (I) 注册本层专属碰撞块（只在玩家脚底接近本层高度时生效）
     local cMinY = fy - 1.35
@@ -1355,8 +1360,12 @@ function BuildingManager.Rebuild()
         end
     end
     BuildDynamicRoof(rootNode_, topFloor)
+    local wholeStyle = RenovationState.GetWholeStyle()
     -- 同步重建/显隐整栋圣诞节专属 3D 实体装饰（双迎宾发光圣诞树、花环、逐层彩灯、屋顶波浪雪檐）
-    ChristmasDecor.Rebuild(scene_, topFloor, RenovationState.GetWholeStyle() == "christmas_wonder")
+    ChristmasDecor.Rebuild(scene_, topFloor, wholeStyle == "christmas_wonder")
+    -- 同步重建全场 3D 梦幻灯线装饰（黑夜常驻点亮）与全场景 3D 立体积雪（飘雪天气显现）
+    WinterNightDecor.RebuildLightStrings(scene_, topFloor, wholeStyle)
+    WinterNightDecor.RebuildSnowCover(scene_, topFloor, RainWeather.IsSnowing())
 
     local mainRoofY = BuildingManager.GetMainRoofY(topFloor)
     local stairRoofY = BuildingManager.GetStairRoofY(topFloor)

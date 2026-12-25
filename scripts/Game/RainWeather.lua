@@ -83,11 +83,14 @@ local flashLevel_ = 0.0
 local pendingThunder_ = -1.0
 local rngSeed_ = 20261225
 
--- 晴夜 / 雨夜 / 雪夜基础氛围参数
-local BASE_MOON_BRIGHT = 0.34
-local CLEAR_FOG_COLOR = Color(0.07, 0.09, 0.17, 1.0)
-local RAIN_FOG_COLOR  = Color(0.055, 0.078, 0.145, 1.0)
-local SNOW_FOG_COLOR  = Color(0.09, 0.125, 0.215, 1.0)
+-- 晴夜 / 雨夜 / 雪夜深邃黑夜氛围参数（真正沉静深邃的午夜靛蓝，让街灯/灯线/暖窗成为光影主角！）
+local BASE_MOON_BRIGHT = 0.24
+local CLEAR_FOG_COLOR = Color(0.015, 0.022, 0.054, 1.0)
+local RAIN_FOG_COLOR  = Color(0.010, 0.016, 0.040, 1.0)
+local SNOW_FOG_COLOR  = Color(0.024, 0.036, 0.078, 1.0)
+
+---@type (fun(mode: string))[]
+local modeListeners_ = {}
 
 ---@return number
 local function NextRand()
@@ -508,13 +511,25 @@ function RainWeather.SetMode(mode, instant)
     end
     if mode_ == "snow" then
         pendingThunder_ = -1.0
-        print("[RainWeather] 已切换为：圣诞飘雪夜（漫天 3D 鹅毛飘雪 + 静谧冬夜微风）")
+        print("[RainWeather] 已切换为：圣诞飘雪夜（漫天 3D 鹅毛飘雪 + 静谧冬夜微风 + 全场景立体积雪）")
     elseif mode_ == "rain" then
         print("[RainWeather] 已切换为：雨夜模式（中雨 + 纯净雨声）")
     else
         pendingThunder_ = -1.0
         print("[RainWeather] 已切换为：晴夜模式（静谧星空夜色）")
     end
+    for i = 1, #modeListeners_ do
+        local fn = modeListeners_[i]
+        if fn ~= nil then
+            fn(mode_)
+        end
+    end
+end
+
+--- 注册天气模式变化回调（如立体积雪覆盖随雪夜显隐）
+---@param fn fun(mode: string)
+function RainWeather.OnModeChange(fn)
+    modeListeners_[#modeListeners_ + 1] = fn
 end
 
 --- 获取当前天气模式："rain" | "snow" | "clear"

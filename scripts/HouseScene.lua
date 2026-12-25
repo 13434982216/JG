@@ -24,6 +24,7 @@ local ShopEconomy = require("Game.ShopEconomy")
 local RenovationState = require("Game.RenovationState")
 local BuildingManager = require("Game.BuildingManager")
 local ShopSignage = require("Game.ShopSignage")
+local WinterNightDecor = require("Game.WinterNightDecor")
 local MarketUI = require("Game.MarketUI")
 local RenovationUI = require("Game.RenovationUI")
 local MainHomeUI = require("Game.MainHomeUI")
@@ -1347,16 +1348,16 @@ local function CreateLightingAndSky()
     zone_ = zone
     zone.boundingBox = BoundingBox(-1000.0, 1000.0)
     zone.ambientSource = AMBIENT_COLOR
-    -- 环境光整体提暖提亮,让整间店都被暖光均匀包裹(不加光源,不触发灯光切换闪烁)。
-    zone.ambientColor = Color(0.55, 0.42, 0.30, 1.0)
+    -- 真正深邃沉静的黑夜环境光（午夜暗靛蓝，告别灰蒙蒙的伪黑夜；由路灯、跨街灯线、外立面洗墙光与室内暖灯真实照亮世界！）
+    zone.ambientColor = Color(0.105, 0.132, 0.225, 1.0)
     zone.ambientIntensity = 1.0
-    zone.fogColor = Color(0.07, 0.09, 0.17, 1.0)
-    zone.depthFogStart = 40.0
-    zone.depthFogEnd = 100.0
+    zone.fogColor = Color(0.015, 0.022, 0.054, 1.0)
+    zone.depthFogStart = 36.0
+    zone.depthFogEnd = 96.0
     zone.bloomMode = BLOOM_MODE_UE
-    zone.bloomUEIntensity = 0.58
-    zone.bloomUEThreshold = 1.15
-    zone.bloomUESizeScale = 3.2
+    zone.bloomUEIntensity = 0.68
+    zone.bloomUEThreshold = 1.06
+    zone.bloomUESizeScale = 3.5
     -- 锁死曝光：目标 EV 固定为 0，视角在亮室内与暗夜街之间切换时亮度不"呼吸"。
     zone.autoExposureEnabled = true
     zone.autoExposurePlusEnabled = true
@@ -1372,25 +1373,25 @@ local function CreateLightingAndSky()
     toon.rimIntensity = 3.2
     zone:SetToonShadingParams(toon)
 
-    -- 夜空：自写 sky shader（渐变 + 星空闪烁 + 月亮 + 薄云），由 SkyLightCapture 提供环境光
+    -- 夜空：深邃繁星午夜天空（深墨靛蓝天顶 + 低暗夜地平线，衬出满天星光、皎月、雪花与温暖灯火）
     local skyNode = scene_:CreateChild("RainyNightSky")
     skyNode:SetScale(500)
     local skybox = skyNode:CreateComponent("Skybox")
     skybox.model = cache:GetResource("Model", "Models/Box.mdl")
     local skyMaterial = Material:new()
     if skyMaterial:SetSurfaceShader("Shaders/BLGL/NightSky.shader") then
-        skyMaterial:SetShaderParameter("zenith_color", Variant(Vector3(0.018, 0.030, 0.075)))
-        skyMaterial:SetShaderParameter("horizon_color", Variant(Vector3(0.085, 0.110, 0.200)))
+        skyMaterial:SetShaderParameter("zenith_color", Variant(Vector3(0.004, 0.008, 0.026)))
+        skyMaterial:SetShaderParameter("horizon_color", Variant(Vector3(0.018, 0.028, 0.068)))
         skyMaterial:SetShaderParameter("moon_direction", Variant(Vector3(-0.42, 0.68, 0.60)))
-        skyMaterial:SetShaderParameter("star_strength", Variant(1.0))
+        skyMaterial:SetShaderParameter("star_strength", Variant(1.15))
         skyMaterial:SetShaderParameter("cloud_cover", Variant(0.32))
         skybox:SetMaterial(skyMaterial)
         skyMaterial_ = skyMaterial
     else
         print("[HouseScene] NightSky.shader 加载失败，使用程序化渐变天空")
         local sky = skyNode:CreateComponent("ProceduralSky")
-        sky.skyTopColor = Color(0.025, 0.04, 0.12, 1.0)
-        sky.skyHorizonColor = Color(0.115, 0.13, 0.24, 1.0)
+        sky.skyTopColor = Color(0.008, 0.014, 0.045, 1.0)
+        sky.skyHorizonColor = Color(0.032, 0.045, 0.095, 1.0)
         sky.skyCurve = 0.42
     end
     local capture = zoneNode:CreateComponent("SkyLightCapture")
@@ -1402,8 +1403,8 @@ local function CreateLightingAndSky()
     local moonLight = moonNode:CreateComponent("Light") --[[@as Light]]
     moonLight_ = moonLight
     moonLight.lightType = LIGHT_DIRECTIONAL
-    moonLight.color = Color(0.40, 0.52, 0.92, 1.0)
-    moonLight.brightness = 0.34
+    moonLight.color = Color(0.45, 0.62, 1.00, 1.0)
+    moonLight.brightness = 0.24
     moonLight.castShadows = true
 
     local streetFillNode = scene_:CreateChild("BlueStreetFill")
@@ -1411,8 +1412,8 @@ local function CreateLightingAndSky()
     local streetFill = streetFillNode:CreateComponent("Light")
     streetFill.lightType = LIGHT_POINT
     streetFill.color = Color(0.24, 0.40, 0.95, 1.0)
-    streetFill.brightness = 1.8
-    streetFill.range = 15.0
+    streetFill.brightness = 0.85
+    streetFill.range = 14.0
     streetFill.castShadows = false
 
     ---@param name string
@@ -1431,24 +1432,28 @@ local function CreateLightingAndSky()
         light.castShadows = false
     end
 
-    -- 烤架矮台一盏柔和暖光，照亮烤架与后部工作台。
+    -- 1F 室内饱满温暖灯光（与漆黑深邃的室外夜色形成治愈强烈的“深夜灯火”对比！）
+    AddPointLight("MainHallWarm", Vector3(0.0, 4.95, -2.50),
+        Color(1.0, 0.74, 0.44, 1.0), 8.5, 14.5)
     AddPointLight("BackGlow", Vector3(GRILL_X, 1.85, TIER_Z),
-        Color(1.0, 0.52, 0.22, 1.0), 3.0, 3.2)
+        Color(1.0, 0.56, 0.24, 1.0), 5.6, 6.2)
     AddPointLight("BarGlow", Vector3(0.0, 2.90, BAR_Z),
-        Color(1.0, 0.50, 0.18, 1.0), 3.8, 4.2)
+        Color(1.0, 0.58, 0.26, 1.0), 7.6, 7.8)
     local tableIndex = 0
     for _, z in ipairs({ GUEST_ROW_A_Z, GUEST_ROW_B_Z }) do
         for _, x in ipairs({ -3.55, 3.55 }) do
             tableIndex = tableIndex + 1
             AddPointLight("TablePendant" .. tostring(tableIndex),
-                Vector3(x, 3.05, z), Color(1.0, 0.50, 0.19, 1.0), 4.2, 3.8)
+                Vector3(x, 3.05, z), Color(1.0, 0.62, 0.28, 1.0), 7.8, 7.0)
         end
     end
-    -- 雨棚檐灯两盏（比四盏更少的重叠光源，避免视角移动时灯光组合切换产生闪烁）。
+    -- 1F 门前雨棚檐下双主暖灯 + 门头招牌上方洗墙暖光：在深沉黑夜里温柔照亮整片门头、台阶与庭院！
     for i, x in ipairs({ -3.3, 3.3 }) do
         AddPointLight("AwningLamp" .. tostring(i),
-            Vector3(x, 3.48, FACADE_Z + 1.10), Color(1.0, 0.50, 0.18, 1.0), 3.6, 3.6)
+            Vector3(x, 3.48, FACADE_Z + 1.15), Color(1.0, 0.64, 0.28, 1.0), 11.5, 9.2)
     end
+    AddPointLight("FacadeSignWash", Vector3(0.0, 5.85, FACADE_Z + 2.95),
+        Color(1.0, 0.76, 0.48, 1.0), 8.5, 12.0)
 end
 
 local function SetupCamera()
@@ -1666,39 +1671,39 @@ local function ApplyHouseWholeStyle(styleKey)
     end
 
     if isPink then
-        -- 樱花粉红主墙 × 纯雪白欧式线脚、窗框、招牌边框与雨棚白条（零灰污、微蓝补光去黄偏色）
-        SetMat("mortar",    Color(1.00, 0.62, 0.78, 1.0), Color(0.56, 0.22, 0.39, 1.0))
-        SetMat("base",      Color(1.00, 1.00, 1.00, 1.0), Color(0.46, 0.54, 0.62, 1.0))
-        SetMat("stepRiser", Color(0.98, 0.62, 0.78, 1.0), Color(0.24, 0.09, 0.17, 1.0))
-        SetMat("stepNose",  Color(0.96, 0.82, 0.58, 1.0), Color(0.26, 0.18, 0.10, 1.0))
-        SetMat("posterFrame", Color(0.84, 0.62, 0.30, 1.0), Color(0.14, 0.09, 0.03, 1.0))
-        SetMat("posterMat",   Color(1.00, 0.99, 0.98, 1.0), Color(0.56, 0.64, 0.72, 1.0))
-        SetMat("brickA",    Color(1.00, 0.50, 0.70, 1.0), Color(0.46, 0.14, 0.30, 1.0))
-        SetMat("brickB",    Color(1.00, 1.00, 1.00, 1.0), Color(0.70, 0.80, 0.90, 1.0)) -- 同步成为雨棚的真正纯雪白交替条纹！
-        SetMat("brickC",    Color(1.00, 0.40, 0.64, 1.0), Color(0.38, 0.10, 0.24, 1.0))
-        SetMat("frame",     Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
-        SetMat("red",       Color(1.00, 0.32, 0.60, 1.0), Color(0.40, 0.06, 0.22, 1.0))
-        SetMat("redGlow",   Color(1.00, 0.42, 0.74, 1.0), Color(2.55, 0.62, 1.48, 1.0))
-        SetMat("glass",     Color(1.00, 0.97, 0.99, 0.13))
-        SetMat("interior",  Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
-        SetMat("kitchenRoof", Color(1.00, 0.50, 0.70, 1.0), Color(0.42, 0.14, 0.28, 1.0))
+        -- 樱花粉红主墙 × 纯雪白欧式线脚（大幅克制自发光，由真实黑夜洗墙灯与灯串照出立体柔和光影！）
+        SetMat("mortar",      Color(1.00, 0.62, 0.78, 1.0), Color(0.19, 0.075, 0.14, 1.0))
+        SetMat("base",        Color(1.00, 1.00, 1.00, 1.0), Color(0.14, 0.18, 0.24, 1.0))
+        SetMat("stepRiser",   Color(0.98, 0.62, 0.78, 1.0), Color(0.10, 0.04, 0.08, 1.0))
+        SetMat("stepNose",    Color(0.96, 0.82, 0.58, 1.0), Color(0.18, 0.12, 0.06, 1.0))
+        SetMat("posterFrame", Color(0.84, 0.62, 0.30, 1.0), Color(0.10, 0.06, 0.02, 1.0))
+        SetMat("posterMat",   Color(1.00, 0.99, 0.98, 1.0), Color(0.24, 0.26, 0.30, 1.0))
+        SetMat("brickA",      Color(1.00, 0.50, 0.70, 1.0), Color(0.16, 0.05, 0.11, 1.0))
+        SetMat("brickB",      Color(1.00, 1.00, 1.00, 1.0), Color(0.28, 0.34, 0.42, 1.0))
+        SetMat("brickC",      Color(1.00, 0.40, 0.64, 1.0), Color(0.13, 0.04, 0.09, 1.0))
+        SetMat("frame",       Color(1.00, 1.00, 1.00, 1.0), Color(0.26, 0.32, 0.40, 1.0))
+        SetMat("red",         Color(1.00, 0.32, 0.60, 1.0), Color(0.16, 0.03, 0.09, 1.0))
+        SetMat("redGlow",     Color(1.00, 0.42, 0.74, 1.0), Color(2.55, 0.62, 1.48, 1.0))
+        SetMat("glass",       Color(1.00, 0.97, 0.99, 0.13))
+        SetMat("interior",    Color(1.00, 1.00, 1.00, 1.0), Color(0.26, 0.30, 0.36, 1.0))
+        SetMat("kitchenRoof", Color(1.00, 0.50, 0.70, 1.0), Color(0.14, 0.05, 0.10, 1.0))
     elseif isXmas then
-        -- 圣诞冬日童话：醇厚丝绒圣诞正红砖墙 × 复古深松林绿饰砖与台阶立面 × 初雪纯白窗框/糖果白条/雪顶 × 暖金灯带画框
-        SetMat("mortar",    Color(0.70, 0.065, 0.075, 1.0), Color(0.24, 0.012, 0.014, 1.0))
-        SetMat("base",      Color(1.00, 1.00, 1.00, 1.0),   Color(0.48, 0.56, 0.66, 1.0))
-        SetMat("stepRiser", Color(0.055, 0.24, 0.125, 1.0), Color(0.014, 0.065, 0.030, 1.0))
-        SetMat("stepNose",  Color(0.96, 0.76, 0.28, 1.0),   Color(0.30, 0.20, 0.04, 1.0))
-        SetMat("posterFrame", Color(0.88, 0.66, 0.26, 1.0), Color(0.18, 0.11, 0.03, 1.0))
-        SetMat("posterMat",   Color(1.00, 0.98, 0.94, 1.0), Color(0.50, 0.56, 0.62, 1.0))
-        SetMat("brickA",    Color(0.055, 0.24, 0.125, 1.0), Color(0.014, 0.065, 0.030, 1.0))
-        SetMat("brickB",    Color(1.00, 1.00, 1.00, 1.0),   Color(0.68, 0.78, 0.88, 1.0)) -- 同步成为红白圣诞拐杖糖雨棚的纯雪白交替条纹！
-        SetMat("brickC",    Color(0.56, 0.05, 0.06, 1.0),   Color(0.16, 0.008, 0.010, 1.0))
-        SetMat("frame",     Color(1.00, 1.00, 1.00, 1.0),   Color(0.66, 0.76, 0.86, 1.0))
-        SetMat("red",       Color(0.78, 0.065, 0.08, 1.0),  Color(0.25, 0.012, 0.014, 1.0))
-        SetMat("redGlow",   Color(1.00, 0.82, 0.30, 1.0),   Color(2.65, 1.88, 0.46, 1.0))
-        SetMat("glass",     Color(0.95, 0.99, 1.00, 0.14))
-        SetMat("interior",  Color(1.00, 1.00, 1.00, 1.0),   Color(0.64, 0.74, 0.84, 1.0))
-        SetMat("kitchenRoof", Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
+        -- 圣诞冬日童话：醇厚丝绒圣诞红 × 复古深松绿 × 纯白雪框（克制自发光，让黑夜暖灯与灯串在墙面投出电影级光影！）
+        SetMat("mortar",      Color(0.72, 0.068, 0.078, 1.0), Color(0.10, 0.008, 0.010, 1.0))
+        SetMat("base",        Color(1.00, 1.00, 1.00, 1.0),   Color(0.14, 0.18, 0.24, 1.0))
+        SetMat("stepRiser",   Color(0.055, 0.24, 0.125, 1.0), Color(0.008, 0.035, 0.016, 1.0))
+        SetMat("stepNose",    Color(0.96, 0.76, 0.28, 1.0),   Color(0.22, 0.14, 0.03, 1.0))
+        SetMat("posterFrame", Color(0.88, 0.66, 0.26, 1.0),   Color(0.12, 0.075, 0.02, 1.0))
+        SetMat("posterMat",   Color(1.00, 0.98, 0.94, 1.0),   Color(0.22, 0.25, 0.28, 1.0))
+        SetMat("brickA",      Color(0.055, 0.24, 0.125, 1.0), Color(0.008, 0.035, 0.016, 1.0))
+        SetMat("brickB",      Color(1.00, 1.00, 1.00, 1.0),   Color(0.26, 0.32, 0.40, 1.0))
+        SetMat("brickC",      Color(0.56, 0.05, 0.06, 1.0),   Color(0.07, 0.005, 0.006, 1.0))
+        SetMat("frame",       Color(1.00, 1.00, 1.00, 1.0),   Color(0.25, 0.31, 0.39, 1.0))
+        SetMat("red",         Color(0.80, 0.068, 0.082, 1.0), Color(0.12, 0.008, 0.010, 1.0))
+        SetMat("redGlow",     Color(1.00, 0.82, 0.30, 1.0),   Color(2.65, 1.88, 0.46, 1.0))
+        SetMat("glass",       Color(0.95, 0.99, 1.00, 0.14))
+        SetMat("interior",    Color(1.00, 1.00, 1.00, 1.0),   Color(0.24, 0.28, 0.34, 1.0))
+        SetMat("kitchenRoof", Color(1.00, 1.00, 1.00, 1.0),   Color(0.20, 0.25, 0.32, 1.0))
     else
         SetMat("mortar",    COLORS.mortar)
         SetMat("base",      COLORS.base)
@@ -1756,6 +1761,10 @@ end
             MainHomeUI.SetBuildingFloors(topFloor)
         end,
     })
+    -- 天气切入/切出飘雪模式时，实时显隐全场景 3D 立体积雪覆盖
+    RainWeather.OnModeChange(function(newMode)
+        WinterNightDecor.RebuildSnowCover(scene_, RenovationState.GetBuiltFloors(), newMode == "snow")
+    end)
 
     -- 挂载 3D 全景首页（底）与食材采购 / 店铺装修弹窗（顶），共享 CookingHUD 唯一 UI 根节点
     local baseRoot = CookingHUD.GetRoot()

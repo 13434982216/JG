@@ -41,8 +41,8 @@ local function EnsureMaterials()
         -- 深浅两层北欧冷杉圣诞复古深松针（沉稳高级不发薄荷亮绿，更好衬托积雪与璀璨彩灯！）
         pineDark   = MakeMat(Color(0.035, 0.20, 0.085, 1.0), 0.80, 0.0, Color(0.008, 0.045, 0.018, 1.0)),
         pineBright = MakeMat(Color(0.065, 0.30, 0.125, 1.0), 0.76, 0.0, Color(0.015, 0.072, 0.028, 1.0)),
-        -- 树冠与屋檐初雪（微冷蓝白补光中和暖棕环境光，真雪白不糊 Bloom）
-        snow       = MakeMat(Color(1.00, 1.00, 1.00, 1.0), 0.56, 0.0, Color(0.66, 0.76, 0.86, 1.0)),
+        -- 树冠与屋檐初雪（真实吃黑夜暖灯与月光光影，不再平涂死白！）
+        snow       = MakeMat(Color(0.96, 0.98, 1.00, 1.0), 0.66, 0.0, Color(0.12, 0.16, 0.23, 1.0)),
         -- 树干木桶底座
         trunk      = MakeMat(Color(0.28, 0.14, 0.07, 1.0), 0.82, 0.0, Color(0.03, 0.015, 0.008, 1.0)),
         potRed     = MakeMat(Color(0.64, 0.06, 0.07, 1.0), 0.48, 0.0, Color(0.18, 0.012, 0.012, 1.0)),
@@ -308,15 +308,15 @@ function ChristmasDecor.Rebuild(scene, builtFloors, enabled)
 
     PropBuilder.Attach(rootNode_, b:Build(), mats)
 
-    -- 门前两棵主圣诞树各配一盏柔和暖金节日氛围点光源（距离 15m 互不打架，烘托满街节日星光）
+    -- 门前两棵主圣诞树各配一盏温暖璀璨的节日氛围点光源（照亮圣诞树、礼盒堆与周围积雪！）
     for idx, tx in ipairs({ -7.45, 7.45 }) do
         local ln = rootNode_:CreateChild("XmasTreeLight_" .. tostring(idx))
-        ln.position = Vector3(tx, 2.55, 8.20)
+        ln.position = Vector3(tx, 2.65, 8.30)
         local lt = ln:CreateComponent("Light") --[[@as Light]]
         lt.lightType = LIGHT_POINT
-        lt.color = Color(1.0, 0.76, 0.34, 1.0)
-        lt.brightness = 2.6
-        lt.range = 6.5
+        lt.color = Color(1.0, 0.74, 0.32, 1.0)
+        lt.brightness = 7.2
+        lt.range = 9.5
         lt.castShadows = false
     end
 end
