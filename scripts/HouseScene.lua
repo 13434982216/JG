@@ -133,6 +133,7 @@ local function CreateMaterials()
     CreateMaterial("brickB", COLORS.brickB, 0.83)
     CreateMaterial("brickC", COLORS.brickC, 0.90)
     CreateMaterial("base", COLORS.base, 0.72)
+    CreateMaterial("kitchenRoof", Color(0.20, 0.21, 0.26, 1.0), 0.72)
     CreateMaterial("frame", COLORS.frame, 0.36, 0.55)
     CreateMaterial("red", COLORS.red, 0.56, 0.0, Color(0.12, 0.012, 0.008, 1.0))
     CreateMaterial("redGlow", COLORS.redGlow, 0.35, 0.0, Color(2.2, 0.11, 0.025, 1.0))
@@ -568,9 +569,9 @@ local function CreateArchitecture()
     local facade = PropBuilder.new()
     local glass = PropBuilder.new()
 
-    -- 室内约 12.5 m 深、11.8 m 宽；墙、地台和屋面共享同一进深边界。
+    -- 室内约 12.5 m 深、11.8 m 宽；墙、地台和屋面共享同一进深边界（地台与台阶共享 base 材质便于整栋换装同步洁白）。
     AddBox(shell, "bkAsphalt", 0.0, -0.20, 0.0, 24.0, 0.36, 30.0)
-    AddBox(shell, "bkConcrete", 0.0, FLOOR_Y - 0.27, BUILDING_CENTER_Z,
+    AddBox(shell, "base", 0.0, FLOOR_Y - 0.27, BUILDING_CENTER_Z,
         13.55, 0.50, BUILDING_DEPTH)
     AddBox(shell, "mortar", 0.0, ROOM_CEILING * 0.5, REAR_WALL_Z,
         13.05, ROOM_CEILING, 0.44)
@@ -1566,25 +1567,30 @@ local function ApplyHouseWholeStyle(styleKey)
     end
 
     if isPink then
-        -- 电影级法式粉白洋楼：外墙零自发光保留真实雨夜明暗！
-        -- 奶象牙白主墙 × 柔和樱花粉砖饰 × 深玫瑰可可金属窗框 × 覆盆子粉×纯奶白条纹雨棚
-        SetMat("mortar",   Color(0.86, 0.79, 0.82, 1.0))
-        SetMat("brickA",   Color(0.88, 0.76, 0.81, 1.0)) -- 侧砖柔和统一不花屏，细腻奶粉肌理
-        SetMat("brickB",   Color(0.94, 0.89, 0.91, 1.0)) -- 同步成为雨棚的洁净奶白交替条纹！
-        SetMat("brickC",   Color(0.82, 0.56, 0.66, 1.0))
-        SetMat("frame",    Color(0.18, 0.08, 0.13, 1.0))
-        SetMat("red",      Color(0.86, 0.28, 0.48, 1.0), Color(0.07, 0.012, 0.032, 1.0))
-        SetMat("redGlow",  Color(1.00, 0.46, 0.72, 1.0), Color(2.35, 0.65, 1.32, 1.0))
-        SetMat("interior", Color(0.86, 0.79, 0.82, 1.0))
+        -- 零灰色纯白×甜粉洋楼：1F 主墙/台阶/地基台座/玻璃全纯白化 + 樱花粉窗框与草莓粉×纯雪白条纹雨棚！
+        SetMat("mortar",   Color(1.00, 0.99, 1.00, 1.0), Color(0.32, 0.30, 0.31, 1.0))
+        SetMat("base",     Color(1.00, 0.99, 1.00, 1.0), Color(0.24, 0.23, 0.24, 1.0))
+        SetMat("brickA",   Color(1.00, 0.96, 0.98, 1.0), Color(0.28, 0.25, 0.26, 1.0))
+        SetMat("brickB",   Color(1.00, 1.00, 1.00, 1.0), Color(0.32, 0.31, 0.32, 1.0)) -- 同步成为雨棚的纯雪白交替条纹！
+        SetMat("brickC",   Color(1.00, 0.62, 0.78, 1.0), Color(0.20, 0.08, 0.14, 1.0))
+        SetMat("frame",    Color(1.00, 0.42, 0.68, 1.0), Color(0.20, 0.05, 0.12, 1.0))
+        SetMat("red",      Color(1.00, 0.36, 0.64, 1.0), Color(0.32, 0.06, 0.17, 1.0))
+        SetMat("redGlow",  Color(1.00, 0.42, 0.74, 1.0), Color(2.55, 0.62, 1.48, 1.0))
+        SetMat("glass",    Color(1.00, 0.96, 0.98, 0.14))
+        SetMat("interior", Color(1.00, 0.99, 1.00, 1.0), Color(0.28, 0.27, 0.28, 1.0))
+        SetMat("kitchenRoof", Color(1.00, 0.56, 0.74, 1.0), Color(0.22, 0.08, 0.14, 1.0))
     else
         SetMat("mortar",   COLORS.mortar)
+        SetMat("base",     COLORS.base)
         SetMat("brickA",   COLORS.brickA)
         SetMat("brickB",   COLORS.brickB)
         SetMat("brickC",   COLORS.brickC)
         SetMat("frame",    COLORS.frame)
         SetMat("red",      COLORS.red, Color(0.12, 0.012, 0.008, 1.0))
         SetMat("redGlow",  COLORS.redGlow, Color(2.2, 0.11, 0.025, 1.0))
+        SetMat("glass",    Color(0.52, 0.72, 0.82, 0.16))
         SetMat("interior", COLORS.interior)
+        SetMat("kitchenRoof", Color(0.20, 0.21, 0.26, 1.0))
     end
 
     if signClassicNode_ ~= nil then

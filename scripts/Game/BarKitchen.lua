@@ -322,9 +322,9 @@ local function BuildShell(b)
         CBox(b, "bkWoodFurn", innerCX, CEIL_Y - 0.06, bz, innerW, 0.12, 0.12, 0.01)
     end
 
-    -- 平屋面 + 混凝土压顶
-    Box(b, "bkRoof", midX, WALL_TOP + 0.15, midZ, width + 0.32, 0.30, depth + 0.40)
-    Box(b, "bkConcrete", midX, WALL_TOP + 0.33, midZ, width + 0.36, 0.06, depth + 0.44)
+    -- 平屋面 + 压顶（共享 base 材质便于整栋换装同步纯白）
+    Box(b, "kitchenRoof", midX, WALL_TOP + 0.15, midZ, width + 0.32, 0.30, depth + 0.40)
+    Box(b, "base", midX, WALL_TOP + 0.33, midZ, width + 0.36, 0.06, depth + 0.44)
 
     -- 屋顶排烟管（接抽油烟机位置）
     Cyl(b, "ktSteel", 0.16, 0.16, 0.95, 18, 8.70, 4.50, -9.78)

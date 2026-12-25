@@ -86,6 +86,8 @@ local onStructureChange_
 local signAtlas_
 ---@type table<string, Material>
 local baseMats_ = {}
+---@type table<string, Material>
+local pinkOverrideMats_ = {}
 ---@class ThemeMatSet
 ---@field floor Material
 ---@field wall Material
@@ -304,15 +306,26 @@ end
 
 ---@param texPath string
 ---@param roughness number
+---@param diffColor? Color
+---@param tileU? number
+---@param tileV? number
+---@param emissive? Color
 ---@return Material
-local function MakeTexturedMat(texPath, roughness)
+local function MakeTexturedMat(texPath, roughness, diffColor, tileU, tileV, emissive)
     local m = Material:new()
     m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRDiff.xml"))
     m:SetTexture(TU_DIFFUSE, cache:GetResource("Texture2D", texPath))
-    m:SetShaderParameter("MatDiffColor", Variant(Color(1, 1, 1, 1)))
+    m:SetShaderParameter("MatDiffColor", Variant(diffColor or Color(1, 1, 1, 1)))
     m:SetShaderParameter("MatSpecColor", Variant(Color(0.32, 0.32, 0.35, 1.0)))
     m:SetShaderParameter("Metallic", Variant(0.0))
     m:SetShaderParameter("Roughness", Variant(roughness))
+    if tileU ~= nil or tileV ~= nil then
+        m:SetShaderParameter("UOffset", Variant(Vector4(tileU or 1.0, 0.0, 0.0, 0.0)))
+        m:SetShaderParameter("VOffset", Variant(Vector4(0.0, tileV or 1.0, 0.0, 0.0)))
+    end
+    if emissive ~= nil then
+        m:SetShaderParameter("MatEmissiveColor", Variant(emissive))
+    end
     return m
 end
 
@@ -460,19 +473,49 @@ local function InitMaterials()
         ceiling = MakeSolidMat(Color(0.22, 0.11, 0.11, 1.0), 0.76),
         lightColor = Color(1.0, 0.76, 0.42, 1.0),
     }
-    -- 整栋「樱花粉白甜梦」专属室内硬装：真实光影无死白（浅香槟樱桃木地板 × 柔和丝绒樱粉墙 × 奶油顶 × 温暖香槟蜜桃光）
+    -- 整栋「樱花粉白甜梦」专属室内硬装（全新无灰纯净纹理）：
+    -- 雪白大理石浅樱金纹瓷砖地板 × 洁净法式浅樱粉护墙板 × 纯白雪瓷天花 × 温暖柔白光
     themeMats_["sakura_pink"] = {
-        floor = TextureBaker.CreateMaterial("wood_dark", {
-            vertexColor = true, uvMeters = Vector2(11.9, 12.7), color = Color(0.86, 0.70, 0.66, 1.0), roughnessScale = 0.52,
-        }),
-        wall = MakeSolidMat(Color(0.86, 0.66, 0.73, 1.0), 0.78),
-        glow = MakeSolidMat(Color(1.0, 0.62, 0.78, 1.0), 0.28, 0.0, Color(2.25, 0.95, 1.38, 1.0)),
-        ceiling = MakeSolidMat(Color(0.86, 0.79, 0.82, 1.0), 0.82),
-        lightColor = Color(1.0, 0.72, 0.58, 1.0),
+        floor = MakeTexturedMat("image/renovation/tex_cream_white_floor.png", 0.28,
+            Color(1.0, 1.0, 1.0, 1.0), 6.0, 6.0, Color(0.24, 0.22, 0.23, 1.0)),
+        wall = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.68,
+            Color(1.00, 0.72, 0.84, 1.0), 6.0, 2.0, Color(0.22, 0.11, 0.16, 1.0)),
+        glow = MakeSolidMat(Color(1.0, 0.44, 0.74, 1.0), 0.25, 0.0, Color(2.55, 0.68, 1.52, 1.0)),
+        ceiling = MakeSolidMat(Color(1.00, 0.99, 1.00, 1.0), 0.68, 0.0, Color(0.28, 0.27, 0.28, 1.0)),
+        lightColor = Color(1.0, 0.90, 0.95, 1.0),
     }
+
+    -- 整栋「樱花粉白甜梦」专属无灰建筑材质覆盖表（彻底替代一切灰色水泥/黑灰屋顶/深褐木料/灰雾玻璃）
+    pinkOverrideMats_["mortar"] = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.66,
+        Color(1.00, 0.99, 1.00, 1.0), 5.0, 2.0, Color(0.32, 0.30, 0.31, 1.0))
+    pinkOverrideMats_["base"] = MakeTexturedMat("image/renovation/tex_cream_white_floor.png", 0.36,
+        Color(1.00, 0.99, 1.00, 1.0), 3.0, 3.0, Color(0.24, 0.23, 0.24, 1.0))
+    pinkOverrideMats_["roof"] = MakeSolidMat(Color(1.00, 0.52, 0.72, 1.0), 0.52, 0.0, Color(0.24, 0.08, 0.15, 1.0))
+    pinkOverrideMats_["steel"] = MakeSolidMat(Color(1.00, 0.98, 0.99, 1.0), 0.36, 0.12, Color(0.24, 0.23, 0.24, 1.0))
+    pinkOverrideMats_["woodLight"] = MakeSolidMat(Color(1.00, 0.98, 0.99, 1.0), 0.40, 0.0, Color(0.24, 0.22, 0.23, 1.0))
+    pinkOverrideMats_["woodDark"] = MakeSolidMat(Color(1.00, 0.64, 0.78, 1.0), 0.48, 0.0, Color(0.20, 0.09, 0.14, 1.0))
+    pinkOverrideMats_["glass"] = MakeSolidMat(Color(1.00, 0.96, 0.98, 0.14), 0.08, 0.14, nil, true)
+    pinkOverrideMats_["glassClear"] = MakeSolidMat(Color(1.00, 0.96, 0.98, 0.18), 0.08, 0.14, nil, true)
 end
 
---- 根据整栋外观主题（classic_red / sakura_pink）同步更新外立面砖墙、楼梯塔、阳台防雨檐、灯笼与软包配色
+--- 返回当前整栋主题生效的建筑基础材质表（粉白主题自动替换掉全部灰色/暗褐纹理材质！）
+---@return table<string, Material>
+local function GetActiveBaseMats()
+    if RenovationState.GetWholeStyle() ~= "sakura_pink" then
+        return baseMats_
+    end
+    ---@type table<string, Material>
+    local out = {}
+    for k, v in pairs(baseMats_) do
+        out[k] = v
+    end
+    for k, v in pairs(pinkOverrideMats_) do
+        out[k] = v
+    end
+    return out
+end
+
+--- 根据整栋外观主题（classic_red / sakura_pink）同步更新砖饰、窗框、雨棚、霓虹与软包配色
 local function ApplyWholeStyleToBaseMats()
     local isPink = (RenovationState.GetWholeStyle() == "sakura_pink")
     ---@param key string
@@ -488,19 +531,17 @@ local function ApplyWholeStyleToBaseMats()
     end
 
     if isPink then
-        -- 电影级法式粉白洋楼：零死白自发光，保留真实雨夜明暗立体感！
-        -- 奶象牙白主墙 × 温润樱花粉腰线饰砖 × 深玫瑰可可金属勾线窗框 × 覆盆子粉白条纹雨棚
-        SetMat("mortar",       Color(0.86, 0.79, 0.82, 1.0))
-        SetMat("brickA",       Color(0.84, 0.44, 0.58, 1.0))
-        SetMat("brickB",       Color(0.92, 0.86, 0.89, 1.0))
-        SetMat("brickC",       Color(0.76, 0.34, 0.50, 1.0))
-        SetMat("frame",        Color(0.18, 0.08, 0.13, 1.0))
-        SetMat("red",          Color(0.86, 0.28, 0.48, 1.0), Color(0.07, 0.012, 0.032, 1.0))
-        SetMat("redGlow",      Color(1.00, 0.46, 0.72, 1.0), Color(2.35, 0.65, 1.32, 1.0))
-        SetMat("stepGlow",     Color(1.00, 0.58, 0.78, 1.0), Color(2.10, 0.82, 1.28, 1.0))
-        SetMat("cushion",      Color(0.82, 0.26, 0.46, 1.0))
-        SetMat("lanternRed",   Color(0.96, 0.40, 0.62, 1.0), Color(2.05, 0.58, 1.08, 1.0))
-        SetMat("lanternCream", Color(1.00, 0.92, 0.94, 1.0), Color(1.75, 1.32, 1.38, 1.0))
+        -- 零灰色纯白×甜粉体系：纯白灰泥墙（pinkOverrideMats_.mortar）× 明快樱花粉饰砖与窗框 × 草莓粉纯白条纹雨棚
+        SetMat("brickA",       Color(1.00, 0.56, 0.74, 1.0), Color(0.22, 0.08, 0.14, 1.0))
+        SetMat("brickB",       Color(1.00, 1.00, 1.00, 1.0), Color(0.32, 0.31, 0.32, 1.0))
+        SetMat("brickC",       Color(1.00, 0.42, 0.66, 1.0), Color(0.20, 0.05, 0.12, 1.0))
+        SetMat("frame",        Color(1.00, 0.42, 0.68, 1.0), Color(0.20, 0.05, 0.12, 1.0))
+        SetMat("red",          Color(1.00, 0.36, 0.64, 1.0), Color(0.32, 0.06, 0.17, 1.0))
+        SetMat("redGlow",      Color(1.00, 0.42, 0.74, 1.0), Color(2.55, 0.62, 1.48, 1.0))
+        SetMat("stepGlow",     Color(1.00, 0.46, 0.76, 1.0), Color(2.35, 0.68, 1.42, 1.0))
+        SetMat("cushion",      Color(1.00, 0.36, 0.64, 1.0), Color(0.22, 0.04, 0.12, 1.0))
+        SetMat("lanternRed",   Color(1.00, 0.40, 0.68, 1.0), Color(2.25, 0.60, 1.30, 1.0))
+        SetMat("lanternCream", Color(1.00, 0.99, 1.00, 1.0), Color(1.95, 1.88, 1.92, 1.0))
     else
         SetMat("mortar",       Color(0.075, 0.055, 0.082, 1.0))
         SetMat("brickA",       Color(0.22, 0.075, 0.085, 1.0))
@@ -850,10 +891,11 @@ local function BuildStairTower(parent, topFloor)
         end
     end
 
+    local activeMats = GetActiveBaseMats()
     local towerNode = parent:CreateChild("StairTower")
-    PropBuilder.Attach(towerNode, b:Build(), baseMats_)
+    PropBuilder.Attach(towerNode, b:Build(), activeMats)
     local glassNode = parent:CreateChild("StairTowerGlass")
-    PropBuilder.Attach(glassNode, bGlass:Build(), baseMats_)
+    PropBuilder.Attach(glassNode, bGlass:Build(), activeMats)
 
     -- === 注册楼梯塔碰撞块（覆盖全塔高度） ===
     local minTY = 0.0
@@ -899,10 +941,10 @@ local function BuildUpperFloor(parent, floor)
     local tk = RenovationState.GetFloorTheme(floor)
     local tset = themeMats_[tk] or themeMats_["warm_wood"]
 
-    -- 合并本层专属材质表（在共享基础材质上叠加本层主题材质）
+    -- 合并本层专属材质表（基于当前整栋基础材质表叠加本层主题材质）
     ---@type table<string, Material>
     local floorMats = {}
-    for k, v in pairs(baseMats_) do
+    for k, v in pairs(GetActiveBaseMats()) do
         floorMats[k] = v
     end
     floorMats["themeFloor"] = tset.floor
@@ -1215,7 +1257,7 @@ local function BuildDynamicRoof(parent, topFloor)
     end
 
     local rNode = parent:CreateChild("DynamicRoof")
-    PropBuilder.Attach(rNode, b:Build(), baseMats_)
+    PropBuilder.Attach(rNode, b:Build(), GetActiveBaseMats())
 end
 
 -- ===== 对外生命周期 =====
