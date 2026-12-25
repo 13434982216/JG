@@ -262,6 +262,31 @@ local function IconRenovationHouse(vg, cx, cy, s)
     nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.0); nvgStroke(vg)
 end
 
+local function IconLedgerBook(vg, cx, cy, s)
+    -- 封面书脊 + 奶油手账内页
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, cx - s * 0.62, cy - s * 0.72, s * 1.24, s * 1.44, 5)
+    nvgFillColor(vg, CREAM_NVG)
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.4); nvgStroke(vg)
+    -- 左侧复古红书脊
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, cx - s * 0.62, cy - s * 0.72, s * 0.30, s * 1.44, 4)
+    nvgFillColor(vg, nvgRGBA(236, 92, 86, 255))
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.0); nvgStroke(vg)
+    -- 三条金色记账横线
+    for i = -1, 1 do
+        local ly = cy + i * s * 0.30
+        nvgBeginPath(vg)
+        nvgMoveTo(vg, cx - s * 0.16, ly)
+        nvgLineTo(vg, cx + s * 0.44, ly)
+        nvgStrokeColor(vg, nvgRGBA(168, 98, 42, 235))
+        nvgStrokeWidth(vg, 2.1)
+        nvgStroke(vg)
+    end
+end
+
 local function IconFlamePlay(vg, cx, cy, s)
     nvgBeginPath(vg)
     nvgMoveTo(vg, cx, cy - s)
@@ -495,6 +520,8 @@ function QJellyBubble:Render(vg)
         IconMarketBasket(vg, cx, cy - 1, isize)
     elseif self.iconKind == "reno" then
         IconRenovationHouse(vg, cx, cy - 1, isize)
+    elseif self.iconKind == "ledger" then
+        IconLedgerBook(vg, cx, cy - 1, isize)
     end
 
     -- 泡泡下沿叠压的奶油标签小药丸
@@ -608,6 +635,8 @@ local cameraNode_
 local onOpenMarket_
 ---@type (fun())|nil
 local onOpenRenovation_
+---@type (fun())|nil
+local onOpenLedger_
 ---@type (fun(active: boolean))|nil
 local onHomeActiveChange_
 
@@ -622,6 +651,8 @@ local headerWidget_
 local weatherBubble_
 ---@type any
 local marketBubble_
+---@type any
+local ledgerBubble_
 ---@type any
 local startCTA_
 ---@type Button|nil
@@ -710,17 +741,19 @@ local function RefreshStatus()
     local floors = RenovationState.GetBuiltFloors()
     local bonusPct = math.floor(RenovationState.GetBonusRate() * 100 + 0.5)
 
-    -- 1. 刷新左上角 Q 版木牌与资源药丸
+    -- 1. 刷新左上角 Q 版木牌与资源药丸（同步显示晚次与装修带来的每晚固定客流）
+    local nightQuota = RenovationState.GetNightCustomerQuota()
+    local ledgerCount = #ShopEconomy.GetNightRecords()
     if headerWidget_ ~= nil then
-        headerWidget_.dayText = string.format("第 %d 天", day)
+        headerWidget_.dayText = string.format("第 %d 晚", day)
         headerWidget_.coinsText = string.format("%d", coins)
-        headerWidget_.stockText = string.format("库存%d", totalStock)
-        headerWidget_.stockAlert = (outCount > 0 or lowCount > 0)
+        headerWidget_.stockText = string.format("每晚%d客", nightQuota)
+        headerWidget_.stockAlert = (outCount > 0)
         headerWidget_.floorNumText = tostring(floors)
         headerWidget_.floorsText = string.format("%d层+%d%%", floors, bonusPct)
     end
 
-    -- 2. 刷新食材采购果冻泡泡角标
+    -- 2. 刷新食材采购果冻泡泡角标 & 店长账本记录角标
     if marketBubble_ ~= nil then
         if outCount > 0 then
             marketBubble_.badge = string.format("%d缺", outCount)
@@ -728,6 +761,13 @@ local function RefreshStatus()
             marketBubble_.badge = "偏低"
         else
             marketBubble_.badge = nil
+        end
+    end
+    if ledgerBubble_ ~= nil then
+        if ledgerCount > 0 then
+            ledgerBubble_.badge = string.format("%d晚", ledgerCount)
+        else
+            ledgerBubble_.badge = nil
         end
     end
 
@@ -870,7 +910,7 @@ function MainHomeUI.IsHomeActive()
 end
 
 ---@param parentRoot Panel
----@param opts { cameraNode: Node, onOpenMarket?: fun(), onOpenRenovation?: fun(), onHomeActiveChange?: fun(active: boolean) }
+---@param opts { cameraNode: Node, onOpenMarket?: fun(), onOpenRenovation?: fun(), onOpenLedger?: fun(), onHomeActiveChange?: fun(active: boolean) }
 function MainHomeUI.Build(parentRoot, opts)
     if built_ then
         return
@@ -879,6 +919,7 @@ function MainHomeUI.Build(parentRoot, opts)
     cameraNode_ = opts.cameraNode
     onOpenMarket_ = opts.onOpenMarket
     onOpenRenovation_ = opts.onOpenRenovation
+    onOpenLedger_ = opts.onOpenLedger
     onHomeActiveChange_ = opts.onHomeActiveChange
     MainHomeUI.SetBuildingFloors(RenovationState.GetBuiltFloors())
 
@@ -972,7 +1013,21 @@ function MainHomeUI.Build(parentRoot, opts)
         children = { weatherBubble_, resetBubble, marketBubble_, renoBubble },
     }
 
-    -- ===== 3. 右下角高仪式感 Q 弹草莓红大果冻主按钮「开始营业」 =====
+    -- ===== 3. 右下角高仪式感 Q 弹草莓红大果冻主按钮「开始营业」 + 紧邻左侧薄荷青果冻「店长账本」 =====
+    ledgerBubble_ = QJellyBubble:new({
+        position = "absolute", bottom = 14, right = 244,
+        width = 82, height = 84, radius = 30,
+        label = "店长账本", iconKind = "ledger",
+        topRGB = { 136, 238, 198 },
+        botRGB = { 56, 186, 134 },
+        lipRGB = { 28, 126, 86 },
+        onTap = function()
+            if onOpenLedger_ ~= nil then
+                onOpenLedger_()
+            end
+        end,
+    })
+
     startCTA_ = QJellyStartCTA:new({
         position = "absolute", bottom = 20, right = 20,
         width = 212, height = 67,
@@ -991,7 +1046,7 @@ function MainHomeUI.Build(parentRoot, opts)
         pointerEvents = "none",
         children = {
             UI.Label {
-                text = "拖动空白处环顾全景 · 右侧圆泡切天气/装修",
+                text = "拖动空白处环顾全景 · 右下翻看店长账本",
                 fontSize = 11, fontColor = { 255, 246, 226, 238 },
                 pointerEvents = "none",
             },
@@ -1001,7 +1056,7 @@ function MainHomeUI.Build(parentRoot, opts)
     homeRoot_ = UI.Panel {
         position = "absolute", top = 0, left = 0, width = "100%", height = "100%",
         pointerEvents = "box-none",
-        children = { dragLayer, headerWidget_, rightBubbleDock, startCTA_, bottomHint },
+        children = { dragLayer, headerWidget_, rightBubbleDock, ledgerBubble_, startCTA_, bottomHint },
     }
     parentRoot:AddChild(homeRoot_)
 

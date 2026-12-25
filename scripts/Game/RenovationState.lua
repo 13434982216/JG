@@ -12,6 +12,12 @@ local SAVE_PATH = "shop_renovation_v1.json"
 
 RenovationState.MAX_FLOORS = 4
 RenovationState.DEFAULT_FLOORS = 2
+-- 每晚基础固定顾客人数，以及各项装修带来的每晚额外吸客数
+RenovationState.BASE_NIGHT_CUSTOMERS = 8
+RenovationState.CUSTOMERS_PER_EXTRA_FLOOR = 3
+RenovationState.CUSTOMERS_PER_WHOLE_STYLE = 2
+RenovationState.CUSTOMERS_PER_THEME = 1
+RenovationState.CUSTOMERS_PER_FURNITURE = 1
 
 ---@class FloorDef
 ---@field floor integer
@@ -573,6 +579,82 @@ function RenovationState.GetBonusRate()
         end
     end
     return math.min(0.95, rate)
+end
+
+---@class CustomerQuotaBreakdown
+---@field base integer        基础固定顾客数（8 位）
+---@field floors integer      叠建新楼层增客（3F/4F 每层 +3）
+---@field wholeStyles integer 解锁整栋风格增客（每套 +2）
+---@field themes integer      解锁单层主题增客（每套 +1）
+---@field furniture integer   购置特色家具增客（除 2F 默认卡座外每组 +1）
+---@field bonus integer       装修总增客数
+---@field total integer       每晚固定进店总顾客数
+
+--- 计算每晚固定进店顾客数明细（基础 8 位 + 各项装修扩容增客）
+---@return CustomerQuotaBreakdown
+function RenovationState.GetCustomerBreakdown()
+    local base = RenovationState.BASE_NIGHT_CUSTOMERS
+    local extraFloors = math.max(0, builtFloors_ - RenovationState.DEFAULT_FLOORS)
+    local floorsBonus = extraFloors * RenovationState.CUSTOMERS_PER_EXTRA_FLOOR
+
+    local wholeOwned = 0
+    for _, wdef in ipairs(RenovationState.WHOLE_STYLES) do
+        if wdef.key ~= "classic_red" and ownedWholeStyles_[wdef.key] then
+            wholeOwned = wholeOwned + 1
+        end
+    end
+    local wholeBonus = wholeOwned * RenovationState.CUSTOMERS_PER_WHOLE_STYLE
+
+    local themeOwned = 0
+    for _, tdef in ipairs(RenovationState.THEMES) do
+        if tdef.key ~= "warm_wood" and ownedThemes_[tdef.key] then
+            themeOwned = themeOwned + 1
+        end
+    end
+    local themesBonus = themeOwned * RenovationState.CUSTOMERS_PER_THEME
+
+    local furnCount = 0
+    for f = 2, builtFloors_ do
+        local ft = floorFurniture_[f]
+        if ft ~= nil then
+            for _, fdef in ipairs(RenovationState.FURNITURE_SETS) do
+                if ft[fdef.key] then
+                    -- 2F 开局默认自带的 booths 卡座计入基础开店配置，其余新购家具每组 +1 位顾客
+                    if not (f == 2 and fdef.key == "booths") then
+                        furnCount = furnCount + 1
+                    end
+                end
+            end
+        end
+    end
+    local furnBonus = furnCount * RenovationState.CUSTOMERS_PER_FURNITURE
+
+    local bonus = floorsBonus + wholeBonus + themesBonus + furnBonus
+    return {
+        base = base,
+        floors = floorsBonus,
+        wholeStyles = wholeBonus,
+        themes = themesBonus,
+        furniture = furnBonus,
+        bonus = bonus,
+        total = base + bonus,
+    }
+end
+
+---@return integer
+function RenovationState.GetBaseCustomers()
+    return RenovationState.BASE_NIGHT_CUSTOMERS
+end
+
+---@return integer
+function RenovationState.GetRenovationCustomerBonus()
+    return RenovationState.GetCustomerBreakdown().bonus
+end
+
+--- 每晚固定顾客人数（随店铺装修/叠楼自动增长）
+---@return integer
+function RenovationState.GetNightCustomerQuota()
+    return RenovationState.GetCustomerBreakdown().total
 end
 
 --- 叠建下一层楼（严格按序 2F → 3F → 4F）

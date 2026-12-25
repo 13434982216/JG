@@ -27,6 +27,7 @@ local ShopSignage = require("Game.ShopSignage")
 local WinterNightDecor = require("Game.WinterNightDecor")
 local MarketUI = require("Game.MarketUI")
 local RenovationUI = require("Game.RenovationUI")
+local LedgerUI = require("Game.LedgerUI")
 local MainHomeUI = require("Game.MainHomeUI")
 
 ---@type Scene
@@ -1470,7 +1471,7 @@ end
 --- 同步首页全景 / 采购弹窗 / 装修弹窗状态到玩家控制、HUD 与各玩法模块（彻底零重叠、零误触）
 local function SyncOverlayMode()
     local homeActive = MainHomeUI.IsHomeActive()
-    local modalOpen = MarketUI.IsOpen() or RenovationUI.IsOpen()
+    local modalOpen = MarketUI.IsOpen() or RenovationUI.IsOpen() or LedgerUI.IsOpen()
     local blocked = homeActive or modalOpen
 
     MainHomeUI.SetModalOpen(modalOpen)
@@ -1508,7 +1509,9 @@ local function HandleUpdate(eventType, eventData)
         MainHomeUI.RefreshStatus()
     end
     if input:GetKeyPress(KEY_ESCAPE) then
-        if RenovationUI.IsOpen() then
+        if LedgerUI.IsOpen() then
+            LedgerUI.Close()
+        elseif RenovationUI.IsOpen() then
             RenovationUI.Close()
         elseif MarketUI.IsOpen() then
             MarketUI.Close()
@@ -1517,21 +1520,27 @@ local function HandleUpdate(eventType, eventData)
         if MarketUI.IsOpen() then
             MarketUI.Close()
         else
-            if RenovationUI.IsOpen() then
-                RenovationUI.Close()
-            end
+            if RenovationUI.IsOpen() then RenovationUI.Close() end
+            if LedgerUI.IsOpen() then LedgerUI.Close() end
             MarketUI.Open()
         end
     elseif input:GetKeyPress(KEY_V) then
         if RenovationUI.IsOpen() then
             RenovationUI.Close()
         else
-            if MarketUI.IsOpen() then
-                MarketUI.Close()
-            end
+            if MarketUI.IsOpen() then MarketUI.Close() end
+            if LedgerUI.IsOpen() then LedgerUI.Close() end
             RenovationUI.Open()
         end
-    elseif input:GetKeyPress(KEY_H) and not MarketUI.IsOpen() and not RenovationUI.IsOpen() then
+    elseif input:GetKeyPress(KEY_L) then
+        if LedgerUI.IsOpen() then
+            LedgerUI.Close()
+        else
+            if MarketUI.IsOpen() then MarketUI.Close() end
+            if RenovationUI.IsOpen() then RenovationUI.Close() end
+            LedgerUI.Open()
+        end
+    elseif input:GetKeyPress(KEY_H) and not MarketUI.IsOpen() and not RenovationUI.IsOpen() and not LedgerUI.IsOpen() then
         if MainHomeUI.IsHomeActive() then
             MainHomeUI.EnterGameplay()
         else
@@ -1539,7 +1548,7 @@ local function HandleUpdate(eventType, eventData)
         end
     end
 
-    local blocked = MainHomeUI.IsHomeActive() or MarketUI.IsOpen() or RenovationUI.IsOpen()
+    local blocked = MainHomeUI.IsHomeActive() or MarketUI.IsOpen() or RenovationUI.IsOpen() or LedgerUI.IsOpen()
     if blocked then
         -- 首页全景或采购/装修弹窗打开时：隐藏游戏内 HUD、浮标与动作按钮，保持 3D 雨夜/烟花/木炭实时运转
         CookingHUD.SetGroupVisible(false)
@@ -1648,9 +1657,18 @@ function HouseScene.Start()
             if RenovationUI.IsOpen() then
                 RenovationUI.Close()
             end
+            if LedgerUI.IsOpen() then
+                LedgerUI.Close()
+            end
             MarketUI.Open(tab)
         end
     end)
+    FrontBBQ.SetNightConfigHooks(
+        RenovationState.GetNightCustomerQuota,
+        function()
+            return RenovationState.GetBuiltFloors(), RenovationState.GetCharmScore()
+        end
+    )
     Fireworks.Build(scene_)
     RainWeather.Build(scene_, {
         zone = zone_,
@@ -1778,16 +1796,19 @@ end
         MainHomeUI.Build(baseRoot, {
             cameraNode = cameraNode_,
             onOpenMarket = function()
-                if RenovationUI.IsOpen() then
-                    RenovationUI.Close()
-                end
+                if RenovationUI.IsOpen() then RenovationUI.Close() end
+                if LedgerUI.IsOpen() then LedgerUI.Close() end
                 MarketUI.Open()
             end,
             onOpenRenovation = function()
-                if MarketUI.IsOpen() then
-                    MarketUI.Close()
-                end
+                if MarketUI.IsOpen() then MarketUI.Close() end
+                if LedgerUI.IsOpen() then LedgerUI.Close() end
                 RenovationUI.Open()
+            end,
+            onOpenLedger = function()
+                if MarketUI.IsOpen() then MarketUI.Close() end
+                if RenovationUI.IsOpen() then RenovationUI.Close() end
+                LedgerUI.Open()
             end,
             onHomeActiveChange = function()
                 SyncOverlayMode()
@@ -1811,6 +1832,17 @@ end
             onShowHome = function()
                 MainHomeUI.ShowHome()
                 SyncOverlayMode()
+            end,
+        })
+        LedgerUI.Build(baseRoot, {
+            onOpenChange = function()
+                SyncOverlayMode()
+            end,
+            onOpenRenovation = function()
+                RenovationUI.Open()
+            end,
+            onStartBusiness = function()
+                MainHomeUI.EnterGameplay()
             end,
         })
     end

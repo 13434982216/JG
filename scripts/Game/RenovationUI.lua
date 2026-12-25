@@ -388,12 +388,13 @@ local function RefreshUI()
         targetFloor_ = 2
     end
 
-    -- 顶部统计与钱包
+    -- 顶部统计与钱包（含装修带来的每晚固定客流展示）
+    local nightQuota = RenovationState.GetNightCustomerQuota()
     if statFloorsLabel_ ~= nil then
         statFloorsLabel_:SetText(string.format("%d/%d 层", builtFloors, RenovationState.MAX_FLOORS))
     end
     if statCharmLabel_ ~= nil then
-        statCharmLabel_:SetText(string.format("魅力 %d", charm))
+        statCharmLabel_:SetText(string.format("每晚%d客 · 魅力%d", nightQuota, charm))
     end
     if statBonusLabel_ ~= nil then
         statBonusLabel_:SetText(string.format("营业 +%d%%", bonusPct))
@@ -488,7 +489,21 @@ local function RefreshUI()
         previewBonusChip_:SetText(string.format("营业收益 +%d%%", cur.bonusPct))
     end
     if previewCharmChip_ ~= nil then
-        previewCharmChip_:SetText(string.format("店铺魅力 +%d", cur.charm))
+        local extraCust = 0
+        if activeTab_ == "floors" and (cur.floorNum or 0) > RenovationState.DEFAULT_FLOORS then
+            extraCust = RenovationState.CUSTOMERS_PER_EXTRA_FLOOR
+        elseif activeTab_ == "whole" and cur.key ~= "classic_red" then
+            extraCust = RenovationState.CUSTOMERS_PER_WHOLE_STYLE
+        elseif activeTab_ == "themes" and cur.key ~= "warm_wood" then
+            extraCust = RenovationState.CUSTOMERS_PER_THEME
+        elseif activeTab_ == "furniture" and not (targetFloor_ == 2 and cur.key == "booths") then
+            extraCust = RenovationState.CUSTOMERS_PER_FURNITURE
+        end
+        if extraCust > 0 then
+            previewCharmChip_:SetText(string.format("每晚 +%d 客 · 魅力 +%d", extraCust, cur.charm))
+        else
+            previewCharmChip_:SetText(string.format("店铺魅力 +%d", cur.charm))
+        end
     end
     if previewDesc_ ~= nil then
         previewDesc_:SetText(cur.desc)

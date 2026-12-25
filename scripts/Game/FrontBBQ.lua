@@ -18,6 +18,17 @@ FrontBBQ._ext = {
     paused = false,
     economy = nil, ---@type table|nil
     onNeedRestock = nil, ---@type (fun(tab: "bbq"|"drink"))|nil
+    -- 每晚固定客流（随装修提升）+ 30 分钟一晚倒计时 + 账本记账状态（全放 _ext 避免超出 Lua 200 局部变量上限）
+    nightDuration = 1800.0,
+    nightRemaining = 1800.0,
+    nightElapsed = 0.0,
+    nightQuota = 8,
+    nightTargetRev = 435,
+    leftCount = 0,
+    endReason = "completed",
+    nightRecorded = false,
+    getNightQuota = nil, ---@type (fun(): integer)|nil
+    getShopMeta = nil, ---@type (fun(): integer, integer)|nil
 }
 
 --- 不重样洗牌抽取下一位顾客外观编号（1..CUSTOMER_VARIANT_COUNT）
@@ -155,15 +166,25 @@ local ORDERS = {
         drinks = { { kind = "whiskey", count = 1 }, { kind = "beer", count = 1 } } },
     { patience = 80, items = { { kind = "wing", count = 2 }, { kind = "lamb", count = 2 }, { kind = "eggplant", count = 2 } },
         drinks = { { kind = "whiskey", count = 1 }, { kind = "wine", count = 1 } } },
+    { patience = 85, items = { { kind = "lamb", count = 3 }, { kind = "chive", count = 2 } },
+        drinks = { { kind = "beer", count = 2 } } },
+    { patience = 85, items = { { kind = "shrimp", count = 2 }, { kind = "wing", count = 2 }, { kind = "bun", count = 2 } },
+        drinks = { { kind = "baijiu", count = 1 }, { kind = "beer", count = 1 } } },
+    { patience = 82, items = { { kind = "squid", count = 2 }, { kind = "sausage", count = 2 }, { kind = "gluten", count = 2 } },
+        drinks = { { kind = "wine", count = 1 }, { kind = "whiskey", count = 1 } } },
+    { patience = 82, items = { { kind = "lamb", count = 2 }, { kind = "shrimp", count = 2 }, { kind = "eggplant", count = 2 } },
+        drinks = { { kind = "beer", count = 1 }, { kind = "baijiu", count = 1 } } },
 }
 local LANE_LETTERS = { "A", "B", "C" }
 
--- 目标营业额：今晚前 TARGET_SERVED 单的基础价合计（全部出餐即可达标，小费另计）
--- 用匿名函数计算，避免在主 chunk 里新增局部变量（Lua 单函数局部变量上限 200）
-FrontBBQ.TARGET_REVENUE = (function()
+--- 按当晚固定客流数量计算本晚目标营业额（基础餐酒价之和，小费另计）
+---@param quota integer
+---@return integer
+function FrontBBQ._ext.calcTargetRev(quota)
+    local n = math.max(1, math.floor(quota or TARGET_SERVED))
     local total = 0
-    for i = 1, math.min(TARGET_SERVED, #ORDERS) do
-        local def = ORDERS[i]
+    for i = 1, n do
+        local def = ORDERS[((i - 1) % #ORDERS) + 1]
         for _, item in ipairs(def.items) do
             total = total + item.count * KINDS[item.kind].price
         end
@@ -172,7 +193,21 @@ FrontBBQ.TARGET_REVENUE = (function()
         end
     end
     return total
-end)()
+end
+
+--- 读取当前装修等级对应的每晚固定顾客人数（基础 8 + 装修扩容）
+---@return integer
+function FrontBBQ._ext.resolveQuota()
+    if FrontBBQ._ext.getNightQuota ~= nil then
+        local q = math.floor(FrontBBQ._ext.getNightQuota() or TARGET_SERVED)
+        if q >= 1 then
+            return q
+        end
+    end
+    return TARGET_SERVED
+end
+
+FrontBBQ.TARGET_REVENUE = FrontBBQ._ext.calcTargetRev(TARGET_SERVED)
 local LANE_RGB = {
     { 0.86, 0.34, 0.25 },
     { 0.92, 0.67, 0.24 },
@@ -835,18 +870,44 @@ end
 
 local function BeginShift()
     ResetSession()
+    local quota = FrontBBQ._ext.resolveQuota()
+    local targetRev = FrontBBQ._ext.calcTargetRev(quota)
+    local nightNum = (FrontBBQ._ext.economy ~= nil and FrontBBQ._ext.economy.GetDay ~= nil)
+        and FrontBBQ._ext.economy.GetDay() or 1
+    FrontBBQ._ext.nightQuota = quota
+    FrontBBQ._ext.nightTargetRev = targetRev
+    FrontBBQ._ext.nightElapsed = 0.0
+    FrontBBQ._ext.nightRemaining = FrontBBQ._ext.nightDuration
+    FrontBBQ._ext.leftCount = 0
+    FrontBBQ._ext.endReason = "completed"
+    FrontBBQ._ext.nightRecorded = false
+    FrontBBQ.TARGET_REVENUE = targetRev
+
     mode_ = "playing"
     shiftSuccess_ = true
     endTimer_ = 0.0
     FrontBBQProps.SetOpenRingVisible(false)
     FrontBBQHUD.HideSummary()
-    FrontBBQHUD.SetStats(0, TARGET_SERVED, 0, 3, FrontBBQ.TARGET_REVENUE)
-    Say("开烤！今晚 8 单 · 9 种烧烤配酒，顾客自己端餐盘", 2.6, C_AMBER)
-    print("[FrontBBQ] 开始营业：8 单 / 9 种烧烤食材 / 3 颗口碑 / 4 种酒水")
+    FrontBBQHUD.SetStats(0, quota, 0, 3, targetRev, nightNum)
+    FrontBBQHUD.SetNightTimer(true, nightNum, FrontBBQ._ext.nightRemaining, true, quota)
+    Say(string.format("第 %d 晚开烤！今晚固定 %d 位顾客 · 限时 30 分钟", nightNum, quota), 2.8, C_AMBER)
+    print(string.format("[FrontBBQ] 第 %d 晚开始营业：本晚固定客流 %d 位（装修扩容后）· 目标营业额 ¥%d · 30:00 倒计时启动",
+        nightNum, quota, targetRev))
 end
 
 local function ReturnToIdle()
     ResetSession()
+    local quota = FrontBBQ._ext.resolveQuota()
+    local targetRev = FrontBBQ._ext.calcTargetRev(quota)
+    FrontBBQ._ext.nightQuota = quota
+    FrontBBQ._ext.nightTargetRev = targetRev
+    FrontBBQ._ext.nightElapsed = 0.0
+    FrontBBQ._ext.nightRemaining = FrontBBQ._ext.nightDuration
+    FrontBBQ._ext.leftCount = 0
+    FrontBBQ._ext.endReason = "completed"
+    FrontBBQ._ext.nightRecorded = false
+    FrontBBQ.TARGET_REVENUE = targetRev
+
     mode_ = "idle"
     shiftSuccess_ = true
     endTimer_ = 0.0
@@ -911,7 +972,7 @@ local function SpawnTicket(orderId)
         if laneTickets_[l] == nil then lane = l; break end
     end
     if lane == nil then return false end
-    local def = ORDERS[orderId]
+    local def = ORDERS[((orderId - 1) % #ORDERS) + 1]
     local need, done, activeRaw = {}, {}, {}
     local total = 0
     for _, item in ipairs(def.items) do
@@ -1172,9 +1233,11 @@ local function CompletePickup(t)
     FrontBBQProps.SetBayGlow(bay, 0.45, 0.36, 0.24, 0.16)
     local tipText = tips > 0 and string.format("（含小费 ¥%d）", tips) or ""
     Say(string.format("%02d 号取餐！+¥%d%s", t.id, base + tips, tipText), 2.0, C_CREAM)
+    local quota = FrontBBQ._ext.nightQuota or TARGET_SERVED
     print(string.format("[FrontBBQ] 完成 %02d 号（%s口）：基础 %d 小费 %d，累计 %d/%d，营业额 %d",
-        t.id, LANE_LETTERS[lane], base, tips, served_, TARGET_SERVED, coins_))
-    if served_ >= TARGET_SERVED and mode_ == "playing" then
+        t.id, LANE_LETTERS[lane], base, tips, served_, quota, coins_))
+    if (served_ + FrontBBQ._ext.leftCount) >= quota and mode_ == "playing" then
+        FrontBBQ._ext.endReason = "completed"
         shiftSuccess_ = true
         mode_ = "ending"
         endTimer_ = GAME_OVER_DELAY
@@ -1184,12 +1247,19 @@ end
 ---@param t BBQTicket
 local function LeaveAngry(t)
     reputation_ = math.max(0, reputation_ - 1)
+    FrontBBQ._ext.leftCount = (FrontBBQ._ext.leftCount or 0) + 1
     Say(string.format("%02d 号等不及走了… 口碑 -1", t.id), 2.4, { 255, 128, 104, 255 })
     StartReturning(t, "算了，不吃了！")
     FreeTicketCore(t)
     print(string.format("[FrontBBQ] %02d 号顾客离开，剩余口碑 %d", t.id, reputation_))
     if reputation_ <= 0 and mode_ == "playing" then
+        FrontBBQ._ext.endReason = "reputation"
         shiftSuccess_ = false
+        mode_ = "ending"
+        endTimer_ = GAME_OVER_DELAY
+    elseif (served_ + FrontBBQ._ext.leftCount) >= (FrontBBQ._ext.nightQuota or TARGET_SERVED) and mode_ == "playing" then
+        FrontBBQ._ext.endReason = "completed"
+        shiftSuccess_ = (served_ > 0)
         mode_ = "ending"
         endTimer_ = GAME_OVER_DELAY
     end
@@ -2845,6 +2915,22 @@ local function BuildMarkers()
 end
 
 local function UpdateHUD(dt)
+    local nightNum = (FrontBBQ._ext.economy ~= nil and FrontBBQ._ext.economy.GetDay ~= nil)
+        and FrontBBQ._ext.economy.GetDay() or 1
+    -- 未开班时实时读取装修后的最新客流配额，装修完立即可见本晚客流增长
+    if mode_ == "idle" then
+        local q = FrontBBQ._ext.resolveQuota()
+        if q ~= FrontBBQ._ext.nightQuota then
+            FrontBBQ._ext.nightQuota = q
+            FrontBBQ._ext.nightTargetRev = FrontBBQ._ext.calcTargetRev(q)
+            FrontBBQ.TARGET_REVENUE = FrontBBQ._ext.nightTargetRev
+        end
+    end
+    local quota = FrontBBQ._ext.nightQuota or TARGET_SERVED
+    local targetRev = FrontBBQ._ext.nightTargetRev or FrontBBQ.TARGET_REVENUE
+    local remainSec = (mode_ == "playing" or mode_ == "ending" or mode_ == "summary")
+        and FrontBBQ._ext.nightRemaining or FrontBBQ._ext.nightDuration
+
     local show = (mode_ ~= "idle") or (NearBar(lastPx_, lastPz_) and not FrontBBQ._ext.externalCarry)
     if show then
         CookingHUD.SetGroupVisible(false)
@@ -2854,8 +2940,10 @@ local function UpdateHUD(dt)
     end
     prevShowBBQ_ = show
     FrontBBQHUD.SetVisible(show)
+    -- 游戏内右上角始终显示「每晚营业 30:00 倒计时」紧凑胶囊（首页/弹窗/楼上由 Overlay 整体隐藏）
+    FrontBBQHUD.SetNightTimer(true, nightNum, remainSec, mode_ == "playing", quota)
     if show then
-        FrontBBQHUD.SetStats(served_, TARGET_SERVED, coins_, reputation_, FrontBBQ.TARGET_REVENUE)
+        FrontBBQHUD.SetStats(served_, quota, coins_, reputation_, targetRev, nightNum)
         if mode_ == "playing" then
             local cards = {}
             for l = 1, 3 do
@@ -2947,35 +3035,95 @@ local function UpdateHUD(dt)
     FrontBBQHUD.Update(dt)
 end
 
--- ===== 结账单 =====
----@return table
-local function BuildSummary()
-    local hearts = ""
-    for i = 1, 3 do hearts = hearts .. (i <= reputation_ and "♥" or "♡") end
+-- ===== 结账单与账本记录生成 =====
+---@return table summary
+---@return NightLedgerRecord record
+local function BuildSummaryAndRecord()
+    local quota = FrontBBQ._ext.nightQuota or TARGET_SERVED
+    local targetRev = math.max(1, FrontBBQ._ext.nightTargetRev or FrontBBQ.TARGET_REVENUE)
+    local nightNum = (FrontBBQ._ext.economy ~= nil and FrontBBQ._ext.economy.GetDay ~= nil)
+        and FrontBBQ._ext.economy.GetDay() or 1
+    local elapsedSec = math.min(math.floor(FrontBBQ._ext.nightDuration), math.floor(FrontBBQ._ext.nightElapsed + 0.5))
+    local mm = math.floor(elapsedSec / 60)
+    local ss = elapsedSec % 60
+
+    local hearts = string.format("%d/3", reputation_)
     local loss = (burntTotal_ + spilledDrinks_) * 2
     local net = math.max(0, coins_ - loss)
-    local body = string.format(
-        "出餐 %d / %d 单    营业额 ¥%d\n完美串 %d    普通串 %d    焦串 %d\n酒水 %d 杯（完美 %d）  洒酒 %d 次\n剩余口碑 %s    放错口 %d 次    损耗 -¥%d",
-        served_, TARGET_SERVED, net, perfectTotal_, normalTotal_, burntTotal_,
-        perfectDrinks_ + normalDrinks_, perfectDrinks_, spilledDrinks_, hearts, wrongCount_, loss)
-    local rating
-    if not shiftSuccess_ then
-        rating = "提前打烊 · 下次稳住火候"
-    elseif net >= 480 then
-        rating = "评级 S · 炭火一哥"
-    elseif net >= 420 then
-        rating = "评级 A · 熟练烤手"
-    elseif net >= 350 then
-        rating = "评级 B · 还在练手"
+    local drinksTotal = perfectDrinks_ + normalDrinks_
+    local skewersTotal = perfectTotal_ + normalTotal_ + burntTotal_
+
+    local ratingCode = "C"
+    local ratingLabel = "还在练手"
+    local ratingFull
+    if FrontBBQ._ext.endReason == "reputation" then
+        ratingCode = "歇"
+        ratingLabel = "提前打烊"
+        ratingFull = "提前打烊 · 下次稳住火候"
+    elseif net >= math.floor(targetRev * 1.08) then
+        ratingCode = "S"
+        ratingLabel = "炭火一哥"
+        ratingFull = "评级 S · 炭火一哥"
+    elseif net >= math.floor(targetRev * 0.90) then
+        ratingCode = "A"
+        ratingLabel = "熟练烤手"
+        ratingFull = "评级 A · 熟练烤手"
+    elseif net >= math.floor(targetRev * 0.65) then
+        ratingCode = "B"
+        ratingLabel = "稳步上手"
+        ratingFull = "评级 B · 稳步上手"
     else
-        rating = "评级 C · 先把串烤熟"
+        ratingCode = "C"
+        ratingLabel = "先稳火候"
+        ratingFull = "评级 C · 先把串烤熟"
     end
-    return {
-        success = shiftSuccess_,
-        subtitle = shiftSuccess_ and "8 单全部出餐，烤串配酒顾客都自己端走了" or "口碑被等没了，提前打烊",
-        body = body,
-        rating = rating,
+
+    local subtitle
+    if FrontBBQ._ext.endReason == "timeout" then
+        subtitle = string.format("第 %d 晚 30:00 营业时间到！今晚共接待 %d/%d 位顾客，已自动记入店长账本", nightNum, served_, quota)
+    elseif FrontBBQ._ext.endReason == "reputation" then
+        subtitle = string.format("第 %d 晚口碑耗尽提前打烊，账单已记入首页【店长账本】", nightNum)
+    else
+        subtitle = string.format("第 %d 晚 %d/%d 位顾客全部接待完成，本晚数据已记入【店长账本】", nightNum, served_, quota)
+    end
+
+    local body = string.format(
+        "接待顾客 %d / %d 位    净营业额 ¥%d    用时 %02d:%02d\n完美串 %d    普通串 %d    焦串 %d\n酒水 %d 杯（完美 %d）  洒酒 %d 次\n剩余口碑 %s    放错口 %d 次    损耗 -¥%d",
+        served_, quota, net, mm, ss, perfectTotal_, normalTotal_, burntTotal_,
+        drinksTotal, perfectDrinks_, spilledDrinks_, hearts, wrongCount_, loss)
+
+    local floors, charm = 2, 0
+    if FrontBBQ._ext.getShopMeta ~= nil then
+        floors, charm = FrontBBQ._ext.getShopMeta()
+    end
+
+    local record = {
+        night = nightNum,
+        revenue = net,
+        grossRevenue = coins_,
+        loss = loss,
+        served = served_,
+        left = FrontBBQ._ext.leftCount or 0,
+        quota = quota,
+        perfectSkewers = perfectTotal_,
+        totalSkewers = skewersTotal,
+        drinksServed = drinksTotal,
+        reputation = reputation_,
+        durationSec = elapsedSec,
+        floors = floors or 2,
+        charm = charm or 0,
+        rating = ratingCode,
+        ratingText = ratingLabel,
+        endReason = FrontBBQ._ext.endReason or "completed",
     }
+
+    local summary = {
+        success = shiftSuccess_,
+        subtitle = subtitle,
+        body = body,
+        rating = ratingFull,
+    }
+    return summary, record
 end
 
 local function FrameUpdate(dt)
@@ -2983,10 +3131,22 @@ local function FrameUpdate(dt)
     sizzleCooldown_ = math.max(0.0, sizzleCooldown_ - dt)
 
     if mode_ == "playing" then
-        -- 出票
+        -- 每晚 30 分钟营业倒计时（30:00 → 00:00）
+        FrontBBQ._ext.nightElapsed = FrontBBQ._ext.nightElapsed + dt
+        FrontBBQ._ext.nightRemaining = math.max(0.0, FrontBBQ._ext.nightDuration - FrontBBQ._ext.nightElapsed)
+        if FrontBBQ._ext.nightRemaining <= 0.0 then
+            FrontBBQ._ext.endReason = "timeout"
+            shiftSuccess_ = (served_ > 0)
+            mode_ = "ending"
+            endTimer_ = GAME_OVER_DELAY
+            Say("30 分钟打烊时间到！正在结算今晚营业账单…", 2.6, C_AMBER)
+        end
+
+        -- 按当晚固定客流配额依次出票（最多同时 3 位点单）
         local active = 0
         for l = 1, 3 do if laneTickets_[l] ~= nil then active = active + 1 end end
-        if nextOrder_ <= TARGET_SERVED and active < MAX_ACTIVE then
+        local quota = FrontBBQ._ext.nightQuota or TARGET_SERVED
+        if mode_ == "playing" and nextOrder_ <= quota and active < MAX_ACTIVE then
             spawnTimer_ = spawnTimer_ - dt
             if spawnTimer_ <= 0.0 then
                 if SpawnTicket(nextOrder_) then
@@ -3066,12 +3226,20 @@ local function FrameUpdate(dt)
         if endTimer_ <= 0.0 then
             mode_ = "summary"
             HideActionButton()
-            if shiftSuccess_ and FrontBBQ._ext.economy ~= nil then
-                FrontBBQ._ext.economy.AdvanceDay()
+            local summary, record = BuildSummaryAndRecord()
+            if not FrontBBQ._ext.nightRecorded then
+                FrontBBQ._ext.nightRecorded = true
+                if FrontBBQ._ext.economy ~= nil then
+                    if FrontBBQ._ext.economy.RecordNightReport ~= nil then
+                        FrontBBQ._ext.economy.RecordNightReport(record)
+                    end
+                    FrontBBQ._ext.economy.AdvanceDay()
+                end
             end
-            FrontBBQHUD.ShowSummary(BuildSummary())
-            print(string.format("[FrontBBQ] 打烊：出餐 %d/%d，营业额 %d，口碑 %d，成功=%s",
-                served_, TARGET_SERVED, coins_, reputation_, tostring(shiftSuccess_)))
+            FrontBBQHUD.ShowSummary(summary)
+            print(string.format("[FrontBBQ] 第 %d 晚打烊：接待 %d/%d，净营业额 %d，用时 %ds，口碑 %d，原因=%s",
+                record.night, record.served, record.quota, record.revenue, record.durationSec,
+                reputation_, tostring(record.endReason)))
         end
     end
 
@@ -3336,7 +3504,10 @@ function FrontBBQ.GetState()
         guideKind, guideIdx = NextGuideTarget()
     end
     return {
-        mode = mode_, served = served_, targetServed = TARGET_SERVED, coins = coins_, targetRevenue = FrontBBQ.TARGET_REVENUE, reputation = reputation_,
+        mode = mode_, served = served_, targetServed = FrontBBQ._ext.nightQuota or TARGET_SERVED,
+        coins = coins_, targetRevenue = FrontBBQ._ext.nightTargetRev or FrontBBQ.TARGET_REVENUE, reputation = reputation_,
+        nightRemaining = FrontBBQ._ext.nightRemaining, nightDuration = FrontBBQ._ext.nightDuration,
+        leftCount = FrontBBQ._ext.leftCount,
         perfect = perfectTotal_, normal = normalTotal_, burnt = burntTotal_, active = lanes,
         perfectDrinks = perfectDrinks_, normalDrinks = normalDrinks_, spilled = spilledDrinks_,
         slots = slotStates, stations = stationStates,
@@ -3346,6 +3517,25 @@ function FrontBBQ.GetState()
         target = target_ and { kind = target_.kind, index = target_.index, action = target_.action, label = target_.label, enabled = target_.enabled, warning = target_.warning } or nil,
         nextOrder = nextOrder_, spawnTimer = spawnTimer_,
     }
+end
+
+--- 绑定每晚固定客流与店铺装修元数据（每晚顾客人数随装修增加，打烊写入账本）
+---@param getNightQuota fun(): integer
+---@param getShopMeta fun(): integer, integer
+function FrontBBQ.SetNightConfigHooks(getNightQuota, getShopMeta)
+    FrontBBQ._ext.getNightQuota = getNightQuota
+    FrontBBQ._ext.getShopMeta = getShopMeta
+    if mode_ == "idle" then
+        local q = FrontBBQ._ext.resolveQuota()
+        FrontBBQ._ext.nightQuota = q
+        FrontBBQ._ext.nightTargetRev = FrontBBQ._ext.calcTargetRev(q)
+        FrontBBQ.TARGET_REVENUE = FrontBBQ._ext.nightTargetRev
+    end
+end
+
+--- 外部启动本晚营业（供快捷键或测试使用）
+function FrontBBQ.BeginShift()
+    BeginShift()
 end
 
 ---@return boolean

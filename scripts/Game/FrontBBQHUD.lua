@@ -482,6 +482,14 @@ local lastLayoutKey_ = ""
 ---@type table[] -- 3 张订单卡
 local cards_ = {}
 ---@type Panel|nil
+local nightTimerCard_
+---@type Panel|nil
+local nightTimerDot_
+---@type Label|nil
+local nightTimerTag_
+---@type Label|nil
+local nightTimerClock_
+---@type Panel|nil
 local gaugePanel_
 ---@type Label|nil
 local gaugeTitle_
@@ -927,11 +935,45 @@ function FrontBBQHUD.Init()
         -- 本单步骤指引面板已移除（太挡视线），左上只保留营业统计
         children = { statsPanel_ },
     }
+    -- 右上角每晚营业倒计时胶囊（30 分钟一晚；紧凑 32px 高，自动避让 TapTap 原生胶囊且绝不遮挡画面）
+    nightTimerDot_ = UI.Panel {
+        width = 9, height = 9, borderRadius = 5,
+        backgroundColor = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 },
+        borderWidth = 1.6, borderColor = PANEL_BORDER,
+        pointerEvents = "none",
+    }
+    nightTimerTag_ = UI.Label {
+        text = "第 1 晚 · 8客", fontSize = 11.5, fontWeight = "bold",
+        fontColor = TEXT_STEP, pointerEvents = "none",
+    }
+    nightTimerClock_ = UI.Label {
+        text = "30:00", fontSize = 15, fontWeight = "bold",
+        fontColor = TEXT_MAIN, pointerEvents = "none",
+    }
+    nightTimerCard_ = UI.Panel {
+        flexDirection = "row", alignItems = "center", gap = 7,
+        paddingHorizontal = 12, paddingVertical = 5,
+        backgroundColor = PANEL_BG, borderRadius = 15,
+        borderWidth = 2.6, borderColor = PANEL_BORDER,
+        pointerEvents = "none", visible = true,
+        boxShadow = AnimeUI.stickerShadow(3, 4, 120),
+        children = {
+            nightTimerDot_,
+            nightTimerTag_,
+            UI.Panel {
+                width = 2, height = 13,
+                backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 },
+                pointerEvents = "none",
+            },
+            nightTimerClock_,
+        },
+    }
+
     rightColumn_ = UI.Panel {
         position = "absolute", top = 12, right = 12,
         flexDirection = "column", alignItems = "flex-end", gap = 8,
         pointerEvents = "none",
-        children = { railPanel_, gaugePanel_ },
+        children = { nightTimerCard_, railPanel_, gaugePanel_ },
     }
 
     root_ = UI.Panel {
@@ -976,18 +1018,109 @@ function FrontBBQHUD.SetVisible(visible)
     end
 end
 
+--- 刷新右上角每晚营业倒计时胶囊（30 分钟 = 1800 秒一晚）
+---@param visible boolean
+---@param nightNum integer
+---@param remainSec number
+---@param isPlaying boolean
+---@param quota integer
+function FrontBBQHUD.SetNightTimer(visible, nightNum, remainSec, isPlaying, quota)
+    if nightTimerCard_ == nil then
+        return
+    end
+    SetVisible(nightTimerCard_, visible)
+    if not visible then
+        return
+    end
+    local sec = math.max(0, math.ceil(remainSec or 0))
+    local mm = math.floor(sec / 60)
+    local ss = sec % 60
+    local clockStr = string.format("%02d:%02d", mm, ss)
+    local tagStr = isPlaying
+        and string.format("第 %d 晚 · 营业中", nightNum)
+        or string.format("第 %d 晚 · 本晚 %d 客", nightNum, quota)
+    SetText(nightTimerTag_, tagStr)
+    SetText(nightTimerClock_, clockStr)
+
+    local urgent = isPlaying and sec <= 60
+    local warn = isPlaying and (not urgent) and sec <= 180
+    local stateKey = urgent and "urgent" or (warn and "warn" or (isPlaying and "play" or "idle"))
+    if last_["timerStyle"] ~= stateKey then
+        last_["timerStyle"] = stateKey
+        if urgent then
+            nightTimerCard_:SetStyle({
+                backgroundColor = { C.red[1], C.red[2], C.red[3], 255 },
+                borderColor = PANEL_BORDER,
+            })
+            if nightTimerDot_ ~= nil then
+                nightTimerDot_:SetStyle({ backgroundColor = { 255, 244, 180, 255 } })
+            end
+            if nightTimerTag_ ~= nil then
+                nightTimerTag_:SetStyle({ fontColor = { 255, 246, 238, 255 } })
+            end
+            if nightTimerClock_ ~= nil then
+                nightTimerClock_:SetStyle({ fontColor = { 255, 255, 255, 255 } })
+            end
+        elseif warn then
+            nightTimerCard_:SetStyle({
+                backgroundColor = { 255, 232, 168, 255 },
+                borderColor = PANEL_BORDER,
+            })
+            if nightTimerDot_ ~= nil then
+                nightTimerDot_:SetStyle({ backgroundColor = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 } })
+            end
+            if nightTimerTag_ ~= nil then
+                nightTimerTag_:SetStyle({ fontColor = { 132, 54, 18, 255 } })
+            end
+            if nightTimerClock_ ~= nil then
+                nightTimerClock_:SetStyle({ fontColor = { 196, 48, 32, 255 } })
+            end
+        elseif isPlaying then
+            nightTimerCard_:SetStyle({
+                backgroundColor = PANEL_BG,
+                borderColor = PANEL_BORDER,
+            })
+            if nightTimerDot_ ~= nil then
+                nightTimerDot_:SetStyle({ backgroundColor = GREEN })
+            end
+            if nightTimerTag_ ~= nil then
+                nightTimerTag_:SetStyle({ fontColor = TEXT_STEP })
+            end
+            if nightTimerClock_ ~= nil then
+                nightTimerClock_:SetStyle({ fontColor = TEXT_MAIN })
+            end
+        else
+            nightTimerCard_:SetStyle({
+                backgroundColor = PANEL_BG,
+                borderColor = PANEL_BORDER,
+            })
+            if nightTimerDot_ ~= nil then
+                nightTimerDot_:SetStyle({ backgroundColor = ACCENT })
+            end
+            if nightTimerTag_ ~= nil then
+                nightTimerTag_:SetStyle({ fontColor = TEXT_STEP })
+            end
+            if nightTimerClock_ ~= nil then
+                nightTimerClock_:SetStyle({ fontColor = TEXT_MAIN })
+            end
+        end
+    end
+end
+
 ---@param served integer
 ---@param target integer
 ---@param revenue integer
 ---@param reputation integer
 ---@param targetRevenue? integer 目标营业额
-function FrontBBQHUD.SetStats(served, target, revenue, reputation, targetRevenue)
+---@param nightNum? integer 第几晚
+function FrontBBQHUD.SetStats(served, target, revenue, reputation, targetRevenue, nightNum)
     SetVisible(statsPanel_, true)
     local goal = targetRevenue or 0
     local reached = goal > 0 and revenue >= goal
     local ratio = (goal > 0) and math.max(0.0, math.min(1.0, revenue / goal)) or 0.0
     local pct = math.floor(ratio * 100 + 0.5)
-    SetText(servedLabel_, string.format("已出餐 %d/%d", served, target))
+    SetText(subTitleLabel_, string.format("前台自取 · 第 %d 晚", nightNum or 1))
+    SetText(servedLabel_, string.format("顾客 %d/%d 位", served, target))
     SetText(targetValueLabel_, string.format("¥%d", goal))
     SetText(progressPctLabel_, string.format("当前营业进度 %d%%", pct))
     SetText(progressValueLabel_, string.format("¥%d / ¥%d", revenue, goal))
@@ -1002,8 +1135,11 @@ function FrontBBQHUD.SetStats(served, target, revenue, reputation, targetRevenue
         end
     end
     local hearts = ""
-    for i = 1, 3 do
-        hearts = hearts .. (i <= reputation and "♥" or "♡")
+    for i = 1, reputation do
+        hearts = hearts .. "♥"
+    end
+    if hearts == "" then
+        hearts = "0/3"
     end
     SetText(repLabel_, "口碑 " .. hearts)
     if repLabel_ ~= nil then

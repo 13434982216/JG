@@ -137,12 +137,33 @@ local totalEarned_ = 0
 local totalSpent_ = 0
 local totalServed_ = 0
 local revenueBonusRate_ = 0.0
+---@class NightLedgerRecord
+---@field night integer          第几晚
+---@field revenue integer        当晚净营业额（扣损耗后）
+---@field grossRevenue integer   当晚毛营业额（含小费）
+---@field loss integer           焦串/洒酒损耗金额
+---@field served integer         当晚成功接待顾客数
+---@field left integer           当晚等不及离开顾客数
+---@field quota integer          当晚固定客流配额（基础 + 装修）
+---@field perfectSkewers integer 完美烤串数
+---@field totalSkewers integer   烤串总数
+---@field drinksServed integer   出酒杯数
+---@field reputation integer     剩余口碑 (0..3)
+---@field durationSec integer    实际营业耗时（秒，上限 1800）
+---@field floors integer         当晚楼层数
+---@field charm integer          当晚装修魅力值
+---@field rating string          评级字母（"S"|"A"|"B"|"C"|"歇"）
+---@field ratingText string      完整评级文案
+---@field endReason string       "completed"|"timeout"|"reputation"
+
 ---@type table<string, integer>
 local stock_ = {}
 ---@type table<string, integer>
 local bought_ = {}
 ---@type table<string, integer>
 local used_ = {}
+---@type NightLedgerRecord[]
+local nightRecords_ = {}
 ---@type (fun())[]
 local listeners_ = {}
 ---@type (fun(key: string, delta: integer, newStock: integer, source: string))[]
@@ -182,6 +203,7 @@ local function ResetDefaults()
     stock_ = {}
     bought_ = {}
     used_ = {}
+    nightRecords_ = {}
     for _, def in ipairs(ShopEconomy.ITEMS) do
         stock_[def.key] = def.initStock
         bought_[def.key] = 0
@@ -195,7 +217,7 @@ function ShopEconomy.Save()
         return
     end
     local payload = {
-        v = 2,
+        v = 3,
         coins = coins_,
         day = day_,
         totalEarned = totalEarned_,
@@ -204,6 +226,7 @@ function ShopEconomy.Save()
         stock = stock_,
         bought = bought_,
         used = used_,
+        nightRecords = nightRecords_,
     }
     local okEnc, text = pcall(cjson.encode, payload)
     if not okEnc or type(text) ~= "string" then
@@ -267,6 +290,33 @@ function ShopEconomy.Init()
                         local v = data.used[def.key]
                         if type(v) == "number" and v >= 0 then
                             used_[def.key] = math.floor(v)
+                        end
+                    end
+                end
+                if type(data.nightRecords) == "table" then
+                    nightRecords_ = {}
+                    for i = 1, #data.nightRecords do
+                        local r = data.nightRecords[i]
+                        if type(r) == "table" then
+                            nightRecords_[#nightRecords_ + 1] = {
+                                night = math.max(1, math.floor(tonumber(r.night) or i)),
+                                revenue = math.max(0, math.floor(tonumber(r.revenue) or 0)),
+                                grossRevenue = math.max(0, math.floor(tonumber(r.grossRevenue) or tonumber(r.revenue) or 0)),
+                                loss = math.max(0, math.floor(tonumber(r.loss) or 0)),
+                                served = math.max(0, math.floor(tonumber(r.served) or 0)),
+                                left = math.max(0, math.floor(tonumber(r.left) or 0)),
+                                quota = math.max(1, math.floor(tonumber(r.quota) or 8)),
+                                perfectSkewers = math.max(0, math.floor(tonumber(r.perfectSkewers) or 0)),
+                                totalSkewers = math.max(0, math.floor(tonumber(r.totalSkewers) or 0)),
+                                drinksServed = math.max(0, math.floor(tonumber(r.drinksServed) or 0)),
+                                reputation = math.max(0, math.min(3, math.floor(tonumber(r.reputation) or 0))),
+                                durationSec = math.max(0, math.floor(tonumber(r.durationSec) or 0)),
+                                floors = math.max(1, math.floor(tonumber(r.floors) or 2)),
+                                charm = math.max(0, math.floor(tonumber(r.charm) or 0)),
+                                rating = type(r.rating) == "string" and r.rating or "B",
+                                ratingText = type(r.ratingText) == "string" and r.ratingText or "正常营业",
+                                endReason = type(r.endReason) == "string" and r.endReason or "completed",
+                            }
                         end
                     end
                 end
@@ -585,6 +635,91 @@ function ShopEconomy.ClaimEmergencyFund()
     Notify()
     print("[ShopEconomy] 领取夜市应急周转金 +¥60，当前余额 ¥" .. tostring(coins_))
     return true
+end
+
+--- 记录一晚营业账单到店长账本（自动持久化，最多保留最近 99 晚）
+---@param rec NightLedgerRecord
+function ShopEconomy.RecordNightReport(rec)
+    if type(rec) ~= "table" then
+        return
+    end
+    local entry = {
+        night = math.max(1, math.floor(tonumber(rec.night) or day_)),
+        revenue = math.max(0, math.floor(tonumber(rec.revenue) or 0)),
+        grossRevenue = math.max(0, math.floor(tonumber(rec.grossRevenue) or tonumber(rec.revenue) or 0)),
+        loss = math.max(0, math.floor(tonumber(rec.loss) or 0)),
+        served = math.max(0, math.floor(tonumber(rec.served) or 0)),
+        left = math.max(0, math.floor(tonumber(rec.left) or 0)),
+        quota = math.max(1, math.floor(tonumber(rec.quota) or 8)),
+        perfectSkewers = math.max(0, math.floor(tonumber(rec.perfectSkewers) or 0)),
+        totalSkewers = math.max(0, math.floor(tonumber(rec.totalSkewers) or 0)),
+        drinksServed = math.max(0, math.floor(tonumber(rec.drinksServed) or 0)),
+        reputation = math.max(0, math.min(3, math.floor(tonumber(rec.reputation) or 0))),
+        durationSec = math.max(0, math.floor(tonumber(rec.durationSec) or 0)),
+        floors = math.max(1, math.floor(tonumber(rec.floors) or 2)),
+        charm = math.max(0, math.floor(tonumber(rec.charm) or 0)),
+        rating = type(rec.rating) == "string" and rec.rating or "B",
+        ratingText = type(rec.ratingText) == "string" and rec.ratingText or "正常营业",
+        endReason = type(rec.endReason) == "string" and rec.endReason or "completed",
+    }
+    nightRecords_[#nightRecords_ + 1] = entry
+    while #nightRecords_ > 99 do
+        table.remove(nightRecords_, 1)
+    end
+    ShopEconomy.Save()
+    Notify()
+    print(string.format("[ShopEconomy] 已记入店长账本：第 %d 晚 · 实收 ¥%d · 接待 %d/%d 位 · 用时 %ds · 评级 %s",
+        entry.night, entry.revenue, entry.served, entry.quota, entry.durationSec, entry.rating))
+end
+
+---@return NightLedgerRecord[]
+function ShopEconomy.GetNightRecords()
+    return nightRecords_
+end
+
+---@class LedgerSummary
+---@field totalNights integer
+---@field totalRevenue integer
+---@field totalServed integer
+---@field totalQuota integer
+---@field bestRevenue integer
+---@field bestNight integer
+---@field avgRevenue integer
+---@field sCount integer
+
+---@return LedgerSummary
+function ShopEconomy.GetLedgerSummary()
+    local totalNights = #nightRecords_
+    local totalRev = 0
+    local totalServed = 0
+    local totalQuota = 0
+    local bestRev = 0
+    local bestNight = 0
+    local sCount = 0
+    for i = 1, totalNights do
+        local r = nightRecords_[i]
+        totalRev = totalRev + r.revenue
+        totalServed = totalServed + r.served
+        totalQuota = totalQuota + r.quota
+        if r.revenue > bestRev then
+            bestRev = r.revenue
+            bestNight = r.night
+        end
+        if r.rating == "S" then
+            sCount = sCount + 1
+        end
+    end
+    local avgRev = totalNights > 0 and math.floor(totalRev / totalNights + 0.5) or 0
+    return {
+        totalNights = totalNights,
+        totalRevenue = totalRev,
+        totalServed = totalServed,
+        totalQuota = totalQuota,
+        bestRevenue = bestRev,
+        bestNight = bestNight,
+        avgRevenue = avgRev,
+        sCount = sCount,
+    }
 end
 
 ---@param fn fun()
