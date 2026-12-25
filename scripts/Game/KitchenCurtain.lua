@@ -48,7 +48,7 @@ local FIXED_DT = 1.0 / 90.0
 local MAX_SUBSTEPS = 3
 local SOLVER_ITERS = 6
 local GRAVITY = -9.8
-local DAMPING = 0.990                   -- 空气阻尼（穿行后约 2.5s 自然摆停）
+local DAMPING = 0.984                   -- 空气阻尼（穿行后约 2–3s 自然摆停）
 local STIFF_H = 0.96                    -- 水平结构约束
 local STIFF_V = 0.99                    -- 垂直结构约束（麻布纵向不易拉伸）
 local STIFF_SHEAR = 0.80                -- 对角剪切约束（形成自然斜向布褶）
@@ -382,13 +382,13 @@ local function StepPhysics(dt, px, pz, midX, midZ, vx, vz, hasPlayer)
             local im = invM[k]
             if im > 0.0 then
                 local curX, curY, curZ = x[k], y[k], z[k]
-                -- 厨房内部较暖、轻微向外流动的气流 + 多谐波自然微风扰动
-                local waveA = math.sin(time_ * 1.85 + curZ * 2.6 + curY * 2.1 + ph)
-                local waveB = math.sin(time_ * 3.10 - curZ * 4.2 + curY * 3.4 + ph * 1.7)
-                local gust = 0.55 + 0.45 * math.sin(time_ * 0.72 + ph)
-                local windX = (-0.52 + 0.95 * waveA + 0.45 * waveB) * gust
-                local windY = 0.14 * math.cos(time_ * 2.3 + curZ * 3.0)
-                local windZ = (0.32 * math.cos(time_ * 1.45 + curY * 2.5 + ph)) * gust
+                -- 厨房内部较暖、轻微向外流动的气流 + 多谐波自然微风扰动（避开 1.4m 帘身共振频率 ~3.2 rad/s）
+                local waveA = math.sin(time_ * 1.15 + curZ * 2.6 + curY * 2.1 + ph)
+                local waveB = math.sin(time_ * 1.95 - curZ * 4.2 + curY * 3.4 + ph * 1.7)
+                local gust = 0.55 + 0.45 * math.sin(time_ * 0.62 + ph)
+                local windX = (-0.28 + 0.36 * waveA + 0.18 * waveB) * gust
+                local windY = 0.08 * math.cos(time_ * 1.7 + curZ * 3.0)
+                local windZ = (0.16 * math.cos(time_ * 1.25 + curY * 2.5 + ph)) * gust
 
                 -- 玩家从门洞穿行时带动的空气尾流（让相邻门帘也跟着飘动）
                 if nearDoor and speed > 0.25 then
