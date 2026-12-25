@@ -91,9 +91,11 @@ local RECIPE_IDS = { "friedRice", "stirClam", "beefBallSoup", "prawnPorridge" }
 ---@field onCleaned (fun())|nil
 
 ---@class AmbientDiner
+---@field orderNo integer
 ---@field seatIdx integer
 ---@field key string
 ---@field label string
+---@field shortTag string
 ---@field variant integer
 ---@field node Node
 ---@field custX number
@@ -152,6 +154,7 @@ local lastPlayerZ_ = 0.0
 ---@type AmbientDiner[]
 local ambientDiners_ = {}
 local ambientBuilt_ = false
+local nextOrderNo_ = 1
 -- 前台营业在座顾客桌上的热菜/酒水（吃完后同样留脏盘由玩家收）
 ---@type { targetKey: string, seatIdx: integer, label: string, platePos: Vector3, isTable: boolean, node: Node, puffs: table[], remain: number, pop: number }[]
 local bbqServed_ = {}
@@ -460,10 +463,15 @@ local function BuildAmbientDiners()
                 if node ~= nil then
                     local wantDish, wantDrink = RollRandomDinerOrder(prevDish)
                     prevDish = wantDish
+                    local orderNo = nextOrderNo_
+                    nextOrderNo_ = nextOrderNo_ + 1
+                    local shortTag = (idx == 1) and "东前" or "东后"
                     ambientDiners_[#ambientDiners_ + 1] = {
+                        orderNo = orderNo,
                         seatIdx = bestSeatIdx,
                         key = "ambient:" .. tostring(bestSeatIdx),
                         label = label,
+                        shortTag = shortTag,
                         variant = pk.variant,
                         node = node,
                         custX = seat.x,
@@ -1042,6 +1050,105 @@ function KitchenDelivery.DeliverToCustomer(px, pz)
     return false
 end
 
+--- 构建左侧「堂食非烧烤订单栏」的标准订单卡数据（最多 3 张：点餐中 / 享用中 / 待收空盘）
+---@param activeRecipeId string   当前正在灶台做的菜（"idle" 表示未在做）
+---@return KitchenOrderCardData[]
+function KitchenDelivery.BuildOrderCards(activeRecipeId)
+    local cards = {} ---@type KitchenOrderCardData[]
+
+    -- 1. 堂食顾客随机点餐单（后厨热菜 + 吧台酒水）
+    for _, ad in ipairs(ambientDiners_) do
+        if not ad.hiddenByBBQ and (ad.state == "ordering" or ad.state == "eating") then
+            local rec = KitchenMenu.GetRecipe(ad.wantDishId)
+            local drinkDef = ad.wantDrinkKey ~= nil and KitchenDelivery.GetDrinkDef(ad.wantDrinkKey) or nil
+            local dishMark = ad.dishServed and "✓" or "○"
+            local itemParts = { dishMark .. " " .. rec.name }
+            local estTotal = rec.baseReward + DELIVER_TIP + MATCH_BONUS
+            if drinkDef ~= nil then
+                local drinkMark = ad.drinkServed and "✓" or "○"
+                itemParts[#itemParts + 1] = drinkMark .. " " .. drinkDef.short
+                estTotal = estTotal + drinkDef.price + DRINK_TIP + COMBO_BONUS
+            end
+
+            local isMakingThis = (activeRecipeId == ad.wantDishId) and (not ad.dishServed)
+            local isCarryingMatch = (carryingDish_ ~= nil and carryingDish_.recipeId == ad.wantDishId and not ad.dishServed)
+                or (carryingDrink_ ~= nil and ad.wantDrinkKey == carryingDrink_ and not ad.drinkServed)
+            local status, statusBg, foot, progress, barCol
+            if ad.state == "eating" then
+                status = "享用中"
+                statusBg = { 76, 196, 128, 255 }
+                foot = string.format("用餐中 · %ds 后收盘", math.max(1, math.ceil(ad.timer)))
+                progress = math.max(0.0, math.min(1.0, ad.timer / EAT_DURATION))
+                barCol = { 76, 196, 128, 255 }
+            elseif isCarryingMatch then
+                status = "送餐中"
+                statusBg = { 246, 174, 46, 255 }
+                foot = "端去 " .. ad.label .. " 上桌！"
+                progress = ad.dishServed and 0.75 or 0.55
+                barCol = { 246, 174, 46, 255 }
+            elseif isMakingThis then
+                status = "制作中"
+                statusBg = { 246, 174, 46, 255 }
+                foot = "正在制作 · 约¥" .. tostring(estTotal)
+                progress = 0.45
+                barCol = { 246, 174, 46, 255 }
+            elseif ad.dishServed and drinkDef ~= nil and not ad.drinkServed then
+                status = "待上酒"
+                statusBg = { 72, 172, 240, 255 }
+                foot = "去吧台西侧端 " .. drinkDef.short
+                progress = 0.60
+                barCol = { 72, 172, 240, 255 }
+            else
+                status = "待出餐"
+                statusBg = { 236, 98, 76, 255 }
+                foot = string.format("点卡切菜 · 约¥%d", estTotal)
+                progress = (ad.drinkServed and 0.40 or 0.12)
+                barCol = { 236, 98, 76, 255 }
+            end
+
+            local stripCol = { rec.accentColor[1], rec.accentColor[2], rec.accentColor[3], 255 }
+            cards[#cards + 1] = {
+                tag = ad.shortTag,
+                stripColor = stripCol,
+                title = string.format("#%02d %s", ad.orderNo, ad.label),
+                status = status,
+                statusBg = statusBg,
+                items = table.concat(itemParts, "  "),
+                foot = foot,
+                progress = progress,
+                barColor = barCol,
+                highlight = isMakingThis or isCarryingMatch,
+                dishId = (not ad.dishServed) and ad.wantDishId or nil,
+            }
+            if #cards >= 3 then
+                break
+            end
+        end
+    end
+
+    -- 2. 吃完留桌待收的空餐盘单（补进左侧订单卡，一眼看见哪张桌要收拾翻台！）
+    for _, dt in ipairs(dirtyTrays_) do
+        if #cards >= 3 then
+            break
+        end
+        cards[#cards + 1] = {
+            tag = "收盘",
+            stripColor = { 56, 178, 214, 255 },
+            title = dt.label,
+            status = "待收盘",
+            statusBg = { 56, 178, 214, 255 },
+            items = "空油污餐盘 · 吃完待收走",
+            foot = "走近按 E 收走去洗碗",
+            progress = 1.0,
+            barColor = { 56, 178, 214, 255 },
+            highlight = false,
+            dishId = nil,
+        }
+    end
+
+    return cards
+end
+
 --- 返回当前堂食随机点餐摘要（供 CookingHUD 右侧常驻展示，零新增遮挡面板！）
 ---@return { text: string, state: "done"|"current"|"todo"|"info" }[]
 function KitchenDelivery.GetOrderSummaryLines()
@@ -1216,8 +1323,10 @@ function KitchenDelivery.Update(dt, px, pz, steamTime, updateSteamFn, bbqDiners)
         elseif ad.state == "respawning" then
             ad.timer = ad.timer - dt
             if ad.timer <= 0.0 then
-                -- 玩家收拾干净后迎来下一位新随机点餐顾客！
+                -- 玩家收拾干净后迎来下一位新随机点餐顾客（单号递增）！
                 local newDish, newDrink = RollRandomDinerOrder(ad.wantDishId)
+                ad.orderNo = nextOrderNo_
+                nextOrderNo_ = nextOrderNo_ + 1
                 ad.wantDishId = newDish
                 ad.wantDrinkKey = newDrink
                 ad.dishServed = false
@@ -1291,6 +1400,7 @@ function KitchenDelivery.Build(scene, materials, buildSteamFn, setSteamFn, attac
     activeTargets_ = {}
     ambientDiners_ = {}
     ambientBuilt_ = false
+    nextOrderNo_ = 1
     carryingDish_ = nil
     carryingDrink_ = nil
     handTrayNode_ = nil

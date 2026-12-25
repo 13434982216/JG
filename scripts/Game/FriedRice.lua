@@ -1901,7 +1901,7 @@ local function UpdateHud(inKitchen)
         elseif action_ == "startRecipe" then
             hint = "按 E / 空格 或点右下按钮，开始做" .. def.name
         else
-            hint = "按顾客右侧点单选菜（1-4），站案板光圈开做"
+            hint = "看左侧订单选菜 (1-4)，站案板光圈开做"
         end
     elseif step_ == "egg" then
         stepText = string.format("%s %d/%d", def.prepStepName, eggDone_, def.prepNeed)
@@ -1944,34 +1944,34 @@ local function UpdateHud(inKitchen)
         CookingHUD.SetGauge(false, 0.0, ZONE_HALF, "")
     end
 
-    -- 右侧常驻步骤指引（空闲时优先展示大厅顾客随机点单 + 待收空餐盘！）
-    local guideTitle = (recipe_ == "idle") and "堂食随机点单" or def.name
+    -- 右侧常驻步骤指引（非烧烤订单票已在左侧正式展示，右侧保持清爽的操作步骤指引）
+    local guideTitle = def.name
     ---@type { text: string, state: string }[]
     local guideLines = {}
     local footer = ""
     if recipe_ == "idle" then
-        local orderLines = KitchenDelivery.GetOrderSummaryLines()
-        for i = 1, math.min(3, #orderLines) do
-            guideLines[#guideLines + 1] = orderLines[i]
-        end
         if pendingCount > 0 then
-            guideLines[#guideLines + 1] = {
-                text = string.format("岛台有 %d 份热菜 → 按 E 端起送客", pendingCount),
-                state = "current",
+            guideLines = {
+                { text = string.format("岛台餐盘已备好 %d 份热菜", pendingCount), state = "done" },
+                { text = "走到岛台前按【端起餐盘】", state = "current" },
+                { text = "路过吧台可加酒 → 送至顾客桌", state = "todo" },
             }
             footer = action_ == "pickupTray" and "按 E / 点右下按钮端起餐盘" or "站到出餐岛台光圈端起"
         elseif inKitchen then
-            guideLines[#guideLines + 1] = {
-                text = "按 1-4 选对应菜品 · 站案板开做",
-                state = "todo",
+            guideLines = {
+                { text = "看左侧订单 · 点卡或按 1-4 选菜", state = "info" },
+                { text = "到案板前开始：" .. def.prepStepName, state = "current" },
+                { text = def.guideStep2, state = "todo" },
+                { text = def.guideStep4, state = "todo" },
             }
-            footer = action_ ~= nil and "按 E / 点右下按钮开始" or "西侧吧台可端 4 种酒水"
+            footer = action_ ~= nil and "按 E / 点右下按钮开始" or "站进光圈后按 E / 点右下按钮"
         else
-            guideLines[#guideLines + 1] = {
-                text = "后厨做热菜 / 西侧吧台端酒水",
-                state = "todo",
+            guideLines = {
+                { text = "左侧为非烧烤堂食订单与待收空盘", state = "info" },
+                { text = "后厨做热菜 · 西侧吧台端 4 种酒水", state = "todo" },
+                { text = "吃完留桌餐盘请亲自走近按 E 收走", state = "todo" },
             }
-            footer = dirtyCount > 0 and "吃完的餐盘请亲自走近按 E 收盘" or "按右侧点单精准出餐享加奖"
+            footer = dirtyCount > 0 and "先去桌边按 E 收空餐盘去洗碗" or "按左侧订单出餐享点单加奖"
         end
     else
         local cur = 1
@@ -2252,7 +2252,8 @@ end
 ---@param pz number 玩家 Z
 ---@param suppressUI? boolean true = 其他系统接管 HUD / 按钮 / 聚焦，本模块暂停 UI 输出
 ---@param allowBarDrink? boolean 是否允许在 1F 吧台酒水台直接端酒给堂食顾客（默认 true）
-function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink)
+---@param bbqHudVisible? boolean 前台烧烤左上统计卡是否正在显示（用于自动错开左侧非烧烤订单栏高度）
+function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink, bbqHudVisible)
     lastPx_, lastPz_ = px, pz
     multi_.allowBarDrink = (allowBarDrink ~= false)
     if root_ == nil then
@@ -2271,6 +2272,9 @@ function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink)
     local bbqDiners = multi_.getBbqDinersFn ~= nil and multi_.getBbqDinersFn() or nil
     KitchenDelivery.Update(dt, px, pz, steamTime_, UpdateSteamList, bbqDiners)
     UpdateServed(dt)
+
+    -- 实时同步左侧「非烧烤堂食订单栏」（前台烧烤统计显示时自动顺移到其正下方，零重叠）
+    CookingHUD.SetKitchenOrders(KitchenDelivery.BuildOrderCards(recipe_), bbqHudVisible and 150 or 58)
 
     -- 火舌随火候抖动，锅铲闲置时轻微摆动
     if flameNode_ ~= nil and flameNode_:IsEnabled() then
@@ -2556,6 +2560,12 @@ function FriedRice.Build(scene, materials)
     BuildWaypoints()
     BuildAudio()
     CookingHUD.Init()
+    CookingHUD.SetOnOrderCardClick(function(dishId)
+        if recipe_ == "idle" then
+            FriedRice.SelectRecipe(dishId --[[@as "friedRice"|"stirClam"|"beefBallSoup"|"prawnPorridge"]])
+            CookingHUD.Toast("已按左侧订单选菜：" .. KitchenMenu.GetRecipe(dishId).name, 1.3)
+        end
+    end)
     KitchenMenu.BuildUI(CookingHUD.GetRoot(), function(id)
         if recipe_ == "idle" then
             multi_.selected = id --[[@as "friedRice"|"stirClam"|"beefBallSoup"|"prawnPorridge"]]

@@ -335,6 +335,31 @@ local leaveFocusHost_
 ---@type (fun())|nil
 local onLeaveFocusCb_
 local leaveFocusVisible_ = false
+-- 左侧非烧烤堂食订单栏（后厨热菜 + 吧台酒水随机点单 / 吃完待收空盘）
+---@class KitchenOrderCardView
+---@field root Panel
+---@field strip Panel
+---@field tagLabel Label
+---@field titleLabel Label
+---@field statusPill Panel
+---@field statusLabel Label
+---@field itemsLabel Label
+---@field footLabel Label
+---@field barFill Panel
+---@field dishId string|nil
+---@field lastPct string
+---@field lastVisible boolean
+
+---@type Panel|nil
+local orderColumn_
+---@type KitchenOrderCardView[]
+local orderCards_ = {}
+local orderOverlayVisible_ = true
+local orderHasAny_ = false
+local orderTopOffset_ = 58
+local orderVisibleCount_ = 0
+---@type (fun(dishId: string))|nil
+local onOrderCardClick_
 local toastTimer_ = 0.0
 local gaugeFlash_ = 0.0
 local built_ = false
@@ -526,6 +551,129 @@ function CookingHUD.Init()
         children = { leaveBtn },
     }
 
+    -- 左侧「堂食非烧烤订单栏」（热菜 + 酒水随机点单 & 吃完待收空盘，紧凑不挡左下摇杆）
+    local function MakeKitchenOrderCard(idx)
+        local tagLabel = UI.Label {
+            text = "堂", fontSize = 11.5, fontWeight = "bold",
+            fontColor = { 255, 255, 255, 255 }, pointerEvents = "none",
+            textStroke = { width = 1.6, color = PANEL_BORDER },
+        }
+        local strip = UI.Panel {
+            width = 30, alignSelf = "stretch",
+            justifyContent = "center", alignItems = "center",
+            backgroundColor = { C.coral[1], C.coral[2], C.coral[3], 255 },
+            borderRadius = 10, borderWidth = 2, borderColor = PANEL_BORDER,
+            pointerEvents = "none",
+            children = { tagLabel },
+        }
+        local titleLabel = UI.Label {
+            text = "", fontSize = 12.5, fontWeight = "bold",
+            fontColor = TEXT_MAIN, pointerEvents = "none",
+        }
+        local statusLabel = UI.Label {
+            text = "", fontSize = 9.5, fontWeight = "bold",
+            fontColor = { 255, 255, 255, 255 }, pointerEvents = "none",
+            textStroke = { width = 1.4, color = PANEL_BORDER },
+        }
+        local statusPill = UI.Panel {
+            paddingHorizontal = 6, paddingVertical = 2, borderRadius = 8,
+            backgroundColor = { C.coral[1], C.coral[2], C.coral[3], 255 },
+            borderWidth = 1.8, borderColor = PANEL_BORDER,
+            pointerEvents = "none",
+            children = { statusLabel },
+        }
+        local headerRow = UI.Panel {
+            width = "100%", flexDirection = "row", alignItems = "center",
+            justifyContent = "space-between", pointerEvents = "none",
+            children = { titleLabel, statusPill },
+        }
+        local itemsLabel = UI.Label {
+            text = "", width = "100%", fontSize = 11.2, fontWeight = "bold",
+            fontColor = { 74, 46, 108, 255 }, pointerEvents = "none",
+            whiteSpace = "normal", lineHeight = 1.22, marginTop = 2,
+        }
+        local footLabel = UI.Label {
+            text = "", fontSize = 10.0, fontWeight = "bold",
+            fontColor = ACCENT, pointerEvents = "none",
+        }
+        local barFill = UI.Panel {
+            width = "0%", height = 5, borderRadius = 2.5,
+            backgroundColor = ACCENT, pointerEvents = "none",
+        }
+        local barOuter = UI.Panel {
+            width = 50, height = 9, borderRadius = 4.5,
+            backgroundColor = PANEL_BORDER, padding = 2, pointerEvents = "none",
+            children = { barFill },
+        }
+        local footerRow = UI.Panel {
+            width = "100%", flexDirection = "row", alignItems = "center",
+            justifyContent = "space-between", marginTop = "auto", pointerEvents = "none",
+            children = { footLabel, barOuter },
+        }
+        local content = UI.Panel {
+            flexGrow = 1, flexShrink = 1, flexDirection = "column",
+            paddingHorizontal = 7, paddingVertical = 4, pointerEvents = "none",
+            children = { headerRow, itemsLabel, footerRow },
+        }
+        ---@type KitchenOrderCardView
+        local view
+        local cardRoot = UI.Panel {
+            width = "100%", height = 74, flexDirection = "row",
+            backgroundColor = PANEL_BG, borderRadius = 15,
+            borderWidth = 2.8, borderColor = PANEL_BORDER,
+            visible = false,
+            boxShadow = AnimeUI.stickerShadow(3, 4, 125),
+            onClick = function()
+                if view ~= nil and view.dishId ~= nil and onOrderCardClick_ ~= nil then
+                    onOrderCardClick_(view.dishId)
+                end
+            end,
+            children = { strip, content },
+        }
+        view = {
+            root = cardRoot,
+            strip = strip,
+            tagLabel = tagLabel,
+            titleLabel = titleLabel,
+            statusPill = statusPill,
+            statusLabel = statusLabel,
+            itemsLabel = itemsLabel,
+            footLabel = footLabel,
+            barFill = barFill,
+            dishId = nil,
+            lastPct = "",
+            lastVisible = false,
+        }
+        orderCards_[idx] = view
+        return cardRoot
+    end
+
+    local orderHeader = UI.Panel {
+        flexDirection = "row", alignItems = "center", gap = 6,
+        paddingHorizontal = 10, paddingVertical = 3,
+        backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 228 },
+        borderRadius = 10, pointerEvents = "none",
+        alignSelf = "flex-start",
+        children = {
+            UI.Label {
+                text = "堂食订单（非烧烤）", fontSize = 11, fontWeight = "bold",
+                fontColor = { C.sunny[1], C.sunny[2], C.sunny[3], 255 },
+                pointerEvents = "none",
+            },
+        },
+    }
+    orderCards_ = {}
+    local orderChildren = { orderHeader } ---@type Widget[]
+    for i = 1, 3 do
+        orderChildren[#orderChildren + 1] = MakeKitchenOrderCard(i)
+    end
+    orderColumn_ = UI.Panel {
+        position = "absolute", top = 58, left = 14, width = 224,
+        flexDirection = "column", alignItems = "stretch", gap = 6,
+        pointerEvents = "box-none", visible = false,
+        children = orderChildren,
+    }
+
     root_ = UI.Panel {
         width = "100%", height = "100%", pointerEvents = "box-none",
         children = {
@@ -535,6 +683,7 @@ function CookingHUD.Init()
                 children = { card_ },
             },
             statsPanel_,
+            orderColumn_,
             guidePanel_,
             toastPanel_,
             guideArrow_,
@@ -543,6 +692,99 @@ function CookingHUD.Init()
     }
     UI.SetRoot(root_)
     CookingHUD.SetVisible(false)
+end
+
+---@param cb fun(dishId: string)|nil
+function CookingHUD.SetOnOrderCardClick(cb)
+    onOrderCardClick_ = cb
+end
+
+---@param visible boolean
+function CookingHUD.SetOrdersOverlayVisible(visible)
+    local v = visible and true or false
+    if orderOverlayVisible_ == v then
+        return
+    end
+    orderOverlayVisible_ = v
+    if orderColumn_ ~= nil then
+        orderColumn_:SetVisible(orderOverlayVisible_ and orderHasAny_)
+    end
+end
+
+---@class KitchenOrderCardData
+---@field tag string            左竖条短字（如 "东前" / "收盘"）
+---@field stripColor number[]   {r,g,b,a}
+---@field title string          顶行标题（如 "#01 东前圆桌"）
+---@field status string         右上药丸文字（如 "待出餐" / "待上酒" / "享用中" / "待收盘"）
+---@field statusBg number[]     {r,g,b,a}
+---@field items string          品项内容（如 "○ 爆炒花甲  ○ 扎啤"）
+---@field foot string           底部短提示（如 "点卡切菜 · 约¥48"）
+---@field progress number       0..1
+---@field barColor number[]     {r,g,b,a}
+---@field highlight? boolean    是否金边高亮（当前正在做/正在端这道菜）
+---@field dishId? string        关联的后厨菜品 ID（点击卡片一键选中该菜）
+
+---@param cards KitchenOrderCardData[]
+---@param topOffset? number     左侧顶部偏移（非烧烤 58 / 前台烧烤统计下 148）
+function CookingHUD.SetKitchenOrders(cards, topOffset)
+    if orderColumn_ == nil then
+        return
+    end
+    local top = topOffset or 58
+    if orderTopOffset_ ~= top then
+        orderTopOffset_ = top
+        orderColumn_:SetStyle({ top = top })
+    end
+    local shown = 0
+    for i = 1, 3 do
+        local data = cards[i]
+        local view = orderCards_[i]
+        if view ~= nil then
+            if data == nil then
+                view.dishId = nil
+                if view.lastVisible then
+                    view.lastVisible = false
+                    view.root:SetVisible(false)
+                end
+            else
+                shown = shown + 1
+                view.dishId = data.dishId
+                if not view.lastVisible then
+                    view.lastVisible = true
+                    view.root:SetVisible(true)
+                end
+                view.tagLabel:SetText(data.tag or "堂")
+                view.strip:SetStyle({ backgroundColor = data.stripColor or { C.coral[1], C.coral[2], C.coral[3], 255 } })
+                view.titleLabel:SetText(data.title or "")
+                view.statusLabel:SetText(data.status or "")
+                view.statusPill:SetStyle({ backgroundColor = data.statusBg or { C.coral[1], C.coral[2], C.coral[3], 255 } })
+                view.itemsLabel:SetText(data.items or "")
+                view.footLabel:SetText(data.foot or "")
+                local pct = math.max(0, math.min(100, math.floor((data.progress or 0.0) * 100 + 0.5)))
+                local pctStr = string.format("%d%%", pct)
+                if view.lastPct ~= pctStr then
+                    view.lastPct = pctStr
+                    view.barFill:SetStyle({
+                        width = pctStr,
+                        backgroundColor = data.barColor or ACCENT,
+                    })
+                end
+                view.root:SetStyle({
+                    backgroundColor = data.highlight and { 255, 247, 214, 255 } or PANEL_BG,
+                    borderColor = data.highlight and { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 } or PANEL_BORDER,
+                    borderWidth = data.highlight and 3.4 or 2.8,
+                })
+            end
+        end
+    end
+    orderVisibleCount_ = shown
+    orderHasAny_ = shown > 0
+    orderColumn_:SetVisible(orderOverlayVisible_ and orderHasAny_)
+end
+
+---@return integer
+function CookingHUD.GetVisibleOrderCardCount()
+    return (orderOverlayVisible_ and orderHasAny_) and orderVisibleCount_ or 0
 end
 
 ---@param cb fun()|nil

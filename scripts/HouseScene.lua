@@ -1560,18 +1560,21 @@ local function HandleUpdate(eventType, eventData)
     if blocked then
         -- 首页全景或采购/装修弹窗打开时：隐藏游戏内 HUD、浮标与动作按钮，保持 3D 雨夜/烟花/木炭实时运转
         CookingHUD.SetGroupVisible(false)
+        CookingHUD.SetOrdersOverlayVisible(false)
         FrontBBQHUD.SetOverlayVisible(false)
         FrontBBQ.Update(dt, px, pz)
         Dishwash.Update(dt, px, pz, { bbqActive = false, bbqHudShown = false, riceBusy = false, paused = true })
-        Cooking.Update(dt, px, pz, true)
+        Cooking.Update(dt, px, pz, true, false, false)
     elseif not onGround then
         -- 玩家正在上楼梯或处于 2F~4F 包厢/观景阳台：静默避让 1F 操作台按钮与聚焦，楼下顾客继续正常用餐
         CookingHUD.SetGroupVisible(false)
+        CookingHUD.SetOrdersOverlayVisible(false)
         FrontBBQHUD.SetOverlayVisible(false)
         FrontBBQ.Update(dt, 0.0, 50.0)
         Dishwash.Update(dt, 0.0, 50.0, { bbqActive = false, bbqHudShown = false, riceBusy = false, paused = true })
-        Cooking.Update(dt, 0.0, 50.0, true)
+        Cooking.Update(dt, 0.0, 50.0, true, false, false)
     else
+        CookingHUD.SetOrdersOverlayVisible(true)
         FrontBBQHUD.SetOverlayVisible(true)
         local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
         local bbqActiveNow = FrontBBQ.IsShiftActive()
@@ -1593,7 +1596,7 @@ local function HandleUpdate(eventType, eventData)
         -- 端着热菜/酒水、桌边收空盘或身在后厨/正在做菜时交互始终畅通
         local suppressCooking = (not cookingCarrying) and (not wantsTableAct)
             and (Dishwash.WantsCookingHUD() or (bbqHudShown and not inKitchen and not Cooking.IsBusy()))
-        Cooking.Update(dt, px, pz, suppressCooking, allowBarDrink)
+        Cooking.Update(dt, px, pz, suppressCooking, allowBarDrink, bbqHudShown)
     end
 
     -- 顾客进出店经过自动门时也感应开门（楼上/首页待机不误触 1F 自动门；营业态开门清脆响起「叮当」风铃！）
