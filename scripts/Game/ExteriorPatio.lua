@@ -1106,16 +1106,16 @@ function Patio.ApplyWholeStyle(styleKey)
     local bulb = patioMats_["bulbWarm"]
     if isPink then
         if uRed ~= nil then
-            uRed:SetShaderParameter("MatDiffColor", Variant(Color(0.92, 0.46, 0.64, 1.0)))
-            uRed:SetShaderParameter("MatEmissiveColor", Variant(Color(0.18, 0.055, 0.11, 1.0)))
+            uRed:SetShaderParameter("MatDiffColor", Variant(Color(1.00, 0.26, 0.56, 1.0)))
+            uRed:SetShaderParameter("MatEmissiveColor", Variant(Color(0.36, 0.05, 0.18, 1.0)))
         end
         if uCream ~= nil then
-            uCream:SetShaderParameter("MatDiffColor", Variant(Color(0.98, 0.90, 0.94, 1.0)))
-            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.18, 0.12, 0.15, 1.0)))
+            uCream:SetShaderParameter("MatDiffColor", Variant(Color(1.00, 0.78, 0.88, 1.0)))
+            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.26, 0.12, 0.19, 1.0)))
         end
         if bulb ~= nil then
-            bulb:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.72, 0.86, 1.0)))
-            bulb:SetShaderParameter("MatEmissiveColor", Variant(Color(3.4, 1.55, 2.25, 1.0)))
+            bulb:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.54, 0.80, 1.0)))
+            bulb:SetShaderParameter("MatEmissiveColor", Variant(Color(3.6, 1.15, 2.35, 1.0)))
         end
     else
         if uRed ~= nil then

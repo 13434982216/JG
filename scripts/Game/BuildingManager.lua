@@ -460,15 +460,13 @@ local function InitMaterials()
         ceiling = MakeSolidMat(Color(0.22, 0.11, 0.11, 1.0), 0.76),
         lightColor = Color(1.0, 0.76, 0.42, 1.0),
     }
-    -- 整栋「樱花甜梦粉红」专属室内硬装：清透浅樱奶油木地板 × 无瑕丝绒樱花粉墙面 × 樱粉霓虹灯带 × 浪漫粉暖光
+    -- 整栋「樱花甜梦粉红」专属室内硬装：零灰调纯正粉红（光泽奶油粉地板 × 甜草莓粉墙 × 棉花糖粉顶 × 热粉霓虹）
     themeMats_["sakura_pink"] = {
-        floor = TextureBaker.CreateMaterial("wood_pallet", {
-            vertexColor = true, uvMeters = Vector2(11.9, 12.7), color = Color(0.98, 0.84, 0.88, 1.0), roughnessScale = 0.52,
-        }),
-        wall = MakeSolidMat(Color(0.95, 0.72, 0.82, 1.0), 0.74),
-        glow = MakeSolidMat(Color(1.0, 0.56, 0.80, 1.0), 0.28, 0.0, Color(2.55, 0.96, 1.65, 1.0)),
-        ceiling = MakeSolidMat(Color(0.96, 0.82, 0.88, 1.0), 0.78),
-        lightColor = Color(1.0, 0.74, 0.86, 1.0),
+        floor = MakeSolidMat(Color(1.00, 0.68, 0.80, 1.0), 0.36, 0.04, Color(0.18, 0.06, 0.11, 1.0)),
+        wall = MakeSolidMat(Color(1.00, 0.42, 0.66, 1.0), 0.60, 0.0, Color(0.24, 0.05, 0.13, 1.0)),
+        glow = MakeSolidMat(Color(1.0, 0.34, 0.68, 1.0), 0.25, 0.0, Color(2.85, 0.55, 1.65, 1.0)),
+        ceiling = MakeSolidMat(Color(1.00, 0.64, 0.78, 1.0), 0.68, 0.0, Color(0.20, 0.07, 0.13, 1.0)),
+        lightColor = Color(1.0, 0.48, 0.74, 1.0),
     }
 end
 
@@ -484,24 +482,22 @@ local function ApplyWholeStyleToBaseMats()
             return
         end
         m:SetShaderParameter("MatDiffColor", Variant(diff))
-        if em ~= nil then
-            m:SetShaderParameter("MatEmissiveColor", Variant(em))
-        end
+        m:SetShaderParameter("MatEmissiveColor", Variant(em or Color(0.0, 0.0, 0.0, 1.0)))
     end
 
     if isPink then
-        -- 莫兰迪樱花粉 × 蜜桃奶白 × 玫瑰可可框 × 浪漫樱粉霓虹
-        SetMat("mortar",       Color(0.56, 0.36, 0.44, 1.0))
-        SetMat("brickA",       Color(0.88, 0.52, 0.64, 1.0))
-        SetMat("brickB",       Color(0.96, 0.74, 0.82, 1.0))
-        SetMat("brickC",       Color(0.76, 0.36, 0.50, 1.0))
-        SetMat("frame",        Color(0.24, 0.12, 0.19, 1.0))
-        SetMat("red",          Color(0.92, 0.46, 0.64, 1.0), Color(0.18, 0.04, 0.09, 1.0))
-        SetMat("redGlow",      Color(1.0, 0.52, 0.78, 1.0),  Color(2.45, 0.76, 1.55, 1.0))
-        SetMat("stepGlow",     Color(1.0, 0.62, 0.82, 1.0),  Color(2.15, 0.88, 1.48, 1.0))
-        SetMat("cushion",      Color(0.92, 0.42, 0.62, 1.0))
-        SetMat("lanternRed",   Color(0.98, 0.52, 0.72, 1.0), Color(2.05, 0.76, 1.32, 1.0))
-        SetMat("lanternCream", Color(1.0, 0.90, 0.94, 1.0),  Color(1.75, 1.35, 1.52, 1.0))
+        -- 纯正明媚少女粉红（高饱和低绿通道 + 柔粉自发光对抗雨夜冷蓝月光，彻底告别粉灰！）
+        SetMat("mortar",       Color(1.00, 0.40, 0.64, 1.0), Color(0.24, 0.05, 0.13, 1.0))
+        SetMat("brickA",       Color(1.00, 0.32, 0.58, 1.0), Color(0.24, 0.04, 0.12, 1.0))
+        SetMat("brickB",       Color(1.00, 0.56, 0.74, 1.0), Color(0.28, 0.10, 0.18, 1.0))
+        SetMat("brickC",       Color(0.94, 0.18, 0.48, 1.0), Color(0.22, 0.02, 0.10, 1.0))
+        SetMat("frame",        Color(0.66, 0.12, 0.36, 1.0), Color(0.10, 0.01, 0.05, 1.0))
+        SetMat("red",          Color(1.00, 0.24, 0.54, 1.0), Color(0.45, 0.06, 0.22, 1.0))
+        SetMat("redGlow",      Color(1.00, 0.30, 0.68, 1.0), Color(2.85, 0.48, 1.60, 1.0))
+        SetMat("stepGlow",     Color(1.00, 0.34, 0.68, 1.0), Color(2.55, 0.52, 1.48, 1.0))
+        SetMat("cushion",      Color(1.00, 0.22, 0.54, 1.0), Color(0.20, 0.02, 0.10, 1.0))
+        SetMat("lanternRed",   Color(1.00, 0.28, 0.60, 1.0), Color(2.35, 0.46, 1.25, 1.0))
+        SetMat("lanternCream", Color(1.00, 0.78, 0.88, 1.0), Color(1.85, 1.12, 1.45, 1.0))
     else
         SetMat("mortar",       Color(0.075, 0.055, 0.082, 1.0))
         SetMat("brickA",       Color(0.22, 0.075, 0.085, 1.0))

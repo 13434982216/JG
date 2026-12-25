@@ -194,11 +194,11 @@ RenovationState.WHOLE_STYLES = {
         scope = "1F~4F 外墙 · 附楼 · 招牌/Logo · 双伞 · 室内",
         cost = 160, bonus = 0.15, charm = 65,
         image = "image/renovation/whole_sakura_pink.png",
-        badgeColor = { 236, 114, 158 },
+        badgeColor = { 255, 92, 162 },
         defaultInteriorTheme = "sakura_pink",
-        swatchBrick = { 232, 146, 174 },
-        swatchAwning = { 248, 172, 198 },
-        swatchNeon = { 255, 134, 194 },
+        swatchBrick = { 255, 108, 168 },
+        swatchAwning = { 255, 76, 148 },
+        swatchNeon = { 255, 128, 198 },
     },
 }
 

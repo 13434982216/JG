@@ -1562,21 +1562,19 @@ local function ApplyHouseWholeStyle(styleKey)
             return
         end
         m:SetShaderParameter("MatDiffColor", Variant(diff))
-        if em ~= nil then
-            m:SetShaderParameter("MatEmissiveColor", Variant(em))
-        end
+        m:SetShaderParameter("MatEmissiveColor", Variant(em or Color(0.0, 0.0, 0.0, 1.0)))
     end
 
     if isPink then
-        -- 1F 主楼外墙砖 + 东侧后厨附楼砖墙 + 樱花粉×奶昔白条纹大雨棚 + 樱粉门头霓虹条
-        SetMat("mortar",   Color(0.56, 0.36, 0.44, 1.0))
-        SetMat("brickA",   Color(0.88, 0.52, 0.64, 1.0))
-        SetMat("brickB",   Color(0.97, 0.84, 0.89, 1.0)) -- 同步成为雨棚的奶昔浅粉白交替条纹！
-        SetMat("brickC",   Color(0.76, 0.36, 0.50, 1.0))
-        SetMat("frame",    Color(0.24, 0.12, 0.19, 1.0))
-        SetMat("red",      Color(0.92, 0.46, 0.64, 1.0), Color(0.20, 0.045, 0.10, 1.0))
-        SetMat("redGlow",  Color(1.0, 0.52, 0.78, 1.0),  Color(2.45, 0.76, 1.55, 1.0))
-        SetMat("interior", Color(0.84, 0.62, 0.72, 1.0))
+        -- 纯正明快粉红城堡：高饱和低绿通道 + 柔粉自发光提亮，夜色里依旧粉嫩透亮绝不发灰！
+        SetMat("mortar",   Color(1.00, 0.40, 0.64, 1.0), Color(0.24, 0.05, 0.13, 1.0))
+        SetMat("brickA",   Color(1.00, 0.32, 0.58, 1.0), Color(0.24, 0.04, 0.12, 1.0))
+        SetMat("brickB",   Color(1.00, 0.66, 0.82, 1.0), Color(0.32, 0.13, 0.22, 1.0)) -- 同步成为雨棚的甜桃奶昔浅粉条纹！
+        SetMat("brickC",   Color(0.94, 0.18, 0.48, 1.0), Color(0.22, 0.02, 0.10, 1.0))
+        SetMat("frame",    Color(0.66, 0.12, 0.36, 1.0), Color(0.10, 0.01, 0.05, 1.0))
+        SetMat("red",      Color(1.00, 0.24, 0.54, 1.0), Color(0.45, 0.06, 0.22, 1.0))
+        SetMat("redGlow",  Color(1.00, 0.30, 0.68, 1.0), Color(2.85, 0.48, 1.60, 1.0))
+        SetMat("interior", Color(1.00, 0.64, 0.78, 1.0), Color(0.20, 0.07, 0.13, 1.0))
     else
         SetMat("mortar",   COLORS.mortar)
         SetMat("brickA",   COLORS.brickA)
