@@ -1,9 +1,10 @@
 -- Game/RenovationUI.lua
--- 动漫画风「店铺装修 · 叠楼扩建中心」弹窗：
---   · Tab 1「叠建楼层」：1F~4F 建筑剖面卡片，一键叠建 3F / 4F（楼梯塔与屋顶同步自动长高），支持快捷前往参观；
---   · Tab 2「硬装风格」：按楼层（含 1F）独立切换 4 套硬装主题（暖木复古 / 京都和风 / 霓虹赛博 / 轻奢红砖），实时 3D 换装；
---   · Tab 3「楼层软装」：为 2F~4F 独立布置 4 大特色设施（观景卡座 / 高空威士忌吧台 / 灯笼打卡墙 / 可走出雨夜观景阳台）；
---   · 所有装修与叠楼实时提升「装修魅力」与全店营业收益加成，自动本地存档。
+-- 双栏画册风（Lookbook）「店铺装修设计馆」弹窗：
+--   · 全部 12 项装修（4 个楼层叠建 / 4 套硬装风格 / 4 套软装设施）均配备 100% 真实 3D 实景参考图；
+--   · 顶部复古酒红金边招牌横幅 + 三个糖果色经营增益徽章（楼层 / 魅力 / 收益加成）+ 钱包与关闭键；
+--   · 左栏：2×2 精致 16:9 实景缩略图画册卡片（无需滚动一屏尽览，点击任意项即在右侧放大精览）；
+--   · 右栏：「实景效果图 · 详情与施工」专属大画框预览区（336×189 大图、卖点增益、3 色材质色票、
+--     一键施工购买 + 一键「前往该层实景参观」直达体验）。
 local UI = require("urhox-libs/UI")
 local AnimeUI = require("Game.AnimeUI")
 local ShopEconomy = require("Game.ShopEconomy")
@@ -14,6 +15,7 @@ local C = AnimeUI.C
 
 local RenovationUI = {}
 
+-- 统一漫画画册配色体系
 local PAPER      = { C.paper[1], C.paper[2], C.paper[3], 255 }
 local PAPER2     = { C.paper2[1], C.paper2[2], C.paper2[3], 255 }
 local PAPER3     = { C.paper3[1], C.paper3[2], C.paper3[3], 255 }
@@ -30,30 +32,28 @@ local GREEN_DEEP = { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 }
 local SKY        = { C.sky[1], C.sky[2], C.sky[3], 255 }
 local SKY_DEEP   = { C.skyDeep[1], C.skyDeep[2], C.skyDeep[3], 255 }
 
----@class FloorCardRefs
----@field floor integer
+-- 复古酒红金边招牌主题强调色（呼应门店 3D 招牌配色）
+local HEADER_BG   = { 104, 24, 34, 255 }
+local GOLD_ACCENT = { 252, 206, 102, 255 }
+local CARD_SEL_BG = { 255, 244, 218, 255 }
+local MUTED_BADGE = { 118, 112, 132, 255 }
+
+---@class GalleryCardRef
+---@field root Panel
+---@field imgBox Panel
 ---@field statusBadge Panel
 ---@field statusText Label
----@field infoLabel Label
----@field actionBtn Button
----@field visitBtn Button
-
----@class ThemeCardRefs
----@field def ThemeDef
----@field statusLabel Label
----@field actionBtn Button
-
----@class FurnCardRefs
----@field def FurnitureDef
----@field statusLabel Label
----@field actionBtn Button
+---@field tagBadge Panel
+---@field tagText Label
+---@field titleLabel Label
+---@field priceLabel Label
 
 local built_ = false
 local isOpen_ = false
 ---@type "floors"|"themes"|"furniture"
 local activeTab_ = "floors"
-local selectedThemeFloor_ = 2
-local selectedFurnFloor_ = 2
+local targetFloor_ = 2          -- 硬装/软装当前选中的目标楼层
+local selectedIndex_ = 3        -- 当前在右侧大画框聚焦预览的卡片序号（1..4）
 
 ---@type (fun(open: boolean))|nil
 local onOpenChange_
@@ -65,29 +65,59 @@ local dingSrc_
 ---@type Panel|nil
 local overlay_
 ---@type Label|nil
-local summaryLabel_
+local statFloorsLabel_
+---@type Label|nil
+local statCharmLabel_
+---@type Label|nil
+local statBonusLabel_
 ---@type Label|nil
 local coinsLabel_
 ---@type Panel|nil
-local bannerBox_
+local toastBox_
 ---@type Label|nil
-local bannerLabel_
-local bannerTimer_ = 0.0
+local toastLabel_
+local toastTimer_ = 0.0
 
 ---@type table<string, Button>
 local tabBtns_ = {}
----@type table<string, Panel>
-local tabPanels_ = {}
+---@type Panel|nil
+local floorSelectorBar_
 ---@type table<integer, Button>
-local themeFloorBtns_ = {}
----@type table<integer, Button>
-local furnFloorBtns_ = {}
----@type table<integer, FloorCardRefs>
-local floorCards_ = {}
----@type table<string, ThemeCardRefs>
-local themeCards_ = {}
----@type table<string, FurnCardRefs>
-local furnCards_ = {}
+local floorSelectorBtns_ = {}
+---@type GalleryCardRef[]
+local galleryCards_ = {}
+
+-- 右侧大画框实景预览区控件
+---@type Panel|nil
+local previewImage_
+---@type Label|nil
+local previewCaption_
+---@type Panel|nil
+local previewStatusBadge_
+---@type Label|nil
+local previewStatusText_
+---@type Label|nil
+local previewTitle_
+---@type Label|nil
+local previewBonusChip_
+---@type Label|nil
+local previewCharmChip_
+---@type Label|nil
+local previewDesc_
+---@type Label|nil
+local previewMeta_
+---@type Panel|nil
+local swatchRow_
+---@type Panel|nil
+local swatchFloorBox_
+---@type Panel|nil
+local swatchWallBox_
+---@type Panel|nil
+local swatchGlowBox_
+---@type Button|nil
+local primaryActionBtn_
+---@type Button|nil
+local visitActionBtn_
 
 local function PlayDing()
     if dingSrc_ == nil then
@@ -101,16 +131,185 @@ end
 
 ---@param text string
 ---@param ok boolean
-local function ShowBanner(text, ok)
-    if bannerBox_ == nil or bannerLabel_ == nil then
+local function ShowToast(text, ok)
+    if toastBox_ == nil or toastLabel_ == nil then
         return
     end
-    bannerLabel_:SetText(text)
-    bannerBox_:SetStyle({
+    toastLabel_:SetText(text)
+    toastBox_:SetStyle({
         backgroundColor = ok and GREEN_DEEP or CORAL_DEEP,
     })
-    bannerBox_:SetVisible(true)
-    bannerTimer_ = 2.6
+    toastBox_:SetVisible(true)
+    toastTimer_ = 2.6
+end
+
+--- 返回当前 Tab 下第 idx (1..4) 项的统一展示数据（用于同步渲染左侧 2×2 画册卡与右侧大预览区）
+---@param idx integer
+---@return { title: string, shortTitle: string, desc: string, meta: string, image: string, tag: string, tagColor: integer[], statusText: string, statusColor: integer[], priceText: string, bonusPct: integer, charm: integer, actionText: string, actionBg: integer[], actionFg: integer[], actionEnabled: boolean, canVisitFloor: integer|nil, swatch?: { floor: integer[], wall: integer[], glow: integer[] } }
+local function ResolveItemData(idx)
+    local coins = ShopEconomy.GetCoins()
+    local builtFloors = RenovationState.GetBuiltFloors()
+
+    if activeTab_ == "floors" then
+        local f = math.max(1, math.min(4, idx))
+        local def = RenovationState.GetFloorDef(f) --[[@as FloorDef]]
+        local isBuilt = (f <= builtFloors)
+        local isNext = (f == builtFloors + 1)
+        local bonusPct = math.floor(def.bonus * 100 + 0.5)
+        local tk = RenovationState.GetFloorTheme(f)
+        local tdef = RenovationState.GetThemeDef(tk)
+        local tname = tdef ~= nil and tdef.name or "暖木复古酒馆"
+
+        if isBuilt then
+            local extra = (f == 1)
+                and "主厅炭火烧烤 · 后厨双槽洗碗"
+                or string.format("软装已布置 %d/%d 项", RenovationState.CountFloorFurniture(f), #RenovationState.FURNITURE_SETS)
+            return {
+                title = def.title,
+                shortTitle = def.title,
+                desc = def.subtitle,
+                meta = string.format("当前硬装：%s  ·  %s", tname, extra),
+                image = def.image,
+                tag = def.short,
+                tagColor = (f == 1) and CORAL_DEEP or ((f == 2) and SUNNY_DEEP or ((f == 3) and SKY_DEEP or GREEN_DEEP)),
+                statusText = "已建成",
+                statusColor = GREEN_DEEP,
+                priceText = string.format("已启用 · +%d%% 收益", bonusPct),
+                bonusPct = bonusPct,
+                charm = def.charm,
+                actionText = string.format("前往 %dF 实景参观", f),
+                actionBg = SKY,
+                actionFg = INK,
+                actionEnabled = true,
+                canVisitFloor = nil, -- 主按钮本身就是前往参观
+            }
+        elseif isNext then
+            local okMoney = coins >= def.cost
+            return {
+                title = def.title,
+                shortTitle = def.title,
+                desc = def.subtitle,
+                meta = "落成后西侧观景玻璃楼梯塔与屋顶招牌自动同步长高一层！",
+                image = def.image,
+                tag = def.short,
+                tagColor = CORAL,
+                statusText = "可加盖",
+                statusColor = CORAL_DEEP,
+                priceText = string.format("造价 ¥%d · +%d%% 收益", def.cost, bonusPct),
+                bonusPct = bonusPct,
+                charm = def.charm,
+                actionText = string.format("立即加盖 %dF  (¥%d)", f, def.cost),
+                actionBg = okMoney and CORAL or PAPER3,
+                actionFg = okMoney and WHITE or INK3,
+                actionEnabled = okMoney,
+                canVisitFloor = nil,
+            }
+        else
+            return {
+                title = def.title,
+                shortTitle = def.title,
+                desc = def.subtitle,
+                meta = string.format("请先建成 %dF，即可继续向上叠建本层。", f - 1),
+                image = def.image,
+                tag = def.short,
+                tagColor = MUTED_BADGE,
+                statusText = "待解锁",
+                statusColor = MUTED_BADGE,
+                priceText = string.format("造价 ¥%d · 需先建 %dF", def.cost, f - 1),
+                bonusPct = bonusPct,
+                charm = def.charm,
+                actionText = string.format("需先加盖 %dF", f - 1),
+                actionBg = PAPER3,
+                actionFg = INK3,
+                actionEnabled = false,
+                canVisitFloor = nil,
+            }
+        end
+    elseif activeTab_ == "themes" then
+        local def = (RenovationState.THEMES[idx] or RenovationState.THEMES[1]) --[[@as ThemeDef]]
+        local floor = math.max(1, math.min(builtFloors, targetFloor_))
+        local owned = RenovationState.IsThemeOwned(def.key)
+        local using = (RenovationState.GetFloorTheme(floor) == def.key)
+        local bonusPct = math.floor(def.bonus * 100 + 0.5)
+        local okMoney = coins >= def.cost
+
+        local stText, stCol, prText, actText, actBg, actFg, actEn
+        if using then
+            stText, stCol = string.format("%dF使用中", floor), GREEN_DEEP
+            prText = "当前风格"
+            actText, actBg, actFg, actEn = string.format("%dF 正在使用此风格", floor), PAPER3, INK3, false
+        elseif owned then
+            stText, stCol = "已拥有", SKY_DEEP
+            prText = "全楼层免费切换"
+            actText, actBg, actFg, actEn = string.format("免费应用到 %dF", floor), GREEN, INK, true
+        else
+            stText, stCol = "可解锁", SUNNY_DEEP
+            prText = string.format("¥%d · 永久解锁", def.cost)
+            actText = string.format("购买并应用到 %dF  (¥%d)", floor, def.cost)
+            actBg = okMoney and SUNNY or PAPER3
+            actFg = okMoney and INK or INK3
+            actEn = okMoney
+        end
+        return {
+            title = def.name,
+            shortTitle = def.name,
+            desc = def.desc,
+            meta = string.format("目标：%dF · 解锁后全楼层免费切换", floor),
+            image = def.image,
+            tag = string.format("%dF", floor),
+            tagColor = HEADER_BG,
+            statusText = stText,
+            statusColor = stCol,
+            priceText = prText,
+            bonusPct = bonusPct,
+            charm = def.charm,
+            actionText = actText,
+            actionBg = actBg,
+            actionFg = actFg,
+            actionEnabled = actEn,
+            canVisitFloor = floor,
+            swatch = { floor = def.swatchFloor, wall = def.swatchWall, glow = def.swatchGlow },
+        }
+    else
+        local def = (RenovationState.FURNITURE_SETS[idx] or RenovationState.FURNITURE_SETS[1]) --[[@as FurnitureDef]]
+        local floor = math.max(2, math.min(builtFloors, targetFloor_ >= 2 and targetFloor_ or 2))
+        local installed = RenovationState.HasFurniture(floor, def.key)
+        local bonusPct = math.floor(def.bonus * 100 + 0.5)
+        local okMoney = coins >= def.cost
+
+        local stText, stCol, prText, actText, actBg, actFg, actEn
+        if installed then
+            stText, stCol = "已安装", GREEN_DEEP
+            prText = string.format("%dF 实景已落位", floor)
+            actText, actBg, actFg, actEn = string.format("%dF 已完成安装", floor), PAPER3, INK3, false
+        else
+            stText, stCol = "可布置", CORAL_DEEP
+            prText = string.format("¥%d · +%d%% 收益", def.cost, bonusPct)
+            actText = string.format("布置到 %dF  (¥%d)", floor, def.cost)
+            actBg = okMoney and CORAL or PAPER3
+            actFg = okMoney and WHITE or INK3
+            actEn = okMoney
+        end
+        return {
+            title = def.name,
+            shortTitle = def.name,
+            desc = def.desc,
+            meta = string.format("目标：%dF · 施工后立即 3D 落成可参观", floor),
+            image = def.image,
+            tag = def.tag,
+            tagColor = { def.badgeColor[1], def.badgeColor[2], def.badgeColor[3], 255 },
+            statusText = stText,
+            statusColor = stCol,
+            priceText = prText,
+            bonusPct = bonusPct,
+            charm = def.charm,
+            actionText = actText,
+            actionBg = actBg,
+            actionFg = actFg,
+            actionEnabled = actEn,
+            canVisitFloor = floor,
+        }
+    end
 end
 
 local function RefreshUI()
@@ -122,160 +321,186 @@ local function RefreshUI()
     local charm = RenovationState.GetCharmScore()
     local bonusPct = math.floor(RenovationState.GetBonusRate() * 100 + 0.5)
 
-    if selectedThemeFloor_ > builtFloors then
-        selectedThemeFloor_ = builtFloors
+    if targetFloor_ > builtFloors then
+        targetFloor_ = builtFloors
     end
-    if selectedFurnFloor_ > builtFloors then
-        selectedFurnFloor_ = math.max(2, builtFloors)
+    if activeTab_ == "furniture" and targetFloor_ < 2 then
+        targetFloor_ = 2
     end
 
-    if summaryLabel_ ~= nil then
-        summaryLabel_:SetText(string.format("已建 %d/%d 层  ·  魅力 %d  ·  营业加成 +%d%%",
-            builtFloors, RenovationState.MAX_FLOORS, charm, bonusPct))
+    -- 顶部统计与钱包
+    if statFloorsLabel_ ~= nil then
+        statFloorsLabel_:SetText(string.format("%d/%d 层", builtFloors, RenovationState.MAX_FLOORS))
+    end
+    if statCharmLabel_ ~= nil then
+        statCharmLabel_:SetText(string.format("魅力 %d", charm))
+    end
+    if statBonusLabel_ ~= nil then
+        statBonusLabel_:SetText(string.format("营业 +%d%%", bonusPct))
     end
     if coinsLabel_ ~= nil then
-        coinsLabel_:SetText(string.format("资金 ¥%d", coins))
+        coinsLabel_:SetText(string.format("¥%d", coins))
     end
 
-    -- Tab 切换高亮
+    -- 主分类 Tab 样式
     for _, key in ipairs({ "floors", "themes", "furniture" }) do
-        local active = (activeTab_ == key)
         local btn = tabBtns_[key]
         if btn ~= nil then
+            local active = (activeTab_ == key)
             btn:SetStyle({
-                backgroundColor = active and CORAL or PAPER2,
+                backgroundColor = active and CORAL or WHITE,
                 textColor = active and WHITE or INK,
             })
         end
-        local pan = tabPanels_[key]
-        if pan ~= nil then
-            pan:SetVisible(active)
-        end
     end
 
-    -- 1. 刷新「叠建楼层」卡片
-    for f = 1, RenovationState.MAX_FLOORS do
-        local ref = floorCards_[f]
-        local def = RenovationState.GetFloorDef(f)
-        if ref ~= nil and def ~= nil then
-            local isBuilt = (f <= builtFloors)
-            local isNext = (f == builtFloors + 1)
-            if isBuilt then
-                local tk = RenovationState.GetFloorTheme(f)
-                local tdef = RenovationState.GetThemeDef(tk)
-                local tname = tdef ~= nil and tdef.name or "暖木复古酒馆"
-                local furnTxt = (f == 1)
-                    and "炭火烧烤主厅 · 后厨双槽洗碗"
-                    or string.format("软装 %d/%d 项", RenovationState.CountFloorFurniture(f), #RenovationState.FURNITURE_SETS)
-                ref.statusText:SetText("已建成")
-                ref.statusBadge:SetStyle({ backgroundColor = GREEN_DEEP })
-                ref.infoLabel:SetText(string.format("风格：%s  ·  %s  ·  +%d%% 收益",
-                    tname, furnTxt, math.floor(def.bonus * 100 + 0.5)))
-                ref.actionBtn:SetVisible(false)
-                ref.visitBtn:SetVisible(true)
-            elseif isNext then
-                local canAfford = coins >= def.cost
-                ref.statusText:SetText("可加盖")
-                ref.statusBadge:SetStyle({ backgroundColor = SUNNY_DEEP })
-                ref.infoLabel:SetText(string.format("加盖解锁新整层 + 自动接长观景楼梯  ·  收益 +%d%%",
-                    math.floor(def.bonus * 100 + 0.5)))
-                ref.actionBtn:SetVisible(true)
-                ref.actionBtn:SetText(string.format("加盖 %dF  ¥%d", f, def.cost))
-                ref.actionBtn:SetStyle({
-                    backgroundColor = canAfford and CORAL or PAPER3,
-                    textColor = canAfford and WHITE or INK3,
-                })
-                ref.visitBtn:SetVisible(false)
-            else
-                ref.statusText:SetText("未解锁")
-                ref.statusBadge:SetStyle({ backgroundColor = { 126, 118, 138, 255 } })
-                ref.infoLabel:SetText(string.format("需先建成 %dF 后可继续向上叠建  ·  造价 ¥%d",
-                    f - 1, def.cost))
-                ref.actionBtn:SetVisible(true)
-                ref.actionBtn:SetText(string.format("需先建 %dF", f - 1))
-                ref.actionBtn:SetStyle({ backgroundColor = PAPER3, textColor = INK3 })
-                ref.visitBtn:SetVisible(false)
-            end
-        end
+    -- 目标楼层选择条（硬装支持 1F~built，软装支持 2F~built，叠楼隐藏）
+    if floorSelectorBar_ ~= nil then
+        floorSelectorBar_:SetVisible(activeTab_ ~= "floors")
     end
-
-    -- 2. 刷新「硬装风格」目标楼层选择与风格卡
     for f = 1, RenovationState.MAX_FLOORS do
-        local btn = themeFloorBtns_[f]
+        local btn = floorSelectorBtns_[f]
         if btn ~= nil then
-            local unlocked = (f <= builtFloors)
-            local sel = (f == selectedThemeFloor_)
-            btn:SetVisible(unlocked)
+            local show = (f <= builtFloors) and (activeTab_ == "themes" or (activeTab_ == "furniture" and f >= 2))
+            btn:SetVisible(show)
+            local sel = (f == targetFloor_)
             btn:SetStyle({
-                backgroundColor = sel and SKY or PAPER2,
+                backgroundColor = sel and SUNNY or PAPER2,
                 textColor = INK,
             })
         end
     end
-    local curTheme = RenovationState.GetFloorTheme(selectedThemeFloor_)
-    for _, def in ipairs(RenovationState.THEMES) do
-        local ref = themeCards_[def.key]
-        if ref ~= nil then
-            local owned = RenovationState.IsThemeOwned(def.key)
-            local using = (curTheme == def.key)
-            if using then
-                ref.statusLabel:SetText(string.format("%dF 使用中", selectedThemeFloor_))
-                ref.statusLabel:SetStyle({ fontColor = GREEN_DEEP })
-                ref.actionBtn:SetText("当前风格")
-                ref.actionBtn:SetStyle({ backgroundColor = PAPER3, textColor = INK3 })
-            elseif owned then
-                ref.statusLabel:SetText("已拥有 · 免费切换")
-                ref.statusLabel:SetStyle({ fontColor = SKY_DEEP })
-                ref.actionBtn:SetText(string.format("应用到 %dF", selectedThemeFloor_))
-                ref.actionBtn:SetStyle({ backgroundColor = GREEN, textColor = INK })
-            else
-                local canAfford = coins >= def.cost
-                ref.statusLabel:SetText(string.format("解锁 +%d%% 全店收益",
-                    math.floor(def.bonus * 100 + 0.5)))
-                ref.statusLabel:SetStyle({ fontColor = INK2 })
-                ref.actionBtn:SetText(string.format("购买 ¥%d", def.cost))
-                ref.actionBtn:SetStyle({
-                    backgroundColor = canAfford and SUNNY or PAPER3,
-                    textColor = canAfford and INK or INK3,
-                })
-            end
+
+    -- 左侧 2×2 实景画册卡片刷新
+    for i = 1, 4 do
+        local card = galleryCards_[i]
+        local item = ResolveItemData(i)
+        local isSel = (i == selectedIndex_)
+        if card ~= nil then
+            card.root:SetStyle({
+                backgroundColor = isSel and CARD_SEL_BG or WHITE,
+                borderColor = isSel and CORAL_DEEP or INK,
+                borderWidth = isSel and 3.5 or 2.2,
+            })
+            card.imgBox:SetBackgroundImage(item.image)
+            card.statusText:SetText(item.statusText)
+            card.statusBadge:SetStyle({ backgroundColor = item.statusColor })
+            card.tagText:SetText(item.tag)
+            card.tagBadge:SetStyle({ backgroundColor = item.tagColor })
+            card.titleLabel:SetText(item.shortTitle)
+            card.priceLabel:SetText(item.priceText)
         end
     end
 
-    -- 3. 刷新「楼层软装」目标楼层选择与软装卡
-    for f = 2, RenovationState.MAX_FLOORS do
-        local btn = furnFloorBtns_[f]
-        if btn ~= nil then
-            local unlocked = (f <= builtFloors)
-            local sel = (f == selectedFurnFloor_)
-            btn:SetVisible(unlocked)
-            btn:SetStyle({
-                backgroundColor = sel and SKY or PAPER2,
-                textColor = INK,
-            })
+    -- 右侧超大实景参考预览区刷新
+    local cur = ResolveItemData(selectedIndex_)
+    if previewImage_ ~= nil then
+        previewImage_:SetBackgroundImage(cur.image)
+    end
+    if previewCaption_ ~= nil then
+        previewCaption_:SetText(activeTab_ == "floors"
+            and "3D 建筑外观实景参考 · 叠楼后自动生效"
+            or "3D 实景装修参考图 · 装后所见即所得")
+    end
+    if previewStatusBadge_ ~= nil and previewStatusText_ ~= nil then
+        previewStatusText_:SetText(cur.statusText)
+        previewStatusBadge_:SetStyle({ backgroundColor = cur.statusColor })
+    end
+    if previewTitle_ ~= nil then
+        previewTitle_:SetText(cur.title)
+    end
+    if previewBonusChip_ ~= nil then
+        previewBonusChip_:SetText(string.format("营业收益 +%d%%", cur.bonusPct))
+    end
+    if previewCharmChip_ ~= nil then
+        previewCharmChip_:SetText(string.format("店铺魅力 +%d", cur.charm))
+    end
+    if previewDesc_ ~= nil then
+        previewDesc_:SetText(cur.desc)
+    end
+    if previewMeta_ ~= nil then
+        previewMeta_:SetText(cur.meta)
+    end
+
+    if swatchRow_ ~= nil then
+        if cur.swatch ~= nil then
+            swatchRow_:SetVisible(true)
+            if swatchFloorBox_ ~= nil then
+                swatchFloorBox_:SetStyle({ backgroundColor = { cur.swatch.floor[1], cur.swatch.floor[2], cur.swatch.floor[3], 255 } })
+            end
+            if swatchWallBox_ ~= nil then
+                swatchWallBox_:SetStyle({ backgroundColor = { cur.swatch.wall[1], cur.swatch.wall[2], cur.swatch.wall[3], 255 } })
+            end
+            if swatchGlowBox_ ~= nil then
+                swatchGlowBox_:SetStyle({ backgroundColor = { cur.swatch.glow[1], cur.swatch.glow[2], cur.swatch.glow[3], 255 } })
+            end
+        else
+            swatchRow_:SetVisible(false)
         end
     end
-    for _, def in ipairs(RenovationState.FURNITURE_SETS) do
-        local ref = furnCards_[def.key]
-        if ref ~= nil then
-            local installed = RenovationState.HasFurniture(selectedFurnFloor_, def.key)
-            if installed then
-                ref.statusLabel:SetText(string.format("%dF 已实景安装", selectedFurnFloor_))
-                ref.statusLabel:SetStyle({ fontColor = GREEN_DEEP })
-                ref.actionBtn:SetText("已安装")
-                ref.actionBtn:SetStyle({ backgroundColor = PAPER3, textColor = INK3 })
-            else
-                local canAfford = coins >= def.cost
-                ref.statusLabel:SetText(string.format("安装后 +%d%% 营业收益",
-                    math.floor(def.bonus * 100 + 0.5)))
-                ref.statusLabel:SetStyle({ fontColor = INK2 })
-                ref.actionBtn:SetText(string.format("布置 ¥%d", def.cost))
-                ref.actionBtn:SetStyle({
-                    backgroundColor = canAfford and CORAL or PAPER3,
-                    textColor = canAfford and WHITE or INK3,
-                })
-            end
+
+    if primaryActionBtn_ ~= nil then
+        primaryActionBtn_:SetText(cur.actionText)
+        primaryActionBtn_:SetStyle({
+            backgroundColor = cur.actionBg,
+            textColor = cur.actionFg,
+        })
+    end
+    if visitActionBtn_ ~= nil then
+        if cur.canVisitFloor ~= nil then
+            visitActionBtn_:SetVisible(true)
+            visitActionBtn_:SetText(string.format("前往 %dF 看实景", cur.canVisitFloor))
+        else
+            visitActionBtn_:SetVisible(false)
         end
+    end
+end
+
+--- 执行右侧主行动按钮（加盖楼层 / 前往参观 / 购买并切换硬装 / 布置软装）
+local function ExecutePrimaryAction()
+    local builtFloors = RenovationState.GetBuiltFloors()
+    if activeTab_ == "floors" then
+        local f = selectedIndex_
+        if f <= builtFloors then
+            RenovationUI.Close()
+            if onVisitFloor_ ~= nil then
+                onVisitFloor_(f)
+            end
+            return
+        end
+        local ok, msg = RenovationState.BuildNextFloor(f)
+        if ok then
+            PlayDing()
+            targetFloor_ = f
+            -- 加盖完自动指向下一个可建层（或留在顶层方便点前往参观）
+            selectedIndex_ = f
+        end
+        ShowToast(msg, ok)
+        RefreshUI()
+    elseif activeTab_ == "themes" then
+        local def = RenovationState.THEMES[selectedIndex_]
+        if def == nil then
+            return
+        end
+        local floor = math.max(1, math.min(builtFloors, targetFloor_))
+        local ok, msg = RenovationState.ApplyTheme(floor, def.key)
+        if ok then
+            PlayDing()
+        end
+        ShowToast(msg, ok)
+        RefreshUI()
+    else
+        local def = RenovationState.FURNITURE_SETS[selectedIndex_]
+        if def == nil then
+            return
+        end
+        local floor = math.max(2, math.min(builtFloors, targetFloor_ >= 2 and targetFloor_ or 2))
+        local ok, msg = RenovationState.InstallFurniture(floor, def.key)
+        if ok then
+            PlayDing()
+        end
+        ShowToast(msg, ok)
+        RefreshUI()
     end
 end
 
@@ -287,11 +512,15 @@ function RenovationUI.Open(tab)
     if tab == "floors" or tab == "themes" or tab == "furniture" then
         activeTab_ = tab --[[@as "floors"|"themes"|"furniture"]]
     end
-    -- 自动默认选中玩家当前所在的楼层，装修所见即所得
     local curF = BuildingManager.GetFloorAtY(Player.GetFeetY())
     local builtFloors = RenovationState.GetBuiltFloors()
-    selectedThemeFloor_ = math.max(1, math.min(builtFloors, curF))
-    selectedFurnFloor_ = math.max(2, math.min(builtFloors, curF >= 2 and curF or 2))
+    targetFloor_ = math.max(1, math.min(builtFloors, curF))
+    -- 叠楼页默认聚焦「下一个可加盖楼层」，一进来就看到最诱人的加盖实景参考图！
+    if activeTab_ == "floors" then
+        selectedIndex_ = math.min(RenovationState.MAX_FLOORS, builtFloors + 1)
+    else
+        selectedIndex_ = 1
+    end
 
     isOpen_ = true
     if overlay_ ~= nil then
@@ -323,374 +552,93 @@ end
 
 ---@param dt number
 function RenovationUI.Update(dt)
-    if bannerTimer_ > 0.0 then
-        bannerTimer_ = bannerTimer_ - dt
-        if bannerTimer_ <= 0.0 and bannerBox_ ~= nil then
-            bannerBox_:SetVisible(false)
+    if toastTimer_ > 0.0 then
+        toastTimer_ = toastTimer_ - dt
+        if toastTimer_ <= 0.0 and toastBox_ ~= nil then
+            toastBox_:SetVisible(false)
         end
     end
 end
 
---- 构建「叠建楼层」内容页
+--- 创建单张画册实景缩略图卡片（左栏 2×2 之一）
+---@param idx integer
 ---@return Panel
-local function BuildFloorsTab()
-    local listChildren = {} ---@type any[]
-    for f = RenovationState.MAX_FLOORS, 1, -1 do
-        local def = RenovationState.GetFloorDef(f)
-        if def ~= nil then
-            local statusText = UI.Label {
-                text = "已建成", fontSize = 11, fontWeight = "bold", fontColor = WHITE,
-            }
-            local statusBadge = UI.Panel {
-                paddingHorizontal = 9, paddingVertical = 3, borderRadius = 10,
-                backgroundColor = GREEN_DEEP,
-                children = { statusText },
-            }
-            local infoLabel = UI.Label {
-                text = def.subtitle, fontSize = 12, fontColor = INK2,
-            }
-            local actionBtn = UI.Button {
-                text = string.format("加盖 %dF ¥%d", f, def.cost),
-                height = 36, paddingHorizontal = 16, fontSize = 13, borderRadius = 12,
-                backgroundColor = CORAL, hoverBackgroundColor = CORAL_DEEP,
-                pressedBackgroundColor = CORAL_DEEP, textColor = WHITE,
-                borderWidth = 2.5, borderColor = INK,
-                onClick = function()
-                    local ok, msg = RenovationState.BuildNextFloor(f)
-                    if ok then
-                        PlayDing()
-                        selectedThemeFloor_ = f
-                        selectedFurnFloor_ = math.max(2, f)
-                    end
-                    ShowBanner(msg, ok)
-                    RefreshUI()
-                end,
-            }
-            local visitBtn = UI.Button {
-                text = "前往参观", height = 34, paddingHorizontal = 14,
-                fontSize = 12, borderRadius = 11,
-                backgroundColor = SKY, hoverBackgroundColor = SKY_DEEP,
-                pressedBackgroundColor = SKY_DEEP, textColor = INK,
-                borderWidth = 2, borderColor = INK,
-                onClick = function()
-                    RenovationUI.Close()
-                    if onVisitFloor_ ~= nil then
-                        onVisitFloor_(f)
-                    end
-                end,
-            }
+local function CreateGalleryCard(idx)
+    local statusText = UI.Label {
+        text = "可加盖", fontSize = 10, fontWeight = "bold", fontColor = WHITE,
+        pointerEvents = "none",
+    }
+    local statusBadge = UI.Panel {
+        position = "absolute", top = 6, right = 6,
+        paddingHorizontal = 7, paddingVertical = 2, borderRadius = 8,
+        backgroundColor = CORAL_DEEP,
+        borderWidth = 1.5, borderColor = INK,
+        pointerEvents = "none",
+        children = { statusText },
+    }
+    local tagText = UI.Label {
+        text = "2F", fontSize = 10, fontWeight = "bold", fontColor = WHITE,
+        pointerEvents = "none",
+    }
+    local tagBadge = UI.Panel {
+        position = "absolute", top = 6, left = 6,
+        paddingHorizontal = 7, paddingVertical = 2, borderRadius = 8,
+        backgroundColor = HEADER_BG,
+        borderWidth = 1.5, borderColor = GOLD_ACCENT,
+        pointerEvents = "none",
+        children = { tagText },
+    }
+    local imgBox = UI.Panel {
+        width = "100%", height = 136,
+        borderRadius = 10, borderWidth = 2, borderColor = INK,
+        backgroundColor = { 28, 24, 42, 255 },
+        backgroundImage = "image/renovation/floor_2f.png",
+        backgroundFit = "cover",
+        overflow = "hidden",
+        pointerEvents = "none",
+        children = { tagBadge, statusBadge },
+    }
+    local titleLabel = UI.Label {
+        text = "标题", fontSize = 13, fontWeight = "bold", fontColor = INK,
+        pointerEvents = "none",
+    }
+    local priceLabel = UI.Label {
+        text = "¥120", fontSize = 11, fontWeight = "bold", fontColor = INK2,
+        pointerEvents = "none",
+    }
 
-            floorCards_[f] = {
-                floor = f,
-                statusBadge = statusBadge,
-                statusText = statusText,
-                infoLabel = infoLabel,
-                actionBtn = actionBtn,
-                visitBtn = visitBtn,
-            }
-
-            local floorBadgeColor = (f == 1) and CORAL_DEEP
-                or ((f == 2) and SUNNY_DEEP or ((f == 3) and SKY_DEEP or GREEN_DEEP))
-
-            listChildren[#listChildren + 1] = UI.Panel {
-                width = "100%", flexDirection = "row", alignItems = "center",
-                justifyContent = "space-between", gap = 10,
-                paddingHorizontal = 13, paddingVertical = 8,
-                backgroundColor = WHITE, borderRadius = 14,
-                borderWidth = 2.5, borderColor = INK,
-                boxShadow = AnimeUI.hardShadow(2, 3, 95),
-                children = {
-                    UI.Panel {
-                        flexDirection = "row", alignItems = "center", gap = 11,
-                        flexGrow = 1, flexShrink = 1,
-                        children = {
-                            UI.Panel {
-                                width = 46, height = 46, borderRadius = 12,
-                                backgroundColor = floorBadgeColor,
-                                borderWidth = 2.5, borderColor = INK,
-                                justifyContent = "center", alignItems = "center",
-                                children = {
-                                    UI.Label {
-                                        text = def.short, fontSize = 18, fontWeight = "bold",
-                                        fontColor = WHITE,
-                                    },
-                                },
-                            },
-                            UI.Panel {
-                                flexDirection = "column", gap = 2, flexGrow = 1, flexShrink = 1,
-                                children = {
-                                    UI.Panel {
-                                        flexDirection = "row", alignItems = "center", gap = 8,
-                                        children = {
-                                            UI.Label {
-                                                text = def.title, fontSize = 14, fontWeight = "bold",
-                                                fontColor = INK,
-                                            },
-                                            statusBadge,
-                                        },
-                                    },
-                                    UI.Label {
-                                        text = def.subtitle, fontSize = 11, fontColor = INK3,
-                                    },
-                                    infoLabel,
-                                },
-                            },
-                        },
-                    },
-                    UI.Panel {
-                        flexDirection = "row", alignItems = "center", gap = 8,
-                        children = { actionBtn, visitBtn },
-                    },
-                },
-            }
-        end
-    end
-
-    return UI.Panel {
-        width = "100%", flexGrow = 1, flexBasis = 0, flexDirection = "column", gap = 7,
+    local root = UI.Panel {
+        width = 274, height = 204,
+        flexDirection = "column", justifyContent = "space-between",
+        padding = 7, gap = 5,
+        backgroundColor = WHITE, borderRadius = 14,
+        borderWidth = 2.2, borderColor = INK,
+        boxShadow = AnimeUI.hardShadow(2, 3, 95),
+        onClick = function()
+            selectedIndex_ = idx
+            RefreshUI()
+        end,
         children = {
+            imgBox,
             UI.Panel {
-                paddingHorizontal = 12, paddingVertical = 6, borderRadius = 11,
-                backgroundColor = PAPER2, borderWidth = 2, borderColor = { C.ink[1], C.ink[2], C.ink[3], 60 },
-                children = {
-                    UI.Label {
-                        text = "提示：1F 西墙暖木拱门内就是「全景玻璃双跑楼梯塔」，进店左转可直接走楼梯上每一层！叠建新楼层时楼梯与屋顶自动长高。",
-                        fontSize = 11, fontWeight = "bold", fontColor = INK2,
-                    },
-                },
-            },
-            UI.ScrollView {
-                width = "100%", flexGrow = 1, flexBasis = 0,
-                scrollY = true, showScrollbar = true,
-                children = {
-                    UI.Panel {
-                        width = "100%", flexDirection = "column", gap = 7, padding = 2,
-                        children = listChildren,
-                    },
-                },
+                width = "100%", flexDirection = "column", gap = 1,
+                paddingHorizontal = 3, pointerEvents = "none",
+                children = { titleLabel, priceLabel },
             },
         },
     }
-end
 
---- 构建「硬装风格」内容页
----@return Panel
-local function BuildThemesTab()
-    local selectorChildren = {
-        UI.Label { text = "选择装修楼层：", fontSize = 13, fontWeight = "bold", fontColor = INK },
-    } ---@type any[]
-    for f = 1, RenovationState.MAX_FLOORS do
-        local btn = UI.Button {
-            text = string.format("%dF", f), height = 32, paddingHorizontal = 14,
-            fontSize = 13, borderRadius = 11,
-            backgroundColor = PAPER2, hoverBackgroundColor = SKY,
-            pressedBackgroundColor = SKY_DEEP, textColor = INK,
-            borderWidth = 2, borderColor = INK,
-            onClick = function()
-                selectedThemeFloor_ = f
-                RefreshUI()
-            end,
-        }
-        themeFloorBtns_[f] = btn
-        selectorChildren[#selectorChildren + 1] = btn
-    end
-
-    local cards = {} ---@type any[]
-    for _, def in ipairs(RenovationState.THEMES) do
-        local statusLabel = UI.Label {
-            text = "", fontSize = 12, fontWeight = "bold", fontColor = INK2,
-        }
-        local actionBtn = UI.Button {
-            text = "应用", height = 34, paddingHorizontal = 14,
-            fontSize = 13, borderRadius = 11,
-            backgroundColor = SUNNY, hoverBackgroundColor = SUNNY_DEEP,
-            pressedBackgroundColor = SUNNY_DEEP, textColor = INK,
-            borderWidth = 2, borderColor = INK,
-            onClick = function()
-                local ok, msg = RenovationState.ApplyTheme(selectedThemeFloor_, def.key)
-                if ok then
-                    PlayDing()
-                end
-                ShowBanner(msg, ok)
-                RefreshUI()
-            end,
-        }
-        themeCards_[def.key] = {
-            def = def, statusLabel = statusLabel, actionBtn = actionBtn,
-        }
-
-        cards[#cards + 1] = UI.Panel {
-            width = "48.6%", flexDirection = "column", gap = 8,
-            padding = 12, backgroundColor = WHITE, borderRadius = 15,
-            borderWidth = 2.5, borderColor = INK,
-            boxShadow = AnimeUI.hardShadow(2, 3, 95),
-            children = {
-                -- 3 色材质预览色条（地板 / 护墙板 / 灯光氛围）
-                UI.Panel {
-                    width = "100%", height = 28, flexDirection = "row", gap = 4,
-                    children = {
-                        UI.Panel {
-                            flexGrow = 1, height = "100%", borderRadius = 7,
-                            backgroundColor = { def.swatchFloor[1], def.swatchFloor[2], def.swatchFloor[3], 255 },
-                            borderWidth = 1.5, borderColor = INK,
-                            justifyContent = "center", alignItems = "center",
-                            children = { UI.Label { text = "地板", fontSize = 10, fontWeight = "bold", fontColor = WHITE } },
-                        },
-                        UI.Panel {
-                            flexGrow = 1, height = "100%", borderRadius = 7,
-                            backgroundColor = { def.swatchWall[1], def.swatchWall[2], def.swatchWall[3], 255 },
-                            borderWidth = 1.5, borderColor = INK,
-                            justifyContent = "center", alignItems = "center",
-                            children = { UI.Label { text = "墙面", fontSize = 10, fontWeight = "bold", fontColor = WHITE } },
-                        },
-                        UI.Panel {
-                            flexGrow = 1, height = "100%", borderRadius = 7,
-                            backgroundColor = { def.swatchGlow[1], def.swatchGlow[2], def.swatchGlow[3], 255 },
-                            borderWidth = 1.5, borderColor = INK,
-                            justifyContent = "center", alignItems = "center",
-                            children = { UI.Label { text = "灯带", fontSize = 10, fontWeight = "bold", fontColor = INK } },
-                        },
-                    },
-                },
-                UI.Label { text = def.name, fontSize = 15, fontWeight = "bold", fontColor = INK },
-                UI.Label { text = def.desc, fontSize = 11, fontColor = INK2 },
-                UI.Panel {
-                    width = "100%", flexDirection = "row", alignItems = "center",
-                    justifyContent = "space-between",
-                    children = { statusLabel, actionBtn },
-                },
-            },
-        }
-    end
-
-    return UI.Panel {
-        width = "100%", flexGrow = 1, flexBasis = 0, flexDirection = "column", gap = 10,
-        visible = false,
-        children = {
-            UI.Panel {
-                flexDirection = "row", alignItems = "center", gap = 8,
-                paddingHorizontal = 12, paddingVertical = 7, borderRadius = 12,
-                backgroundColor = PAPER2,
-                children = selectorChildren,
-            },
-            UI.ScrollView {
-                width = "100%", flexGrow = 1, flexBasis = 0,
-                scrollY = true, showScrollbar = true,
-                children = {
-                    UI.Panel {
-                        width = "100%", flexDirection = "row", flexWrap = "wrap",
-                        gap = 10, padding = 2,
-                        children = cards,
-                    },
-                },
-            },
-        },
+    galleryCards_[idx] = {
+        root = root,
+        imgBox = imgBox,
+        statusBadge = statusBadge,
+        statusText = statusText,
+        tagBadge = tagBadge,
+        tagText = tagText,
+        titleLabel = titleLabel,
+        priceLabel = priceLabel,
     }
-end
-
---- 构建「楼层软装」内容页
----@return Panel
-local function BuildFurnitureTab()
-    local selectorChildren = {
-        UI.Label { text = "布置目标楼层：", fontSize = 13, fontWeight = "bold", fontColor = INK },
-    } ---@type any[]
-    for f = 2, RenovationState.MAX_FLOORS do
-        local btn = UI.Button {
-            text = string.format("%dF", f), height = 32, paddingHorizontal = 14,
-            fontSize = 13, borderRadius = 11,
-            backgroundColor = PAPER2, hoverBackgroundColor = SKY,
-            pressedBackgroundColor = SKY_DEEP, textColor = INK,
-            borderWidth = 2, borderColor = INK,
-            onClick = function()
-                selectedFurnFloor_ = f
-                RefreshUI()
-            end,
-        }
-        furnFloorBtns_[f] = btn
-        selectorChildren[#selectorChildren + 1] = btn
-    end
-    selectorChildren[#selectorChildren + 1] = UI.Label {
-        text = "（1F 为炭火烧烤功能区，2F~4F 可自由加装特色设施）",
-        fontSize = 11, fontColor = INK3,
-    }
-
-    local cards = {} ---@type any[]
-    for _, def in ipairs(RenovationState.FURNITURE_SETS) do
-        local statusLabel = UI.Label {
-            text = "", fontSize = 12, fontWeight = "bold", fontColor = INK2,
-        }
-        local actionBtn = UI.Button {
-            text = string.format("布置 ¥%d", def.cost),
-            height = 34, paddingHorizontal = 14, fontSize = 13, borderRadius = 11,
-            backgroundColor = CORAL, hoverBackgroundColor = CORAL_DEEP,
-            pressedBackgroundColor = CORAL_DEEP, textColor = WHITE,
-            borderWidth = 2, borderColor = INK,
-            onClick = function()
-                local ok, msg = RenovationState.InstallFurniture(selectedFurnFloor_, def.key)
-                if ok then
-                    PlayDing()
-                end
-                ShowBanner(msg, ok)
-                RefreshUI()
-            end,
-        }
-        furnCards_[def.key] = {
-            def = def, statusLabel = statusLabel, actionBtn = actionBtn,
-        }
-
-        cards[#cards + 1] = UI.Panel {
-            width = "48.6%", flexDirection = "column", gap = 8,
-            padding = 13, backgroundColor = WHITE, borderRadius = 15,
-            borderWidth = 2.5, borderColor = INK,
-            boxShadow = AnimeUI.hardShadow(2, 3, 95),
-            children = {
-                UI.Panel {
-                    width = "100%", flexDirection = "row", alignItems = "center",
-                    justifyContent = "space-between",
-                    children = {
-                        UI.Label { text = def.name, fontSize = 15, fontWeight = "bold", fontColor = INK },
-                        UI.Panel {
-                            paddingHorizontal = 8, paddingVertical = 2, borderRadius = 9,
-                            backgroundColor = { def.badgeColor[1], def.badgeColor[2], def.badgeColor[3], 255 },
-                            children = {
-                                UI.Label { text = def.tag, fontSize = 11, fontWeight = "bold", fontColor = WHITE },
-                            },
-                        },
-                    },
-                },
-                UI.Label { text = def.desc, fontSize = 11, fontColor = INK2 },
-                UI.Panel {
-                    width = "100%", flexDirection = "row", alignItems = "center",
-                    justifyContent = "space-between",
-                    children = { statusLabel, actionBtn },
-                },
-            },
-        }
-    end
-
-    return UI.Panel {
-        width = "100%", flexGrow = 1, flexBasis = 0, flexDirection = "column", gap = 10,
-        visible = false,
-        children = {
-            UI.Panel {
-                flexDirection = "row", alignItems = "center", gap = 8,
-                paddingHorizontal = 12, paddingVertical = 7, borderRadius = 12,
-                backgroundColor = PAPER2,
-                children = selectorChildren,
-            },
-            UI.ScrollView {
-                width = "100%", flexGrow = 1, flexBasis = 0,
-                scrollY = true, showScrollbar = true,
-                children = {
-                    UI.Panel {
-                        width = "100%", flexDirection = "row", flexWrap = "wrap",
-                        gap = 10, padding = 2,
-                        children = cards,
-                    },
-                },
-            },
-        },
-    }
+    return root
 end
 
 ---@param scene Scene
@@ -709,109 +657,326 @@ function RenovationUI.Build(scene, parentRoot, opts)
     dingSrc_ = sndNode:CreateComponent("SoundSource") --[[@as SoundSource]]
     dingSrc_.soundType = SOUND_EFFECT
 
-    summaryLabel_ = UI.Label {
-        text = "已建 2/4 层 · 魅力 95 · 营业加成 +11%",
-        fontSize = 12, fontWeight = "bold", fontColor = INK2,
-    }
-    coinsLabel_ = UI.Label {
-        text = "资金 ¥180", fontSize = 15, fontWeight = "bold", fontColor = SUNNY_DEEP,
-    }
-    bannerLabel_ = UI.Label {
-        text = "", fontSize = 13, fontWeight = "bold", fontColor = WHITE,
-    }
-    bannerBox_ = UI.Panel {
-        width = "100%", paddingHorizontal = 14, paddingVertical = 7, borderRadius = 11,
-        backgroundColor = GREEN_DEEP, visible = false,
-        children = { bannerLabel_ },
-    }
+    -- ===== 1. 顶部复古酒红金边杂志招牌横幅 =====
+    statFloorsLabel_ = UI.Label { text = "2/4 层", fontSize = 11, fontWeight = "bold", fontColor = INK }
+    statCharmLabel_  = UI.Label { text = "魅力 95", fontSize = 11, fontWeight = "bold", fontColor = INK }
+    statBonusLabel_  = UI.Label { text = "营业 +11%", fontSize = 11, fontWeight = "bold", fontColor = WHITE }
+    coinsLabel_      = UI.Label { text = "¥999999", fontSize = 14, fontWeight = "bold", fontColor = GOLD_ACCENT }
 
-    local tabs = {
-        { key = "floors", label = "叠建楼层 (1F~4F)" },
-        { key = "themes", label = "硬装风格 (地板/墙/灯)" },
-        { key = "furniture", label = "楼层软装 (卡座/吧台/阳台)" },
-    }
-    local tabRowChildren = {} ---@type any[]
-    for _, t in ipairs(tabs) do
-        local btn = UI.Button {
-            text = t.label, height = 36, paddingHorizontal = 14,
-            fontSize = 13, borderRadius = 12,
-            backgroundColor = PAPER2, hoverBackgroundColor = CORAL,
-            pressedBackgroundColor = CORAL_DEEP, textColor = INK,
-            borderWidth = 2.5, borderColor = INK,
-            onClick = function()
-                activeTab_ = t.key
-                RefreshUI()
-            end,
-        }
-        tabBtns_[t.key] = btn
-        tabRowChildren[#tabRowChildren + 1] = btn
-    end
-
-    tabPanels_["floors"] = BuildFloorsTab()
-    tabPanels_["themes"] = BuildThemesTab()
-    tabPanels_["furniture"] = BuildFurnitureTab()
-
-    local modal = UI.Panel {
-        width = 920, height = 570,
-        flexDirection = "column", gap = 10, padding = 16,
-        backgroundColor = PAPER, borderRadius = 22,
-        borderWidth = 3.5, borderColor = INK,
-        boxShadow = AnimeUI.stickerShadow(6, 8, 165),
+    local headerBar = UI.Panel {
+        width = "100%", flexDirection = "row", alignItems = "center",
+        justifyContent = "space-between",
+        paddingHorizontal = 16, paddingVertical = 10,
+        backgroundColor = HEADER_BG, borderRadius = 15,
+        borderWidth = 2.5, borderColor = INK,
         children = {
-            -- 顶部标题栏
             UI.Panel {
-                width = "100%", flexDirection = "row", alignItems = "center",
-                justifyContent = "space-between",
+                flexDirection = "row", alignItems = "center", gap = 10,
                 children = {
                     UI.Panel {
-                        flexDirection = "column", gap = 2,
+                        paddingHorizontal = 9, paddingVertical = 4, borderRadius = 9,
+                        backgroundColor = GOLD_ACCENT, borderWidth = 2, borderColor = INK,
                         children = {
-                            UI.Label {
-                                text = "店铺装修 · 叠楼扩建", fontSize = 22, fontWeight = "bold",
-                                fontColor = CORAL_DEEP,
-                            },
-                            summaryLabel_,
+                            UI.Label { text = "装潢", fontSize = 12, fontWeight = "bold", fontColor = INK },
                         },
                     },
+                    UI.Label {
+                        text = "店铺装修设计馆", fontSize = 20, fontWeight = "bold",
+                        fontColor = { 255, 246, 224, 255 },
+                    },
                     UI.Panel {
-                        flexDirection = "row", alignItems = "center", gap = 10,
-                        children = {
-                            UI.Panel {
-                                paddingHorizontal = 12, paddingVertical = 6, borderRadius = 12,
-                                backgroundColor = PAPER2, borderWidth = 2.5, borderColor = INK,
-                                children = { coinsLabel_ },
-                            },
-                            UI.Button {
-                                text = "关闭", height = 36, paddingHorizontal = 14,
-                                fontSize = 13, borderRadius = 12,
-                                backgroundColor = PAPER2, hoverBackgroundColor = CORAL,
-                                pressedBackgroundColor = CORAL_DEEP, textColor = INK,
-                                borderWidth = 2.5, borderColor = INK,
-                                onClick = function()
-                                    RenovationUI.Close()
-                                end,
-                            },
-                        },
+                        paddingHorizontal = 8, paddingVertical = 3, borderRadius = 9,
+                        backgroundColor = PAPER, borderWidth = 1.5, borderColor = INK,
+                        children = { statFloorsLabel_ },
+                    },
+                    UI.Panel {
+                        paddingHorizontal = 8, paddingVertical = 3, borderRadius = 9,
+                        backgroundColor = SUNNY, borderWidth = 1.5, borderColor = INK,
+                        children = { statCharmLabel_ },
+                    },
+                    UI.Panel {
+                        paddingHorizontal = 8, paddingVertical = 3, borderRadius = 9,
+                        backgroundColor = GREEN_DEEP, borderWidth = 1.5, borderColor = INK,
+                        children = { statBonusLabel_ },
                     },
                 },
             },
-            -- 提示横幅
-            bannerBox_,
-            -- 分类标签栏
             UI.Panel {
-                width = "100%", flexDirection = "row", alignItems = "center", gap = 10,
-                children = tabRowChildren,
+                flexDirection = "row", alignItems = "center", gap = 8,
+                children = {
+                    UI.Panel {
+                        paddingHorizontal = 12, paddingVertical = 5, borderRadius = 11,
+                        backgroundColor = { 54, 14, 22, 255 },
+                        borderWidth = 2, borderColor = GOLD_ACCENT,
+                        children = { coinsLabel_ },
+                    },
+                    UI.Button {
+                        text = "关闭", height = 34, paddingHorizontal = 14,
+                        fontSize = 13, borderRadius = 11,
+                        backgroundColor = PAPER, hoverBackgroundColor = CORAL,
+                        pressedBackgroundColor = CORAL_DEEP, textColor = INK,
+                        borderWidth = 2, borderColor = INK,
+                        onClick = function()
+                            RenovationUI.Close()
+                        end,
+                    },
+                },
             },
-            -- 内容主区
-            tabPanels_["floors"],
-            tabPanels_["themes"],
-            tabPanels_["furniture"],
+        },
+    }
+
+    -- ===== 2. 二级导航行（左侧 3 大分类 Tab + 右侧目标楼层胶囊选择器） =====
+    local tabDefs = {
+        { key = "floors", label = "叠建楼层" },
+        { key = "themes", label = "硬装风格" },
+        { key = "furniture", label = "楼层软装" },
+    }
+    local tabRow = {} ---@type any[]
+    for _, td in ipairs(tabDefs) do
+        local btn = UI.Button {
+            text = td.label, height = 34, paddingHorizontal = 16,
+            fontSize = 13, borderRadius = 11,
+            backgroundColor = WHITE, hoverBackgroundColor = CORAL,
+            pressedBackgroundColor = CORAL_DEEP, textColor = INK,
+            borderWidth = 2.2, borderColor = INK,
+            onClick = function()
+                activeTab_ = td.key
+                if td.key == "floors" then
+                    selectedIndex_ = math.min(RenovationState.MAX_FLOORS, RenovationState.GetBuiltFloors() + 1)
+                else
+                    selectedIndex_ = 1
+                end
+                RefreshUI()
+            end,
+        }
+        tabBtns_[td.key] = btn
+        tabRow[#tabRow + 1] = btn
+    end
+
+    local fSelChildren = {
+        UI.Label { text = "目标楼层：", fontSize = 12, fontWeight = "bold", fontColor = INK2 },
+    } ---@type any[]
+    for f = 1, RenovationState.MAX_FLOORS do
+        local fBtn = UI.Button {
+            text = string.format("%dF", f), height = 30, paddingHorizontal = 12,
+            fontSize = 12, borderRadius = 9,
+            backgroundColor = PAPER2, hoverBackgroundColor = SUNNY,
+            pressedBackgroundColor = SUNNY_DEEP, textColor = INK,
+            borderWidth = 2, borderColor = INK,
+            onClick = function()
+                targetFloor_ = f
+                RefreshUI()
+            end,
+        }
+        floorSelectorBtns_[f] = fBtn
+        fSelChildren[#fSelChildren + 1] = fBtn
+    end
+    floorSelectorBar_ = UI.Panel {
+        flexDirection = "row", alignItems = "center", gap = 6,
+        paddingHorizontal = 10, paddingVertical = 3, borderRadius = 11,
+        backgroundColor = PAPER2, borderWidth = 2, borderColor = { C.ink[1], C.ink[2], C.ink[3], 65 },
+        visible = false,
+        children = fSelChildren,
+    }
+
+    local navRow = UI.Panel {
+        width = "100%", flexDirection = "row", alignItems = "center",
+        justifyContent = "space-between",
+        children = {
+            UI.Panel { flexDirection = "row", alignItems = "center", gap = 8, children = tabRow },
+            floorSelectorBar_,
+        },
+    }
+
+    -- ===== 3. 左栏：2×2 实景参考图画册网格（4 张大图一屏全览，零滚动） =====
+    local leftGrid = UI.Panel {
+        width = 562, height = 420,
+        flexDirection = "row", flexWrap = "wrap", gap = 12,
+        children = {
+            CreateGalleryCard(1),
+            CreateGalleryCard(2),
+            CreateGalleryCard(3),
+            CreateGalleryCard(4),
+        },
+    }
+
+    -- ===== 4. 右栏：沉浸式「实景效果图 · 详情与施工」大画框面板 =====
+    previewCaption_ = UI.Label {
+        text = "3D 实景装修参考图 · 装后所见即所得",
+        fontSize = 10, fontWeight = "bold", fontColor = { 255, 246, 224, 240 },
+        pointerEvents = "none",
+    }
+    previewStatusText_ = UI.Label {
+        text = "可加盖", fontSize = 11, fontWeight = "bold", fontColor = WHITE,
+        pointerEvents = "none",
+    }
+    previewStatusBadge_ = UI.Panel {
+        position = "absolute", top = 8, right = 8,
+        paddingHorizontal = 9, paddingVertical = 3, borderRadius = 9,
+        backgroundColor = CORAL_DEEP, borderWidth = 1.8, borderColor = INK,
+        pointerEvents = "none",
+        children = { previewStatusText_ },
+    }
+    previewImage_ = UI.Panel {
+        width = "100%", height = 158,
+        borderRadius = 11, borderWidth = 2.5, borderColor = INK,
+        backgroundColor = { 26, 22, 40, 255 },
+        backgroundImage = "image/renovation/floor_3f.png",
+        backgroundFit = "cover",
+        overflow = "hidden",
+        children = {
+            previewStatusBadge_,
+            UI.Panel {
+                position = "absolute", bottom = 6, left = 6,
+                paddingHorizontal = 8, paddingVertical = 2, borderRadius = 7,
+                backgroundColor = { 20, 14, 34, 185 },
+                pointerEvents = "none",
+                children = { previewCaption_ },
+            },
+        },
+    }
+
+    previewTitle_ = UI.Label {
+        text = "三楼 · 空中霓虹阁楼", fontSize = 16, fontWeight = "bold", fontColor = INK,
+        width = "100%",
+    }
+    previewBonusChip_ = UI.Label {
+        text = "营业收益 +12%", fontSize = 11, fontWeight = "bold", fontColor = WHITE,
+    }
+    previewCharmChip_ = UI.Label {
+        text = "店铺魅力 +55", fontSize = 11, fontWeight = "bold", fontColor = INK,
+    }
+    previewDesc_ = UI.Label {
+        text = "", fontSize = 11.5, fontColor = INK2,
+        width = "100%", whiteSpace = "normal", maxLines = 2, lineHeight = 1.32,
+    }
+    previewMeta_ = UI.Label {
+        text = "", fontSize = 10.5, fontColor = INK3,
+        width = "100%", whiteSpace = "normal", maxLines = 1,
+    }
+
+    swatchFloorBox_ = UI.Panel {
+        flexGrow = 1, height = 21, borderRadius = 6, borderWidth = 1.5, borderColor = INK,
+        justifyContent = "center", alignItems = "center",
+        children = { UI.Label { text = "地板色", fontSize = 10, fontWeight = "bold", fontColor = WHITE } },
+    }
+    swatchWallBox_ = UI.Panel {
+        flexGrow = 1, height = 21, borderRadius = 6, borderWidth = 1.5, borderColor = INK,
+        justifyContent = "center", alignItems = "center",
+        children = { UI.Label { text = "墙面色", fontSize = 10, fontWeight = "bold", fontColor = WHITE } },
+    }
+    swatchGlowBox_ = UI.Panel {
+        flexGrow = 1, height = 21, borderRadius = 6, borderWidth = 1.5, borderColor = INK,
+        justifyContent = "center", alignItems = "center",
+        children = { UI.Label { text = "氛围灯", fontSize = 10, fontWeight = "bold", fontColor = INK } },
+    }
+    swatchRow_ = UI.Panel {
+        width = "100%", flexDirection = "row", gap = 6, visible = false,
+        children = { swatchFloorBox_, swatchWallBox_, swatchGlowBox_ },
+    }
+
+    primaryActionBtn_ = UI.Button {
+        text = "立即加盖 3F (¥120)", width = "100%", height = 38,
+        fontSize = 14, borderRadius = 12,
+        backgroundColor = CORAL, hoverBackgroundColor = CORAL_DEEP,
+        pressedBackgroundColor = CORAL_DEEP, textColor = WHITE,
+        borderWidth = 2.5, borderColor = INK,
+        boxShadow = AnimeUI.hardShadow(2, 3, 115),
+        onClick = function()
+            ExecutePrimaryAction()
+        end,
+    }
+    visitActionBtn_ = UI.Button {
+        text = "前往 2F 看实景", width = "100%", height = 30,
+        fontSize = 12, borderRadius = 10,
+        backgroundColor = SKY, hoverBackgroundColor = SKY_DEEP,
+        pressedBackgroundColor = SKY_DEEP, textColor = INK,
+        borderWidth = 2, borderColor = INK,
+        visible = false,
+        onClick = function()
+            local cur = ResolveItemData(selectedIndex_)
+            if cur.canVisitFloor ~= nil then
+                RenovationUI.Close()
+                if onVisitFloor_ ~= nil then
+                    onVisitFloor_(cur.canVisitFloor)
+                end
+            end
+        end,
+    }
+
+    local rightShowcase = UI.Panel {
+        width = 362, height = 420, flexShrink = 0, overflow = "hidden",
+        flexDirection = "column", justifyContent = "space-between",
+        padding = 10, gap = 6,
+        backgroundColor = WHITE, borderRadius = 16,
+        borderWidth = 2.5, borderColor = INK,
+        boxShadow = AnimeUI.hardShadow(3, 4, 110),
+        children = {
+            UI.Panel {
+                width = "100%", flexDirection = "column", gap = 6,
+                children = {
+                    previewImage_,
+                    previewTitle_,
+                    UI.Panel {
+                        flexDirection = "row", alignItems = "center", gap = 7,
+                        children = {
+                            UI.Panel {
+                                paddingHorizontal = 8, paddingVertical = 2, borderRadius = 8,
+                                backgroundColor = GREEN_DEEP,
+                                children = { previewBonusChip_ },
+                            },
+                            UI.Panel {
+                                paddingHorizontal = 8, paddingVertical = 2, borderRadius = 8,
+                                backgroundColor = SUNNY, borderWidth = 1.5, borderColor = INK,
+                                children = { previewCharmChip_ },
+                            },
+                        },
+                    },
+                    swatchRow_,
+                    previewDesc_,
+                    previewMeta_,
+                },
+            },
+            UI.Panel {
+                width = "100%", flexDirection = "column", gap = 5,
+                children = { primaryActionBtn_, visitActionBtn_ },
+            },
+        },
+    }
+
+    -- 顶部浮层施工反馈提示条（不挤压内容高度）
+    toastLabel_ = UI.Label {
+        text = "", fontSize = 13, fontWeight = "bold", fontColor = WHITE,
+    }
+    toastBox_ = UI.Panel {
+        position = "absolute", top = 66, left = 220, right = 220,
+        paddingHorizontal = 16, paddingVertical = 8, borderRadius = 12,
+        backgroundColor = GREEN_DEEP, borderWidth = 2.5, borderColor = INK,
+        boxShadow = AnimeUI.hardShadow(2, 3, 130),
+        alignItems = "center", visible = false,
+        children = { toastLabel_ },
+    }
+
+    local modal = UI.Panel {
+        width = 964, height = 562,
+        flexDirection = "column", gap = 10, padding = 14,
+        backgroundColor = PAPER, borderRadius = 22,
+        borderWidth = 3.5, borderColor = INK,
+        boxShadow = AnimeUI.stickerShadow(6, 8, 170),
+        children = {
+            headerBar,
+            navRow,
+            UI.Panel {
+                width = "100%", flexDirection = "row", gap = 12,
+                children = { leftGrid, rightShowcase },
+            },
+            toastBox_,
         },
     }
 
     overlay_ = UI.Panel {
         position = "absolute", top = 0, left = 0, width = "100%", height = "100%",
-        backgroundColor = { 16, 12, 34, 155 },
+        backgroundColor = { 14, 10, 30, 162 },
         justifyContent = "center", alignItems = "center",
         visible = false,
         children = { modal },
@@ -823,7 +988,7 @@ function RenovationUI.Build(scene, parentRoot, opts)
         RefreshUI()
     end)
     RefreshUI()
-    print("[RenovationUI] 动漫画风店铺装修与叠楼扩建中心已挂载")
+    print("[RenovationUI] 双栏画册风「店铺装修设计馆」已挂载（12 张实景参考图）")
 end
 
 return RenovationUI

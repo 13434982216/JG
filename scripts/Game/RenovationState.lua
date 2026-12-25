@@ -21,28 +21,33 @@ RenovationState.DEFAULT_FLOORS = 2
 ---@field cost integer
 ---@field bonus number      -- 该楼层带来的营业收益加成（如 0.12 = +12%）
 ---@field charm integer     -- 魅力值
+---@field image string      -- 3D 实景参考效果图
 
 ---@type FloorDef[]
 RenovationState.FLOOR_DEFS = {
     {
         floor = 1, short = "1F", title = "一楼 · 炭火烧烤主厅",
-        subtitle = "经典炭火烤炉、酒水吧台与后厨双槽洗碗区",
+        subtitle = "经典炭火烤炉、发光三层酒柜与后厨双槽洗碗区，深夜烟火核心主战场。",
         cost = 0, bonus = 0.0, charm = 20,
+        image = "image/renovation/floor_1f.png",
     },
     {
         floor = 2, short = "2F", title = "二楼 · 雨夜观景雅座",
-        subtitle = "附带西侧全景玻璃双跑楼梯塔，落地窗俯瞰夜街",
+        subtitle = "附带西侧全景玻璃双跑楼梯塔，通透大落地窗直面雨夜街道与霓虹。",
         cost = 0, bonus = 0.06, charm = 35,
+        image = "image/renovation/floor_2f.png",
     },
     {
         floor = 3, short = "3F", title = "三楼 · 空中霓虹阁楼",
-        subtitle = "整层挑高私密空间，楼梯塔自动向上接续长高",
+        subtitle = "向上叠建第三层宽敞整层空间，观景楼梯塔与屋顶招牌自动同步长高！",
         cost = 120, bonus = 0.12, charm = 55,
+        image = "image/renovation/floor_3f.png",
     },
     {
         floor = 4, short = "4F", title = "四楼 · 星空顶层会所",
-        subtitle = "绝佳高空雨夜全景视野，正对漫天烟花绽放",
+        subtitle = "四层雨夜不夜城制高点！正对漫天烟花绽放与璀璨街景，气势拉满。",
         cost = 240, bonus = 0.18, charm = 80,
+        image = "image/renovation/floor_4f.png",
     },
 }
 
@@ -53,6 +58,7 @@ RenovationState.FLOOR_DEFS = {
 ---@field cost integer
 ---@field bonus number
 ---@field charm integer
+---@field image string           -- 3D 实景参考效果图
 ---@field swatchFloor integer[]  -- UI 展示色块 {r,g,b}
 ---@field swatchWall integer[]   -- UI 展示色块 {r,g,b}
 ---@field swatchGlow integer[]   -- UI 展示灯光色 {r,g,b}
@@ -62,8 +68,9 @@ RenovationState.THEMES = {
     {
         key = "warm_wood",
         name = "暖木复古酒馆",
-        desc = "深胡桃实木地板 × 暖栗护墙板 × 经典琥珀灯带",
+        desc = "深胡桃实木地板 × 暖栗护墙板 × 经典琥珀灯带，温暖治愈的深夜炭火氛围。",
         cost = 0, bonus = 0.0, charm = 10,
+        image = "image/renovation/theme_warm_wood.png",
         swatchFloor = { 134, 82, 46 },
         swatchWall = { 112, 70, 42 },
         swatchGlow = { 255, 168, 66 },
@@ -71,8 +78,9 @@ RenovationState.THEMES = {
     {
         key = "kyoto_izakaya",
         name = "京都和风居酒屋",
-        desc = "温润浅柏木地板 × 米白灰泥木格栅 × 暖杏和纸光",
+        desc = "温润浅柏木地板 × 米白灰泥木格栅 × 暖杏和纸光，素雅清爽的日式夜食风。",
         cost = 65, bonus = 0.05, charm = 25,
+        image = "image/renovation/theme_kyoto_izakaya.png",
         swatchFloor = { 188, 146, 94 },
         swatchWall = { 226, 212, 186 },
         swatchGlow = { 255, 206, 128 },
@@ -80,8 +88,9 @@ RenovationState.THEMES = {
     {
         key = "cyber_night",
         name = "霓虹赛博夜市",
-        desc = "深岩灰工业磨砂地 × 暗靛金属板墙 × 樱粉冰青霓虹",
+        desc = "深岩灰工业磨砂地 × 暗靛蓝金属板墙 × 冰青霓虹灯带，冷暖对撞潮流酒廊。",
         cost = 85, bonus = 0.07, charm = 32,
+        image = "image/renovation/theme_cyber_night.png",
         swatchFloor = { 62, 68, 86 },
         swatchWall = { 46, 56, 92 },
         swatchGlow = { 98, 224, 255 },
@@ -89,8 +98,9 @@ RenovationState.THEMES = {
     {
         key = "luxury_brick",
         name = "典雅轻奢红砖",
-        desc = "深红棕实木鱼骨地 × 复古酒红暖砖墙 × 香槟金吊光",
+        desc = "深红棕实木鱼骨地 × 复古酒红暖砖墙 × 香槟金吊光，高级感满满的复古会所。",
         cost = 110, bonus = 0.10, charm = 42,
+        image = "image/renovation/theme_luxury_brick.png",
         swatchFloor = { 118, 56, 44 },
         swatchWall = { 142, 48, 52 },
         swatchGlow = { 255, 214, 118 },
@@ -105,6 +115,7 @@ RenovationState.THEMES = {
 ---@field bonus number
 ---@field charm integer
 ---@field tag string
+---@field image string
 ---@field badgeColor integer[]
 
 ---@type FurnitureDef[]
@@ -112,30 +123,34 @@ RenovationState.FURNITURE_SETS = {
     {
         key = "booths",
         name = "观景卡座餐桌组",
-        desc = "4 组临窗实木圆桌卡座、软包木椅、桌灯与垂挂暖吊灯",
+        desc = "临窗布置 4 组实木圆桌与 12 把软包餐椅，配暖光小台灯、酒杯与垂挂锥形吊灯。",
         cost = 50, bonus = 0.05, charm = 20,
         tag = "雅座", badgeColor = { 232, 132, 58 },
+        image = "image/renovation/furn_booths.png",
     },
     {
         key = "lounge_bar",
         name = "高空威士忌吧台",
-        desc = "靠后墙弧角实木休闲吧台、发光三层藏酒架与 4 把高脚凳",
+        desc = "后墙定制大理石弧角休闲吧台、三层发光满排藏酒柜、4 把高脚凳与冰桶调酒器。",
         cost = 70, bonus = 0.06, charm = 26,
         tag = "酒廊", badgeColor = { 166, 72, 118 },
+        image = "image/renovation/furn_lounge_bar.png",
     },
     {
         key = "lantern_wall",
         name = "和风灯笼打卡墙",
-        desc = "两列 10 盏红白发光日式灯笼、艺术画框墙与四季大型绿植",
+        desc = "天花垂挂两列共 10 盏红白发光日式灯笼，配实墙艺术画框、氛围灯条与落地绿植。",
         cost = 45, bonus = 0.04, charm = 18,
         tag = "氛围", badgeColor = { 226, 72, 68 },
+        image = "image/renovation/furn_lantern_wall.png",
     },
     {
         key = "balcony",
         name = "雨夜观景露台",
-        desc = "正立面推门可步出！悬挑木露台、玻璃护栏、串灯雨檐与高脚桌",
+        desc = "推开正立面落地门即可步出！悬挑木露台、玻璃木护栏、红钢防雨檐串灯与高脚桌。",
         cost = 65, bonus = 0.06, charm = 28,
         tag = "可走出", badgeColor = { 76, 166, 224 },
+        image = "image/renovation/furn_balcony.png",
     },
 }
 
