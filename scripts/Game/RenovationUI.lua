@@ -899,54 +899,55 @@ function RenovationUI.Build(scene, parentRoot, opts)
         },
     }
 
-    -- ===== 3. 左栏：2×2 实景参考图画册网格（整栋风格页附带下方「整栋覆盖亮点」精致说明卡） =====
+    -- ===== 3. 左栏：2×2 实景参考图画册网格（整栋风格页 3 张整栋卡 + 右下角第 4 格「整栋覆盖亮点卡」） =====
     local scopePills = {
-        "1F~4F 外立面砖墙", "门前条纹大雨棚", "门头与屋顶大招牌",
-        "圆形霓虹品牌 Logo", "门前八角庭院双伞", "玻璃楼梯塔与踏步灯",
-        "后厨附楼砖墙", "全楼室内地板/墙/软包",
+        "1F~4F 外墙与雪檐", "糖果/条纹雨棚", "门头与屋顶大招牌",
+        "圆形霓虹 Logo", "庭院八角双伞", "玻璃楼梯踏步",
+        "专属节日 3D 装饰", "全楼室内同步",
     }
     local pillNodes = {} ---@type any[]
     for _, txt in ipairs(scopePills) do
         pillNodes[#pillNodes + 1] = UI.Panel {
-            paddingHorizontal = 9, paddingVertical = 3, borderRadius = 8,
-            backgroundColor = WHITE, borderWidth = 1.5, borderColor = { 216, 108, 152, 220 },
+            paddingHorizontal = 6, paddingVertical = 2, borderRadius = 6,
+            backgroundColor = WHITE, borderWidth = 1.2, borderColor = { 216, 108, 152, 210 },
             children = {
-                UI.Label { text = "· " .. txt, fontSize = 10.5, fontWeight = "bold", fontColor = INK },
+                UI.Label { text = "· " .. txt, fontSize = 9.5, fontWeight = "bold", fontColor = INK },
             },
         }
     end
     wholeScopeCard_ = UI.Panel {
-        width = 560, height = 200,
+        width = 274, height = 204,
         flexDirection = "column", justifyContent = "space-between",
-        padding = 11, gap = 6,
-        backgroundColor = { 255, 240, 246, 255 }, borderRadius = 15,
-        borderWidth = 2.5, borderColor = { 218, 92, 146, 255 },
+        padding = 9, gap = 4,
+        backgroundColor = { 255, 242, 246, 255 }, borderRadius = 14,
+        borderWidth = 2.2, borderColor = { 218, 92, 146, 255 },
         boxShadow = AnimeUI.hardShadow(2, 3, 95),
+        overflow = "hidden",
         visible = false,
         children = {
             UI.Panel {
-                flexDirection = "row", alignItems = "center", justifyContent = "space-between",
+                width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
                 children = {
                     UI.Label {
-                        text = "整栋主题一键焕新范围（里外 100% 同步）",
-                        fontSize = 13.5, fontWeight = "bold", fontColor = { 172, 38, 94, 255 },
+                        text = "整栋一键焕新范围",
+                        fontSize = 12, fontWeight = "bold", fontColor = { 172, 38, 94, 255 },
                     },
                     UI.Panel {
-                        paddingHorizontal = 8, paddingVertical = 2, borderRadius = 8,
+                        paddingHorizontal = 6, paddingVertical = 1.5, borderRadius = 7,
                         backgroundColor = { 236, 98, 152, 255 },
                         children = {
-                            UI.Label { text = "随时可切换", fontSize = 10, fontWeight = "bold", fontColor = WHITE },
+                            UI.Label { text = "可随时切换", fontSize = 9, fontWeight = "bold", fontColor = WHITE },
                         },
                     },
                 },
             },
             UI.Panel {
-                width = "100%", flexDirection = "row", flexWrap = "wrap", gap = 6,
+                width = "100%", flexDirection = "row", flexWrap = "wrap", gap = 4,
                 children = pillNodes,
             },
             UI.Label {
-                text = "提示：切完「整栋风格」后，仍可在「单层硬装」为任意楼层单独混搭风格。",
-                fontSize = 10.5, fontColor = INK2, width = "100%", whiteSpace = "normal",
+                text = "切换整栋风格后，仍可在「单层硬装」中为任意楼层自由混搭。",
+                fontSize = 9.5, fontColor = INK2, width = "100%", whiteSpace = "normal",
             },
         },
     }

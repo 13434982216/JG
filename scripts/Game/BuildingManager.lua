@@ -14,6 +14,7 @@ local DecalAtlas = require("urhox-libs/Rendering/DecalAtlas")
 local RenovationState = require("Game.RenovationState")
 local BuildingFurniture = require("Game.BuildingFurniture")
 local ShopSignage = require("Game.ShopSignage")
+local ChristmasDecor = require("Game.ChristmasDecor")
 
 local BuildingManager = {}
 
@@ -88,6 +89,8 @@ local signAtlas_
 local baseMats_ = {}
 ---@type table<string, Material>
 local pinkOverrideMats_ = {}
+---@type table<string, Material>
+local xmasOverrideMats_ = {}
 ---@class ThemeMatSet
 ---@field floor Material
 ---@field wall Material
@@ -502,12 +505,45 @@ local function InitMaterials()
     pinkOverrideMats_["woodDark"] = MakeSolidMat(Color(1.00, 0.36, 0.62, 1.0), 0.48, 0.0, Color(0.32, 0.08, 0.20, 1.0))
     pinkOverrideMats_["glass"] = MakeSolidMat(Color(1.00, 0.97, 0.99, 0.13), 0.08, 0.14, nil, true)
     pinkOverrideMats_["glassClear"] = MakeSolidMat(Color(1.00, 0.97, 0.99, 0.17), 0.08, 0.14, nil, true)
+
+    -- 整栋「圣诞冬日童话」专属室内硬装：
+    -- 温润复古红杉暖木地板 × 北欧复古沉稳松林墨绿护墙板（典雅不发荧光）× 初雪纯白天花 × 圣诞暖金氛围灯带
+    themeMats_["christmas_wonder"] = {
+        floor = MakeTexturedMat("image/renovation/tex_sakura_wood_floor.png", 0.44,
+            Color(0.84, 0.58, 0.40, 1.0), 6.0, 6.0, Color(0.075, 0.04, 0.018, 1.0)),
+        wall = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.68,
+            Color(0.06, 0.25, 0.14, 1.0), 6.0, 2.0, Color(0.015, 0.068, 0.036, 1.0)),
+        glow = MakeSolidMat(Color(1.00, 0.84, 0.34, 1.0), 0.22, 0.0, Color(2.55, 1.82, 0.48, 1.0)),
+        ceiling = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.62, 0.0, Color(0.64, 0.74, 0.84, 1.0)),
+        lightColor = Color(1.00, 0.86, 0.60, 1.0),
+    }
+
+    -- 整栋「圣诞冬日童话」专属外墙与构件覆盖表：
+    -- 醇厚丝绒圣诞正红主墙（不发粉不发灰）× 初雪纯白屋顶/雪檐/窗框 × 复古深松绿花箱与门套 × 温润红杉实木楼梯踏步
+    xmasOverrideMats_["mortar"] = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.64,
+        Color(0.70, 0.065, 0.075, 1.0), 5.0, 2.0, Color(0.24, 0.012, 0.014, 1.0))
+    xmasOverrideMats_["base"] = MakeTexturedMat("image/renovation/tex_cream_white_floor.png", 0.38,
+        Color(1.00, 1.00, 1.00, 1.0), 3.0, 3.0, Color(0.48, 0.56, 0.66, 1.0))
+    xmasOverrideMats_["roof"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.56, 0.0, Color(0.66, 0.76, 0.86, 1.0))
+    xmasOverrideMats_["steel"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.36, 0.10, Color(0.64, 0.74, 0.84, 1.0))
+    xmasOverrideMats_["woodLight"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.38, 0.0, Color(0.58, 0.68, 0.78, 1.0))
+    xmasOverrideMats_["stairTread"] = MakeTexturedMat("image/renovation/tex_sakura_wood_floor.png", 0.44,
+        Color(0.86, 0.62, 0.42, 1.0), 2.5, 2.5, Color(0.08, 0.048, 0.024, 1.0))
+    xmasOverrideMats_["woodDark"] = MakeSolidMat(Color(0.05, 0.24, 0.125, 1.0), 0.50, 0.0, Color(0.012, 0.062, 0.030, 1.0))
+    xmasOverrideMats_["glass"] = MakeSolidMat(Color(0.95, 0.99, 1.00, 0.14), 0.08, 0.14, nil, true)
+    xmasOverrideMats_["glassClear"] = MakeSolidMat(Color(0.95, 0.99, 1.00, 0.18), 0.08, 0.14, nil, true)
 end
 
---- 返回当前整栋主题生效的建筑基础材质表（粉白主题自动替换掉全部灰色/暗褐纹理材质！）
+--- 返回当前整栋主题生效的建筑基础材质表（粉白 / 圣诞主题自动替换掉全部灰色/暗褐纹理材质！）
 ---@return table<string, Material>
 local function GetActiveBaseMats()
-    if RenovationState.GetWholeStyle() ~= "sakura_pink" then
+    local style = RenovationState.GetWholeStyle()
+    local overrides = nil
+    if style == "sakura_pink" then
+        overrides = pinkOverrideMats_
+    elseif style == "christmas_wonder" then
+        overrides = xmasOverrideMats_
+    else
         return baseMats_
     end
     ---@type table<string, Material>
@@ -515,15 +551,15 @@ local function GetActiveBaseMats()
     for k, v in pairs(baseMats_) do
         out[k] = v
     end
-    for k, v in pairs(pinkOverrideMats_) do
+    for k, v in pairs(overrides) do
         out[k] = v
     end
     return out
 end
 
---- 根据整栋外观主题（classic_red / sakura_pink）同步更新砖饰、窗框、雨棚、霓虹与软包配色
+--- 根据整栋外观主题（classic_red / sakura_pink / christmas_wonder）同步更新砖饰、窗框、雨棚、霓虹与软包配色
 local function ApplyWholeStyleToBaseMats()
-    local isPink = (RenovationState.GetWholeStyle() == "sakura_pink")
+    local style = RenovationState.GetWholeStyle()
     ---@param key string
     ---@param diff Color
     ---@param em? Color
@@ -536,7 +572,7 @@ local function ApplyWholeStyleToBaseMats()
         m:SetShaderParameter("MatEmissiveColor", Variant(em or Color(0.0, 0.0, 0.0, 1.0)))
     end
 
-    if isPink then
+    if style == "sakura_pink" then
         -- 粉墙×纯雪白线脚体系：清甜樱花粉红主墙（mortar）× 玫瑰樱桃浮雕砖 × 真雪白欧式窗框/腰线/女儿墙 × 莓粉白条雨棚
         SetMat("brickA",       Color(1.00, 0.50, 0.70, 1.0), Color(0.46, 0.14, 0.30, 1.0))
         SetMat("brickB",       Color(1.00, 1.00, 1.00, 1.0), Color(0.70, 0.80, 0.90, 1.0))
@@ -548,6 +584,18 @@ local function ApplyWholeStyleToBaseMats()
         SetMat("cushion",      Color(1.00, 0.36, 0.64, 1.0), Color(0.26, 0.05, 0.15, 1.0))
         SetMat("lanternRed",   Color(1.00, 0.40, 0.68, 1.0), Color(2.25, 0.60, 1.30, 1.0))
         SetMat("lanternCream", Color(1.00, 0.99, 1.00, 1.0), Color(1.95, 1.88, 1.92, 1.0))
+    elseif style == "christmas_wonder" then
+        -- 圣诞冬日童话体系：醇厚丝绒圣诞红 × 复古深松林墨绿角柱与家具 × 初雪纯白窗框/腰线/女儿墙 × 圣诞暖金彩灯
+        SetMat("brickA",       Color(0.055, 0.24, 0.125, 1.0), Color(0.014, 0.065, 0.030, 1.0))
+        SetMat("brickB",       Color(1.00, 1.00, 1.00, 1.0),   Color(0.68, 0.78, 0.88, 1.0))
+        SetMat("brickC",       Color(0.56, 0.05, 0.06, 1.0),   Color(0.16, 0.008, 0.010, 1.0))
+        SetMat("frame",        Color(1.00, 1.00, 1.00, 1.0),   Color(0.66, 0.76, 0.86, 1.0))
+        SetMat("red",          Color(0.78, 0.065, 0.08, 1.0),  Color(0.25, 0.012, 0.014, 1.0))
+        SetMat("redGlow",      Color(1.00, 0.82, 0.30, 1.0),   Color(2.65, 1.88, 0.46, 1.0))
+        SetMat("stepGlow",     Color(1.00, 0.84, 0.34, 1.0),   Color(2.45, 1.72, 0.44, 1.0))
+        SetMat("cushion",      Color(0.72, 0.075, 0.09, 1.0),  Color(0.18, 0.012, 0.014, 1.0))
+        SetMat("lanternRed",   Color(0.96, 0.14, 0.14, 1.0),   Color(2.35, 0.22, 0.16, 1.0))
+        SetMat("lanternCream", Color(1.00, 0.90, 0.56, 1.0),   Color(2.25, 1.65, 0.58, 1.0))
     else
         SetMat("mortar",       Color(0.075, 0.055, 0.082, 1.0))
         SetMat("brickA",       Color(0.22, 0.075, 0.085, 1.0))
@@ -1145,15 +1193,18 @@ local function BuildUpperFloor(parent, floor)
         Box(bGlass, "glass", 0.0, (fy + doorHead) * 0.5, frontZ + 0.13, 2.44, doorHead - fy - 0.10, 0.035, false)
     end
 
-    -- (F) 外立面精致日式竖排霓虹侧招牌（东南前角，随整栋风格切换樱花粉/经典款！）
-    local isPinkWhole = (RenovationState.GetWholeStyle() == "sakura_pink")
+    -- (F) 外立面精致日式竖排霓虹侧招牌（东南前角，随整栋风格切换樱花粉 / 圣诞 / 经典款！）
+    local wholeStyle = RenovationState.GetWholeStyle()
     local sideEntry
-    if isPinkWhole then
+    if wholeStyle == "sakura_pink" then
         sideEntry = (floor == 2) and "side_pink_2f" or ((floor == 3) and "side_pink_3f" or "side_pink_4f")
+    elseif wholeStyle == "christmas_wonder" then
+        sideEntry = (floor == 2) and "side_xmas_2f" or ((floor == 3) and "side_xmas_3f" or "side_xmas_4f")
     else
         sideEntry = (floor == 2) and "side_2f" or ((floor == 3) and "side_3f" or "side_4f")
     end
-    local signMat = isPinkWhole and "redGlow" or ((floor % 2 == 0) and "redGlow" or "cyanGlow")
+    local signMat = (wholeStyle == "sakura_pink" or wholeStyle == "christmas_wonder")
+        and "redGlow" or ((floor % 2 == 0) and "redGlow" or "cyanGlow")
     CBox(b, "frame", 6.86, fy + 2.05, 2.65, 0.56, 2.45, 0.24, 0.012)
     Box(b, "frame", 6.58, fy + 2.95, 2.65, 0.24, 0.07, 0.07)
     Box(b, "frame", 6.58, fy + 1.15, 2.65, 0.24, 0.07, 0.07)
@@ -1261,8 +1312,10 @@ local function BuildDynamicRoof(parent, topFloor)
         end
         CBox(b, "frame", 0.0, signBase + 0.78, signZ + 0.06, 9.20, 1.12, 0.16, 0.012)
         Box(b, "red", 0.0, signBase + 0.78, signZ + 0.15, 8.92, 0.88, 0.04)
-        -- 屋顶超大自发光品牌招牌（随整栋主题自动切樱花粉 / 经典红）
-        local roofEntry = (RenovationState.GetWholeStyle() == "sakura_pink") and "roof_sign_pink" or "roof_sign"
+        -- 屋顶超大自发光品牌招牌（随整栋主题自动切樱花粉 / 圣诞 / 经典红）
+        local ws = RenovationState.GetWholeStyle()
+        local roofEntry = (ws == "sakura_pink") and "roof_sign_pink"
+            or ((ws == "christmas_wonder") and "roof_sign_xmas" or "roof_sign")
         Geo(b, "shopSign",
             ShopSignage.BuildPlane(roofEntry, 0.86, Vector3(0.0, signBase + 0.78, signZ + 0.182)),
             false)
@@ -1302,6 +1355,8 @@ function BuildingManager.Rebuild()
         end
     end
     BuildDynamicRoof(rootNode_, topFloor)
+    -- 同步重建/显隐整栋圣诞节专属 3D 实体装饰（双迎宾发光圣诞树、花环、逐层彩灯、屋顶波浪雪檐）
+    ChristmasDecor.Rebuild(scene_, topFloor, RenovationState.GetWholeStyle() == "christmas_wonder")
 
     local mainRoofY = BuildingManager.GetMainRoofY(topFloor)
     local stairRoofY = BuildingManager.GetStairRoofY(topFloor)

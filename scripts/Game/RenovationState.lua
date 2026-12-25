@@ -200,6 +200,20 @@ RenovationState.WHOLE_STYLES = {
         swatchAwning = { 255, 255, 255 },
         swatchNeon = { 255, 92, 156 },
     },
+    {
+        key = "christmas_wonder",
+        name = "圣诞冬日童话",
+        short = "圣诞",
+        desc = "圣诞绯红砖墙 × 初雪纯白窗檐屋顶 × 红白糖果雨棚双伞 × 发光圣诞树、冬青花环与全楼彩灯。",
+        scope = "整栋圣诞红白外墙 · 双圣诞树与彩灯花环 · 圣诞招牌 · 松绿暖木室内",
+        cost = 180, bonus = 0.18, charm = 75,
+        image = "image/renovation/whole_christmas.png",
+        badgeColor = { 206, 36, 44 },
+        defaultInteriorTheme = "christmas_wonder",
+        swatchBrick = { 214, 42, 46 },
+        swatchAwning = { 28, 122, 64 },
+        swatchNeon = { 255, 212, 86 },
+    },
 }
 
 ---@type table<string, WholeStyleDef>
@@ -223,6 +237,17 @@ themeByKey_["sakura_pink"] = {
     swatchFloor = { 234, 198, 194 },
     swatchWall = { 234, 174, 196 },
     swatchGlow = { 255, 148, 204 },
+}
+-- 整栋圣诞冬日童话配套室内硬装定义
+themeByKey_["christmas_wonder"] = {
+    key = "christmas_wonder",
+    name = "圣诞暖炉木屋",
+    desc = "温润红杉实木地板 × 圣诞松林墨绿护墙板 × 初雪白天花与暖金灯带，北欧冬夜酒馆风情。",
+    cost = 0, bonus = 0.0, charm = 32,
+    image = "image/renovation/whole_christmas.png",
+    swatchFloor = { 176, 114, 72 },
+    swatchWall = { 26, 98, 54 },
+    swatchGlow = { 255, 214, 92 },
 }
 
 ---@type table<string, FurnitureDef>

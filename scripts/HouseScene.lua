@@ -46,6 +46,8 @@ local frontStepTreadNode_
 local signClassicNode_
 ---@type Node|nil
 local signPinkNode_
+---@type Node|nil
+local signXmasNode_
 local atlas_ -- 酒标贴花图集（DecalAtlas）
 ---@type DecalAtlas|nil
 local extAtlas_ -- 店外菜单牌贴花图集（强引用，防止被 GC 后贴花消失）
@@ -155,6 +157,21 @@ local function CreateMaterials()
         stPink:SetShaderParameter("UOffset", Variant(Vector4(7.0, 0.0, 0.0, 0.0)))
         stPink:SetShaderParameter("VOffset", Variant(Vector4(0.0, 0.65, 0.0, 0.0)))
         materials_["stepTreadPink"] = stPink
+
+        -- 圣诞冬日童话门前台阶踏面：温润复古红杉暖木地板，与 1F 圣诞红杉室内无缝衔接
+        local stXmas = Material:new()
+        stXmas:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRDiff.xml"))
+        if tex ~= nil then
+            stXmas:SetTexture(TU_DIFFUSE, tex)
+        end
+        stXmas:SetShaderParameter("MatDiffColor", Variant(Color(0.88, 0.64, 0.46, 1.0)))
+        stXmas:SetShaderParameter("MatSpecColor", Variant(Color(0.28, 0.28, 0.28, 1.0)))
+        stXmas:SetShaderParameter("MatEmissiveColor", Variant(Color(0.08, 0.05, 0.025, 1.0)))
+        stXmas:SetShaderParameter("Roughness", Variant(0.46))
+        stXmas:SetShaderParameter("Metallic", Variant(0.0))
+        stXmas:SetShaderParameter("UOffset", Variant(Vector4(7.0, 0.0, 0.0, 0.0)))
+        stXmas:SetShaderParameter("VOffset", Variant(Vector4(0.0, 0.65, 0.0, 0.0)))
+        materials_["stepTreadXmas"] = stXmas
     end
     CreateMaterial("kitchenRoof", Color(0.20, 0.21, 0.26, 1.0), 0.72)
     CreateMaterial("frame", COLORS.frame, 0.36, 0.55)
@@ -771,6 +788,16 @@ local function CreateArchitecture()
         nil, false)
     signPinkNode_ = AttachBuilder("StorefrontSignPink", signPink)
     signPinkNode_:SetDeepEnabled(false)
+
+    local signXmas = PropBuilder.new()
+    AddGeometry(signXmas, "shopSign",
+        ShopSignage.BuildPlane("main_sign_xmas", 1.24, Vector3(-1.32, 5.38, FACADE_Z + 0.838)),
+        nil, false)
+    AddGeometry(signXmas, "shopLogo",
+        ShopSignage.BuildPlane("brand_logo_xmas", 1.42, Vector3(4.58, 5.38, FACADE_Z + 0.842)),
+        nil, false)
+    signXmasNode_ = AttachBuilder("StorefrontSignXmas", signXmas)
+    signXmasNode_:SetDeepEnabled(false)
 
     -- 红布雨棚有厚度、坡面与分色垂边。
     facade:Push(Vector3(0.0, 3.92, FACADE_Z + 0.78), Quaternion(15.0, Vector3.RIGHT))
@@ -1624,6 +1651,7 @@ function HouseScene.Start()
 ---@param styleKey string
 local function ApplyHouseWholeStyle(styleKey)
     local isPink = (styleKey == "sakura_pink")
+    local isXmas = (styleKey == "christmas_wonder")
     ---@param key string
     ---@param diff Color
     ---@param em? Color
@@ -1653,6 +1681,23 @@ local function ApplyHouseWholeStyle(styleKey)
         SetMat("glass",     Color(1.00, 0.97, 0.99, 0.13))
         SetMat("interior",  Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
         SetMat("kitchenRoof", Color(1.00, 0.50, 0.70, 1.0), Color(0.42, 0.14, 0.28, 1.0))
+    elseif isXmas then
+        -- 圣诞冬日童话：醇厚丝绒圣诞正红砖墙 × 复古深松林绿饰砖与台阶立面 × 初雪纯白窗框/糖果白条/雪顶 × 暖金灯带画框
+        SetMat("mortar",    Color(0.70, 0.065, 0.075, 1.0), Color(0.24, 0.012, 0.014, 1.0))
+        SetMat("base",      Color(1.00, 1.00, 1.00, 1.0),   Color(0.48, 0.56, 0.66, 1.0))
+        SetMat("stepRiser", Color(0.055, 0.24, 0.125, 1.0), Color(0.014, 0.065, 0.030, 1.0))
+        SetMat("stepNose",  Color(0.96, 0.76, 0.28, 1.0),   Color(0.30, 0.20, 0.04, 1.0))
+        SetMat("posterFrame", Color(0.88, 0.66, 0.26, 1.0), Color(0.18, 0.11, 0.03, 1.0))
+        SetMat("posterMat",   Color(1.00, 0.98, 0.94, 1.0), Color(0.50, 0.56, 0.62, 1.0))
+        SetMat("brickA",    Color(0.055, 0.24, 0.125, 1.0), Color(0.014, 0.065, 0.030, 1.0))
+        SetMat("brickB",    Color(1.00, 1.00, 1.00, 1.0),   Color(0.68, 0.78, 0.88, 1.0)) -- 同步成为红白圣诞拐杖糖雨棚的纯雪白交替条纹！
+        SetMat("brickC",    Color(0.56, 0.05, 0.06, 1.0),   Color(0.16, 0.008, 0.010, 1.0))
+        SetMat("frame",     Color(1.00, 1.00, 1.00, 1.0),   Color(0.66, 0.76, 0.86, 1.0))
+        SetMat("red",       Color(0.78, 0.065, 0.08, 1.0),  Color(0.25, 0.012, 0.014, 1.0))
+        SetMat("redGlow",   Color(1.00, 0.82, 0.30, 1.0),   Color(2.65, 1.88, 0.46, 1.0))
+        SetMat("glass",     Color(0.95, 0.99, 1.00, 0.14))
+        SetMat("interior",  Color(1.00, 1.00, 1.00, 1.0),   Color(0.64, 0.74, 0.84, 1.0))
+        SetMat("kitchenRoof", Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
     else
         SetMat("mortar",    COLORS.mortar)
         SetMat("base",      COLORS.base)
@@ -1672,7 +1717,8 @@ local function ApplyHouseWholeStyle(styleKey)
     end
 
     if frontStepTreadNode_ ~= nil then
-        local treadMat = isPink and materials_["stepTreadPink"] or materials_["stepTreadClassic"]
+        local treadMat = isPink and materials_["stepTreadPink"]
+            or (isXmas and materials_["stepTreadXmas"] or materials_["stepTreadClassic"])
         local sm = frontStepTreadNode_:GetComponent("StaticModel") --[[@as StaticModel|nil]]
         if sm ~= nil and treadMat ~= nil then
             for g = 0, math.max(0, sm:GetNumGeometries() - 1) do
@@ -1682,10 +1728,13 @@ local function ApplyHouseWholeStyle(styleKey)
     end
 
     if signClassicNode_ ~= nil then
-        signClassicNode_:SetDeepEnabled(not isPink)
+        signClassicNode_:SetDeepEnabled(not isPink and not isXmas)
     end
     if signPinkNode_ ~= nil then
         signPinkNode_:SetDeepEnabled(isPink)
+    end
+    if signXmasNode_ ~= nil then
+        signXmasNode_:SetDeepEnabled(isXmas)
     end
     Patio.ApplyWholeStyle(styleKey)
 end

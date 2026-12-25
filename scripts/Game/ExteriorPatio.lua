@@ -1094,13 +1094,14 @@ function Patio.Build(scene, extAtlas)
 end
 
 --- 返回路面积水材质供天气系统实时驱动雨滴涟漪强度
---- 切换门前庭院雨伞与串灯氛围（随整栋主题：classic_red / sakura_pink）
+--- 切换门前庭院雨伞与串灯氛围（随整栋主题：classic_red / sakura_pink / christmas_wonder）
 ---@param styleKey string
 function Patio.ApplyWholeStyle(styleKey)
     if patioMats_ == nil then
         return
     end
     local isPink = (styleKey == "sakura_pink")
+    local isXmas = (styleKey == "christmas_wonder")
     local uRed = patioMats_["umbrellaRed"]
     local uCream = patioMats_["umbrellaCream"]
     local bulb = patioMats_["bulbWarm"]
@@ -1116,6 +1117,20 @@ function Patio.ApplyWholeStyle(styleKey)
         if bulb ~= nil then
             bulb:SetShaderParameter("MatDiffColor", Variant(Color(1.0, 0.90, 0.95, 1.0)))
             bulb:SetShaderParameter("MatEmissiveColor", Variant(Color(3.5, 2.75, 3.15, 1.0)))
+        end
+    elseif isXmas then
+        -- 醇正丝绒圣诞红 × 初雪纯白拐杖糖条纹大伞 + 璀璨圣诞暖金串灯
+        if uRed ~= nil then
+            uRed:SetShaderParameter("MatDiffColor", Variant(Color(0.78, 0.065, 0.08, 1.0)))
+            uRed:SetShaderParameter("MatEmissiveColor", Variant(Color(0.24, 0.012, 0.014, 1.0)))
+        end
+        if uCream ~= nil then
+            uCream:SetShaderParameter("MatDiffColor", Variant(Color(1.00, 1.00, 1.00, 1.0)))
+            uCream:SetShaderParameter("MatEmissiveColor", Variant(Color(0.68, 0.78, 0.88, 1.0)))
+        end
+        if bulb ~= nil then
+            bulb:SetShaderParameter("MatDiffColor", Variant(Color(1.00, 0.86, 0.38, 1.0)))
+            bulb:SetShaderParameter("MatEmissiveColor", Variant(Color(3.6, 2.55, 0.72, 1.0)))
         end
     else
         if uRed ~= nil then
