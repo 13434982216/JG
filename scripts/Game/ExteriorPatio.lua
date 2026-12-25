@@ -997,10 +997,10 @@ function Patio.Build(scene, extAtlas)
             math.deg(math.atan2(-math.cos(a), -math.sin(a))))
     end
 
-    -- 取暖炉（移至右侧外摆区花箱内角，清空正门通道并与左侧落地弯灯呼应）、落地弯灯、门口菜单牌
+    -- 取暖炉（移至右侧外摆区花箱内角，清空正门通道并与左侧落地弯灯呼应）、落地弯灯、门口菜单牌（立在贯通台阶外侧迎客位人行道上）
     PatioHeater(b, 5.20, 7.20)
     FloorLamp(b, -5.25, 6.05)
-    MenuBoard(b, 2.10, 4.55, -18, extAtlas, materials["neonBoard"])
+    MenuBoard(b, 1.88, 6.58, -18, extAtlas, materials["neonBoard"])
     -- 白色管式护栏：正面路缘（留出人行横道口与店门口视线）、左右支路外侧
     GuardPipe(b, -8.4, 10.70, -3.0, 10.70, 4)
     GuardPipe(b, 3.0, 10.70, 8.4, 10.70, 4)

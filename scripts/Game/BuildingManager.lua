@@ -413,6 +413,7 @@ local function InitMaterials()
     baseMats_["woodLight"] = TextureBaker.CreateMaterial("wood_pallet", {
         vertexColor = true, color = Color(0.72, 0.48, 0.26, 1.0),
     })
+    baseMats_["stairTread"] = baseMats_["woodLight"]
     baseMats_["marbleTop"] = MakeSolidMat(Color(0.86, 0.84, 0.80, 1.0), 0.18, 0.08)
     baseMats_["cushion"] = MakeSolidMat(Color(0.56, 0.15, 0.15, 1.0), 0.78)
     baseMats_["porcelain"] = MakeSolidMat(Color(0.88, 0.85, 0.78, 1.0), 0.36)
@@ -488,14 +489,16 @@ local function InitMaterials()
         lightColor = Color(1.0, 0.92, 0.96, 1.0),
     }
 
-    -- 整栋「樱花粉白甜梦」专属外墙与构件覆盖表：甜美清透樱花粉红主墙 × 真雪白线脚/地台/窗框/踏步（零灰色！）
+    -- 整栋「樱花粉白甜梦」专属外墙与构件覆盖表：甜美清透樱花粉红主墙 × 真雪白线脚/窗框 × 温润浅实木楼梯踏步（零灰色！）
     pinkOverrideMats_["mortar"] = MakeTexturedMat("image/renovation/tex_white_stucco_wall.png", 0.62,
         Color(1.00, 0.62, 0.78, 1.0), 5.0, 2.0, Color(0.56, 0.22, 0.39, 1.0))
-    pinkOverrideMats_["base"] = MakeTexturedMat("image/renovation/tex_cream_white_floor.png", 0.36,
-        Color(1.00, 1.00, 1.00, 1.0), 3.0, 3.0, Color(0.64, 0.74, 0.84, 1.0))
+    pinkOverrideMats_["base"] = MakeTexturedMat("image/renovation/tex_cream_white_floor.png", 0.38,
+        Color(1.00, 1.00, 1.00, 1.0), 3.0, 3.0, Color(0.46, 0.54, 0.62, 1.0))
     pinkOverrideMats_["roof"] = MakeSolidMat(Color(1.00, 0.50, 0.70, 1.0), 0.52, 0.0, Color(0.42, 0.14, 0.28, 1.0))
     pinkOverrideMats_["steel"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.36, 0.10, Color(0.66, 0.76, 0.86, 1.0))
-    pinkOverrideMats_["woodLight"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.38, 0.0, Color(0.66, 0.76, 0.86, 1.0))
+    pinkOverrideMats_["woodLight"] = MakeSolidMat(Color(1.00, 1.00, 1.00, 1.0), 0.38, 0.0, Color(0.60, 0.70, 0.80, 1.0))
+    pinkOverrideMats_["stairTread"] = MakeTexturedMat("image/renovation/tex_sakura_wood_floor.png", 0.42,
+        Color(1.00, 0.98, 0.96, 1.0), 2.5, 2.5, Color(0.10, 0.075, 0.055, 1.0))
     pinkOverrideMats_["woodDark"] = MakeSolidMat(Color(1.00, 0.36, 0.62, 1.0), 0.48, 0.0, Color(0.32, 0.08, 0.20, 1.0))
     pinkOverrideMats_["glass"] = MakeSolidMat(Color(1.00, 0.97, 0.99, 0.13), 0.08, 0.14, nil, true)
     pinkOverrideMats_["glassClear"] = MakeSolidMat(Color(1.00, 0.97, 0.99, 0.17), 0.08, 0.14, nil, true)
@@ -560,26 +563,35 @@ local function ApplyWholeStyleToBaseMats()
     end
 end
 
---- 应用 1F 独立节点的硬装主题材质（实时无闪烁切换）
+--- 应用 1F 独立节点的硬装主题材质（实时无闪烁切换；遍历全部子几何体槽位，防止多材质合批遗漏侧墙！）
 local function ApplyFloor1Theme()
     local tk = RenovationState.GetFloorTheme(1)
     local tset = themeMats_[tk] or themeMats_["warm_wood"]
+    ---@param sm StaticModel|nil
+    ---@param mat Material
+    local function ApplyAllSlots(sm, mat)
+        if sm == nil then
+            return
+        end
+        local n = sm:GetNumGeometries()
+        if n <= 0 then
+            sm:SetMaterial(0, mat)
+        else
+            for g = 0, n - 1 do
+                sm:SetMaterial(g, mat)
+            end
+        end
+    end
     ---@param node Node|nil
     ---@param mat Material
     local function Swap(node, mat)
         if node == nil then
             return
         end
-        local children = node:GetChildren()
+        ApplyAllSlots(node:GetComponent("StaticModel") --[[@as StaticModel|nil]], mat)
+        local children = node:GetChildren(true)
         for i = 1, #children do
-            local sm = children[i]:GetComponent("StaticModel") --[[@as StaticModel|nil]]
-            if sm ~= nil then
-                sm:SetMaterial(0, mat)
-            end
-        end
-        local smSelf = node:GetComponent("StaticModel") --[[@as StaticModel|nil]]
-        if smSelf ~= nil then
-            smSelf:SetMaterial(0, mat)
+            ApplyAllSlots(children[i]:GetComponent("StaticModel") --[[@as StaticModel|nil]], mat)
         end
     end
     Swap(floor1FloorNode_, tset.floor)
@@ -630,7 +642,7 @@ local function AddStairDoorTrim(b, floor, floorY, innerPlaque, stairPlaque)
     local dTop = floorY + BuildingManager.STAIR_DOOR_H
 
     -- 门槛通道平接地板（精准跨在西墙厚度 [-6.56, -5.76] 之间，顶面微凸 6mm 形成真实实木过门石，零共面闪烁）
-    CBox(b, "woodLight", -6.16, floorY - 0.024, dMidZ, 0.80, 0.06, dW + 0.04, 0.006)
+    CBox(b, "stairTread", -6.16, floorY - 0.024, dMidZ, 0.80, 0.06, dW + 0.04, 0.006)
     -- 门洞两侧竖木门框与顶部横木门楣（跨通墙厚，视觉厚重高级）
     CBox(b, "woodDark", -6.16, floorY + BuildingManager.STAIR_DOOR_H * 0.5, dz0 - 0.04,
         0.94, BuildingManager.STAIR_DOOR_H + 0.06, 0.09, 0.008)
@@ -730,10 +742,12 @@ local function BuildStairTower(parent, topFloor)
         end
     end
 
-    -- 1F 楼梯间南平台地面（完整铺满南平台）+ 西半侧绿植与防钻入护栏
+    -- 1F 楼梯间南平台地面（完整铺满南平台，表层温润浅实木踏步面 + 底托）+ 西半侧绿植与防钻入护栏
     local y1 = BuildingManager.FLOOR_1_Y
-    CBox(b, "woodDark", (ix0 + ix1) * 0.5, y1 - 0.04, (LAND_SOUTH_Z0 + LAND_SOUTH_Z1) * 0.5,
-        ix1 - ix0, 0.08, LAND_SOUTH_Z1 - LAND_SOUTH_Z0, 0.008)
+    CBox(b, "woodDark", (ix0 + ix1) * 0.5, y1 - 0.065, (LAND_SOUTH_Z0 + LAND_SOUTH_Z1) * 0.5,
+        ix1 - ix0, 0.07, LAND_SOUTH_Z1 - LAND_SOUTH_Z0, 0.008)
+    CBox(b, "stairTread", (ix0 + ix1) * 0.5, y1 - 0.015, (LAND_SOUTH_Z0 + LAND_SOUTH_Z1) * 0.5,
+        ix1 - ix0 - 0.02, 0.03, LAND_SOUTH_Z1 - LAND_SOUTH_Z0 - 0.02, 0.005)
     -- 1F 西侧小栏杆（隔开 1F→2F 西跑下方，防钻入并放一盆小绿植美化）
     CBox(b, "frame", -8.25, y1 + 0.48, LAND_SOUTH_Z0, 1.02, 0.04, 0.04, 0.004)
     CBox(b, "woodLight", -8.25, y1 + 0.92, LAND_SOUTH_Z0, 1.06, 0.055, 0.075, 0.008)
@@ -771,7 +785,7 @@ local function BuildStairTower(parent, topFloor)
         for i = 1, steps do
             local zTop = FLIGHT_Z1 - (i - 0.5) * stepD
             local yTop = fy0 + i * stepH
-            CBox(b, "woodLight", eastCX, yTop - 0.032, zTop,
+            CBox(b, "stairTread", eastCX, yTop - 0.032, zTop,
                 eastW - 0.04, 0.064, stepD + 0.025, 0.008)
             Box(b, "brass", eastCX, yTop - 0.003, zTop + stepD * 0.47,
                 eastW - 0.08, 0.010, 0.024, false)
@@ -802,7 +816,7 @@ local function BuildStairTower(parent, topFloor)
         -- === 北端半层转角观景休息平台（y = hy，底托与面层严格分层无重叠） ===
         CBox(b, "woodDark", (ix0 + ix1) * 0.5, hy - 0.11, (LAND_NORTH_Z0 + LAND_NORTH_Z1) * 0.5,
             ix1 - ix0, 0.16, LAND_NORTH_Z1 - LAND_NORTH_Z0, 0.010)
-        CBox(b, "woodLight", (ix0 + ix1) * 0.5, hy - 0.015, (LAND_NORTH_Z0 + LAND_NORTH_Z1) * 0.5,
+        CBox(b, "stairTread", (ix0 + ix1) * 0.5, hy - 0.015, (LAND_NORTH_Z0 + LAND_NORTH_Z1) * 0.5,
             ix1 - ix0 - 0.02, 0.03, LAND_NORTH_Z1 - LAND_NORTH_Z0 - 0.02, 0.005)
         -- 转角中央黄铜球头新柱（视觉指引 180° 转向）
         CBox(b, "frame", MID_RAIL_X, hy + 0.49, FLIGHT_Z0, 0.068, 0.98, 0.068, 0.008)
@@ -840,7 +854,7 @@ local function BuildStairTower(parent, topFloor)
         for i = 1, steps do
             local zTop = FLIGHT_Z0 + (i - 0.5) * stepD
             local yTop = hy + i * stepH
-            CBox(b, "woodLight", westCX, yTop - 0.032, zTop,
+            CBox(b, "stairTread", westCX, yTop - 0.032, zTop,
                 westW - 0.04, 0.064, stepD + 0.025, 0.008)
             Box(b, "brass", westCX, yTop - 0.003, zTop - stepD * 0.47,
                 westW - 0.08, 0.010, 0.024, false)
@@ -869,7 +883,7 @@ local function BuildStairTower(parent, topFloor)
         -- === 第 k+1 层南端全宽到达平台（y = fy1，底托与面层严格分层无重叠） ===
         CBox(b, "woodDark", (ix0 + ix1) * 0.5, fy1 - 0.11, (LAND_SOUTH_Z0 + LAND_SOUTH_Z1) * 0.5,
             ix1 - ix0, 0.16, LAND_SOUTH_Z1 - LAND_SOUTH_Z0, 0.010)
-        CBox(b, "woodLight", (ix0 + ix1) * 0.5, fy1 - 0.015, (LAND_SOUTH_Z0 + LAND_SOUTH_Z1) * 0.5,
+        CBox(b, "stairTread", (ix0 + ix1) * 0.5, fy1 - 0.015, (LAND_SOUTH_Z0 + LAND_SOUTH_Z1) * 0.5,
             ix1 - ix0 - 0.02, 0.03, LAND_SOUTH_Z1 - LAND_SOUTH_Z0 - 0.02, 0.005)
         -- 到达平台顶部壁灯
         CBox(b, "frame", (ix0 + ix1) * 0.5, fy1 + 2.35, iz1 - 0.05, 0.22, 0.18, 0.06, 0.008)
@@ -1119,7 +1133,7 @@ local function BuildUpperFloor(parent, floor)
     -- 根据是否安装「雨夜观景阳台」决定中央是敞开阳台推门还是法式观景玻璃窗
     if hasBalcony then
         -- 敞开推拉门：精准衔接室内地板（z=2.71）与室外露台（z=3.68），无重叠零闪烁
-        Box(b, "woodLight", 0.0, fy - 0.024, 3.195, 2.54, 0.048, 0.96)
+        Box(b, "stairTread", 0.0, fy - 0.024, 3.195, 2.54, 0.048, 0.96)
         for _, sx in ipairs({ -1, 1 }) do
             Box(b, "frame", sx * 1.18, (fy + doorHead) * 0.5, frontZ + 0.14, 0.08, doorHead - fy, 0.14)
         end

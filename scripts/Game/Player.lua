@@ -153,11 +153,9 @@ local function TargetFloorY(px, pz)
     if px > 6.10 and px < BarKitchen.X1 and pz > BarKitchen.Z0 and pz < BarKitchen.Z1 then
         return FLOOR_Y, false
     end
-    -- 入口居中台阶与两侧台阶(与 HouseScene 几何一致,仅在各自 x 范围内生效)
+    -- 门前整宽贯通三级台阶（与 HouseScene 几何严格一致）
     local ax = math.abs(px)
-    local onCenter = ax <= 1.12
-    local onSide = ax >= 2.14 and ax <= 6.14
-    if (onCenter or onSide) and pz > 3.99 then
+    if ax <= 6.14 and pz > 3.99 then
         if pz <= 4.64 then
             return 0.46, false
         elseif pz <= 5.44 then

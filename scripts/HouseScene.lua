@@ -41,6 +41,8 @@ local floor1WallNode_
 ---@type Node|nil
 local floor1GlowNode_
 ---@type Node|nil
+local frontStepTreadNode_
+---@type Node|nil
 local signClassicNode_
 ---@type Node|nil
 local signPinkNode_
@@ -133,6 +135,25 @@ local function CreateMaterials()
     CreateMaterial("brickB", COLORS.brickB, 0.83)
     CreateMaterial("brickC", COLORS.brickC, 0.90)
     CreateMaterial("base", COLORS.base, 0.72)
+    CreateMaterial("stepRiser", Color(0.095, 0.105, 0.15, 1.0), 0.76)
+    CreateMaterial("stepNose", Color(0.42, 0.34, 0.22, 1.0), 0.32, 0.55)
+    CreateMaterial("stepTreadClassic", Color(0.15, 0.16, 0.21, 1.0), 0.68)
+    do
+        local stPink = Material:new()
+        stPink:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRDiff.xml"))
+        local tex = cache:GetResource("Texture2D", "image/renovation/tex_sakura_wood_floor.png")
+        if tex ~= nil then
+            stPink:SetTexture(TU_DIFFUSE, tex)
+        end
+        stPink:SetShaderParameter("MatDiffColor", Variant(Color(0.98, 0.94, 0.90, 1.0)))
+        stPink:SetShaderParameter("MatSpecColor", Variant(Color(0.28, 0.28, 0.28, 1.0)))
+        stPink:SetShaderParameter("MatEmissiveColor", Variant(Color(0.08, 0.06, 0.04, 1.0)))
+        stPink:SetShaderParameter("Roughness", Variant(0.46))
+        stPink:SetShaderParameter("Metallic", Variant(0.0))
+        stPink:SetShaderParameter("UOffset", Variant(Vector4(7.0, 0.0, 0.0, 0.0)))
+        stPink:SetShaderParameter("VOffset", Variant(Vector4(0.0, 0.65, 0.0, 0.0)))
+        materials_["stepTreadPink"] = stPink
+    end
     CreateMaterial("kitchenRoof", Color(0.20, 0.21, 0.26, 1.0), 0.72)
     CreateMaterial("frame", COLORS.frame, 0.36, 0.55)
     CreateMaterial("red", COLORS.red, 0.56, 0.0, Color(0.12, 0.012, 0.008, 1.0))
@@ -610,22 +631,35 @@ local function CreateArchitecture()
     AddSideBrickwork(shell, 6.555, true, false)
     AddSideBrickwork(shell, -6.555, false, true)
 
-    -- 两侧台阶（原来 ±4.70 与门垛/立柱重叠，改为贴窗下布置，且不超出玻璃）：
-    -- 室内地坪 0.57 降到人行道 0.05，三级台阶分别 0.46 / 0.30 / 0.14。
-    local STEP_W = 4.00
-    for _, x in ipairs({ -4.14, 4.14 }) do
-        AddBox(shell, "base", x, FLOOR_Y * 0.5, 3.73, STEP_W, FLOOR_Y, 0.52)
-        AddBox(shell, "base", x, 0.46 * 0.5, 4.31, STEP_W, 0.46, 0.66)
-        AddBox(shell, "base", x, 0.30 * 0.5, 5.04, STEP_W, 0.30, 0.80)
-        AddBox(shell, "base", x, 0.14 * 0.5, 5.84, STEP_W, 0.14, 0.80)
+    -- 门前整宽贯通欧式四级台阶（x∈[-6.14, +6.14]，彻底消除中间两条黑缝）：
+    -- 室内地坪 0.57 顺畅降到人行道 0.05（0.57 / 0.46 / 0.30 / 0.14），
+    -- 每级采用「下部立面基层 stepRiser + 顶部 3.6cm 微挑沿踏面板 stepTread + 前缘防滑压条 stepNose」三层立体分色，零 Z-Fighting、级差清晰！
+    local stepTreadBuilder = PropBuilder.new()
+    local FULL_STEP_W = 12.28
+    local TREAD_H = 0.036
+    ---@type { h: number, z: number, d: number }[]
+    local frontSteps = {
+        { h = FLOOR_Y, z = 3.73, d = 0.52 },
+        { h = 0.46,    z = 4.31, d = 0.66 },
+        { h = 0.30,    z = 5.04, d = 0.80 },
+        { h = 0.14,    z = 5.84, d = 0.80 },
+    }
+    for _, st in ipairs(frontSteps) do
+        local riserH = st.h - TREAD_H
+        if riserH > 0.005 then
+            -- 立面基层微内收 1.2cm，在踏面板下沿形成自然立体挑沿阴影
+            AddBox(shell, "stepRiser", 0.0, riserH * 0.5, st.z - 0.006,
+                FULL_STEP_W - 0.04, riserH, st.d - 0.012)
+        end
+        -- 独立踏面板（经典红=深青石踏面 / 樱花粉白=温润蜂蜜浅实木，无缝延伸进 1F 室内地板）
+        AddBox(stepTreadBuilder, "stepTreadClassic", 0.0, st.h - TREAD_H * 0.5, st.z,
+            FULL_STEP_W, TREAD_H, st.d)
+        -- 每级前缘精致防滑收口条（高 1.8cm，勾勒清晰级差线条）
+        AddBox(shell, "stepNose", 0.0, st.h - 0.010, st.z + st.d * 0.5 + 0.005,
+            FULL_STEP_W + 0.01, 0.020, 0.022)
     end
-    -- 中央门槛下平台 + 入口居中三级台阶（高度与两侧一致，z 边界对齐）
-    AddBox(shell, "base", 0.0, FLOOR_Y * 0.5, 3.73, 2.16, FLOOR_Y, 0.52)
     AddBox(shell, "base", 0.0, FLOOR_Y - 0.14, ROOM_FRONT_Z - 0.35,
         11.8, 0.24, 0.72)
-    AddBox(shell, "base", 0.0, 0.46 * 0.5, 4.31, 2.20, 0.46, 0.66)
-    AddBox(shell, "base", 0.0, 0.30 * 0.5, 5.04, 2.20, 0.30, 0.80)
-    AddBox(shell, "base", 0.0, 0.14 * 0.5, 5.84, 2.20, 0.14, 0.80)
 
     -- 前立面开玻璃窗与双开门洞，厚砖墙分别落在窗下、门侧和门楣。
     -- 窗下矮墙覆盖整段 |x| 1.48..6.10（原 3.55 宽只盖到 2.775，门垛与窗之间漏空）。
@@ -723,6 +757,7 @@ local function CreateArchitecture()
     end
 
     AttachBuilder("HouseExterior", shell)
+    frontStepTreadNode_ = AttachBuilder("FrontStepTreads", stepTreadBuilder)
     AttachBuilder("StorefrontFacade", facade)
     AttachBuilder("StorefrontGlass", glass)
 end
@@ -1568,29 +1603,43 @@ local function ApplyHouseWholeStyle(styleKey)
 
     if isPink then
         -- 樱花粉红主墙 × 纯雪白欧式线脚、窗框、招牌边框与雨棚白条（零灰污、微蓝补光去黄偏色）
-        SetMat("mortar",   Color(1.00, 0.62, 0.78, 1.0), Color(0.56, 0.22, 0.39, 1.0))
-        SetMat("base",     Color(1.00, 1.00, 1.00, 1.0), Color(0.64, 0.74, 0.84, 1.0))
-        SetMat("brickA",   Color(1.00, 0.50, 0.70, 1.0), Color(0.46, 0.14, 0.30, 1.0))
-        SetMat("brickB",   Color(1.00, 1.00, 1.00, 1.0), Color(0.70, 0.80, 0.90, 1.0)) -- 同步成为雨棚的真正纯雪白交替条纹！
-        SetMat("brickC",   Color(1.00, 0.40, 0.64, 1.0), Color(0.38, 0.10, 0.24, 1.0))
-        SetMat("frame",    Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
-        SetMat("red",      Color(1.00, 0.32, 0.60, 1.0), Color(0.40, 0.06, 0.22, 1.0))
-        SetMat("redGlow",  Color(1.00, 0.42, 0.74, 1.0), Color(2.55, 0.62, 1.48, 1.0))
-        SetMat("glass",    Color(1.00, 0.97, 0.99, 0.13))
-        SetMat("interior", Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
+        SetMat("mortar",    Color(1.00, 0.62, 0.78, 1.0), Color(0.56, 0.22, 0.39, 1.0))
+        SetMat("base",      Color(1.00, 1.00, 1.00, 1.0), Color(0.46, 0.54, 0.62, 1.0))
+        SetMat("stepRiser", Color(0.98, 0.62, 0.78, 1.0), Color(0.24, 0.09, 0.17, 1.0))
+        SetMat("stepNose",  Color(0.96, 0.82, 0.58, 1.0), Color(0.26, 0.18, 0.10, 1.0))
+        SetMat("brickA",    Color(1.00, 0.50, 0.70, 1.0), Color(0.46, 0.14, 0.30, 1.0))
+        SetMat("brickB",    Color(1.00, 1.00, 1.00, 1.0), Color(0.70, 0.80, 0.90, 1.0)) -- 同步成为雨棚的真正纯雪白交替条纹！
+        SetMat("brickC",    Color(1.00, 0.40, 0.64, 1.0), Color(0.38, 0.10, 0.24, 1.0))
+        SetMat("frame",     Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
+        SetMat("red",       Color(1.00, 0.32, 0.60, 1.0), Color(0.40, 0.06, 0.22, 1.0))
+        SetMat("redGlow",   Color(1.00, 0.42, 0.74, 1.0), Color(2.55, 0.62, 1.48, 1.0))
+        SetMat("glass",     Color(1.00, 0.97, 0.99, 0.13))
+        SetMat("interior",  Color(1.00, 1.00, 1.00, 1.0), Color(0.66, 0.76, 0.86, 1.0))
         SetMat("kitchenRoof", Color(1.00, 0.50, 0.70, 1.0), Color(0.42, 0.14, 0.28, 1.0))
     else
-        SetMat("mortar",   COLORS.mortar)
-        SetMat("base",     COLORS.base)
-        SetMat("brickA",   COLORS.brickA)
-        SetMat("brickB",   COLORS.brickB)
-        SetMat("brickC",   COLORS.brickC)
-        SetMat("frame",    COLORS.frame)
-        SetMat("red",      COLORS.red, Color(0.12, 0.012, 0.008, 1.0))
-        SetMat("redGlow",  COLORS.redGlow, Color(2.2, 0.11, 0.025, 1.0))
-        SetMat("glass",    Color(0.52, 0.72, 0.82, 0.16))
-        SetMat("interior", COLORS.interior)
+        SetMat("mortar",    COLORS.mortar)
+        SetMat("base",      COLORS.base)
+        SetMat("stepRiser", Color(0.095, 0.105, 0.15, 1.0))
+        SetMat("stepNose",  Color(0.42, 0.34, 0.22, 1.0))
+        SetMat("brickA",    COLORS.brickA)
+        SetMat("brickB",    COLORS.brickB)
+        SetMat("brickC",    COLORS.brickC)
+        SetMat("frame",     COLORS.frame)
+        SetMat("red",       COLORS.red, Color(0.12, 0.012, 0.008, 1.0))
+        SetMat("redGlow",   COLORS.redGlow, Color(2.2, 0.11, 0.025, 1.0))
+        SetMat("glass",     Color(0.52, 0.72, 0.82, 0.16))
+        SetMat("interior",  COLORS.interior)
         SetMat("kitchenRoof", Color(0.20, 0.21, 0.26, 1.0))
+    end
+
+    if frontStepTreadNode_ ~= nil then
+        local treadMat = isPink and materials_["stepTreadPink"] or materials_["stepTreadClassic"]
+        local sm = frontStepTreadNode_:GetComponent("StaticModel") --[[@as StaticModel|nil]]
+        if sm ~= nil and treadMat ~= nil then
+            for g = 0, math.max(0, sm:GetNumGeometries() - 1) do
+                sm:SetMaterial(g, treadMat)
+            end
+        end
     end
 
     if signClassicNode_ ~= nil then
