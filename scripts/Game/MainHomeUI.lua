@@ -1,9 +1,11 @@
 -- Game/MainHomeUI.lua
--- 3D 实时店铺全景首页 + 游戏内底部迷你快捷入口栏：
---   · 加载完成后默认展示门店 3D 实时全景（含雨夜斜雨、水洼倒影、烟花、两把庭院大伞与后厨附楼），
---     支持鼠标/触屏在画面空白处自由拖拽环顾全景，松手后缓慢优雅摇移；
---   · 点击「开始营业」后相机平滑飞镜切入店内第一人称视角；点击「食材采购」直接呼出采购中心；
---   · 进入店内后底部居中保留两枚轻巧动漫画风胶囊按钮（采购 / 全景首页），与所有 HUD/摇杆零重叠。
+-- Q 版萌系立体果冻风 3D 全景首页 + 营业态底部 Q 版迷你快捷条：
+--   · 左上角：破框圆形品牌 Logo 叠压在双层焦糖暖木 × 奶霜手账招牌板上，配 4 枚 Q 萌资源小胶囊；
+--   · 右侧列（自动避让手机右上角系统胶囊）：竖排 4 颗圆滚滚 Q 弹果冻泡泡（三态动态天气 / 复位视角 / 食材采购 / 装修叠楼），
+--     自带真实按下压陷物理弹性手感与缺货/套装提示气泡；
+--   · 右下角：元气草莓红双层立体果冻大按钮「开始营业 / 继续营业」（配跳动暖金小火苗图标），
+--     100% 释放正下方 3D 大楼、雪人、积雪庭院与对面路平台烟花视野！
+--   · 进入店内后底部居中保留同款焦糖棕描边奶霜 Q 版快捷条（楼层 / 钱包 / 采购 / 装修 / 天气 / 首页）。
 local UI = require("urhox-libs/UI")
 local AnimeUI = require("Game.AnimeUI")
 local ShopEconomy = require("Game.ShopEconomy")
@@ -12,54 +14,569 @@ local BuildingManager = require("Game.BuildingManager")
 local ShopSignage = require("Game.ShopSignage")
 local RainWeather = require("Game.RainWeather")
 local Player = require("Game.Player")
-local C = AnimeUI.C
 
 local MainHomeUI = {}
 
--- 首页标题栏同款矢量品牌 Logo 组件（与 3D 门头圆形霓虹 Logo 100% 共享 ShopSignage.DrawBrandLogo）
-local BrandLogoWidget = UI.Widget:Extend("BrandLogoWidget")
+-- ===== Q 版萌系暖色体系（焦糖巧克力深棕描边 + 奶霜暖米底 + 高光立体果冻色） =====
+local CHOC_ARR   = { 74, 40, 22, 255 }
+local CREAM_ARR  = { 255, 246, 228, 255 }
+local CREAM2_ARR = { 248, 228, 194, 255 }
+local CORAL_ARR  = { 238, 76, 82, 255 }
+local CORAL_DK   = { 206, 48, 58, 255 }
+local SUNNY_ARR  = { 255, 214, 92, 255 }
+local SUNNY_DK   = { 238, 174, 44, 255 }
+local PINK_ARR   = { 255, 166, 208, 255 }
+local PINK_DK    = { 234, 108, 166, 255 }
+local SNOW_ARR   = { 178, 232, 255, 255 }
+local SNOW_DK    = { 114, 196, 248, 255 }
+local RAIN_ARR   = { 154, 214, 255, 255 }
+local RAIN_DK    = { 94, 166, 236, 255 }
+local WHITE_ARR  = { 255, 252, 246, 255 }
+local GOLD_TEXT  = { 178, 102, 16, 255 }
 
-function BrandLogoWidget:Init(props)
-    UI.Widget.Init(self, props)
+local CHOC_NVG   = nvgRGBA(74, 40, 22, 255)
+local SHADOW_NVG = nvgRGBA(44, 20, 10, 125)
+local CREAM_NVG  = nvgRGBA(255, 246, 228, 255)
+local WOOD_TOP   = nvgRGBA(228, 166, 94, 255)
+local WOOD_BOT   = nvgRGBA(178, 110, 52, 255)
+local WOOD_LIP   = nvgRGBA(136, 78, 32, 255)
+local GOLD_COIN  = nvgRGBA(246, 184, 52, 255)
+
+-- ===== NanoVG 通用 Q 版绘制原语 =====
+
+---@param vg NVGContextWrapper
+---@param x number
+---@param y number
+---@param text string
+---@param size number
+---@param align integer
+---@param r integer
+---@param g integer
+---@param b integer
+---@param strokeW? number
+---@param sr? integer
+---@param sg? integer
+---@param sb? integer
+local function DrawQText(vg, x, y, text, size, align, r, g, b, strokeW, sr, sg, sb)
+    nvgFontFace(vg, "sans")
+    nvgFontSize(vg, size)
+    nvgTextAlign(vg, align)
+    if strokeW ~= nil and strokeW > 0 then
+        nvgFillColor(vg, nvgRGBA(sr or 74, sg or 40, sb or 22, 255))
+        for i = 0, 11 do
+            local a = i * (math.pi * 2.0 / 12.0)
+            nvgText(vg, x + math.cos(a) * strokeW, y + math.sin(a) * strokeW, text, nil)
+        end
+    end
+    nvgFillColor(vg, nvgRGBA(r, g, b, 255))
+    nvgText(vg, x, y, text, nil)
 end
 
----@param nvg NVGContextWrapper
-function BrandLogoWidget:Render(nvg)
+--- Q 弹双层立体果冻圆角框（支持按下压陷偏移 pressY）
+---@param vg NVGContextWrapper
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param rad number
+---@param topC any
+---@param botC any
+---@param lipC any
+---@param lipH number
+---@param pressY? number
+local function DrawJellyBox(vg, x, y, w, h, rad, topC, botC, lipC, lipH, pressY)
+    local py = pressY or 0.0
+    local topY = y + py
+    local remLip = math.max(1.5, lipH - py)
+    -- 外柔和落影
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, x + 1, y + 4.0, w, h + lipH, rad + 1)
+    nvgFillColor(vg, SHADOW_NVG)
+    nvgFill(vg)
+    -- 底部厚实立体压边
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, x, topY + remLip, w, h, rad)
+    nvgFillColor(vg, lipC)
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG)
+    nvgStrokeWidth(vg, 2.8)
+    nvgStroke(vg)
+    -- 主糖霜渐变面
+    local grad = nvgLinearGradient(vg, x, topY, x, topY + h, topC, botC)
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, x, topY, w, h, rad)
+    nvgFillPaint(vg, grad)
+    nvgFill(vg)
+    -- 顶部水润奶油高光条 + 左上水滴亮斑
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, x + 6, topY + 3.5, w - 12, math.min(h * 0.36, 15), math.max(4, rad * 0.55))
+    nvgFillColor(vg, nvgRGBA(255, 255, 255, 92))
+    nvgFill(vg)
+    nvgBeginPath(vg)
+    nvgEllipse(vg, x + rad * 0.72 + 4, topY + 8, 5.2, 2.6)
+    nvgFillColor(vg, nvgRGBA(255, 255, 255, 165))
+    nvgFill(vg)
+    -- 温暖焦糖棕外描边
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, x, topY, w, h, rad)
+    nvgStrokeColor(vg, CHOC_NVG)
+    nvgStrokeWidth(vg, 2.8)
+    nvgStroke(vg)
+end
+
+-- ===== 矢量手绘 Q 版小图标 =====
+
+local function IconSnowflake(vg, cx, cy, s)
+    nvgStrokeColor(vg, nvgRGBA(255, 255, 255, 255))
+    nvgStrokeWidth(vg, 3.0)
+    nvgLineCap(vg, NVG_ROUND)
+    for i = 0, 5 do
+        local a = i * (math.pi / 3.0)
+        local dx, dy = math.cos(a) * s, math.sin(a) * s
+        nvgBeginPath(vg)
+        nvgMoveTo(vg, cx, cy)
+        nvgLineTo(vg, cx + dx, cy + dy)
+        nvgStroke(vg)
+        local mx, my = cx + dx * 0.62, cy + dy * 0.62
+        for _, da in ipairs({ -0.65, 0.65 }) do
+            nvgBeginPath(vg)
+            nvgMoveTo(vg, mx, my)
+            nvgLineTo(vg, mx + math.cos(a + da) * s * 0.36, my + math.sin(a + da) * s * 0.36)
+            nvgStroke(vg)
+        end
+    end
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx, cy, s * 0.22)
+    nvgFillColor(vg, nvgRGBA(255, 252, 224, 255))
+    nvgFill(vg)
+end
+
+local function IconRainCloud(vg, cx, cy, s)
+    -- Q 萌蓬松小雨云 + 三颗晶莹小雨滴
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx - s * 0.36, cy - s * 0.14, s * 0.34)
+    nvgCircle(vg, cx + s * 0.04, cy - s * 0.32, s * 0.42)
+    nvgCircle(vg, cx + s * 0.44, cy - s * 0.12, s * 0.30)
+    nvgRoundedRect(vg, cx - s * 0.68, cy - s * 0.16, s * 1.40, s * 0.36, s * 0.18)
+    nvgFillColor(vg, nvgRGBA(255, 255, 255, 250))
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG)
+    nvgStrokeWidth(vg, 1.8)
+    nvgStroke(vg)
+    nvgStrokeColor(vg, nvgRGBA(230, 248, 255, 255))
+    nvgStrokeWidth(vg, 2.8)
+    nvgLineCap(vg, NVG_ROUND)
+    for _, ox in ipairs({ -0.38, 0.0, 0.38 }) do
+        nvgBeginPath(vg)
+        nvgMoveTo(vg, cx + s * ox + 2, cy + s * 0.34)
+        nvgLineTo(vg, cx + s * ox - 2, cy + s * 0.72)
+        nvgStroke(vg)
+    end
+end
+
+local function IconClearMoon(vg, cx, cy, s)
+    -- 温暖奶油小弯月 + 右上角两颗闪亮小星
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx - s * 0.10, cy + s * 0.04, s * 0.62)
+    nvgFillColor(vg, nvgRGBA(255, 246, 178, 255))
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG)
+    nvgStrokeWidth(vg, 2.0)
+    nvgStroke(vg)
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx + s * 0.24, cy - s * 0.16, s * 0.48)
+    nvgFillColor(vg, nvgRGBA(136, 114, 214, 255))
+    nvgFill(vg)
+    -- 星星小点
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx + s * 0.48, cy - s * 0.46, s * 0.15)
+    nvgCircle(vg, cx + s * 0.68, cy - s * 0.06, s * 0.10)
+    nvgFillColor(vg, nvgRGBA(255, 252, 224, 255))
+    nvgFill(vg)
+end
+
+local function IconResetCam(vg, cx, cy, s)
+    nvgBeginPath(vg)
+    nvgArc(vg, cx, cy, s * 0.72, -math.pi * 0.75, math.pi * 0.85, NVG_CW)
+    nvgStrokeColor(vg, nvgRGBA(255, 255, 255, 255))
+    nvgStrokeWidth(vg, 3.4)
+    nvgLineCap(vg, NVG_ROUND)
+    nvgStroke(vg)
+    local ax, ay = cx - s * 0.56, cy - s * 0.52
+    nvgBeginPath(vg)
+    nvgMoveTo(vg, ax - 5, ay + 1)
+    nvgLineTo(vg, ax + 6, ay - 6)
+    nvgLineTo(vg, ax + 5, ay + 7)
+    nvgClosePath(vg)
+    nvgFillColor(vg, nvgRGBA(255, 255, 255, 255))
+    nvgFill(vg)
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx, cy, 3.2)
+    nvgFillColor(vg, nvgRGBA(255, 246, 200, 255))
+    nvgFill(vg)
+end
+
+local function IconMarketBasket(vg, cx, cy, s)
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx - s * 0.28, cy - s * 0.16, s * 0.28)
+    nvgFillColor(vg, nvgRGBA(255, 108, 92, 255))
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.0); nvgStroke(vg)
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx + s * 0.24, cy - s * 0.18, s * 0.26)
+    nvgFillColor(vg, nvgRGBA(126, 224, 112, 255))
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.0); nvgStroke(vg)
+    nvgBeginPath(vg)
+    nvgMoveTo(vg, cx - s * 0.80, cy - s * 0.04)
+    nvgLineTo(vg, cx + s * 0.80, cy - s * 0.04)
+    nvgLineTo(vg, cx + s * 0.58, cy + s * 0.72)
+    nvgLineTo(vg, cx - s * 0.58, cy + s * 0.72)
+    nvgClosePath(vg)
+    nvgFillColor(vg, nvgRGBA(255, 236, 198, 255))
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.4); nvgStroke(vg)
+    nvgBeginPath(vg)
+    nvgArc(vg, cx, cy - s * 0.06, s * 0.48, math.pi, 0, NVG_CW)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 3.0); nvgStroke(vg)
+end
+
+local function IconRenovationHouse(vg, cx, cy, s)
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, cx - s * 0.56, cy - s * 0.08, s * 1.12, s * 0.80, 4)
+    nvgFillColor(vg, CREAM_NVG)
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.4); nvgStroke(vg)
+    nvgBeginPath(vg)
+    nvgMoveTo(vg, cx, cy - s * 0.76)
+    nvgLineTo(vg, cx + s * 0.78, cy - s * 0.04)
+    nvgLineTo(vg, cx - s * 0.78, cy - s * 0.04)
+    nvgClosePath(vg)
+    nvgFillColor(vg, nvgRGBA(255, 108, 146, 255))
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.4); nvgStroke(vg)
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, cx - s * 0.18, cy + s * 0.22, s * 0.36, s * 0.48, 5)
+    nvgFillColor(vg, nvgRGBA(255, 206, 86, 255))
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.0); nvgStroke(vg)
+end
+
+local function IconFlamePlay(vg, cx, cy, s)
+    nvgBeginPath(vg)
+    nvgMoveTo(vg, cx, cy - s)
+    nvgBezierTo(vg, cx + s * 0.75, cy - s * 0.35, cx + s * 0.85, cy + s * 0.55, cx, cy + s * 0.82)
+    nvgBezierTo(vg, cx - s * 0.85, cy + s * 0.55, cx - s * 0.75, cy - s * 0.35, cx, cy - s)
+    nvgClosePath(vg)
+    nvgFillColor(vg, nvgRGBA(255, 224, 96, 255))
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.2); nvgStroke(vg)
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx, cy + s * 0.22, s * 0.32)
+    nvgFillColor(vg, nvgRGBA(255, 252, 228, 255))
+    nvgFill(vg)
+end
+
+-- ===== 自定义 Q 版组件 1：左上角破框焦糖木店招 + 4 枚 Q 萌资源小胶囊 =====
+local QHeaderWidget = UI.Widget:Extend("QHeaderWidget")
+
+function QHeaderWidget:Init(props)
+    UI.Widget.Init(self, props)
+    self.dayText = "第 1 天"
+    self.coinsText = "999999"
+    self.stockText = "库存148"
+    self.stockAlert = false
+    self.floorNumText = "2"
+    self.floorsText = "2层+11%"
+end
+
+---@param vg NVGContextWrapper
+function QHeaderWidget:Render(vg)
     local l = self:GetAbsoluteLayout()
     if l.w <= 0 or l.h <= 0 then
         return
     end
-    local r = math.min(l.w, l.h) * 0.48
-    local cx = l.x + l.w * 0.5
-    local cy = l.y + l.h * 0.5
-    -- 漫画硬投影 + 统一矢量品牌徽章
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx + 2, cy + 3, r + 2)
-    nvgFillColor(nvg, AnimeUI.rgba(C.ink, 95))
-    nvgFill(nvg)
-    local styleKey = RenovationState.GetWholeStyle()
-    ShopSignage.DrawBrandLogo(nvg, cx, cy, r, false, "sans", styleKey)
-    nvgBeginPath(nvg)
-    nvgCircle(nvg, cx, cy, r)
-    nvgStrokeColor(nvg, AnimeUI.rgba(C.ink, 255))
-    nvgStrokeWidth(nvg, 2.5)
-    nvgStroke(nvg)
+    local x, y = l.x, l.y
+
+    -- 1. 双层焦糖木外框底板 + 奶霜手账内卡
+    DrawJellyBox(vg, x + 28, y + 6, 276, 66, 20, WOOD_TOP, WOOD_BOT, WOOD_LIP, 5.0, 0.0)
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, x + 36, y + 12, 260, 54, 15)
+    nvgFillColor(vg, CREAM_NVG)
+    nvgFill(vg)
+    nvgStrokeColor(vg, nvgRGBA(198, 134, 68, 165))
+    nvgStrokeWidth(vg, 1.5)
+    nvgStroke(vg)
+
+    -- 破框大圆形品牌 Logo（与 3D 门头 Logo 100% 同步整栋主题！）
+    local lcx, lcy, lr = x + 36, y + 40, 36
+    nvgBeginPath(vg)
+    nvgCircle(vg, lcx + 2, lcy + 4, lr + 3)
+    nvgFillColor(vg, SHADOW_NVG)
+    nvgFill(vg)
+    nvgBeginPath(vg)
+    nvgCircle(vg, lcx, lcy, lr + 3)
+    nvgFillColor(vg, CREAM_NVG)
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 3.0); nvgStroke(vg)
+    ShopSignage.DrawBrandLogo(vg, lcx, lcy, lr - 1, false, "sans", RenovationState.GetWholeStyle())
+
+    DrawQText(vg, x + 82, y + 31, "雨夜烧烤酒吧", 26, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
+        214, 54, 58, 2.2, 255, 252, 244)
+    DrawQText(vg, x + 84, y + 54, "炭火烧烤 · 铁锅炒饭 · 全景小馆", 11.5, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
+        132, 82, 48, 0)
+
+    -- 2. 下方 4 枚独立 Q 版资源小药丸
+    local py = y + 84
+    ---@param px number
+    ---@param pw number
+    ---@param iconDraw fun(icx: number, icy: number)
+    ---@param valTxt string
+    ---@param vr integer
+    ---@param vgC integer
+    ---@param vb integer
+    local function DrawStatPill(px, pw, iconDraw, valTxt, vr, vgC, vb)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, px + 1, py + 3, pw, 28, 14)
+        nvgFillColor(vg, SHADOW_NVG)
+        nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, px, py, pw, 28, 14)
+        nvgFillColor(vg, CREAM_NVG)
+        nvgFill(vg)
+        nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.4); nvgStroke(vg)
+        iconDraw(px + 14, py + 14)
+        DrawQText(vg, px + 28, py + 14.5, valTxt, 13, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, vr, vgC, vb, 0)
+    end
+
+    -- 天数草莓红小药丸
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, x + 3, py + 3, 64, 28, 14)
+    nvgFillColor(vg, SHADOW_NVG); nvgFill(vg)
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, x + 2, py, 64, 28, 14)
+    nvgFillColor(vg, nvgRGBA(232, 68, 76, 255)); nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.4); nvgStroke(vg)
+    DrawQText(vg, x + 34, py + 14.5, self.dayText, 12.5, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, 255, 250, 242, 0)
+
+    -- 金币小药丸
+    DrawStatPill(x + 74, 108, function(icx, icy)
+        nvgBeginPath(vg); nvgCircle(vg, icx, icy, 8.5)
+        nvgFillColor(vg, GOLD_COIN); nvgFill(vg)
+        nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 1.8); nvgStroke(vg)
+        DrawQText(vg, icx, icy + 0.5, "¥", 10, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, 118, 60, 12, 0)
+    end, self.coinsText, 188, 108, 14)
+
+    -- 库存小药丸（缺货/偏低时圆点变红警示）
+    DrawStatPill(x + 190, 94, function(icx, icy)
+        nvgBeginPath(vg); nvgCircle(vg, icx, icy, 8.0)
+        nvgFillColor(vg, self.stockAlert and nvgRGBA(238, 74, 82, 255) or nvgRGBA(118, 212, 132, 255))
+        nvgFill(vg)
+        nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 1.8); nvgStroke(vg)
+        nvgBeginPath(vg); nvgCircle(vg, icx, icy, 3.0)
+        nvgFillColor(vg, CREAM_NVG); nvgFill(vg)
+    end, self.stockText, self.stockAlert and 214 or 68, self.stockAlert and 48 or 122, self.stockAlert and 54 or 58)
+
+    -- 叠楼加成小药丸
+    DrawStatPill(x + 292, 106, function(icx, icy)
+        nvgBeginPath(vg); nvgCircle(vg, icx, icy, 8.0)
+        nvgFillColor(vg, nvgRGBA(255, 132, 174, 255)); nvgFill(vg)
+        nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 1.8); nvgStroke(vg)
+        DrawQText(vg, icx, icy + 0.5, self.floorNumText, 10, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, 255, 252, 248, 0)
+    end, self.floorsText, 190, 56, 108)
 end
 
-local PAPER      = { C.paper[1], C.paper[2], C.paper[3], 255 }
-local PAPER2     = { C.paper2[1], C.paper2[2], C.paper2[3], 255 }
-local INK        = { C.ink[1], C.ink[2], C.ink[3], 255 }
-local INK2       = { C.ink2[1], C.ink2[2], C.ink2[3], 255 }
-local WHITE      = { 255, 255, 255, 255 }
-local CORAL      = { C.coral[1], C.coral[2], C.coral[3], 255 }
-local CORAL_DEEP = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 }
-local SUNNY      = { C.sunny[1], C.sunny[2], C.sunny[3], 255 }
-local SUNNY_DEEP = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 }
-local SKY        = { C.sky[1], C.sky[2], C.sky[3], 255 }
-local SKY_DEEP   = { C.skyDeep[1], C.skyDeep[2], C.skyDeep[3], 255 }
-local GREEN_DEEP = { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 }
+-- ===== 自定义 Q 版组件 2：圆滚滚立体果冻功能泡泡按钮（纯 Lua RGB 存储，避免 Widget 拷贝损坏 NVGcolor userdata！） =====
+local QJellyBubble = UI.Widget:Extend("QJellyBubble")
 
--- 3D 全景镜头基准：随叠建楼层数自动调节构图中心、半径与俯瞰高度，1F~4F 全栋尽收眼底
+function QJellyBubble:Init(props)
+    UI.Widget.Init(self, props)
+    self.radius = (props and props.radius) or 30
+    self.label = (props and props.label) or ""
+    self.badge = (props and props.badge) or nil
+    self.topRGB = (props and props.topRGB) or { 164, 232, 255 }
+    self.botRGB = (props and props.botRGB) or { 92, 186, 248 }
+    self.lipRGB = (props and props.lipRGB) or { 48, 126, 198 }
+    self.iconKind = (props and props.iconKind) or "snow"
+    self.pressed = false
+    self.hovered = false
+    self.onTap = (props and props.onTap) or nil
+end
+
+function QJellyBubble:OnPointerEnter()
+    self.hovered = true
+end
+
+function QJellyBubble:OnPointerLeave()
+    self.hovered = false
+    self.pressed = false
+end
+
+function QJellyBubble:OnPointerCancel()
+    self.hovered = false
+    self.pressed = false
+end
+
+function QJellyBubble:OnPointerDown()
+    self.pressed = true
+end
+
+function QJellyBubble:OnPointerUp()
+    if self.pressed then
+        self.pressed = false
+        if self.onTap ~= nil then
+            self.onTap()
+        end
+    end
+end
+
+---@param vg NVGContextWrapper
+function QJellyBubble:Render(vg)
+    local l = self:GetAbsoluteLayout()
+    if l.w <= 0 or l.h <= 0 then
+        return
+    end
+    local R = self.radius
+    local pressOff = self.pressed and 3.0 or (self.hovered and -1.0 or 0.0)
+    local cx = l.x + l.w * 0.5
+    local cy = l.y + R + 6 + pressOff
+    local lipRem = math.max(1.5, 4.5 - (self.pressed and 3.0 or 0.0))
+
+    local tc = self.topRGB
+    local bc = self.botRGB
+    local lc = self.lipRGB
+    local topCol = nvgRGBA(tc[1], tc[2], tc[3], 255)
+    local botCol = nvgRGBA(bc[1], bc[2], bc[3], 255)
+    local lipCol = nvgRGBA(lc[1], lc[2], lc[3], 255)
+
+    -- 柔和落影
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx + 1, l.y + R + 12.5, R + 1.5)
+    nvgFillColor(vg, SHADOW_NVG)
+    nvgFill(vg)
+    -- 底部立体果冻压边
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx, cy + lipRem, R)
+    nvgFillColor(vg, lipCol)
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.8); nvgStroke(vg)
+    -- 主果冻圆面
+    local g = nvgLinearGradient(vg, cx, cy - R, cx, cy + R, topCol, botCol)
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx, cy, R)
+    nvgFillPaint(vg, g)
+    nvgFill(vg)
+    -- 顶部水润奶油高光弧
+    nvgBeginPath(vg)
+    nvgEllipse(vg, cx - R * 0.16, cy - R * 0.50, R * 0.48, R * 0.22)
+    nvgFillColor(vg, nvgRGBA(255, 255, 255, self.hovered and 150 or 118))
+    nvgFill(vg)
+    -- 内亮边 + 外焦糖描边
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx, cy, R - 2.2)
+    nvgStrokeColor(vg, nvgRGBA(255, 255, 255, 95))
+    nvgStrokeWidth(vg, 1.4)
+    nvgStroke(vg)
+    nvgBeginPath(vg)
+    nvgCircle(vg, cx, cy, R)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.8); nvgStroke(vg)
+
+    -- 居中绘制对应 Q 版矢量小图标
+    local isize = R * 0.54
+    if self.iconKind == "snow" then
+        IconSnowflake(vg, cx, cy - 1, isize)
+    elseif self.iconKind == "rain" then
+        IconRainCloud(vg, cx, cy - 1, isize)
+    elseif self.iconKind == "clear" then
+        IconClearMoon(vg, cx, cy - 1, isize)
+    elseif self.iconKind == "reset" then
+        IconResetCam(vg, cx, cy - 1, isize)
+    elseif self.iconKind == "market" then
+        IconMarketBasket(vg, cx, cy - 1, isize)
+    elseif self.iconKind == "reno" then
+        IconRenovationHouse(vg, cx, cy - 1, isize)
+    end
+
+    -- 泡泡下沿叠压的奶油标签小药丸
+    local pw, ph = math.max(R * 2.15, 68), 21
+    local px, py = cx - pw * 0.5, cy + R - 10
+    nvgBeginPath(vg)
+    nvgRoundedRect(vg, px, py, pw, ph, 10)
+    nvgFillColor(vg, CREAM_NVG)
+    nvgFill(vg)
+    nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 2.2); nvgStroke(vg)
+    DrawQText(vg, cx, py + ph * 0.5 + 0.5, self.label, 12.2, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, 84, 44, 22, 0)
+
+    -- 可选右上角萌系红/金提示小气泡
+    if self.badge ~= nil and self.badge ~= "" then
+        local bx, by = cx + R * 0.68, cy - R * 0.64
+        local bw = math.max(30, #self.badge * 5.2 + 12)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, bx - bw * 0.5, by - 9.5, bw, 19, 9.5)
+        nvgFillColor(vg, nvgRGBA(244, 72, 86, 255))
+        nvgFill(vg)
+        nvgStrokeColor(vg, CREAM_NVG); nvgStrokeWidth(vg, 2.0); nvgStroke(vg)
+        DrawQText(vg, bx, by + 0.5, self.badge, 10, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, 255, 252, 245, 0)
+    end
+end
+
+-- ===== 自定义 Q 版组件 3：右下角元气草莓红大果冻主按钮「开始营业 / 继续营业」 =====
+local QJellyStartCTA = UI.Widget:Extend("QJellyStartCTA")
+
+function QJellyStartCTA:Init(props)
+    UI.Widget.Init(self, props)
+    self.text = (props and props.text) or "开始营业"
+    self.pressed = false
+    self.hovered = false
+    self.onTap = (props and props.onTap) or nil
+end
+
+function QJellyStartCTA:OnPointerEnter()
+    self.hovered = true
+end
+
+function QJellyStartCTA:OnPointerLeave()
+    self.hovered = false
+    self.pressed = false
+end
+
+function QJellyStartCTA:OnPointerCancel()
+    self.hovered = false
+    self.pressed = false
+end
+
+function QJellyStartCTA:OnPointerDown()
+    self.pressed = true
+end
+
+function QJellyStartCTA:OnPointerUp()
+    if self.pressed then
+        self.pressed = false
+        if self.onTap ~= nil then
+            self.onTap()
+        end
+    end
+end
+
+---@param vg NVGContextWrapper
+function QJellyStartCTA:Render(vg)
+    local l = self:GetAbsoluteLayout()
+    if l.w <= 0 or l.h <= 0 then
+        return
+    end
+    local pressY = self.pressed and 3.5 or (self.hovered and -1.0 or 0.0)
+    local topC = self.hovered and nvgRGBA(255, 134, 118, 255) or nvgRGBA(255, 118, 104, 255)
+    local botC = self.hovered and nvgRGBA(236, 66, 76, 255) or nvgRGBA(228, 56, 68, 255)
+    local lipC = nvgRGBA(164, 28, 42, 255)
+    local bh = l.h - 9
+    DrawJellyBox(vg, l.x + 2, l.y + 2, l.w - 4, bh, 24, topC, botC, lipC, 6.5, pressY)
+    local cy = l.y + 2 + pressY + bh * 0.5
+    IconFlamePlay(vg, l.x + 40, cy, 13)
+    DrawQText(vg, l.x + l.w * 0.5 + 14, cy + 1, self.text, 24,
+        NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, 255, 252, 244, 2.6, 116, 20, 28)
+end
+
+-- ===== 3D 全景镜头基准：随叠建楼层数自动调节构图中心、半径与俯瞰高度 =====
 local buildingFloors_ = 2
 local LOOK_TARGET = Vector3(0.15, 4.25, 1.8)
 local ORBIT_RADIUS = 19.6
@@ -73,7 +590,7 @@ local modalBlocked_ = false
 
 -- 相机巡航与拖拽状态
 local orbitClock_ = 0.0
-local userYaw_ = -0.24       -- 略偏西侧构图：同屏展示正面红雨棚双伞 + 西侧全景玻璃楼梯塔 + 东侧后厨附楼！
+local userYaw_ = -0.24
 local userHeight_ = 0.0
 local dragging_ = false
 local lastDragX_ = 0.0
@@ -99,28 +616,18 @@ local onHomeActiveChange_
 local homeRoot_
 ---@type Panel|nil
 local hudBar_
----@type Button|nil
-local startBtn_
----@type Label|nil
-local dayLabel_
----@type Label|nil
-local coinsLabel_
----@type Label|nil
-local stockLabel_
----@type Label|nil
-local floorsLabel_
----@type Panel|nil
-local alertBadge_
----@type Label|nil
-local alertText_
----@type Button|nil
-local weatherBtn_
----@type Button|nil
-local hudWeatherBtn_
----@type Button|nil
-local marketBtn_
+---@type any
+local headerWidget_
+---@type any
+local weatherBubble_
+---@type any
+local marketBubble_
+---@type any
+local startCTA_
 ---@type Button|nil
 local hudMarketBtn_
+---@type Button|nil
+local hudWeatherBtn_
 ---@type Label|nil
 local hudCoinsLabel_
 ---@type Label|nil
@@ -159,7 +666,7 @@ local function LerpVec(a, b, t)
     )
 end
 
---- 根据建筑总楼层数自动更新全景构图基准（上下留出呼吸余量，从门前双伞水洼到屋顶红霓虹招牌全框不裁边）
+--- 根据建筑总楼层数自动更新全景构图基准（1F~4F 全栋尽收眼底）
 ---@param floors integer
 function MainHomeUI.SetBuildingFloors(floors)
     buildingFloors_ = math.max(1, math.min(4, math.floor(floors or 2)))
@@ -182,7 +689,6 @@ function MainHomeUI.SetBuildingFloors(floors)
     end
 end
 
---- 计算当前全景相机位置（自动缓动巡航 + 玩家自由拖拽偏移）
 ---@return Vector3
 local function ComputePanoramaPos()
     local autoSway = math.sin(orbitClock_ * 0.14) * 0.28
@@ -204,80 +710,80 @@ local function RefreshStatus()
     local floors = RenovationState.GetBuiltFloors()
     local bonusPct = math.floor(RenovationState.GetBonusRate() * 100 + 0.5)
 
-    if dayLabel_ ~= nil then
-        dayLabel_:SetText(string.format("第 %d 天", day))
+    -- 1. 刷新左上角 Q 版木牌与资源药丸
+    if headerWidget_ ~= nil then
+        headerWidget_.dayText = string.format("第 %d 天", day)
+        headerWidget_.coinsText = string.format("%d", coins)
+        headerWidget_.stockText = string.format("库存%d", totalStock)
+        headerWidget_.stockAlert = (outCount > 0 or lowCount > 0)
+        headerWidget_.floorNumText = tostring(floors)
+        headerWidget_.floorsText = string.format("%d层+%d%%", floors, bonusPct)
     end
-    if coinsLabel_ ~= nil then
-        coinsLabel_:SetText(string.format("资金 ¥%d", coins))
-    end
-    if stockLabel_ ~= nil then
-        stockLabel_:SetText(string.format("库存 %d", totalStock))
-    end
-    if floorsLabel_ ~= nil then
-        floorsLabel_:SetText(string.format("%d层大楼 · 加成+%d%%", floors, bonusPct))
-    end
-    if alertBadge_ ~= nil and alertText_ ~= nil then
+
+    -- 2. 刷新食材采购果冻泡泡角标
+    if marketBubble_ ~= nil then
         if outCount > 0 then
-            alertText_:SetText(string.format("%d 种缺货！", outCount))
-            alertBadge_:SetStyle({ backgroundColor = CORAL_DEEP })
-            alertBadge_:SetVisible(true)
+            marketBubble_.badge = string.format("%d缺", outCount)
         elseif lowCount > 0 then
-            alertText_:SetText(string.format("%d 种偏低", lowCount))
-            alertBadge_:SetStyle({ backgroundColor = SUNNY_DEEP })
-            alertBadge_:SetVisible(true)
+            marketBubble_.badge = "偏低"
         else
-            alertBadge_:SetVisible(false)
+            marketBubble_.badge = nil
         end
     end
-    if marketBtn_ ~= nil then
-        if outCount > 0 then
-            marketBtn_:SetText(string.format("食材采购（%d 缺货）", outCount))
-        else
-            marketBtn_:SetText("食材采购")
-        end
+
+    -- 3. 刷新开始/继续营业主果冻大按钮
+    if startCTA_ ~= nil then
+        startCTA_.text = hasEnteredOnce_ and "继续营业" or "开始营业"
     end
-    if startBtn_ ~= nil then
-        startBtn_:SetText(hasEnteredOnce_ and "继续营业" or "开始营业")
-    end
+
+    -- 4. 刷新三态动态天气泡泡（飘雪 / 雨夜 / 晴夜）与营业态快捷天气按钮
     local wMode = RainWeather.GetMode()
-    local SNOW_BG = { 226, 244, 255, 255 }
-    if weatherBtn_ ~= nil then
+    if weatherBubble_ ~= nil then
         if wMode == "snow" then
-            weatherBtn_:SetText("飘雪中 · 切晴夜")
-            weatherBtn_:SetStyle({ backgroundColor = SNOW_BG })
+            weatherBubble_.label = "飘雪中"
+            weatherBubble_.iconKind = "snow"
+            weatherBubble_.topRGB = { 164, 232, 255 }
+            weatherBubble_.botRGB = { 92, 186, 248 }
+            weatherBubble_.lipRGB = { 48, 126, 198 }
         elseif wMode == "rain" then
-            weatherBtn_:SetText("雨夜中 · 切雪夜")
-            weatherBtn_:SetStyle({ backgroundColor = SKY })
+            weatherBubble_.label = "雨夜中"
+            weatherBubble_.iconKind = "rain"
+            weatherBubble_.topRGB = { 146, 206, 255 }
+            weatherBubble_.botRGB = { 78, 152, 232 }
+            weatherBubble_.lipRGB = { 42, 98, 176 }
         else
-            weatherBtn_:SetText("晴夜 · 切雨夜")
-            weatherBtn_:SetStyle({ backgroundColor = SUNNY })
+            weatherBubble_.label = "晴夜"
+            weatherBubble_.iconKind = "clear"
+            weatherBubble_.topRGB = { 168, 148, 242 }
+            weatherBubble_.botRGB = { 116, 94, 204 }
+            weatherBubble_.lipRGB = { 72, 54, 146 }
         end
     end
     if hudWeatherBtn_ ~= nil then
         if wMode == "snow" then
             hudWeatherBtn_:SetText("飘雪中")
-            hudWeatherBtn_:SetStyle({ backgroundColor = SNOW_BG })
+            hudWeatherBtn_:SetStyle({ backgroundColor = SNOW_ARR })
         elseif wMode == "rain" then
             hudWeatherBtn_:SetText("雨夜中")
-            hudWeatherBtn_:SetStyle({ backgroundColor = SKY })
+            hudWeatherBtn_:SetStyle({ backgroundColor = RAIN_ARR })
         else
             hudWeatherBtn_:SetText("晴夜")
-            hudWeatherBtn_:SetStyle({ backgroundColor = SUNNY })
+            hudWeatherBtn_:SetStyle({ backgroundColor = SUNNY_ARR })
         end
     end
     if hudCoinsLabel_ ~= nil then
-        hudCoinsLabel_:SetText(string.format("钱包 ¥%d", coins))
+        hudCoinsLabel_:SetText(string.format("¥%d", coins))
     end
     if hudMarketBtn_ ~= nil then
         if outCount > 0 then
             hudMarketBtn_:SetText(string.format("采购(%d缺)", outCount))
-            hudMarketBtn_:SetStyle({ backgroundColor = CORAL, textColor = WHITE })
+            hudMarketBtn_:SetStyle({ backgroundColor = CORAL_ARR, textColor = WHITE_ARR })
         elseif lowCount > 0 then
             hudMarketBtn_:SetText(string.format("采购(%d低)", lowCount))
-            hudMarketBtn_:SetStyle({ backgroundColor = SUNNY, textColor = INK })
+            hudMarketBtn_:SetStyle({ backgroundColor = SUNNY_ARR, textColor = CHOC_ARR })
         else
             hudMarketBtn_:SetText("食材采购")
-            hudMarketBtn_:SetStyle({ backgroundColor = SUNNY, textColor = INK })
+            hudMarketBtn_:SetStyle({ backgroundColor = SUNNY_ARR, textColor = CHOC_ARR })
         end
     end
 end
@@ -376,182 +882,7 @@ function MainHomeUI.Build(parentRoot, opts)
     onHomeActiveChange_ = opts.onHomeActiveChange
     MainHomeUI.SetBuildingFloors(RenovationState.GetBuiltFloors())
 
-    -- ===== 1. 首页顶部左侧：店名招牌 + 紧凑经营状态胶囊 =====
-    dayLabel_ = UI.Label {
-        text = "第 1 天", fontSize = 13, fontWeight = "bold", fontColor = WHITE,
-    }
-    coinsLabel_ = UI.Label {
-        text = "资金 ¥180", fontSize = 14, fontWeight = "bold", fontColor = SUNNY_DEEP,
-    }
-    stockLabel_ = UI.Label {
-        text = "库存 150", fontSize = 13, fontWeight = "bold", fontColor = INK2,
-    }
-    floorsLabel_ = UI.Label {
-        text = "2层大楼 · 加成+11%", fontSize = 12, fontWeight = "bold", fontColor = GREEN_DEEP,
-    }
-    alertText_ = UI.Label {
-        text = "", fontSize = 11, fontWeight = "bold", fontColor = WHITE,
-    }
-    alertBadge_ = UI.Panel {
-        paddingHorizontal = 8, paddingVertical = 3, borderRadius = 10,
-        backgroundColor = CORAL_DEEP, visible = false,
-        children = { alertText_ },
-    }
-
-    local titleBlock = UI.Panel {
-        position = "absolute", top = 16, left = 18,
-        flexDirection = "column", alignItems = "flex-start", gap = 8,
-        pointerEvents = "box-none",
-        children = {
-            -- 漫画风招牌徽章（左侧嵌入与 3D 门头一致的炭火月夜双串圆形品牌 Logo）
-            UI.Panel {
-                flexDirection = "row", alignItems = "center", gap = 12,
-                paddingHorizontal = 14, paddingVertical = 9,
-                backgroundColor = PAPER, borderRadius = 20,
-                borderWidth = 3.5, borderColor = INK,
-                boxShadow = AnimeUI.stickerShadow(5, 6, 145),
-                children = {
-                    BrandLogoWidget:new({
-                        width = 58, height = 58, pointerEvents = "none",
-                    }),
-                    UI.Panel {
-                        flexDirection = "column", alignItems = "flex-start", gap = 2,
-                        children = {
-                            UI.Label {
-                                text = "雨夜烧烤酒吧",
-                                fontSize = 29, fontWeight = "bold", fontColor = CORAL_DEEP,
-                                textStroke = { width = 2.0, color = WHITE },
-                                textShadow = { offsetX = 2, offsetY = 3, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 100 } },
-                            },
-                            UI.Label {
-                                text = "炭火烧烤 · 铁锅炒饭 · 雨夜全景小馆",
-                                fontSize = 12, fontWeight = "bold", fontColor = INK2,
-                            },
-                        },
-                    },
-                },
-            },
-            -- 经营状态横条
-            UI.Panel {
-                flexDirection = "row", alignItems = "center", gap = 10,
-                paddingHorizontal = 12, paddingVertical = 6,
-                backgroundColor = PAPER, borderRadius = 15,
-                borderWidth = 3, borderColor = INK,
-                boxShadow = AnimeUI.hardShadow(3, 4, 120),
-                children = {
-                    UI.Panel {
-                        paddingHorizontal = 8, paddingVertical = 2, borderRadius = 9,
-                        backgroundColor = CORAL_DEEP,
-                        children = { dayLabel_ },
-                    },
-                    coinsLabel_,
-                    UI.Panel { width = 2, height = 13, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 55 } },
-                    stockLabel_,
-                    UI.Panel { width = 2, height = 13, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 55 } },
-                    floorsLabel_,
-                    alertBadge_,
-                },
-            },
-        },
-    }
-
-    -- ===== 2. 首页顶部右侧：三态天气切换（雨夜 ⇄ 飘雪 ⇄ 晴夜）+ 视角复位小按钮 =====
-    weatherBtn_ = UI.Button {
-        text = "雨夜中 · 切雪夜", height = 36, paddingHorizontal = 14,
-        fontSize = 13, borderRadius = 14,
-        backgroundColor = SKY, hoverBackgroundColor = SKY_DEEP,
-        pressedBackgroundColor = SKY_DEEP, textColor = INK,
-        borderWidth = 3, borderColor = INK,
-        boxShadow = AnimeUI.hardShadow(3, 4, 120),
-        onClick = function()
-            RainWeather.CycleMode()
-            RefreshStatus()
-        end,
-    }
-    local resetCamBtn = UI.Button {
-        text = "全景复位", height = 36, paddingHorizontal = 12,
-        fontSize = 12, borderRadius = 14,
-        backgroundColor = PAPER, hoverBackgroundColor = PAPER2,
-        pressedBackgroundColor = PAPER2, textColor = INK,
-        borderWidth = 3, borderColor = INK,
-        boxShadow = AnimeUI.hardShadow(3, 4, 120),
-        onClick = function()
-            userYaw_ = -0.24
-            userHeight_ = 0.0
-            orbitClock_ = 0.0
-        end,
-    }
-    local topRight = UI.Panel {
-        position = "absolute", top = 54, right = 18,
-        flexDirection = "row", alignItems = "center", gap = 8,
-        children = { weatherBtn_, resetCamBtn },
-    }
-
-    -- ===== 3. 首页底部居中主行动区（尽量下沉贴底，完全让出中央 3D 烧烤店全景） =====
-    startBtn_ = UI.Button {
-        text = "开始营业", width = 180, height = 52,
-        fontSize = 19, borderRadius = 18,
-        backgroundColor = CORAL, hoverBackgroundColor = CORAL_DEEP,
-        pressedBackgroundColor = CORAL_DEEP, textColor = WHITE,
-        borderWidth = 3.5, borderColor = INK,
-        boxShadow = AnimeUI.stickerShadow(5, 6, 150),
-        onClick = function()
-            MainHomeUI.EnterGameplay()
-        end,
-    }
-    marketBtn_ = UI.Button {
-        text = "食材采购", width = 172, height = 52,
-        fontSize = 18, borderRadius = 18,
-        backgroundColor = SUNNY, hoverBackgroundColor = SUNNY_DEEP,
-        pressedBackgroundColor = SUNNY_DEEP, textColor = INK,
-        borderWidth = 3.5, borderColor = INK,
-        boxShadow = AnimeUI.stickerShadow(5, 6, 150),
-        onClick = function()
-            if onOpenMarket_ ~= nil then
-                onOpenMarket_()
-            end
-        end,
-    }
-    local renoBtn = UI.Button {
-        text = "装修叠楼", width = 172, height = 52,
-        fontSize = 18, borderRadius = 18,
-        backgroundColor = SKY, hoverBackgroundColor = SKY_DEEP,
-        pressedBackgroundColor = SKY_DEEP, textColor = INK,
-        borderWidth = 3.5, borderColor = INK,
-        boxShadow = AnimeUI.stickerShadow(5, 6, 150),
-        onClick = function()
-            if onOpenRenovation_ ~= nil then
-                onOpenRenovation_()
-            end
-        end,
-    }
-
-    local bottomDock = UI.Panel {
-        position = "absolute", bottom = 18, left = 0, right = 0,
-        flexDirection = "column", alignItems = "center", gap = 8,
-        pointerEvents = "box-none",
-        children = {
-            UI.Panel {
-                flexDirection = "row", alignItems = "center", gap = 14,
-                children = { startBtn_, marketBtn_, renoBtn },
-            },
-            UI.Panel {
-                paddingHorizontal = 14, paddingVertical = 4, borderRadius = 12,
-                backgroundColor = { 24, 18, 46, 165 },
-                borderWidth = 1.5, borderColor = { 255, 251, 240, 90 },
-                pointerEvents = "none",
-                children = {
-                    UI.Label {
-                        text = "拖动空白处环顾全景 · 西侧玻璃楼梯可走上各楼层 · B 采购 · V 装修叠楼 · H 首页",
-                        fontSize = 11, fontColor = { 255, 248, 232, 235 },
-                        pointerEvents = "none",
-                    },
-                },
-            },
-        },
-    }
-
-    -- 底层全屏拖拽感应层：空白区域按住即可左右环绕、上下微调俯瞰整栋烧烤店全景
+    -- 底层全屏拖拽感应层：空白区域按住即可左右环绕、上下俯仰欣赏 3D 全景
     local dragLayer = UI.Panel {
         position = "absolute", top = 0, left = 0, width = "100%", height = "100%",
         backgroundColor = { 0, 0, 0, 0 },
@@ -578,28 +909,117 @@ function MainHomeUI.Build(parentRoot, opts)
         end,
     }
 
+    -- ===== 1. 左上角 Q 版破框焦糖木店招 + 4 枚 Q 萌资源小胶囊 =====
+    headerWidget_ = QHeaderWidget:new({
+        position = "absolute", top = 18, left = 22,
+        width = 410, height = 122,
+        pointerEvents = "none",
+    })
+
+    -- ===== 2. 右侧列：4 颗圆滚滚 Q 弹立体果冻功能泡泡（top=64 自动避让手机系统胶囊！） =====
+    weatherBubble_ = QJellyBubble:new({
+        width = 80, height = 82, radius = 29,
+        label = "雨夜中", iconKind = "rain",
+        topRGB = { 146, 206, 255 },
+        botRGB = { 78, 152, 232 },
+        lipRGB = { 42, 98, 176 },
+        onTap = function()
+            RainWeather.CycleMode()
+            RefreshStatus()
+        end,
+    })
+    local resetBubble = QJellyBubble:new({
+        width = 80, height = 82, radius = 29,
+        label = "复位视角", iconKind = "reset",
+        topRGB = { 255, 224, 166 },
+        botRGB = { 236, 174, 96 },
+        lipRGB = { 172, 108, 42 },
+        onTap = function()
+            userYaw_ = -0.24
+            userHeight_ = 0.0
+            orbitClock_ = 0.0
+        end,
+    })
+    marketBubble_ = QJellyBubble:new({
+        width = 80, height = 86, radius = 31,
+        label = "食材采购", iconKind = "market",
+        topRGB = { 255, 230, 118 },
+        botRGB = { 246, 178, 48 },
+        lipRGB = { 186, 116, 18 },
+        onTap = function()
+            if onOpenMarket_ ~= nil then
+                onOpenMarket_()
+            end
+        end,
+    })
+    local renoBubble = QJellyBubble:new({
+        width = 80, height = 86, radius = 31,
+        label = "装修叠楼", iconKind = "reno", badge = "3套",
+        topRGB = { 255, 172, 214 },
+        botRGB = { 238, 102, 164 },
+        lipRGB = { 172, 52, 110 },
+        onTap = function()
+            if onOpenRenovation_ ~= nil then
+                onOpenRenovation_()
+            end
+        end,
+    })
+
+    local rightBubbleDock = UI.Panel {
+        position = "absolute", top = 64, right = 18,
+        flexDirection = "column", alignItems = "center", gap = 6,
+        pointerEvents = "box-none",
+        children = { weatherBubble_, resetBubble, marketBubble_, renoBubble },
+    }
+
+    -- ===== 3. 右下角高仪式感 Q 弹草莓红大果冻主按钮「开始营业」 =====
+    startCTA_ = QJellyStartCTA:new({
+        position = "absolute", bottom = 20, right = 20,
+        width = 212, height = 67,
+        text = "开始营业",
+        onTap = function()
+            MainHomeUI.EnterGameplay()
+        end,
+    })
+
+    -- 左下角极轻巧半透操作微提示（绝不遮挡门前雪景、雪人与烟花）
+    local bottomHint = UI.Panel {
+        position = "absolute", bottom = 18, left = 22,
+        paddingHorizontal = 12, paddingVertical = 4, borderRadius = 12,
+        backgroundColor = { 38, 22, 16, 148 },
+        borderWidth = 1.4, borderColor = { 255, 238, 206, 115 },
+        pointerEvents = "none",
+        children = {
+            UI.Label {
+                text = "拖动空白处环顾全景 · 右侧圆泡切天气/装修",
+                fontSize = 11, fontColor = { 255, 246, 226, 238 },
+                pointerEvents = "none",
+            },
+        },
+    }
+
     homeRoot_ = UI.Panel {
         position = "absolute", top = 0, left = 0, width = "100%", height = "100%",
         pointerEvents = "box-none",
-        children = { dragLayer, titleBlock, topRight, bottomDock },
+        children = { dragLayer, headerWidget_, rightBubbleDock, startCTA_, bottomHint },
     }
     parentRoot:AddChild(homeRoot_)
 
-    -- ===== 4. 进入店内后的底部居中迷你快捷栏（零重叠，实时展示所在楼层） =====
+    -- ===== 4. 进入店内后的底部居中 Q 版奶霜焦糖快捷条（与 Q 版首页 100% 统一视觉！） =====
     hudFloorLabel_ = UI.Label {
-        text = "1F 主厅", fontSize = 12, fontWeight = "bold", fontColor = WHITE,
+        text = "1F 主厅", fontSize = 12, fontWeight = "bold", fontColor = WHITE_ARR,
         pointerEvents = "none",
     }
     hudCoinsLabel_ = UI.Label {
-        text = "钱包 ¥180", fontSize = 13, fontWeight = "bold", fontColor = GREEN_DEEP,
+        text = "¥999999", fontSize = 13, fontWeight = "bold", fontColor = GOLD_TEXT,
         pointerEvents = "none",
     }
     hudMarketBtn_ = UI.Button {
-        text = "食材采购", height = 30, paddingHorizontal = 10,
-        fontSize = 12, borderRadius = 11,
-        backgroundColor = SUNNY, hoverBackgroundColor = SUNNY_DEEP,
-        pressedBackgroundColor = SUNNY_DEEP, textColor = INK,
-        borderWidth = 2, borderColor = INK,
+        text = "食材采购", height = 30, paddingHorizontal = 11,
+        fontSize = 12, borderRadius = 12,
+        backgroundColor = SUNNY_ARR, hoverBackgroundColor = SUNNY_DK,
+        pressedBackgroundColor = SUNNY_DK, textColor = CHOC_ARR,
+        borderWidth = 2.2, borderColor = CHOC_ARR,
         onClick = function()
             if onOpenMarket_ ~= nil then
                 onOpenMarket_()
@@ -607,11 +1027,11 @@ function MainHomeUI.Build(parentRoot, opts)
         end,
     }
     local hudRenoBtn = UI.Button {
-        text = "装修叠楼", height = 30, paddingHorizontal = 10,
-        fontSize = 12, borderRadius = 11,
-        backgroundColor = SKY, hoverBackgroundColor = SKY_DEEP,
-        pressedBackgroundColor = SKY_DEEP, textColor = INK,
-        borderWidth = 2, borderColor = INK,
+        text = "装修叠楼", height = 30, paddingHorizontal = 11,
+        fontSize = 12, borderRadius = 12,
+        backgroundColor = PINK_ARR, hoverBackgroundColor = PINK_DK,
+        pressedBackgroundColor = PINK_DK, textColor = CHOC_ARR,
+        borderWidth = 2.2, borderColor = CHOC_ARR,
         onClick = function()
             if onOpenRenovation_ ~= nil then
                 onOpenRenovation_()
@@ -619,22 +1039,22 @@ function MainHomeUI.Build(parentRoot, opts)
         end,
     }
     hudWeatherBtn_ = UI.Button {
-        text = "雨夜中", height = 30, paddingHorizontal = 10,
-        fontSize = 12, borderRadius = 11,
-        backgroundColor = SKY, hoverBackgroundColor = SKY_DEEP,
-        pressedBackgroundColor = SKY_DEEP, textColor = INK,
-        borderWidth = 2, borderColor = INK,
+        text = "雨夜中", height = 30, paddingHorizontal = 11,
+        fontSize = 12, borderRadius = 12,
+        backgroundColor = RAIN_ARR, hoverBackgroundColor = RAIN_DK,
+        pressedBackgroundColor = SNOW_DK, textColor = CHOC_ARR,
+        borderWidth = 2.2, borderColor = CHOC_ARR,
         onClick = function()
             RainWeather.CycleMode()
             RefreshStatus()
         end,
     }
     local hudHomeBtn = UI.Button {
-        text = "全景首页", height = 30, paddingHorizontal = 10,
-        fontSize = 12, borderRadius = 11,
-        backgroundColor = PAPER2, hoverBackgroundColor = SKY,
-        pressedBackgroundColor = SKY_DEEP, textColor = INK,
-        borderWidth = 2, borderColor = INK,
+        text = "全景首页", height = 30, paddingHorizontal = 11,
+        fontSize = 12, borderRadius = 12,
+        backgroundColor = CREAM2_ARR, hoverBackgroundColor = SUNNY_ARR,
+        pressedBackgroundColor = SUNNY_DK, textColor = CHOC_ARR,
+        borderWidth = 2.2, borderColor = CHOC_ARR,
         onClick = function()
             MainHomeUI.ShowHome()
         end,
@@ -646,19 +1066,20 @@ function MainHomeUI.Build(parentRoot, opts)
         children = {
             UI.Panel {
                 flexDirection = "row", alignItems = "center", gap = 7,
-                paddingHorizontal = 10, paddingVertical = 5,
-                backgroundColor = PAPER, borderRadius = 16,
-                borderWidth = 2.5, borderColor = INK,
+                paddingHorizontal = 11, paddingVertical = 5,
+                backgroundColor = CREAM_ARR, borderRadius = 18,
+                borderWidth = 2.6, borderColor = CHOC_ARR,
                 boxShadow = AnimeUI.stickerShadow(3, 4, 125),
                 children = {
                     UI.Panel {
-                        paddingHorizontal = 8, paddingVertical = 3, borderRadius = 9,
-                        backgroundColor = CORAL_DEEP,
+                        paddingHorizontal = 9, paddingVertical = 3, borderRadius = 10,
+                        backgroundColor = CORAL_DK,
+                        borderWidth = 1.6, borderColor = CHOC_ARR,
                         pointerEvents = "none",
                         children = { hudFloorLabel_ },
                     },
                     hudCoinsLabel_,
-                    UI.Panel { width = 2, height = 14, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 } },
+                    UI.Panel { width = 2, height = 14, backgroundColor = { 74, 40, 22, 55 } },
                     hudMarketBtn_,
                     hudRenoBtn,
                     hudWeatherBtn_,
@@ -682,7 +1103,7 @@ function MainHomeUI.Build(parentRoot, opts)
     end)
     RefreshStatus()
     SyncVisibility()
-    print("[MainHomeUI] 3D 全景首页与游戏内快捷入口已挂载")
+    print("[MainHomeUI] Q 版萌系立体果冻风 3D 全景首页与营业快捷条已挂载")
 end
 
 --- 每帧驱动全景相机巡航或飞镜入店过渡，并刷新游戏内当前楼层徽章
@@ -710,7 +1131,6 @@ function MainHomeUI.Update(dt)
         flyT_ = flyT_ + dt
         local u = Clamp(flyT_ / FLY_DURATION, 0.0, 1.0)
         local e = EaseInOutCubic(u)
-        -- 目标第一人称眼睛位置与朝向（始终取玩家真实站位眼高）
         local yaw = Player.GetYaw()
         local pitch = Player.GetPitch()
         local targetEye = Player.GetEyePosition()
