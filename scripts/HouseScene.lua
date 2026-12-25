@@ -1677,6 +1677,7 @@ function HouseScene.Start()
     FrontBBQ.SetPlateHooks(Dishwash.AddDirtyPlateToSink, Dishwash.GetDirtySummary)
     FrontBBQ.SetTableDirtyHook(Cooking.AddTableDirtyTray)
     Cooking.SetDeliveryHooks(FrontBBQ.GetSeatedDiners, Dishwash.CanCarryMore, Dishwash.AddCarriedPlate)
+    Cooking.SetDiscardDirtyPlateHook(Dishwash.AddDirtyPlateToSink)
     local function RingEnterBell()
         if not MainHomeUI.IsHomeActive() then
             AutoDoor.RingBell(1.0)

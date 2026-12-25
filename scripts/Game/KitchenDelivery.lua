@@ -25,6 +25,9 @@ local COMBO_BONUS = 6                       -- 菜+酒套餐齐活额外小费
 local CLEAN_TIP = 2                         -- 亲手收空餐盘翻台整理小费
 local DELIVER_RADIUS = 2.30                 -- 桌前上菜/上酒/收餐盘舒适半径（米）
 local DRINK_STATION_RADIUS = 1.65           -- 靠近吧台酒水台端酒的舒适半径（米）
+local TRASH_X = 7.38                        -- 后厨前左角不锈钢垃圾桶（对齐 BarKitchen.lua）
+local TRASH_Z = -4.62
+local TRASH_RADIUS = 1.55                   -- 靠近垃圾桶倒掉错菜/错酒半径（米）
 
 ---@class KitchenDrinkDef
 ---@field key "beer"|"baijiu"|"wine"|"whiskey"
@@ -215,6 +218,8 @@ local canCarryDirtyFn_
 local addCarryDirtyFn_
 ---@type (fun(label: string, tip: integer))|nil
 local onClearedDirtyCb_
+---@type (fun(): boolean)|nil
+local onDiscardDirtyPlateCb_
 
 -- ===== 材质、胡桃木餐盘、4 款酒杯与油污脏餐盘 3D 模型 =====
 
@@ -838,7 +843,26 @@ function KitchenDelivery.GetNeededDrinkStation()
     return nil
 end
 
---- 从吧台酒水台端起 1 杯指定酒水（消耗真实库存；若已端热菜则直接加到同一个木餐盘一趟端走！）
+--- 检查当前是否有活跃堂食顾客点了指定酒水且尚未上酒（允许进店途中提前备酒）
+---@param drinkKey string
+---@return boolean needed
+---@return string|nil otherWantName 若当前顾客点了别的酒，返回该酒名；没点酒返回 nil
+local function CheckDrinkOrderMatch(drinkKey)
+    local otherWant = nil ---@type string|nil
+    for _, ad in ipairs(ambientDiners_) do
+        if not ad.hiddenByBBQ and (ad.state == "walking_in" or ad.state == "ordering") then
+            if ad.wantDrinkKey ~= nil and not ad.drinkServed then
+                if ad.wantDrinkKey == drinkKey then
+                    return true, nil
+                end
+                otherWant = KitchenDelivery.GetDrinkDef(ad.wantDrinkKey).name
+            end
+        end
+    end
+    return false, otherWant
+end
+
+--- 从吧台酒水台端起 1 杯指定酒水（必须按顾客点单端酒；消耗真实库存；若已端热菜则直接加到同一个木餐盘一趟端走！）
 ---@param drinkKey string
 ---@return boolean ok
 ---@return string msg
@@ -847,6 +871,13 @@ function KitchenDelivery.TakeDrinkFromStation(drinkKey)
         return false, "餐盘上已经端着一杯酒啦，先送给顾客吧"
     end
     local dd = KitchenDelivery.GetDrinkDef(drinkKey)
+    local needed, otherWant = CheckDrinkOrderMatch(drinkKey)
+    if not needed then
+        if otherWant ~= nil then
+            return false, string.format("顾客没点【%s】！TA 点的是【%s】，请按小票端酒", dd.name, otherWant)
+        end
+        return false, string.format("当前顾客没有点【%s】，请按右上角小票点单上酒！", dd.name)
+    end
     if not ShopEconomy.CanConsume(drinkKey, 1) then
         return false, dd.name .. "缺货啦！按 B 打开【食材采购 → 吧台酒水】补货"
     end
@@ -860,51 +891,63 @@ function KitchenDelivery.TakeDrinkFromStation(drinkKey)
     return true, string.format("已端起【%s】！送到点酒的顾客桌前", dd.name)
 end
 
--- ===== 同步本帧所有活跃送餐/送酒目标 =====
-
----@param targetKey string
----@return boolean
-local function HasBBQServed(targetKey)
-    for _, ts in ipairs(bbqServed_) do
-        if ts.targetKey == targetKey then
-            return true
-        end
+--- 将手中不需要的酒水原样放回吧台酒水台并退回库存
+---@return boolean ok
+---@return string msg
+function KitchenDelivery.PutBackDrink()
+    if carryingDrink_ == nil then
+        return false, ""
     end
-    return false
+    local dk = carryingDrink_
+    local dd = KitchenDelivery.GetDrinkDef(dk)
+    carryingDrink_ = nil
+    ShopEconomy.AddStock(dk, 1)
+    RebuildHandTrayVisual()
+    return true, string.format("已将【%s】放回吧台（库存已退回）", dd.name)
 end
+
+--- 将手中做错的热菜或酒水倒进后厨垃圾桶（热菜盘子自动回收为脏盘送去水槽清洗，严格守恒！）
+---@return boolean ok
+---@return string msg
+function KitchenDelivery.DiscardCarryToTrash()
+    if carryingDish_ == nil and carryingDrink_ == nil then
+        return false, ""
+    end
+    local hadDish = carryingDish_ ~= nil
+    local dishName = hadDish and carryingDish_.recipeName or nil
+    local hadDrink = carryingDrink_ ~= nil
+    local drinkName = hadDrink and KitchenDelivery.GetDrinkDef(carryingDrink_).name or nil
+    carryingDish_ = nil
+    carryingDrink_ = nil
+    RebuildHandTrayVisual()
+    if hadDish and onDiscardDirtyPlateCb_ ~= nil then
+        onDiscardDirtyPlateCb_()
+    end
+    if hadDish and hadDrink then
+        return true, string.format("已倒掉【%s + %s】，油盘已放去洗碗池待洗", dishName, drinkName)
+    elseif hadDish then
+        return true, string.format("已倒掉【%s】，油盘已放去洗碗池待洗", dishName)
+    end
+    return true, string.format("已倒掉【%s】", drinkName or "酒水")
+end
+
+--- 返回后厨垃圾桶世界坐标（用于做错菜时的指引箭头）
+---@return Vector3
+function KitchenDelivery.GetTrashWayPos()
+    return Vector3(TRASH_X, FLOOR_Y + 0.95, TRASH_Z)
+end
+
+-- ===== 同步本帧所有活跃送餐/送酒目标 =====
 
 ---@param bbqDiners? { seatIdx: integer, x: number, z: number, yaw: number, seatTop: number, isTable: boolean, label: string }[]
 local function RebuildActiveTargets(bbqDiners)
     activeTargets_ = {}
     local occupiedSeats = {} ---@type table<integer, boolean>
 
+    -- 前台烧烤顾客由自取窗按烤串单服务，这里仅同步其占座信息防止堂食顾客撞座，绝不允许把后厨菜乱塞给烧烤顾客！
     if bbqDiners ~= nil then
         for _, bd in ipairs(bbqDiners) do
             occupiedSeats[bd.seatIdx] = true
-            local seat = FrontBBQProps.SEATS[bd.seatIdx]
-            if seat ~= nil then
-                local platePos, drinkPos, standPos, wayPos, label = ComputeSeatGeometry(bd.seatIdx, seat)
-                local key = "bbq:" .. tostring(bd.seatIdx)
-                if not HasBBQServed(key) then
-                    activeTargets_[#activeTargets_ + 1] = {
-                        key = key,
-                        label = (bd.label ~= nil and bd.label ~= "") and bd.label or label,
-                        seatIdx = bd.seatIdx,
-                        custX = bd.x,
-                        custZ = bd.z,
-                        platePos = platePos,
-                        drinkPos = drinkPos,
-                        standPos = standPos,
-                        wayPos = wayPos,
-                        isTable = bd.isTable,
-                        isAmbient = false,
-                        wantDishId = nil,
-                        wantDrinkKey = nil,
-                        dishServed = false,
-                        drinkServed = false,
-                    }
-                end
-            end
         end
     end
 
@@ -1047,18 +1090,63 @@ function KitchenDelivery.PutBackTray(spotIdx, spotPos)
     return true
 end
 
--- ===== 智能目标匹配（优先精准匹配点这道菜 / 这杯酒的顾客！） =====
+-- ===== 严格点单匹配（必须按顾客点的菜和酒上，错菜/错酒坚决拒收！） =====
 
 ---@param tg DeliveryTarget
 ---@return boolean
-local function TargetCanAcceptCarry(tg)
-    if carryingDish_ ~= nil and not tg.dishServed then
-        return true
+local function DishMatchesTarget(tg)
+    return carryingDish_ ~= nil and (not tg.dishServed)
+        and tg.wantDishId ~= nil and tg.wantDishId == carryingDish_.recipeId
+end
+
+---@param tg DeliveryTarget
+---@return boolean
+local function DrinkMatchesTarget(tg)
+    return carryingDrink_ ~= nil and (not tg.drinkServed)
+        and tg.wantDrinkKey ~= nil and tg.wantDrinkKey == carryingDrink_
+end
+
+---@param tg DeliveryTarget
+---@return boolean
+local function TargetMatchesCarry(tg)
+    return DishMatchesTarget(tg) or DrinkMatchesTarget(tg)
+end
+
+---@param tg DeliveryTarget
+---@return string
+local function DescribeMismatch(tg)
+    local reasons = {} ---@type string[]
+    if carryingDish_ ~= nil and not DishMatchesTarget(tg) then
+        if tg.dishServed then
+            if tg.wantDrinkKey ~= nil and not tg.drinkServed then
+                local wantD = KitchenDelivery.GetDrinkDef(tg.wantDrinkKey).name
+                reasons[#reasons + 1] = string.format("%s热菜已上齐，还差一杯【%s】", tg.label, wantD)
+            else
+                reasons[#reasons + 1] = string.format("%s热菜已经上过啦", tg.label)
+            end
+        elseif tg.wantDishId ~= nil then
+            local wantRec = KitchenMenu.GetRecipe(tg.wantDishId)
+            reasons[#reasons + 1] = string.format("%s点的是【%s】，没点【%s】！（可放回岛台或到后厨垃圾桶倒掉）",
+                tg.label, wantRec.name, carryingDish_.recipeName)
+        else
+            reasons[#reasons + 1] = string.format("%s没有点后厨热菜", tg.label)
+        end
     end
-    if carryingDrink_ ~= nil and not tg.drinkServed then
-        return true
+    if carryingDrink_ ~= nil and not DrinkMatchesTarget(tg) then
+        local carryD = KitchenDelivery.GetDrinkDef(carryingDrink_).name
+        if tg.wantDrinkKey == nil then
+            reasons[#reasons + 1] = string.format("%s没有点酒水，没点【%s】！（可回吧台放回）", tg.label, carryD)
+        elseif tg.drinkServed then
+            reasons[#reasons + 1] = string.format("%s酒水已经上齐啦", tg.label)
+        else
+            local wantD = KitchenDelivery.GetDrinkDef(tg.wantDrinkKey).name
+            reasons[#reasons + 1] = string.format("%s点的是【%s】，没点【%s】！（可回吧台放回）", tg.label, wantD, carryD)
+        end
     end
-    return false
+    if #reasons == 0 then
+        return "请按照顾客右上角小票点单上餐！"
+    end
+    return table.concat(reasons, " ")
 end
 
 ---@param px number
@@ -1069,36 +1157,34 @@ function KitchenDelivery.FindNearestTarget(px, pz)
     local best = nil ---@type DeliveryTarget|nil
     local bestD = 9999.0
     for _, tg in ipairs(activeTargets_) do
-        if TargetCanAcceptCarry(tg) then
-            local d1 = math.sqrt((tg.custX - px) * (tg.custX - px) + (tg.custZ - pz) * (tg.custZ - pz))
-            local d2 = math.sqrt((tg.standPos.x - px) * (tg.standPos.x - px) + (tg.standPos.z - pz) * (tg.standPos.z - pz))
-            local d = math.min(d1, d2)
-            if d < bestD then
-                bestD = d
-                best = tg
-            end
+        local d1 = math.sqrt((tg.custX - px) * (tg.custX - px) + (tg.custZ - pz) * (tg.custZ - pz))
+        local d2 = math.sqrt((tg.standPos.x - px) * (tg.standPos.x - px) + (tg.standPos.z - pz) * (tg.standPos.z - pz))
+        local d = math.min(d1, d2)
+        if d < bestD then
+            bestD = d
+            best = tg
         end
     end
     return best, bestD
 end
 
---- 推荐送餐/送酒目标：优先指给正好点了手里这道热菜/这款酒水的顾客！
+--- 推荐送餐/送酒目标：只推荐与手中菜品或酒水真正匹配的顾客！（若全不匹配返回 nil）
 ---@param px number
 ---@param pz number
 ---@return DeliveryTarget|nil
 function KitchenDelivery.GetRecommendedTarget(px, pz)
     local bestMatch = nil ---@type DeliveryTarget|nil
-    local bestScore = -1
+    local bestScore = 0
     local bestDist = 9999.0
     for _, tg in ipairs(activeTargets_) do
-        if TargetCanAcceptCarry(tg) then
-            local score = 0
-            if carryingDish_ ~= nil and not tg.dishServed and tg.wantDishId == carryingDish_.recipeId then
-                score = score + 2
-            end
-            if carryingDrink_ ~= nil and not tg.drinkServed and tg.wantDrinkKey == carryingDrink_ then
-                score = score + 2
-            end
+        local score = 0
+        if DishMatchesTarget(tg) then
+            score = score + 2
+        end
+        if DrinkMatchesTarget(tg) then
+            score = score + 2
+        end
+        if score > 0 then
             local d = math.sqrt((tg.standPos.x - px) * (tg.standPos.x - px) + (tg.standPos.z - pz) * (tg.standPos.z - pz))
             if score > bestScore or (score == bestScore and d < bestDist) then
                 bestScore = score
@@ -1108,6 +1194,27 @@ function KitchenDelivery.GetRecommendedTarget(px, pz)
         end
     end
     return bestMatch
+end
+
+--- 返回当前活跃堂食点单的菜品与酒水需求（供后厨案板 HUD 提醒选菜是否对单）
+---@return { label: string, dishId: string, dishName: string, dishServed: boolean, drinkKey: string|nil, drinkName: string|nil, drinkServed: boolean }|nil
+function KitchenDelivery.GetActiveOrderDemand()
+    for _, ad in ipairs(ambientDiners_) do
+        if not ad.hiddenByBBQ and (ad.state == "walking_in" or ad.state == "ordering") then
+            local rec = KitchenMenu.GetRecipe(ad.wantDishId)
+            local dd = ad.wantDrinkKey ~= nil and KitchenDelivery.GetDrinkDef(ad.wantDrinkKey) or nil
+            return {
+                label = ad.label,
+                dishId = ad.wantDishId,
+                dishName = rec.name,
+                dishServed = ad.dishServed,
+                drinkKey = ad.wantDrinkKey,
+                drinkName = dd ~= nil and dd.name or nil,
+                drinkServed = ad.drinkServed,
+            }
+        end
+    end
+    return nil
 end
 
 ---@param key string
@@ -1121,17 +1228,26 @@ local function FindAmbientByKey(key)
     return nil
 end
 
---- 端到顾客桌前上菜/上酒并结账！
+--- 端到顾客桌前上菜/上酒并结账：严格按照顾客点的东西上，错菜/错酒当场拒收！
 ---@param px number
 ---@param pz number
 ---@return boolean ok
+---@return string|nil rejectMsg
 function KitchenDelivery.DeliverToCustomer(px, pz)
     if carryingDish_ == nil and carryingDrink_ == nil then
-        return false
+        return false, nil
     end
     local tg, dist = KitchenDelivery.FindNearestTarget(px, pz)
     if tg == nil or dist > DELIVER_RADIUS then
-        return false
+        return false, "请走近点了这道菜的顾客桌前再上餐"
+    end
+
+    local dishOk = DishMatchesTarget(tg)
+    local drinkOk = DrinkMatchesTarget(tg)
+    if not dishOk and not drinkOk then
+        local msg = DescribeMismatch(tg)
+        print("[KitchenDelivery] 拒收错餐：" .. msg)
+        return false, msg
     end
 
     local totalReward = 0
@@ -1139,19 +1255,14 @@ function KitchenDelivery.DeliverToCustomer(px, pz)
     local deliveredDish = false
     local ad = tg.isAmbient and FindAmbientByKey(tg.key) or nil
 
-    -- 1. 上热菜
-    if carryingDish_ ~= nil and not tg.dishServed then
+    -- 1. 仅上与点单严格匹配的热菜
+    if dishOk and carryingDish_ ~= nil then
         local info = carryingDish_
         carryingDish_ = nil
         deliveredDish = true
-        local dishPay = info.reward + DELIVER_TIP
-        local matchTag = ""
-        if tg.wantDishId ~= nil and tg.wantDishId == info.recipeId then
-            dishPay = dishPay + MATCH_BONUS
-            matchTag = "·点单命中!"
-        end
+        local dishPay = info.reward + DELIVER_TIP + MATCH_BONUS
         totalReward = totalReward + dishPay
-        parts[#parts + 1] = string.format("%s(%s%s)", info.recipeName, info.rating, matchTag)
+        parts[#parts + 1] = string.format("%s(%s·点单命中!)", info.recipeName, info.rating)
 
         if ad ~= nil then
             local node, puffs = CreateTrayNode(root_, "TableServed_" .. info.recipeId .. "_" .. ad.key,
@@ -1159,36 +1270,17 @@ function KitchenDelivery.DeliverToCustomer(px, pz)
             ad.dishNode = node
             ad.dishPuffs = puffs
             ad.dishServed = true
-        else
-            local node, puffs = CreateTrayNode(root_, "TableServed_" .. info.recipeId .. "_" .. tg.key,
-                tg.platePos, info.recipeId, nil)
-            bbqServed_[#bbqServed_ + 1] = {
-                targetKey = tg.key,
-                seatIdx = tg.seatIdx,
-                label = tg.label,
-                platePos = tg.platePos,
-                isTable = tg.isTable,
-                node = node,
-                puffs = puffs,
-                remain = EAT_DURATION,
-                pop = 0.0,
-            }
         end
     end
 
-    -- 2. 上酒水
-    if carryingDrink_ ~= nil and not tg.drinkServed then
+    -- 2. 仅上与点单严格匹配的酒水
+    if drinkOk and carryingDrink_ ~= nil then
         local dk = carryingDrink_
         local dd = KitchenDelivery.GetDrinkDef(dk)
         carryingDrink_ = nil
-        local drinkPay = dd.price + DRINK_TIP
-        local matchTag = ""
-        if tg.wantDrinkKey ~= nil and tg.wantDrinkKey == dk then
-            drinkPay = drinkPay + 3
-            matchTag = "·对口!"
-        end
+        local drinkPay = dd.price + DRINK_TIP + 3
         totalReward = totalReward + drinkPay
-        parts[#parts + 1] = string.format("%s(%s)", dd.name, matchTag ~= "" and "点单对口" or "畅饮")
+        parts[#parts + 1] = string.format("%s(点单对口!)", dd.name)
 
         if ad ~= nil then
             local dn = root_:CreateChild("TableDrink_" .. dk .. "_" .. ad.key)
@@ -1198,24 +1290,13 @@ function KitchenDelivery.DeliverToCustomer(px, pz)
             end
             ad.drinkNode = dn
             ad.drinkServed = true
-        else
-            local dn = root_:CreateChild("TableDrink_" .. dk .. "_" .. tg.key)
-            dn.position = tg.drinkPos
-            if drinkProps_[dk] ~= nil then
-                PropBuilder.Attach(dn, drinkProps_[dk], materials_)
-            end
-            bbqServed_[#bbqServed_ + 1] = {
-                targetKey = tg.key .. "_drink",
-                seatIdx = tg.seatIdx,
-                label = tg.label,
-                platePos = tg.drinkPos,
-                isTable = tg.isTable,
-                node = dn,
-                puffs = {},
-                remain = EAT_DURATION,
-                pop = 0.0,
-            }
         end
+    end
+
+    -- 若手中原本带了两样，其中不对的那样留在手里并追加提醒
+    local leftoverNote = ""
+    if carryingDish_ ~= nil or carryingDrink_ ~= nil then
+        leftoverNote = " · " .. DescribeMismatch(tg)
     end
 
     -- 3. 堂食顾客整单齐活判定（热菜已上，且没点酒或酒也上齐 → 套餐奖励并开始享用！）
@@ -1235,16 +1316,16 @@ function KitchenDelivery.DeliverToCustomer(px, pz)
     RebuildHandTrayVisual()
 
     if totalReward > 0 and onDeliveredCb_ ~= nil then
-        local text = string.format("已上桌（%s）：%s +¥%d%s",
-            tg.label, table.concat(parts, " + "), totalReward, comboNote)
+        local text = string.format("已上桌（%s）：%s +¥%d%s%s",
+            tg.label, table.concat(parts, " + "), totalReward, comboNote, leftoverNote)
         onDeliveredCb_({
             text = text,
             totalReward = totalReward,
             countServed = deliveredDish,
         })
-        return true
+        return true, nil
     end
-    return false
+    return false, nil
 end
 
 --- 构建右上角「外卖订单小票风格」当前唯一 1 张订单（一单一单来，绝不堆满屏幕！）
@@ -1394,12 +1475,12 @@ function KitchenDelivery.GetOrderSummaryLines()
     return lines
 end
 
---- 判定玩家当前位置可执行的端盘 / 吧台端酒 / 上菜 / 收空餐盘动作
+--- 判定玩家当前位置可执行的端盘 / 吧台端酒 / 上菜 / 倒掉错餐 / 放回错酒 / 收空餐盘动作
 ---@param px number
 ---@param pz number
 ---@param inPassStation boolean
 ---@param allowBarDrink boolean   是否允许在吧台酒水台直接端酒（晚班正在吧台内烤串时由前台管）
----@return string|nil action   "deliverDish" | "addDrink" | "pickupDrink" | "putBackTray" | "pickupTray" | "clearDirtyTray"
+---@return string|nil action   "deliverDish" | "wrongDeliver" | "discardCarry" | "putBackDrink" | "addDrink" | "pickupDrink" | "putBackTray" | "pickupTray" | "clearDirtyTray"
 ---@return string|nil label
 ---@return string|nil extraArg  酒水 key 等附加信息
 function KitchenDelivery.EvaluateAction(px, pz, inPassStation, allowBarDrink)
@@ -1407,16 +1488,35 @@ function KitchenDelivery.EvaluateAction(px, pz, inPassStation, allowBarDrink)
     if KitchenDelivery.IsCarrying() then
         local tg, dist = KitchenDelivery.FindNearestTarget(px, pz)
         if tg ~= nil and dist <= DELIVER_RADIUS then
-            local lbl = (carryingDish_ ~= nil and carryingDrink_ ~= nil) and "上菜上酒"
-                or (carryingDish_ ~= nil and "端给顾客" or "端酒上桌")
-            return "deliverDish", lbl, nil
+            local dishOk = DishMatchesTarget(tg)
+            local drinkOk = DrinkMatchesTarget(tg)
+            if dishOk or drinkOk then
+                local lbl = (dishOk and drinkOk) and "上菜上酒"
+                    or (dishOk and "端给顾客" or "端酒上桌")
+                return "deliverDish", lbl, nil
+            end
+            local wrongLbl = (carryingDish_ ~= nil and not tg.dishServed) and "菜不对"
+                or ((carryingDrink_ ~= nil and tg.wantDrinkKey == nil) and "未点酒" or "不对单")
+            return "wrongDeliver", wrongLbl, nil
         end
-        -- 手里端着热菜还没加酒，路过吧台酒水台可顺手加酒！
-        if carryingDrink_ == nil and allowBarDrink then
+        -- 靠近后厨垃圾桶：允许倒掉做错的热菜/错酒（盘子自动变脏盘进水槽守恒！）
+        if Dist2D(px, pz, TRASH_X, TRASH_Z) <= TRASH_RADIUS then
+            return "discardCarry", "倒掉错餐", nil
+        end
+        -- 靠近吧台酒水台：手里端错酒可放回；手里没酒且该台正好是顾客点的酒可顺手加配
+        if allowBarDrink then
             local dk = FindNearestDrinkStation(px, pz)
             if dk ~= nil then
-                local dd = KitchenDelivery.GetDrinkDef(dk)
-                return "addDrink", "加" .. dd.short, dk
+                if carryingDrink_ ~= nil and not CheckDrinkOrderMatch(carryingDrink_) then
+                    return "putBackDrink", "放回酒水", nil
+                elseif carryingDrink_ == nil then
+                    local dd = KitchenDelivery.GetDrinkDef(dk)
+                    local needed = CheckDrinkOrderMatch(dk)
+                    if needed then
+                        return "addDrink", "加" .. dd.short, dk
+                    end
+                    return "addDrink", "未点" .. dd.short, dk
+                end
             end
         end
         if carryingDish_ ~= nil and inPassStation then
@@ -1436,12 +1536,16 @@ function KitchenDelivery.EvaluateAction(px, pz, inPassStation, allowBarDrink)
         return "pickupTray", "端起餐盘", nil
     end
 
-    -- 4. 空手站在吧台 4 座酒水台前 → 端酒送堂食顾客！
+    -- 4. 空手站在吧台 4 座酒水台前 → 按顾客点单端酒（非点单酒显示提醒，禁止乱端）
     if allowBarDrink then
         local dk = FindNearestDrinkStation(px, pz)
         if dk ~= nil then
             local dd = KitchenDelivery.GetDrinkDef(dk)
-            return "pickupDrink", "端" .. dd.short, dk
+            local needed = CheckDrinkOrderMatch(dk)
+            if needed then
+                return "pickupDrink", "端" .. dd.short, dk
+            end
+            return "pickupDrink", "未点" .. dd.short, dk
         end
     end
 
@@ -1460,6 +1564,11 @@ function KitchenDelivery.SetDirtyClearHooks(canCarryFn, addCarryFn, onClearedCb)
     canCarryDirtyFn_ = canCarryFn
     addCarryDirtyFn_ = addCarryFn
     onClearedDirtyCb_ = onClearedCb
+end
+
+---@param fn (fun(): boolean)|nil
+function KitchenDelivery.SetDiscardDirtyPlateHook(fn)
+    onDiscardDirtyPlateCb_ = fn
 end
 
 ---@param fn (fun())|nil
@@ -1572,6 +1681,7 @@ function KitchenDelivery.Update(dt, px, pz, steamTime, updateSteamFn, bbqDiners)
             if u >= 1.0 then
                 ad.curX, ad.curY, ad.curZ = ad.custX, FLOOR_Y, ad.custZ
                 ad.state = "ordering"
+                RebuildActiveTargets(bbqDiners)
             end
         elseif ad.state == "ordering" or ad.state == "eating" then
             ad.walkAmt = math.max(0.0, ad.walkAmt - dt * 10.0)

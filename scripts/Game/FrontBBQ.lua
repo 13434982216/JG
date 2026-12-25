@@ -1237,16 +1237,27 @@ local function TicketTips(t)
     return tips
 end
 
---- 齐单判定：烤串与酒都做完才算齐
+--- 齐单判定：必须按顾客点单逐项核对，每种烤串与每种酒水全部做齐才算齐单
 ---@param t BBQTicket
 ---@param announce boolean
 local function RefreshComplete(t, announce)
     if t.complete then return end
-    if t.doneCount >= t.total and t.drinkDone >= t.drinkTotal then
-        t.complete = true
-        if announce then
-            Say(string.format("%02d 号齐了！端到 %s 口", t.id, LANE_LETTERS[t.lane]), 2.0, { 255, 226, 158, 255 })
+    if t.doneCount < t.total or t.drinkDone < t.drinkTotal then
+        return
+    end
+    for kind, need in pairs(t.need) do
+        if (t.done[kind] or 0) < need then
+            return
         end
+    end
+    for kind, need in pairs(t.needDrinks) do
+        if (t.doneDrinks[kind] or 0) < need then
+            return
+        end
+    end
+    t.complete = true
+    if announce then
+        Say(string.format("%02d 号齐了！端到 %s 口", t.id, LANE_LETTERS[t.lane]), 2.0, { 255, 226, 158, 255 })
     end
 end
 

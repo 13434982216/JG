@@ -1381,12 +1381,37 @@ local function Press()
             CookingHUD.Toast(string.format("已端起 %s！走出厨房送到顾客桌前", picked.recipeName), 2.2)
         end
         return
-    elseif act == "deliverDish" then
+    elseif act == "deliverDish" or act == "wrongDeliver" then
         focusActive_ = false
         focusHoldT_ = 0.0
         focusHoldStation_ = nil
         Player.ClearFocus()
-        KitchenDelivery.DeliverToCustomer(lastPx_, lastPz_)
+        local ok, rejectMsg = KitchenDelivery.DeliverToCustomer(lastPx_, lastPz_)
+        if not ok and rejectMsg ~= nil then
+            CookingHUD.Toast(rejectMsg, 2.8)
+        end
+        return
+    elseif act == "discardCarry" then
+        focusActive_ = false
+        focusHoldT_ = 0.0
+        focusHoldStation_ = nil
+        Player.ClearFocus()
+        local ok, msg = KitchenDelivery.DiscardCarryToTrash()
+        if ok and msg ~= "" then
+            PlayChop(0.85, 0.55)
+            CookingHUD.Toast(msg, 2.2)
+        end
+        return
+    elseif act == "putBackDrink" then
+        focusActive_ = false
+        focusHoldT_ = 0.0
+        focusHoldStation_ = nil
+        Player.ClearFocus()
+        local ok, msg = KitchenDelivery.PutBackDrink()
+        if ok and msg ~= "" then
+            PlayMultiSfx(multi_.waterSound, 0.95, 0.55)
+            CookingHUD.Toast(msg, 1.8)
+        end
         return
     elseif act == "pickupDrink" or act == "addDrink" then
         focusActive_ = false
@@ -1845,9 +1870,34 @@ local function UpdateHud(inKitchen)
         end
         local carryText = table.concat(carryParts, " + ")
         local tg = KitchenDelivery.GetRecommendedTarget(lastPx_, lastPz_)
-        local targetLabel = tg ~= nil and tg.label or "大厅顾客"
+        local targetLabel = tg ~= nil and tg.label or nil
         local stepText
         local hint
+        if targetLabel == nil then
+            local demand = KitchenDelivery.GetActiveOrderDemand()
+            if demand ~= nil then
+                stepText = string.format("点单不符！顾客要【%s%s】", demand.dishName,
+                    (demand.drinkName ~= nil and not demand.drinkServed) and (" + " .. demand.drinkName) or "")
+            else
+                stepText = "当前无匹配顾客点单"
+            end
+            if action_ == "discardCarry" then
+                hint = "按 E / 点右下按钮【倒掉错餐】（盘子将送去洗碗池）"
+            elseif action_ == "putBackDrink" then
+                hint = "按 E / 点右下按钮【放回酒水】退回吧台库存"
+            elseif action_ == "putBackTray" then
+                hint = "按 E【放回岛台】暂存，或到后厨前左角垃圾桶按 E 倒掉"
+            else
+                hint = "必须按顾客点的东西上！请放回岛台或到后厨前左角垃圾桶倒掉重做"
+            end
+            CookingHUD.SetState("点单不符 · " .. carryText, stepText, hint)
+            CookingHUD.SetGauge(false, 0.0, ZONE_HALF, "")
+            CookingHUD.SetGuide("按顾客点单上菜", {
+                { text = "手中餐盘：" .. carryText .. "（不对单）", state = "current" },
+                { text = "放到岛台暂存 或 后厨垃圾桶倒掉重做", state = "todo" },
+            }, "必须严格按照右上角小票点单上餐！")
+            return
+        end
         if action_ == "deliverDish" then
             stepText = "已到 " .. targetLabel .. " 桌前"
             hint = "按 E / 空格 或点右下按钮【" .. (actionLabel_ or "端给顾客") .. "】上桌结账"
@@ -1888,15 +1938,26 @@ local function UpdateHud(inKitchen)
         return
     elseif recipe_ == "idle" and action_ == "pickupDrink" and multi_.actionExtra ~= nil then
         local dd = KitchenDelivery.GetDrinkDef(multi_.actionExtra)
+        local demand = KitchenDelivery.GetActiveOrderDemand()
+        local isWanted = demand ~= nil and (not demand.drinkServed) and demand.drinkKey == dd.key
+        local subHint
+        if isWanted then
+            subHint = "按 E / 空格 或点右下按钮【" .. (actionLabel_ or "端酒") .. "】送给点酒顾客"
+        elseif demand ~= nil and demand.drinkName ~= nil and not demand.drinkServed then
+            subHint = string.format("顾客点的是【%s】，没点【%s】！请按小票选酒台", demand.drinkName, dd.name)
+        else
+            subHint = "当前顾客没有点【" .. dd.name .. "】，请按右上角小票点单上酒"
+        end
         CookingHUD.SetState("吧台端酒 · " .. dd.name,
             string.format("现存 %d 杯 · 售价 ¥%d", ShopEconomy.GetStock(dd.key), dd.price),
-            "按 E / 空格 或点右下按钮【" .. (actionLabel_ or "端酒") .. "】送给点酒顾客")
+            subHint)
         CookingHUD.SetGauge(false, 0.0, ZONE_HALF, "")
         local orderLines = KitchenDelivery.GetOrderSummaryLines()
         if #orderLines == 0 then
-            orderLines = { { text = "端起酒水送到大厅顾客圆桌", state = "current" } }
+            orderLines = { { text = "按右上角小票点单端酒", state = "current" } }
         end
-        CookingHUD.SetGuide("堂食顾客随机点单", orderLines, "按 E / 点右下按钮端起酒水")
+        CookingHUD.SetGuide("堂食顾客随机点单", orderLines,
+            isWanted and "按 E / 点右下按钮端起酒水" or "请按顾客点单选择对应酒水台")
         return
     end
 
@@ -1924,9 +1985,20 @@ local function UpdateHud(inKitchen)
             stepText = "食材缺货"
             hint = KitchenMenu.FormatLackMessage(def.id)
         elseif action_ == "startRecipe" then
-            hint = "按 E / 空格 或点右下按钮，开始做" .. def.name
+            local demand = KitchenDelivery.GetActiveOrderDemand()
+            if demand ~= nil and (not demand.dishServed) and demand.dishId ~= def.id then
+                hint = string.format("注意：顾客点的是【%s】！点右上小票可一键切菜（按 E 仍可做%s）",
+                    demand.dishName, def.name)
+            else
+                hint = "按 E / 空格 或点右下按钮，开始做" .. def.name
+            end
         else
-            hint = "看右上订单小票选菜 (1-4)，站案板光圈开做"
+            local demand = KitchenDelivery.GetActiveOrderDemand()
+            if demand ~= nil and (not demand.dishServed) and demand.dishId ~= def.id then
+                hint = string.format("顾客点的是【%s】，请点右上小票或按 1-4 切菜后再开做", demand.dishName)
+            else
+                hint = "看右上订单小票选菜 (1-4)，站案板光圈开做"
+            end
         end
     elseif step_ == "egg" then
         stepText = string.format("%s %d/%d", def.prepStepName, eggDone_, def.prepNeed)
@@ -2092,7 +2164,9 @@ local function GuideTarget(px, pz, inKitchen)
         if tg ~= nil then
             return tg.wayPos.x, tg.wayPos.y, tg.wayPos.z, "送餐 · " .. tg.label, action_ ~= "deliverDish"
         end
-        return nil, nil, nil, "", false
+        -- 手中餐盘与顾客点单不符：指引去后厨垃圾桶倒掉（或回岛台暂放）
+        local trashPos = KitchenDelivery.GetTrashWayPos()
+        return trashPos.x, trashPos.y, trashPos.z, "点单不符·去垃圾桶倒掉", action_ ~= "discardCarry"
     end
     if recipe_ ~= "idle" then
         local st = StepStation()
@@ -2436,6 +2510,11 @@ end
 ---@param fn (fun())|nil
 function FriedRice.SetCustomerEnterHook(fn)
     KitchenDelivery.SetCustomerEnterHook(fn)
+end
+
+---@param fn (fun(): boolean)|nil
+function FriedRice.SetDiscardDirtyPlateHook(fn)
+    KitchenDelivery.SetDiscardDirtyPlateHook(fn)
 end
 
 ---@param x number
