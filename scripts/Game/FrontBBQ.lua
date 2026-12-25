@@ -170,8 +170,8 @@ local MAX_ACTIVE = 3
 local HAND_MAX = 18
 local GRACE = 1.2
 local BURN_TIME = 0.9
-local HEAT_LIMIT = 40.0
-local HEAT_WARN = 25.0
+local HEAT_LIMIT = 60.0
+local HEAT_WARN = 40.0
 local FLIP_ANIM = 0.28
 local GAME_OVER_DELAY = 0.9
 local POUR_GRACE = 1.0          -- 倒过绿区后的宽限时间（秒）
@@ -232,29 +232,29 @@ local DRINK_ORDER = { "beer", "baijiu", "wine", "whiskey" }
 -- 任意连续 3 单占炉数 ≤ 8，且每单附带 1–2 杯酒（扎啤/白酒/红酒/威士忌）。
 ---@type BBQOrderDef[]
 local ORDERS = {
-    { patience = 180, items = { { kind = "lamb", count = 3 }, { kind = "sausage", count = 2 } },
+    { patience = 290, items = { { kind = "lamb", count = 3 }, { kind = "sausage", count = 2 } },
         drinks = { { kind = "beer", count = 1 } } },
-    { patience = 175, items = { { kind = "gluten", count = 3 }, { kind = "wing", count = 2 } },
+    { patience = 285, items = { { kind = "gluten", count = 3 }, { kind = "wing", count = 2 } },
         drinks = { { kind = "beer", count = 1 } } },
-    { patience = 175, items = { { kind = "eggplant", count = 2 }, { kind = "chive", count = 3 } },
+    { patience = 285, items = { { kind = "eggplant", count = 2 }, { kind = "chive", count = 3 } },
         drinks = { { kind = "baijiu", count = 1 } } },
-    { patience = 170, items = { { kind = "squid", count = 3 }, { kind = "bun", count = 3 } },
+    { patience = 280, items = { { kind = "squid", count = 3 }, { kind = "bun", count = 3 } },
         drinks = { { kind = "wine", count = 1 } } },
-    { patience = 170, items = { { kind = "shrimp", count = 3 }, { kind = "gluten", count = 3 } },
+    { patience = 280, items = { { kind = "shrimp", count = 3 }, { kind = "gluten", count = 3 } },
         drinks = { { kind = "beer", count = 2 } } },
-    { patience = 170, items = { { kind = "eggplant", count = 3 }, { kind = "sausage", count = 3 } },
+    { patience = 280, items = { { kind = "eggplant", count = 3 }, { kind = "sausage", count = 3 } },
         drinks = { { kind = "baijiu", count = 1 }, { kind = "wine", count = 1 } } },
-    { patience = 185, items = { { kind = "shrimp", count = 2 }, { kind = "squid", count = 2 }, { kind = "chive", count = 2 } },
+    { patience = 320, items = { { kind = "shrimp", count = 2 }, { kind = "squid", count = 2 }, { kind = "chive", count = 2 } },
         drinks = { { kind = "whiskey", count = 1 }, { kind = "beer", count = 1 } } },
-    { patience = 185, items = { { kind = "wing", count = 2 }, { kind = "lamb", count = 2 }, { kind = "eggplant", count = 2 } },
+    { patience = 320, items = { { kind = "wing", count = 2 }, { kind = "lamb", count = 2 }, { kind = "eggplant", count = 2 } },
         drinks = { { kind = "whiskey", count = 1 }, { kind = "wine", count = 1 } } },
-    { patience = 170, items = { { kind = "lamb", count = 3 }, { kind = "chive", count = 2 } },
+    { patience = 285, items = { { kind = "lamb", count = 3 }, { kind = "chive", count = 2 } },
         drinks = { { kind = "beer", count = 2 } } },
-    { patience = 185, items = { { kind = "shrimp", count = 2 }, { kind = "wing", count = 2 }, { kind = "bun", count = 2 } },
+    { patience = 320, items = { { kind = "shrimp", count = 2 }, { kind = "wing", count = 2 }, { kind = "bun", count = 2 } },
         drinks = { { kind = "baijiu", count = 1 }, { kind = "beer", count = 1 } } },
-    { patience = 185, items = { { kind = "squid", count = 2 }, { kind = "sausage", count = 2 }, { kind = "gluten", count = 2 } },
+    { patience = 320, items = { { kind = "squid", count = 2 }, { kind = "sausage", count = 2 }, { kind = "gluten", count = 2 } },
         drinks = { { kind = "wine", count = 1 }, { kind = "whiskey", count = 1 } } },
-    { patience = 185, items = { { kind = "lamb", count = 2 }, { kind = "shrimp", count = 2 }, { kind = "eggplant", count = 2 } },
+    { patience = 320, items = { { kind = "lamb", count = 2 }, { kind = "shrimp", count = 2 }, { kind = "eggplant", count = 2 } },
         drinks = { { kind = "beer", count = 1 }, { kind = "baijiu", count = 1 } } },
 }
 local LANE_LETTERS = { "A", "B", "C" }
@@ -304,7 +304,7 @@ function FrontBBQ._ext.generateRandomOrder()
         drinks[2] = { kind = dPool[2], count = 1 }
     end
 
-    local patience = (kindCount == 3) and math.random(165, 195) or math.random(155, 180)
+    local patience = (kindCount == 3) and math.random(290, 340) or math.random(260, 300)
     return { patience = patience, items = items, drinks = drinks }
 end
 
@@ -1991,7 +1991,7 @@ local function UpdateTicket(t, dt)
     if t.custState == "toWait" or t.custState == "pickup" then
         drain = 0.0
     elseif t.confused then
-        drain = 1.35
+        drain = 1.15
     elseif t.called then
         drain = 0.0
     end
@@ -2930,10 +2930,49 @@ end
 -- 所有摆位的总体悬浮标签（只标区域用途，不逐个标 A/B/C 或炉位编号）
 FrontBBQ.StationLabels = function()
     local items = {}
-    -- 生串盒（A/B/C 三个盒子中间）
+    -- 生串盒（A/B/C 三个盒子中间；实时标明缺货食材，避免看不清哪格库存不足）
     local u, v = ProjectPoint(RAW_X[2], TIER_TOP + 0.21 + 0.52, RAW_Z)
     if u ~= nil and v ~= nil then
-        items[#items + 1] = { kind = "tag", u = u, v = v, text = "生串盒", accent = C_AMBER }
+        local rawText = "生串盒"
+        local rawAccent = C_AMBER
+        local econ = FrontBBQ._ext.economy
+        if econ ~= nil then
+            local lacks = {} ---@type string[]
+            local seen = {} ---@type table<string, boolean>
+            -- 优先标出当前在场订单不够取的食材（例如：大虾剩1需3）
+            for l = 1, 3 do
+                local tk = laneTickets_[l]
+                if tk ~= nil then
+                    for _, kind in ipairs(KIND_ORDER) do
+                        local need = (tk.need[kind] or 0) - ((tk.done[kind] or 0) + (tk.activeRaw[kind] or 0))
+                        if need > 0 and not seen[kind] then
+                            local have = econ.GetStock(kind)
+                            if have < need then
+                                seen[kind] = true
+                                lacks[#lacks + 1] = string.format("%s(%d/%d)", SHORT_NAMES[kind], have, need)
+                            end
+                        end
+                    end
+                end
+            end
+            -- 其次标出已彻底售空的食材
+            for _, kind in ipairs(KIND_ORDER) do
+                if not seen[kind] and econ.GetStock(kind) <= 0 then
+                    seen[kind] = true
+                    lacks[#lacks + 1] = SHORT_NAMES[kind] .. "空"
+                end
+            end
+            if #lacks > 0 then
+                local shown = {} ---@type string[]
+                for idx = 1, math.min(2, #lacks) do
+                    shown[idx] = lacks[idx]
+                end
+                local tail = (#lacks > 2) and "…" or ""
+                rawText = "缺货：" .. table.concat(shown, "·") .. tail
+                rawAccent = C_RED
+            end
+        end
+        items[#items + 1] = { kind = "tag", u = u, v = v, text = rawText, accent = rawAccent }
     end
     -- 炭火烤炉（炉排左中上方，避开顶部订单票、飘字与屏幕中央方向箭头）
     u, v = ProjectPoint(-0.45, GRILL_Y + 0.24, SLOT_Z - 0.02)

@@ -584,6 +584,7 @@ end
 ---@field bellRest table<integer, Vector3>
 ---@field staticNode Node
 ---@field rawStockNodes table<string, Node[]>
+---@field rawEmptyPads table<string, Node>
 ---@field drinkStockVisuals table<string, { bottles: Node[], glass?: Node, liquidNode?: Node, foamNode?: Node, liquidBaseY?: number, liquidMaxH?: number }>
 ---@field seatedSharedMats table<string, Material>
 ---@field cleanStackNodes Node[]
@@ -624,6 +625,7 @@ function FrontBBQProps.Build(scene, root, opts)
         customerTexPaths = {},
         bellRest = {},
         rawStockNodes = {},
+        rawEmptyPads = {},
         drinkStockVisuals = {},
         seatedSharedMats = {},
         cleanStackNodes = {},
@@ -761,9 +763,9 @@ function FrontBBQProps.Build(scene, root, opts)
         Box(sb, laneMat, x, TIER_TOP + 0.205, z + 0.232, 0.40, 0.016, 0.024)
         Box(sb, laneMat, x - 0.194, TIER_TOP + 0.205, z, 0.024, 0.016, 0.48)
         Box(sb, laneMat, x + 0.194, TIER_TOP + 0.205, z, 0.024, 0.016, 0.48)
-        -- 盒内两根细木分隔条，把每盒分成左/中/右 3 格对应 3 种生串
-        Box(sb, "woodLight", x - 0.056, TIER_TOP + 0.212, z, 0.010, 0.020, 0.40)
-        Box(sb, "woodLight", x + 0.056, TIER_TOP + 0.212, z, 0.010, 0.020, 0.40)
+        -- 盒内两根木分隔板（加高清晰隔开左/中/右 3 个独立分格，各食材绝不越界遮盖空槽）
+        Box(sb, "woodLight", x - 0.056, TIER_TOP + 0.222, z, 0.012, 0.044, 0.40)
+        Box(sb, "woodLight", x + 0.056, TIER_TOP + 0.222, z, 0.012, 0.044, 0.40)
     end
 
     -- ---- 装盘台（矮台阶右侧）----
@@ -857,30 +859,40 @@ function FrontBBQProps.Build(scene, root, opts)
     PropBuilder.Attach(staticNode, sb:Build(), mats)
     st.staticNode = staticNode
 
-    -- ===== 动态食材库存实体 1：三个生串盒内 9 种生串（每种 24 根 3 层密集堆叠，1~24 串严格 1:1 实时增减）=====
+    -- ===== 动态食材库存实体 1：三个生串盒内 9 种生串（严格收进各自独立分格内，绝不跨格遮盖；库存 0 时彻底空槽并亮暗红缺货底！）=====
     local rawStockRoot = root:CreateChild("RawSkewerStockVisuals")
+    local emptyPadModel = BoxGeometry(0.096, 0.006, 0.37):ToModel()
+    local emptyPadMat = SolidMat("rawEmptyWarn", Color(0.58, 0.10, 0.10, 1.0), 0.55, 0.0, Color(0.32, 0.03, 0.03, 1.0))
     for i = 1, 3 do
         local bx = FrontBBQProps.RAW_X[i]
         local bz = FrontBBQProps.RAW_Z
         for k = 1, 3 do
             local kind = rawKinds[i][k]
             local colX = bx + (k - 2) * 0.112
+            -- 独立分格缺货警示底板（仅当该食材库存 == 0 时显示，一眼看出哪一格已经见底）
+            local pad = rawStockRoot:CreateChild("RawEmptyPad_" .. kind)
+            pad.position = Vector3(colX, TIER_TOP + 0.209, bz)
+            local psm = pad:CreateComponent("StaticModel")
+            psm:SetModel(emptyPadModel)
+            psm:SetMaterial(emptyPadMat)
+            psm.castShadows = false
+            pad:SetDeepEnabled(false)
+            st.rawEmptyPads[kind] = pad
+
             local list = {} ---@type Node[]
             local mdl = skewerModels_[kind] ---@type Model
             local mat = mats["raw_" .. kind]
-            for idx = 1, 24 do
-                local layer = math.floor((idx - 1) / 8) -- 0, 1, 2 三层
-                local sub = (idx - 1) % 8               -- 0..7（每层 2 列 × 4 行）
-                local side = (sub % 2 == 0) and -1 or 1
-                local row = math.floor(sub / 2)         -- 0..3
-                local ox = side * (0.022 - layer * 0.003) + (layer - 1) * 0.005
-                local oz = -0.135 + row * 0.088 + (side > 0 and 0.018 or -0.012) + layer * 0.008
-                local oy = TIER_TOP + 0.214 + layer * 0.026 + (row % 2) * 0.004
+            -- 每格最多 12 根紧凑阶梯叠放：宽缩放 0.31（0.101m < 格宽 0.112m）、长缩放 0.56（0.325m < 盒深 0.41m），绝不盖到隔壁格！
+            for idx = 1, 12 do
+                local layer = math.floor((idx - 1) / 4) -- 0, 1, 2 三层
+                local row = (idx - 1) % 4               -- 0..3（每层沿盒深排 4 根）
+                local ox = ((row % 2 == 0) and -0.006 or 0.006) + (layer - 1) * 0.003
+                local oz = -0.052 + row * 0.034 + layer * 0.006
+                local oy = TIER_TOP + 0.216 + layer * 0.015 + row * 0.0025
                 local sn = rawStockRoot:CreateChild(string.format("RawStock_%s_%d", kind, idx))
                 sn.position = Vector3(colX + ox, oy, bz + oz)
-                sn.rotation = QY((k - 2) * 8 + side * 6 + (row - 1.5) * 4)
-                    * QX(-74 + layer * 6 + (row % 2) * 3)
-                    * QZ(side * 4 + (layer - 1) * 3)
+                sn.rotation = QY(((row % 2 == 0) and -3.0 or 3.0)) * QX(-10.0 - layer * 2.0)
+                sn.scale = Vector3(0.31, 1.0, 0.56)
                 local sm = sn:CreateComponent("StaticModel")
                 if mdl ~= nil then
                     sm:SetModel(mdl)
@@ -1856,12 +1868,16 @@ function FrontBBQProps.SyncStockVisuals(getStockFn, getMaxFn)
     if st == nil or getStockFn == nil then
         return
     end
-    -- 1. 9 种烤串生串盒：1..24 串严格 1:1 逐根显隐，少 1 串立刻少 1 根、买 5 串立刻多 5 根
+    -- 1. 9 种烤串生串盒：1..12 串严格分格逐根显隐，0 串彻底空槽并亮起暗红缺货垫板
     for kind, nodes in pairs(st.rawStockNodes) do
         local cur = math.max(0, math.floor(getStockFn(kind) or 0))
         local vis = math.min(#nodes, cur)
         for idx = 1, #nodes do
             nodes[idx]:SetDeepEnabled(idx <= vis)
+        end
+        local pad = st.rawEmptyPads and st.rawEmptyPads[kind] or nil
+        if pad ~= nil then
+            pad:SetDeepEnabled(cur <= 0)
         end
     end
 

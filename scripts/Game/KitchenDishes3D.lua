@@ -62,6 +62,10 @@ local prepClamGroup_
 ---@type Node|nil
 local prepClamKnife_
 ---@type Node[]
+local prepWholePeppers_ = {}
+---@type Node[]
+local prepBowlClams_ = {}
+---@type Node[]
 local prepPepperCuts_ = {}
 
 ---@type Node|nil
@@ -70,6 +74,8 @@ local prepBeefGroup_
 local prepBeefSlab_
 ---@type StaticModel|nil
 local prepBeefSlabSM_
+---@type Node[]
+local prepTofuItems_ = {}
 ---@type Node|nil
 local prepBeefMalletL_
 ---@type Node|nil
@@ -81,6 +87,8 @@ local prepPrawnGroup_
 local prepPrawnKnife_
 ---@type Node[]
 local prepPrawnItems_ = {}
+local prepCookingActive_ = false
+local prepShownRecipe_ = "friedRice"
 
 -- ===== 左灶炒锅 · 爆炒花甲锅内动态组 =====
 ---@class ClamPiece
@@ -672,7 +680,41 @@ local function BuildKitchenStockPans()
     end
 end
 
---- 按当前真实库存 1:1 同步 5 格冷鲜备料盆的 3D 数量
+--- 空闲态同步案板食材实体（库存为 0 时案板和配料碗同步变空，不再误导显示满盘食材）
+local function SyncPrepStockVisuals()
+    if prepCookingActive_ then
+        return
+    end
+    if prepShownRecipe_ == "stirClam" then
+        local pepCur = math.max(0, ShopEconomy.GetStock("pepper"))
+        for i = 1, #prepWholePeppers_ do
+            prepWholePeppers_[i]:SetDeepEnabled(i <= pepCur)
+        end
+        local clamCur = math.max(0, ShopEconomy.GetStock("clam"))
+        for i = 1, #prepBowlClams_ do
+            prepBowlClams_[i]:SetDeepEnabled(i <= clamCur)
+        end
+        for _, c in ipairs(prepPepperCuts_) do
+            c:SetDeepEnabled(false)
+        end
+    elseif prepShownRecipe_ == "beefBallSoup" then
+        local beefCur = math.max(0, ShopEconomy.GetStock("beef"))
+        if prepBeefSlab_ ~= nil then
+            prepBeefSlab_:SetDeepEnabled(beefCur > 0)
+        end
+        local tofuCur = math.max(0, ShopEconomy.GetStock("tofu"))
+        for i = 1, #prepTofuItems_ do
+            prepTofuItems_[i]:SetDeepEnabled(tofuCur > 0)
+        end
+    elseif prepShownRecipe_ == "prawnPorridge" then
+        local prawnCur = math.max(0, ShopEconomy.GetStock("prawn"))
+        for i = 1, #prepPrawnItems_ do
+            prepPrawnItems_[i]:SetDeepEnabled(i <= prawnCur)
+        end
+    end
+end
+
+--- 按当前真实库存 1:1 同步 5 格冷鲜备料盆与空闲态案板食材的 3D 数量
 function KitchenDishes3D.SyncStockVisuals()
     for key, nodes in pairs(stockNodes_) do
         local cur = math.max(0, ShopEconomy.GetStock(key))
@@ -681,6 +723,12 @@ function KitchenDishes3D.SyncStockVisuals()
             nodes[i]:SetDeepEnabled(i <= vis)
         end
     end
+    SyncPrepStockVisuals()
+end
+
+---@param active boolean
+function KitchenDishes3D.SetCookingActive(active)
+    prepCookingActive_ = active == true
 end
 
 -- ===== 2. 案板动态切配 / 捶肉 / 理虾道具 =====
@@ -704,11 +752,13 @@ local function BuildPrepProps()
 
     -- --- (A) 爆炒花甲案板组：弯尖带蒂青红小米椒 + 真实6瓣大蒜 + 切碎圈 + 铁菜刀 + 花甲瓷盆 ---
     prepClamGroup_ = NewNode(root_, "PrepClamGroup", center)
+    prepWholePeppers_ = {}
     for i = 1, 5 do
-        SpawnRealisticPepper(prepClamGroup_, "WholePep" .. i,
+        local pepN = SpawnRealisticPepper(prepClamGroup_, "WholePep" .. i,
             Vector3(-0.08 + (i - 3) * 0.030, 0.010, -0.02 + (i % 2) * 0.022),
             Quaternion(84.0 + i * 5.0, Vector3.UP),
             1.12, i % 2 == 1)
+        prepWholePeppers_[i] = pepN
     end
     -- 两头饱满 6 瓣白蒜
     for i = 1, 2 do
@@ -738,13 +788,15 @@ local function BuildPrepProps()
         Vector2(0.090, 0.050), Vector2(0.064, 0.012), Vector2(0.0, 0.012),
     }, 20))
     PropBuilder.Attach(clamBowl, cb:Build(), materials_)
+    prepBowlClams_ = {}
     for i = 1, 7 do
         local ang = i * 2.3
         local r = (i == 1) and 0.0 or 0.046
-        SpawnRealisticClam(clamBowl, "BowlClam" .. i,
+        local cn = SpawnRealisticClam(clamBowl, "BowlClam" .. i,
             Vector3(math.cos(ang) * r, 0.028 + (i % 2) * 0.010, math.sin(ang) * r),
             Quaternion(i * 55, Vector3.UP),
             0.94, 8.0, false)
+        prepBowlClams_[i] = cn
     end
     prepClamKnife_ = BuildCleaverKnife(prepClamGroup_, "PrepClamKnife")
     prepClamKnife_.position = Vector3(0.04, 0.025, 0.02)
@@ -764,15 +816,18 @@ local function BuildPrepProps()
         Vector2(0.080, 0.048), Vector2(0.056, 0.012), Vector2(0.0, 0.012),
     }, 20))
     PropBuilder.Attach(tofuBowl, tb:Build(), materials_)
+    prepTofuItems_ = {}
     for i = 1, 4 do
         local ax = ((i % 2) - 0.5) * 0.046
         local az = (math.floor((i - 1) / 2) - 0.5) * 0.046
         local tbn = NewNode(tofuBowl, "PrepTofuBlock" .. i, Vector3(ax, 0.042, az))
         tbn.scale = Vector3(0.75, 0.85, 0.75)
         AddModel(tbn, m.tofuBlock, materials_["kdTofu"], false)
+        prepTofuItems_[#prepTofuItems_ + 1] = tbn
     end
-    SpawnRealisticBokChoy(tofuBowl, "PrepBokChoy", Vector3(0.036, 0.048, 0.028),
+    local bcN = SpawnRealisticBokChoy(tofuBowl, "PrepBokChoy", Vector3(0.036, 0.048, 0.028),
         Quaternion(25.0, Vector3.UP) * Quaternion(55.0, Vector3.RIGHT), 0.90)
+    prepTofuItems_[#prepTofuItems_ + 1] = bcN
 
     -- 双手打牛肉方形大铁槌
     local function BuildMallet(mName)
@@ -1149,6 +1204,7 @@ end
 
 ---@param recipeId string
 function KitchenDishes3D.ShowPrepForRecipe(recipeId)
+    prepShownRecipe_ = recipeId
     if prepClamGroup_ ~= nil then
         prepClamGroup_:SetDeepEnabled(recipeId == "stirClam")
     end
@@ -1158,6 +1214,7 @@ function KitchenDishes3D.ShowPrepForRecipe(recipeId)
     if prepPrawnGroup_ ~= nil then
         prepPrawnGroup_:SetDeepEnabled(recipeId == "prawnPorridge")
     end
+    SyncPrepStockVisuals()
 end
 
 ---@param selectedRecipeId string

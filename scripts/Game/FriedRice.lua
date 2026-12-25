@@ -1027,9 +1027,14 @@ local function ApplyPrepBoardMode()
     if multi_.scallionNode ~= nil then
         multi_.scallionNode:SetDeepEnabled(isRice)
     end
+    local eggCur = math.max(0, ShopEconomy.GetStock("egg"))
     for i, node in ipairs(eggNodes_) do
         if isRice then
-            node:SetDeepEnabled(recipe_ == "idle" or i > eggDone_)
+            if recipe_ == "idle" then
+                node:SetDeepEnabled(i <= eggCur)
+            else
+                node:SetDeepEnabled(i > eggDone_)
+            end
         else
             node:SetDeepEnabled(false)
         end
@@ -1207,6 +1212,7 @@ local function ResetToIdle()
         p.sm.material = materials_[p.matName]
     end
     SetSteam(wokSteam_, false)
+    KitchenDishes3D.SetCookingActive(false)
     KitchenDishes3D.ResetAll(multi_.selected)
     ApplyPrepBoardMode()
 end
@@ -1469,6 +1475,7 @@ local function Press()
         multi_.loadDone = 0
         stirDone_ = 0
         perfect_ = 0
+        KitchenDishes3D.SetCookingActive(true)
         ApplyPrepBoardMode()
         CookingHUD.Toast("开始做 " .. KitchenMenu.GetRecipe(targetId).name, 1.2)
     elseif act == "egg" then
@@ -2591,6 +2598,11 @@ local function SyncKitchenStockVisuals()
     local eggVis = math.min(#eggBasketNodes_, eggCur)
     for i = 1, #eggBasketNodes_ do
         eggBasketNodes_[i]:SetDeepEnabled(i <= eggVis)
+    end
+    if recipe_ == "idle" and ActiveRecipeId() == "friedRice" then
+        for i, node in ipairs(eggNodes_) do
+            node:SetDeepEnabled(i <= eggCur)
+        end
     end
 
     local riceCur = math.max(0, ShopEconomy.GetStock("rice"))
