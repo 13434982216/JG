@@ -23,6 +23,7 @@ local RainWeather = require("Game.RainWeather")
 local ShopEconomy = require("Game.ShopEconomy")
 local RenovationState = require("Game.RenovationState")
 local BuildingManager = require("Game.BuildingManager")
+local ShopSignage = require("Game.ShopSignage")
 local MarketUI = require("Game.MarketUI")
 local RenovationUI = require("Game.RenovationUI")
 local MainHomeUI = require("Game.MainHomeUI")
@@ -181,6 +182,9 @@ local function CreateMaterials()
     BakeMaterial("bkWoodFurn", "wood_dark", { color = Color(0.52, 0.31, 0.16, 1.0) })
     BakeMaterial("bkWoodLight", "wood_pallet", { color = Color(0.66, 0.44, 0.24, 1.0) })
     BakeMaterial("bkSteel", "steel_dark", {})
+    BakeMaterial("brass", "brass", {})
+    materials_["shopSign"] = ShopSignage.GetSignMaterial()
+    materials_["shopLogo"] = ShopSignage.GetLogoMaterial()
 end
 
 -- 酒标贴花图集：用 NanoVG 画三款酒标（文字 + 图案），包在瓶身上。
@@ -524,14 +528,39 @@ local function AddFrontBrickwork(builder, faceZ, minY)
     end
 end
 
+-- 全新 3D 圆形霓虹品牌 Logo 灯箱（替代旧棕色肉球串）：
+-- 铸铁圆筒外壳 + 砖墙承重托臂 + 黄铜外圈 + 3D 发光琥珀金霓虹环 + 正面 512px 炭火月夜双串品牌徽章
 local function AddSkewerSign(builder)
-    AddBox(builder, "signSkewer", 4.55, 5.62, FACADE_Z + 0.90, 0.045, 0.78, 0.07)
-    for i = 1, 4 do
-        AddGeometry(builder, "foodMeat", SphereGeometry(1.0, 12, 8)
-            :Scale(0.27, 0.095, 0.20)
-            :Translate(4.38 + (i % 2) * 0.26, 5.46 + i * 0.085, FACADE_Z + 0.93))
+    local lx = 4.58
+    local ly = 5.38
+    local lz = FACADE_Z + 0.72
+    local R = 0.76
+
+    -- 后背固定托座与上下左右 4 根铸铁承重支腿（锚入前立面红砖墙）
+    AddBox(builder, "frame", lx, ly, FACADE_Z + 0.56, 0.90, 0.90, 0.16)
+    for _, ang in ipairs({ 45, 135, 225, 315 }) do
+        local rad = math.rad(ang)
+        AddBox(builder, "frame", lx + math.cos(rad) * 0.56, ly + math.sin(rad) * 0.56,
+            FACADE_Z + 0.58, 0.10, 0.10, 0.26)
     end
-    AddBox(builder, "signMeat", 4.55, 5.38, FACADE_Z + 0.91, 1.36, 0.055, 0.26)
+
+    -- 铸铁圆形灯箱机身（圆柱旋转使圆形端面朝 +Z 街道）
+    AddGeometry(builder, "frame",
+        CylinderGeometry(R, R, 0.22, 40)
+            :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+            :Translate(lx, ly, lz))
+    -- 精致黄铜压边装饰外圈
+    AddGeometry(builder, "brass",
+        TorusGeometry(R - 0.015, 0.028, 12, 40)
+            :Translate(lx, ly, lz + 0.105))
+    -- 外围 3D 发光琥珀金霓虹光环（与正面品牌 Logo 辉映）
+    AddGeometry(builder, "warmGlow",
+        TorusGeometry(R + 0.045, 0.020, 10, 40)
+            :Translate(lx, ly, lz + 0.075), nil, false)
+    -- 灯箱正面嵌入 1.42 m 直径高清自发光矢量品牌徽章（雨夜弦月 × 三层炭火 × 交叉炙烤双串）
+    AddGeometry(builder, "shopLogo",
+        ShopSignage.BuildPlane("brand_logo", 1.42, Vector3(lx, ly, lz + 0.122)),
+        nil, false)
 end
 
 local function CreateArchitecture()
@@ -635,9 +664,23 @@ local function CreateArchitecture()
     end
     -- 双开门改为独立可滑动门扇（CreateAutoDoor 创建），不再并入静态玻璃合批。
 
-    -- 无字红灯箱右侧放肉串徽记，不添加数字。
+    -- 1F 门头复古自发光主灯箱招牌（「雨夜烧烤酒吧 · 炭火深夜食堂」）+ 顶部 4 盏复古招牌射灯 + 右侧圆形品牌 Logo 灯箱
     AddBox(facade, "frame", -1.32, 5.38, FACADE_Z + 0.64, 8.58, 1.47, 0.22)
     AddBox(facade, "red", -1.32, 5.38, FACADE_Z + 0.78, 8.36, 1.25, 0.09)
+    AddGeometry(facade, "shopSign",
+        ShopSignage.BuildPlane("main_sign", 1.24, Vector3(-1.32, 5.38, FACADE_Z + 0.838)),
+        nil, false)
+    -- 顶部 4 盏复古黑铁弯臂招牌射灯（增加真实商业门头立体层次）
+    for _, sx in ipairs({ -4.55, -2.40, -0.24, 1.92 }) do
+        local sy = 6.18
+        AddBox(facade, "frame", sx, sy, FACADE_Z + 0.64, 0.08, 0.08, 0.14)
+        AddBox(facade, "frame", sx, sy + 0.04, FACADE_Z + 0.96, 0.032, 0.032, 0.56)
+        AddGeometry(facade, "frame", ConeGeometry(0.11, 0.12, 14)
+            :ApplyQuaternion(Quaternion(-24.0, Vector3.RIGHT))
+            :Translate(sx, sy - 0.02, FACADE_Z + 1.22))
+        AddGeometry(facade, "warmGlow", SphereGeometry(0.038, 10, 8)
+            :Translate(sx, sy - 0.08, FACADE_Z + 1.20), nil, false)
+    end
     AddBox(facade, "frame", -1.32, 4.64, FACADE_Z + 0.70, 8.58, 0.06, 0.12)
     AddBox(facade, "redGlow", 0.0, 4.46, FACADE_Z + 0.84, 13.12, 0.075, 0.09)
     AddSkewerSign(facade)

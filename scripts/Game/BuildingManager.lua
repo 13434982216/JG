@@ -13,6 +13,7 @@ local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 local DecalAtlas = require("urhox-libs/Rendering/DecalAtlas")
 local RenovationState = require("Game.RenovationState")
 local BuildingFurniture = require("Game.BuildingFurniture")
+local ShopSignage = require("Game.ShopSignage")
 
 local BuildingManager = {}
 
@@ -412,6 +413,7 @@ local function InitMaterials()
     baseMats_["lanternCream"] = MakeSolidMat(Color(1.0, 0.88, 0.68, 1.0), 0.45, 0.0, Color(1.65, 1.15, 0.56, 1.0))
     baseMats_["posterArt1"] = MakeTexturedMat("image/bbq_poster_food1.jpg", 0.62)
     baseMats_["posterArt2"] = MakeTexturedMat("image/bbq_poster_food2.jpg", 0.62)
+    baseMats_["shopSign"] = ShopSignage.GetSignMaterial()
 
     -- 4 套硬装主题材质（地板 + 墙面 + 发光灯带 + 天花 + 室内光照色）
     themeMats_["warm_wood"] = {
@@ -1001,11 +1003,17 @@ local function BuildUpperFloor(parent, floor)
         Box(bGlass, "glass", 0.0, (fy + doorHead) * 0.5, frontZ + 0.13, 2.44, doorHead - fy - 0.10, 0.035, false)
     end
 
-    -- (F) 外立面精致日式竖条暖光侧招牌（挂在建筑东南前角，每层都有独特的视觉层级！）
+    -- (F) 外立面精致日式竖排霓虹侧招牌（东南前角，正街与东侧双面发光文字！）
+    local sideEntry = (floor == 2) and "side_2f" or ((floor == 3) and "side_3f" or "side_4f")
     local signMat = (floor % 2 == 0) and "redGlow" or "cyanGlow"
-    CBox(b, "frame", 6.72, fy + 2.05, 2.65, 0.24, 2.45, 0.54, 0.012)
-    Box(b, signMat, 6.84, fy + 2.05, 2.65, 0.04, 2.25, 0.40, false)
-    Box(b, signMat, 6.72, fy + 2.05, 2.93, 0.18, 2.25, 0.04, false)
+    CBox(b, "frame", 6.86, fy + 2.05, 2.65, 0.56, 2.45, 0.24, 0.012)
+    Box(b, "frame", 6.58, fy + 2.95, 2.65, 0.24, 0.07, 0.07)
+    Box(b, "frame", 6.58, fy + 1.15, 2.65, 0.24, 0.07, 0.07)
+    Box(b, signMat, 7.15, fy + 2.05, 2.65, 0.035, 2.34, 0.16, false)
+    -- 朝正街 (+Z) 竖排霓虹字（高 2.24m，宽 ≈ 0.64m → 用 1.88m 高对应 0.54m 宽严丝合缝）
+    Geo(b, "shopSign",
+        ShopSignage.BuildPlane(sideEntry, 1.92, Vector3(6.86, fy + 2.05, 2.785), Vector3(0, 0, 1)),
+        false)
 
     -- (G) 挂接该层已购买安装的软装套组（真 3D 家具 + 碰撞块）
     if RenovationState.HasFurniture(floor, "booths") then
@@ -1105,6 +1113,10 @@ local function BuildDynamicRoof(parent, topFloor)
         end
         CBox(b, "frame", 0.0, signBase + 0.78, signZ + 0.06, 9.20, 1.12, 0.16, 0.012)
         Box(b, "red", 0.0, signBase + 0.78, signZ + 0.15, 8.92, 0.88, 0.04)
+        -- 屋顶超大自发光品牌招牌（「雨夜烧烤酒吧 · 炭火现烤 · 雨夜不打烊」）
+        Geo(b, "shopSign",
+            ShopSignage.BuildPlane("roof_sign", 0.86, Vector3(0.0, signBase + 0.78, signZ + 0.182)),
+            false)
         Box(b, "redGlow", 0.0, signBase + 1.30, signZ + 0.18, 9.24, 0.08, 0.08, false)
         Box(b, "warmGlow", 0.0, signBase + 0.26, signZ + 0.18, 9.24, 0.075, 0.08, false)
         -- 屋顶角落新风排烟设备细节

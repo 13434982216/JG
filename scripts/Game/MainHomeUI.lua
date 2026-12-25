@@ -9,11 +9,41 @@ local AnimeUI = require("Game.AnimeUI")
 local ShopEconomy = require("Game.ShopEconomy")
 local RenovationState = require("Game.RenovationState")
 local BuildingManager = require("Game.BuildingManager")
+local ShopSignage = require("Game.ShopSignage")
 local RainWeather = require("Game.RainWeather")
 local Player = require("Game.Player")
 local C = AnimeUI.C
 
 local MainHomeUI = {}
+
+-- 首页标题栏同款矢量品牌 Logo 组件（与 3D 门头圆形霓虹 Logo 100% 共享 ShopSignage.DrawBrandLogo）
+local BrandLogoWidget = UI.Widget:Extend("BrandLogoWidget")
+
+function BrandLogoWidget:Init(props)
+    UI.Widget.Init(self, props)
+end
+
+---@param nvg NVGContextWrapper
+function BrandLogoWidget:Render(nvg)
+    local l = self:GetAbsoluteLayout()
+    if l.w <= 0 or l.h <= 0 then
+        return
+    end
+    local r = math.min(l.w, l.h) * 0.48
+    local cx = l.x + l.w * 0.5
+    local cy = l.y + l.h * 0.5
+    -- 漫画硬投影 + 统一矢量品牌徽章
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, cx + 2, cy + 3, r + 2)
+    nvgFillColor(nvg, AnimeUI.rgba(C.ink, 95))
+    nvgFill(nvg)
+    ShopSignage.DrawBrandLogo(nvg, cx, cy, r, false, "sans")
+    nvgBeginPath(nvg)
+    nvgCircle(nvg, cx, cy, r)
+    nvgStrokeColor(nvg, AnimeUI.rgba(C.ink, 255))
+    nvgStrokeWidth(nvg, 2.5)
+    nvgStroke(nvg)
+end
 
 local PAPER      = { C.paper[1], C.paper[2], C.paper[3], 255 }
 local PAPER2     = { C.paper2[1], C.paper2[2], C.paper2[3], 255 }
@@ -346,23 +376,31 @@ function MainHomeUI.Build(parentRoot, opts)
         flexDirection = "column", alignItems = "flex-start", gap = 8,
         pointerEvents = "box-none",
         children = {
-            -- 漫画风招牌徽章（高对比度，在雨夜天空背景下极醒目又不挡店面中景）
+            -- 漫画风招牌徽章（左侧嵌入与 3D 门头一致的炭火月夜双串圆形品牌 Logo）
             UI.Panel {
-                flexDirection = "column", alignItems = "flex-start", gap = 2,
-                paddingHorizontal = 18, paddingVertical = 10,
+                flexDirection = "row", alignItems = "center", gap = 12,
+                paddingHorizontal = 14, paddingVertical = 9,
                 backgroundColor = PAPER, borderRadius = 20,
                 borderWidth = 3.5, borderColor = INK,
                 boxShadow = AnimeUI.stickerShadow(5, 6, 145),
                 children = {
-                    UI.Label {
-                        text = "雨夜烧烤酒吧",
-                        fontSize = 30, fontWeight = "bold", fontColor = CORAL_DEEP,
-                        textStroke = { width = 2.0, color = WHITE },
-                        textShadow = { offsetX = 2, offsetY = 3, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 100 } },
-                    },
-                    UI.Label {
-                        text = "炭火烧烤 · 铁锅炒饭 · 雨夜全景小馆",
-                        fontSize = 12, fontWeight = "bold", fontColor = INK2,
+                    BrandLogoWidget:new({
+                        width = 58, height = 58, pointerEvents = "none",
+                    }),
+                    UI.Panel {
+                        flexDirection = "column", alignItems = "flex-start", gap = 2,
+                        children = {
+                            UI.Label {
+                                text = "雨夜烧烤酒吧",
+                                fontSize = 29, fontWeight = "bold", fontColor = CORAL_DEEP,
+                                textStroke = { width = 2.0, color = WHITE },
+                                textShadow = { offsetX = 2, offsetY = 3, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 100 } },
+                            },
+                            UI.Label {
+                                text = "炭火烧烤 · 铁锅炒饭 · 雨夜全景小馆",
+                                fontSize = 12, fontWeight = "bold", fontColor = INK2,
+                            },
+                        },
                     },
                 },
             },
