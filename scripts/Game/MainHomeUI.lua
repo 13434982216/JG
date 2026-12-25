@@ -173,10 +173,10 @@ function MainHomeUI.SetBuildingFloors(floors)
         LOOK_TARGET = Vector3(-0.35, 7.15, 0.8)
         ORBIT_RADIUS = 29.8
         BASE_HEIGHT = 11.40
-    else
-        LOOK_TARGET = Vector3(-0.35, 9.15, 0.5)
-        ORBIT_RADIUS = 35.5
-        BASE_HEIGHT = 14.20
+    elseif buildingFloors_ == 4 then
+        LOOK_TARGET = Vector3(-0.35, 8.65, 0.5)
+        ORBIT_RADIUS = 37.5
+        BASE_HEIGHT = 13.80
     end
 end
 
@@ -456,7 +456,7 @@ function MainHomeUI.Build(parentRoot, opts)
         end,
     }
     local topRight = UI.Panel {
-        position = "absolute", top = 16, right = 18,
+        position = "absolute", top = 54, right = 18,
         flexDirection = "row", alignItems = "center", gap = 8,
         children = { weatherBtn_, resetCamBtn },
     }

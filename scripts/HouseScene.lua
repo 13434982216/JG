@@ -1566,15 +1566,16 @@ local function ApplyHouseWholeStyle(styleKey)
     end
 
     if isPink then
-        -- 经典粉白配色：纯净珍珠白外墙 × 樱花粉砖饰与粉红窗框 × 草莓粉与纯奶白条纹大雨棚！
-        SetMat("mortar",   Color(0.99, 0.96, 0.98, 1.0), Color(0.25, 0.22, 0.24, 1.0))
-        SetMat("brickA",   Color(1.00, 0.52, 0.72, 1.0), Color(0.22, 0.07, 0.14, 1.0))
-        SetMat("brickB",   Color(1.00, 0.97, 0.99, 1.0), Color(0.28, 0.25, 0.27, 1.0)) -- 同步成为雨棚的纯奶白交替条纹！
-        SetMat("brickC",   Color(1.00, 0.36, 0.64, 1.0), Color(0.22, 0.04, 0.13, 1.0))
-        SetMat("frame",    Color(1.00, 0.44, 0.68, 1.0), Color(0.18, 0.05, 0.11, 1.0))
-        SetMat("red",      Color(1.00, 0.36, 0.64, 1.0), Color(0.34, 0.07, 0.18, 1.0))
-        SetMat("redGlow",  Color(1.00, 0.38, 0.72, 1.0), Color(2.70, 0.58, 1.55, 1.0))
-        SetMat("interior", Color(1.00, 0.96, 0.98, 1.0), Color(0.26, 0.23, 0.25, 1.0))
+        -- 电影级法式粉白洋楼：外墙零自发光保留真实雨夜明暗！
+        -- 奶象牙白主墙 × 柔和樱花粉砖饰 × 深玫瑰可可金属窗框 × 覆盆子粉×纯奶白条纹雨棚
+        SetMat("mortar",   Color(0.86, 0.79, 0.82, 1.0))
+        SetMat("brickA",   Color(0.88, 0.76, 0.81, 1.0)) -- 侧砖柔和统一不花屏，细腻奶粉肌理
+        SetMat("brickB",   Color(0.94, 0.89, 0.91, 1.0)) -- 同步成为雨棚的洁净奶白交替条纹！
+        SetMat("brickC",   Color(0.82, 0.56, 0.66, 1.0))
+        SetMat("frame",    Color(0.18, 0.08, 0.13, 1.0))
+        SetMat("red",      Color(0.86, 0.28, 0.48, 1.0), Color(0.07, 0.012, 0.032, 1.0))
+        SetMat("redGlow",  Color(1.00, 0.46, 0.72, 1.0), Color(2.35, 0.65, 1.32, 1.0))
+        SetMat("interior", Color(0.86, 0.79, 0.82, 1.0))
     else
         SetMat("mortar",   COLORS.mortar)
         SetMat("brickA",   COLORS.brickA)

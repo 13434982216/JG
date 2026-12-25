@@ -460,13 +460,15 @@ local function InitMaterials()
         ceiling = MakeSolidMat(Color(0.22, 0.11, 0.11, 1.0), 0.76),
         lightColor = Color(1.0, 0.76, 0.42, 1.0),
     }
-    -- 整栋「樱花粉白甜梦」专属室内硬装：纯净珍珠奶白地板与云朵白顶 × 清甜樱花粉墙面 × 草莓粉软包 × 粉白灯笼
+    -- 整栋「樱花粉白甜梦」专属室内硬装：真实光影无死白（浅香槟樱桃木地板 × 柔和丝绒樱粉墙 × 奶油顶 × 温暖香槟蜜桃光）
     themeMats_["sakura_pink"] = {
-        floor = MakeSolidMat(Color(1.00, 0.95, 0.97, 1.0), 0.34, 0.04, Color(0.24, 0.21, 0.22, 1.0)),
-        wall = MakeSolidMat(Color(1.00, 0.62, 0.78, 1.0), 0.62, 0.0, Color(0.20, 0.09, 0.14, 1.0)),
-        glow = MakeSolidMat(Color(1.0, 0.42, 0.72, 1.0), 0.25, 0.0, Color(2.65, 0.65, 1.55, 1.0)),
-        ceiling = MakeSolidMat(Color(1.00, 0.96, 0.98, 1.0), 0.66, 0.0, Color(0.26, 0.23, 0.25, 1.0)),
-        lightColor = Color(1.0, 0.82, 0.91, 1.0),
+        floor = TextureBaker.CreateMaterial("wood_dark", {
+            vertexColor = true, uvMeters = Vector2(11.9, 12.7), color = Color(0.86, 0.70, 0.66, 1.0), roughnessScale = 0.52,
+        }),
+        wall = MakeSolidMat(Color(0.86, 0.66, 0.73, 1.0), 0.78),
+        glow = MakeSolidMat(Color(1.0, 0.62, 0.78, 1.0), 0.28, 0.0, Color(2.25, 0.95, 1.38, 1.0)),
+        ceiling = MakeSolidMat(Color(0.86, 0.79, 0.82, 1.0), 0.82),
+        lightColor = Color(1.0, 0.72, 0.58, 1.0),
     }
 end
 
@@ -486,18 +488,19 @@ local function ApplyWholeStyleToBaseMats()
     end
 
     if isPink then
-        -- 经典高级「粉白配色」：纯净珍珠白主墙 × 樱花粉砖饰与窗框 × 草莓粉白条纹雨棚，清透甜美不发灰不甜腻！
-        SetMat("mortar",       Color(0.99, 0.96, 0.98, 1.0), Color(0.25, 0.22, 0.24, 1.0))
-        SetMat("brickA",       Color(1.00, 0.52, 0.72, 1.0), Color(0.22, 0.07, 0.14, 1.0))
-        SetMat("brickB",       Color(1.00, 0.97, 0.99, 1.0), Color(0.28, 0.25, 0.27, 1.0))
-        SetMat("brickC",       Color(1.00, 0.36, 0.64, 1.0), Color(0.22, 0.04, 0.13, 1.0))
-        SetMat("frame",        Color(1.00, 0.44, 0.68, 1.0), Color(0.18, 0.05, 0.11, 1.0))
-        SetMat("red",          Color(1.00, 0.36, 0.64, 1.0), Color(0.34, 0.07, 0.18, 1.0))
-        SetMat("redGlow",      Color(1.00, 0.38, 0.72, 1.0), Color(2.70, 0.58, 1.55, 1.0))
-        SetMat("stepGlow",     Color(1.00, 0.42, 0.74, 1.0), Color(2.45, 0.64, 1.48, 1.0))
-        SetMat("cushion",      Color(1.00, 0.34, 0.62, 1.0), Color(0.18, 0.03, 0.10, 1.0))
-        SetMat("lanternRed",   Color(1.00, 0.38, 0.66, 1.0), Color(2.25, 0.56, 1.25, 1.0))
-        SetMat("lanternCream", Color(1.00, 0.98, 0.99, 1.0), Color(1.90, 1.78, 1.84, 1.0))
+        -- 电影级法式粉白洋楼：零死白自发光，保留真实雨夜明暗立体感！
+        -- 奶象牙白主墙 × 温润樱花粉腰线饰砖 × 深玫瑰可可金属勾线窗框 × 覆盆子粉白条纹雨棚
+        SetMat("mortar",       Color(0.86, 0.79, 0.82, 1.0))
+        SetMat("brickA",       Color(0.84, 0.44, 0.58, 1.0))
+        SetMat("brickB",       Color(0.92, 0.86, 0.89, 1.0))
+        SetMat("brickC",       Color(0.76, 0.34, 0.50, 1.0))
+        SetMat("frame",        Color(0.18, 0.08, 0.13, 1.0))
+        SetMat("red",          Color(0.86, 0.28, 0.48, 1.0), Color(0.07, 0.012, 0.032, 1.0))
+        SetMat("redGlow",      Color(1.00, 0.46, 0.72, 1.0), Color(2.35, 0.65, 1.32, 1.0))
+        SetMat("stepGlow",     Color(1.00, 0.58, 0.78, 1.0), Color(2.10, 0.82, 1.28, 1.0))
+        SetMat("cushion",      Color(0.82, 0.26, 0.46, 1.0))
+        SetMat("lanternRed",   Color(0.96, 0.40, 0.62, 1.0), Color(2.05, 0.58, 1.08, 1.0))
+        SetMat("lanternCream", Color(1.00, 0.92, 0.94, 1.0), Color(1.75, 1.32, 1.38, 1.0))
     else
         SetMat("mortar",       Color(0.075, 0.055, 0.082, 1.0))
         SetMat("brickA",       Color(0.22, 0.075, 0.085, 1.0))
@@ -1037,6 +1040,33 @@ local function BuildUpperFloor(parent, floor)
             Box(b, "frame", wcx + div, wy, frontZ + 0.12, 0.065, wh, 0.14)
         end
         Box(bGlass, "glass", wcx, wy, frontZ + 0.13, ww - 0.06, wh - 0.08, 0.035, false)
+
+        -- 未建阳台时在每扇正立面落地窗下挂精致欧式窗台花箱 + 绿植，并配一对暖光外墙复古壁灯，彻底告别空洞平板感！
+        if not hasBalcony then
+            local boxZ = frontZ + 0.46
+            CBox(b, "woodDark", wcx, fWinSill - 0.08, boxZ, 2.30, 0.24, 0.28, 0.010)
+            CBox(b, "brass", wcx, fWinSill + 0.04, boxZ, 2.34, 0.035, 0.30, 0.006)
+            for bi = -3, 3 do
+                local bx = wcx + bi * 0.30
+                local leafMat = (bi % 2 == 0) and "leaf" or "leafLight"
+                Geo(b, leafMat, SphereGeometry(0.14 + (math.abs(bi) % 2) * 0.03, 10, 8)
+                    :Scale(1.1, 0.78, 0.85)
+                    :Translate(bx, fWinSill + 0.13, boxZ), false)
+                if bi % 2 == 0 then
+                    Geo(b, "lanternRed", SphereGeometry(0.045, 8, 6)
+                        :Translate(bx + 0.05, fWinSill + 0.21, boxZ + 0.06), false)
+                end
+            end
+        end
+        -- 正立面外角复古壁灯（每层左右各 1 盏，在夜色里拉出柔和高级的立面光点层次）
+        local sconceX = sx * 6.14
+        local sconceY = fy + 2.35
+        CBox(b, "frame", sconceX, sconceY, frontZ + 0.38, 0.14, 0.28, 0.06, 0.008)
+        CBox(b, "brass", sconceX, sconceY + 0.08, frontZ + 0.50, 0.18, 0.05, 0.18, 0.006)
+        Geo(b, "glassWarm", CylinderGeometry(0.075, 0.095, 0.20, 8)
+            :Translate(sconceX, sconceY - 0.04, frontZ + 0.50), false)
+        Geo(b, "warmGlow", SphereGeometry(0.042, 10, 8)
+            :Translate(sconceX, sconceY - 0.04, frontZ + 0.50), false)
     end
     -- 中央门洞上额
     Box(b, "mortar", 0.0, (doorHead + fWinHead) * 0.5, frontZ, 2.52, fWinHead - doorHead, 0.70)
@@ -1093,15 +1123,15 @@ local function BuildUpperFloor(parent, floor)
     local fgNode = parent:CreateChild("UpperFloorGlass_" .. tostring(floor))
     PropBuilder.Attach(fgNode, bGlass:Build(), floorMats)
 
-    -- (H) 每层 2 盏柔和主题色点光源（前厅 + 后厅，互不干扰 1F，零闪烁）
-    for i, lz in ipairs({ -1.35, -6.45 }) do
+    -- (H) 每层 2 盏温暖充足的主题点光源（前厅 + 后厅，让夜色下窗内透出温暖迷人的生活光感！）
+    for i, lz in ipairs({ -0.85, -6.25 }) do
         local ln = fNode:CreateChild(string.format("Floor%dLight%d", floor, i))
-        ln.position = Vector3(0.0, fy + 2.90, lz)
+        ln.position = Vector3(0.0, fy + 2.85, lz)
         local lt = ln:CreateComponent("Light") --[[@as Light]]
         lt.lightType = LIGHT_POINT
         lt.color = tset.lightColor
-        lt.brightness = 3.2
-        lt.range = 8.4
+        lt.brightness = 4.4
+        lt.range = 9.2
         lt.castShadows = false
     end
 
