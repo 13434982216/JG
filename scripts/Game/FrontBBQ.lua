@@ -15,6 +15,9 @@ FrontBBQ._ext = {
     externalCarry = false,
     variantDeck = {}, ---@type integer[]
     variantPos = 0,
+    paused = false,
+    economy = nil, ---@type table|nil
+    onNeedRestock = nil, ---@type (fun(tab: "bbq"|"drink"))|nil
 }
 
 --- 不重样洗牌抽取下一位顾客外观编号（1..CUSTOMER_VARIANT_COUNT）
@@ -1151,6 +1154,9 @@ local function CompletePickup(t)
     local perfectDrinkBill = TicketPerfectDrinkBilling(t)
     local normalDrinkBill = t.drinkTotal - perfectDrinkBill
     coins_ = coins_ + base + tips
+    if FrontBBQ._ext.economy ~= nil then
+        FrontBBQ._ext.economy.AddCoins(base + tips, true)
+    end
     perfectTotal_ = perfectTotal_ + perfectBill
     normalTotal_ = normalTotal_ + normalBill
     perfectDrinks_ = perfectDrinks_ + perfectDrinkBill
@@ -1384,15 +1390,46 @@ local function TakeRaw(lane)
         Say("手里拿不下了，先上炉", 1.1, C_MUTED)
         return
     end
+    -- 食材库存校验与实时扣减（与采购系统闭环联动）
+    local econ = FrontBBQ._ext.economy
+    if econ ~= nil then
+        local lacks = {} ---@type string[]
+        for _, entry in ipairs(takeList) do
+            local have = econ.GetStock(entry.kind)
+            if have < entry.count then
+                lacks[#lacks + 1] = string.format("%s(剩%d需%d)",
+                    SHORT_NAMES[entry.kind], have, entry.count)
+            end
+        end
+        if #lacks > 0 then
+            Say("食材不足：" .. table.concat(lacks, "、") .. " · 请点下方【食材采购】补货！", 2.6, { 255, 118, 96, 255 })
+            if FrontBBQ._ext.onNeedRestock ~= nil then
+                FrontBBQ._ext.onNeedRestock("bbq")
+            end
+            return
+        end
+        for _, entry in ipairs(takeList) do
+            econ.Consume(entry.kind, entry.count)
+        end
+    end
     local parts = {}
+    local lowParts = {} ---@type string[]
     for _, entry in ipairs(takeList) do
         -- 同种串合成一批放进手里，上炉时整批占一个炉位一起烤
         hand_[#hand_ + 1] = { ticketId = t.id, lane = lane, kind = entry.kind, count = entry.count }
         t.activeRaw[entry.kind] = (t.activeRaw[entry.kind] or 0) + entry.count
         t.rawTaken = t.rawTaken + entry.count
         parts[#parts + 1] = string.format("%s×%d", SHORT_NAMES[entry.kind], entry.count)
+        if econ ~= nil and econ.GetStock(entry.kind) <= 3 then
+            lowParts[#lowParts + 1] = string.format("%s剩%d", SHORT_NAMES[entry.kind], econ.GetStock(entry.kind))
+        end
     end
-    Say(string.format("取串：%02d 号 · %s", t.id, table.concat(parts, "、")), 1.1, C_LANE_UI[lane])
+    if #lowParts > 0 then
+        Say(string.format("取串：%s（注意补货：%s）", table.concat(parts, "、"), table.concat(lowParts, "、")),
+            1.8, C_AMBER)
+    else
+        Say(string.format("取串：%02d 号 · %s", t.id, table.concat(parts, "、")), 1.1, C_LANE_UI[lane])
+    end
 end
 
 ---@param lane integer
@@ -1549,6 +1586,19 @@ local function StartPour(stationIndex)
     if t == nil then
         Say(string.format("没有要%s的单", DRINK_DEFS[station.kind].name), 1.1, C_MUTED)
         return false
+    end
+    -- 酒水库存校验与扣减
+    local econ = FrontBBQ._ext.economy
+    if econ ~= nil then
+        if not econ.CanConsume(station.kind, 1) then
+            Say(string.format("%s卖光啦！请点下方【食材采购】补货", DRINK_DEFS[station.kind].name),
+                2.4, { 255, 118, 96, 255 })
+            if FrontBBQ._ext.onNeedRestock ~= nil then
+                FrontBBQ._ext.onNeedRestock("drink")
+            end
+            return false
+        end
+        econ.Consume(station.kind, 1)
     end
     station.state = "pouring"
     station.ticketId = t.id
@@ -3008,6 +3058,9 @@ local function FrameUpdate(dt)
         if endTimer_ <= 0.0 then
             mode_ = "summary"
             HideActionButton()
+            if shiftSuccess_ and FrontBBQ._ext.economy ~= nil then
+                FrontBBQ._ext.economy.AdvanceDay()
+            end
             FrontBBQHUD.ShowSummary(BuildSummary())
             print(string.format("[FrontBBQ] 打烊：出餐 %d/%d，营业额 %d，口碑 %d，成功=%s",
                 served_, TARGET_SERVED, coins_, reputation_, tostring(shiftSuccess_)))
@@ -3175,12 +3228,36 @@ local function UpdateFocus(dt)
 end
 
 -- ===== 对外接口 =====
+--- 暂停/恢复前台烧烤交互与计时（首页全景展示、食材采购弹窗开启时调用）
+---@param paused boolean
+function FrontBBQ.SetPaused(paused)
+    FrontBBQ._ext.paused = paused and true or false
+    if FrontBBQ._ext.paused then
+        HideActionButton()
+        FrontBBQProps.SetSelector(0, 0, 0, 1, 1, false)
+    end
+end
+
+--- 绑定全店统一经济与库存系统
+---@param econ table
+---@param onNeedRestock? fun(tab: "bbq"|"drink")
+function FrontBBQ.SetEconomy(econ, onNeedRestock)
+    FrontBBQ._ext.economy = econ
+    FrontBBQ._ext.onNeedRestock = onNeedRestock
+end
+
 ---@param dt number
 ---@param px number
 ---@param pz number
 function FrontBBQ.Update(dt, px, pz)
     lastPx_, lastPz_ = px, pz
     if root_ == nil then
+        return
+    end
+    if FrontBBQ._ext.paused then
+        HideActionButton()
+        FrontBBQProps.SetSelector(0, 0, 0, 1, 1, false)
+        FrontBBQProps.UpdateAmbient(time_)
         return
     end
     FrameUpdate(dt)

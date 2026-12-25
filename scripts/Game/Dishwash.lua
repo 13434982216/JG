@@ -10,6 +10,7 @@ local FrontBBQProps = require("Game.FrontBBQProps")
 local CookingHUD = require("Game.CookingHUD")
 local Player = require("Game.Player")
 local AnimeUI = require("Game.AnimeUI")
+local ShopEconomy = require("Game.ShopEconomy")
 require "urhox-libs.UI.VirtualControls"
 
 local Dishwash = {}
@@ -988,6 +989,7 @@ local function UpdateAnimations(dt)
             local bonus = (perfectScrub_ >= 3) and 4 or ((perfectScrub_ >= 2) and 2 or 0)
             local reward = 4 + bonus
             totalCoins_ = totalCoins_ + reward
+            ShopEconomy.AddCoins(reward)
             lastRackSlot_ = cleanCount_
             popRackSlot_ = cleanCount_
             popRackT_ = 0.0
@@ -1282,7 +1284,7 @@ local function UpdateVisualGuides(dt, px, pz, opts)
     if wantsHud_ and not opts.bbqHudShown then
         CookingHUD.SetGroupVisible(true)
         CookingHUD.SetVisible(true)
-        CookingHUD.SetStats(cleanCount_, RACK_SLOTS, totalCoins_, "洗盘")
+        CookingHUD.SetStats(cleanCount_, RACK_SLOTS, ShopEconomy.GetCoins(), "洗盘")
 
         local stepText = "待洗 " .. tostring(dirtyCount_) .. " 只"
         local hint = "站到双槽洗碗池前按 E / 点右下按钮"
@@ -1430,13 +1432,24 @@ end
 ---@param dt number
 ---@param px number
 ---@param pz number
----@param opts? { bbqActive: boolean, bbqHudShown: boolean, riceBusy: boolean }
+---@param opts? { bbqActive: boolean, bbqHudShown: boolean, riceBusy: boolean, paused?: boolean }
 function Dishwash.Update(dt, px, pz, opts)
     lastPx_, lastPz_ = px, pz
     if root_ == nil then
         return
     end
     opts = opts or { bbqActive = false, bbqHudShown = false, riceBusy = false }
+    if opts.paused then
+        wantsHud_ = false
+        if button_ ~= nil then
+            button_:setEnabled(false)
+            button_:setVisible(false)
+        end
+        if waypointNode_ ~= nil then
+            waypointNode_:SetDeepEnabled(false)
+        end
+        return
+    end
 
     UpdateAnimations(dt)
 

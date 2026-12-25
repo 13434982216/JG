@@ -949,6 +949,14 @@ end
 -- =====================================================================
 -- 对外接口
 -- =====================================================================
+--- 整体显隐前台烧烤根叠加层（含 3D 投影浮标 markers_；首页全景/采购弹窗打开时调用 false）
+---@param visible boolean
+function FrontBBQHUD.SetOverlayVisible(visible)
+    if root_ ~= nil then
+        root_:SetVisible(visible and true or false)
+    end
+end
+
 --- 只控制 HUD 面板（统计 / 订单票 / 火候条 / 飘字 / 结账单）的显示；
 --- 3D 投影层（摆位总体标签）始终保留，不随靠近/远离隐藏。
 ---@param visible boolean

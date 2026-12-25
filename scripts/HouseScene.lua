@@ -17,7 +17,12 @@ local Cooking = require("Game.FriedRice")
 local Dishwash = require("Game.Dishwash")
 local CharcoalBed = require("Game.CharcoalBed")
 local FrontBBQ = require("Game.FrontBBQ")
+local FrontBBQHUD = require("Game.FrontBBQHUD")
+local CookingHUD = require("Game.CookingHUD")
 local RainWeather = require("Game.RainWeather")
+local ShopEconomy = require("Game.ShopEconomy")
+local MarketUI = require("Game.MarketUI")
+local MainHomeUI = require("Game.MainHomeUI")
 
 ---@type Scene
 local scene_
@@ -1260,6 +1265,22 @@ local function SetupCamera()
     Player.Start(cameraNode_)
 end
 
+--- 同步首页全景 / 采购弹窗状态到玩家控制、HUD 与各玩法模块（彻底零重叠、零误触）
+local function SyncOverlayMode()
+    local homeActive = MainHomeUI.IsHomeActive()
+    local marketOpen = MarketUI.IsOpen()
+    local blocked = homeActive or marketOpen
+
+    Player.SetControlEnabled(not blocked)
+    FrontBBQ.SetPaused(blocked)
+    if blocked then
+        CookingHUD.SetGroupVisible(false)
+        FrontBBQHUD.SetOverlayVisible(false)
+    else
+        FrontBBQHUD.SetOverlayVisible(true)
+    end
+end
+
 ---@param eventType string
 ---@param eventData UpdateEventData
 local function HandleUpdate(eventType, eventData)
@@ -1267,27 +1288,60 @@ local function HandleUpdate(eventType, eventData)
     Player.Update(dt)
     local px, pz = Player.GetPosition()
     KitchenCurtain.Update(dt, px, pz)
-    -- 端着脏盘路过吧台去后厨时，暂不弹出空闲吧台 HUD 抢走指引
-    FrontBBQ.SetExternalCarry(Dishwash.IsCarrying())
-    FrontBBQ.Update(dt, px, pz)
-    local bbqActive = FrontBBQ.IsShiftActive()
-    local bbqHudShown = FrontBBQ.IsHudVisible()
-    local riceBusy = (not bbqActive) and Cooking.IsBusy()
-    Dishwash.Update(dt, px, pz, {
-        bbqActive = bbqActive,
-        bbqHudShown = bbqHudShown,
-        riceBusy = riceBusy,
-    })
-    -- 前台烧烤营业中（含结账）暂停后厨蛋炒饭交互；洗碗区或吧台占着 HUD 时静默避让
-    if not bbqActive then
-        Cooking.Update(dt, px, pz, Dishwash.WantsCookingHUD() or bbqHudShown)
-    end
-    -- 顾客进出店经过自动门时也感应开门
-    local doorX, doorZ = AutoDoor.GetDoorPos()
-    AutoDoor.Update(dt, px, pz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3))
+
+    -- 桌面端快捷键：R 切换雨夜/晴夜；B 开关食材采购；H 切换全景首页；ESC 关闭采购弹窗
     if input:GetKeyPress(KEY_R) then
         RainWeather.Toggle()
     end
+    if input:GetKeyPress(KEY_ESCAPE) and MarketUI.IsOpen() then
+        MarketUI.Close()
+    elseif input:GetKeyPress(KEY_B) then
+        if MarketUI.IsOpen() then
+            MarketUI.Close()
+        else
+            MarketUI.Open()
+        end
+    elseif input:GetKeyPress(KEY_H) and not MarketUI.IsOpen() then
+        if MainHomeUI.IsHomeActive() then
+            MainHomeUI.EnterGameplay()
+        else
+            MainHomeUI.ShowHome()
+        end
+    end
+
+    local blocked = MainHomeUI.IsHomeActive() or MarketUI.IsOpen()
+    if blocked then
+        -- 首页全景或采购弹窗打开时：隐藏游戏内 HUD、浮标与动作按钮，保持 3D 雨夜/烟花/木炭实时运转
+        CookingHUD.SetGroupVisible(false)
+        FrontBBQHUD.SetOverlayVisible(false)
+        FrontBBQ.Update(dt, px, pz)
+        Dishwash.Update(dt, px, pz, { bbqActive = false, bbqHudShown = false, riceBusy = false, paused = true })
+        Cooking.Update(dt, px, pz, true)
+    else
+        FrontBBQHUD.SetOverlayVisible(true)
+        -- 端着脏盘路过吧台去后厨时，暂不弹出空闲吧台 HUD 抢走指引
+        FrontBBQ.SetExternalCarry(Dishwash.IsCarrying())
+        FrontBBQ.Update(dt, px, pz)
+        local bbqActive = FrontBBQ.IsShiftActive()
+        local bbqHudShown = FrontBBQ.IsHudVisible()
+        local riceBusy = (not bbqActive) and Cooking.IsBusy()
+        Dishwash.Update(dt, px, pz, {
+            bbqActive = bbqActive,
+            bbqHudShown = bbqHudShown,
+            riceBusy = riceBusy,
+            paused = false,
+        })
+        -- 前台烧烤营业中（含结账）暂停后厨蛋炒饭交互；洗碗区或吧台占着 HUD 时静默避让
+        if not bbqActive then
+            Cooking.Update(dt, px, pz, Dishwash.WantsCookingHUD() or bbqHudShown)
+        end
+    end
+
+    -- 顾客进出店经过自动门时也感应开门
+    local doorX, doorZ = AutoDoor.GetDoorPos()
+    AutoDoor.Update(dt, px, pz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3))
+    MainHomeUI.Update(dt)
+    MarketUI.Update(dt)
     RainWeather.Update(dt, px, pz, AutoDoor.GetOpen())
     CharcoalBed.Update(dt)
     Fireworks.Update(dt)
@@ -1305,6 +1359,7 @@ function HouseScene.Start()
 
     scene_ = Scene()
     scene_:CreateComponent("Octree")
+    ShopEconomy.Init()
 
     CreateMaterials()
     CreateLabelAtlas()
@@ -1339,6 +1394,12 @@ function HouseScene.Start()
     })
     Dishwash.Build(scene_)
     FrontBBQ.SetDishwashHooks(Dishwash.AddReturnedTray, Dishwash.GetReturnedCount)
+    FrontBBQ.SetEconomy(ShopEconomy, function(tab)
+        -- 缺货时若当前未打开采购弹窗，自动呼出对应分类方便老板秒补货
+        if not MarketUI.IsOpen() then
+            MarketUI.Open(tab)
+        end
+    end)
     Fireworks.Build(scene_)
     RainWeather.Build(scene_, {
         zone = zone_,
@@ -1347,6 +1408,28 @@ function HouseScene.Start()
         puddleMaterial = Patio.GetPuddleMaterial(),
         cameraNode = cameraNode_,
     })
+
+    -- 挂载 3D 全景首页（底）与食材采购中心弹窗（顶），共享 CookingHUD 唯一 UI 根节点
+    local baseRoot = CookingHUD.GetRoot()
+    if baseRoot ~= nil then
+        MainHomeUI.Build(baseRoot, {
+            cameraNode = cameraNode_,
+            onOpenMarket = function()
+                MarketUI.Open()
+            end,
+            onHomeActiveChange = function()
+                SyncOverlayMode()
+            end,
+        })
+        MarketUI.Build(scene_, baseRoot, {
+            onOpenChange = function(open)
+                MainHomeUI.SetMarketOpen(open)
+                SyncOverlayMode()
+            end,
+        })
+    end
+    -- 开局默认展示 3D 雨夜烧烤店全景首页
+    SyncOverlayMode()
 
     SubscribeToEvent("Update", HandleUpdate)
     print("[HouseScene] 场景按原型图布置：中央站立区、靠窗 4 圆桌、5 张吧凳、"

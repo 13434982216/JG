@@ -9,6 +9,7 @@ local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
 local CookingHUD = require("Game.CookingHUD")
 local Player = require("Game.Player")
+local ShopEconomy = require("Game.ShopEconomy")
 require "urhox-libs.UI.VirtualControls"
 
 local FriedRice = {}
@@ -1044,6 +1045,25 @@ end
 -- ===== 各步骤操作 =====
 
 local function StartEgg()
+    -- 每一盘新开炒（第一颗蛋）消耗 1 份鸡蛋 + 1 份大米
+    if eggDone_ == 0 then
+        local lackEgg = not ShopEconomy.CanConsume("egg", 1)
+        local lackRice = not ShopEconomy.CanConsume("rice", 1)
+        if lackEgg or lackRice then
+            local msg
+            if lackEgg and lackRice then
+                msg = "鸡蛋和大米都用完啦！点下方【食材采购】进货"
+            elseif lackEgg then
+                msg = "农家土鸡蛋缺货！点下方【食材采购】补货"
+            else
+                msg = "优质珍珠米缺货！点下方【食材采购】补货"
+            end
+            CookingHUD.Toast(msg, 2.2)
+            return
+        end
+        ShopEconomy.Consume("egg", 1)
+        ShopEconomy.Consume("rice", 1)
+    end
     step_ = "eggAnim"
     eggT_ = 0.0
     eggCracked_ = false
@@ -1139,7 +1159,8 @@ local function ServeDish()
     local reward = 20 + bonus
     servedCount_ = servedCount_ + 1
     coins_ = coins_ + reward
-    CookingHUD.SetStats(servedCount_, TARGET_SERVED, coins_)
+    ShopEconomy.AddCoins(reward, true)
+    CookingHUD.SetStats(servedCount_, TARGET_SERVED, ShopEconomy.GetCoins())
     local msg = string.format("出餐：铁锅蛋炒饭（%s）+¥%d", rating, reward)
     if servedCount_ == TARGET_SERVED then
         msg = msg .. " · 今晚目标达成！"
@@ -1881,7 +1902,7 @@ function FriedRice.Update(dt, px, pz, suppressUI)
     end
     wasInKitchen_ = inKitchen
     UpdateMarkers(inKitchen, px, pz, dt)
-    CookingHUD.SetStats(servedCount_, TARGET_SERVED, coins_, "出餐")
+    CookingHUD.SetStats(servedCount_, TARGET_SERVED, ShopEconomy.GetCoins(), "出餐")
     UpdateHud(inKitchen)
     CookingHUD.Update(dt)
 end

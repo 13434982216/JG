@@ -6,6 +6,7 @@
 
 require "urhox-libs.UI.VirtualControls" -- 设置全局 VirtualControls
 
+local UI = require("urhox-libs/UI")
 local AutoDoor = require("Game.AutoDoor")
 local BarKitchen = require("Game.BarKitchen")
 local AnimeUI = require("Game.AnimeUI")
@@ -79,6 +80,8 @@ local debugPlayerNode_
 ---@type Octree 场景八叉树(相机遮挡拉近用)
 local octree_
 local joystick_
+local touchLookArea_
+local controlEnabled_ = true
 
 --- 家具禁入区列表(真实轮廓,块外缘=家具外缘,无额外留白)
 ---@type {minX: number, minZ: number, maxX: number, maxZ: number}[]
@@ -400,7 +403,7 @@ function Player.Start(camNode)
     })
     StyleJoystick(joystick_)
     -- 视角:手机右半屏拖动;灵敏度 0.12 度/设计像素(FPS 常规值,过高会晕)。
-    VirtualControls.CreateTouchLookArea({
+    touchLookArea_ = VirtualControls.CreateTouchLookArea({
         regionPreset = "right_half",
         sensitivity = 0.12,
         on_look = OnLook,
@@ -417,6 +420,15 @@ end
 ---@param eventType string
 ---@param eventData MouseMoveEventData
 function PlayerHandleMouseMove(eventType, eventData)
+    if not controlEnabled_ then
+        return
+    end
+    -- 指针落在可交互 UI（如底部按钮、弹窗）上时不转动第一人称视角
+    local mp = input:GetMousePosition()
+    local sc = UI.GetScale()
+    if sc > 0 and UI.FindWidgetAt(mp.x / sc, mp.y / sc) ~= nil then
+        return
+    end
     -- 触屏模拟器把 TouchMove 适配成 MouseMove 时可能不带 Buttons，缺省按 0 处理
     local buttons = eventData["Buttons"] and eventData["Buttons"]:GetInt() or 0
     local dx = eventData["DX"] and eventData["DX"]:GetInt() or 0
@@ -424,6 +436,24 @@ function PlayerHandleMouseMove(eventType, eventData)
     if buttons % 2 >= 1 then -- 左键按住
         OnLook(dx * MOUSE_SENSITIVITY, dy * MOUSE_SENSITIVITY)
     end
+end
+
+--- 启停玩家第一人称控制与虚拟摇杆（首页全景展示、采购弹窗开启时调用 false）
+---@param enabled boolean
+function Player.SetControlEnabled(enabled)
+    controlEnabled_ = enabled and true or false
+    if joystick_ ~= nil then
+        joystick_:setVisible(controlEnabled_)
+        joystick_:setEnabled(controlEnabled_)
+    end
+    if touchLookArea_ ~= nil and touchLookArea_.setEnabled ~= nil then
+        touchLookArea_:setEnabled(controlEnabled_)
+    end
+end
+
+---@return boolean
+function Player.IsControlEnabled()
+    return controlEnabled_
 end
 
 ---@param dt number
@@ -434,6 +464,9 @@ function Player.Update(dt)
 
     -- 先驱动 VirtualControls 的按键/触摸队列,再读摇杆值。
     VirtualControls.Update()
+    if not controlEnabled_ then
+        return
+    end
 
     -- 做菜聚焦：自动把视线转向操作台目标点（平滑插值在下方统一处理）
     if focusTarget_ ~= nil then
@@ -562,6 +595,12 @@ function Player.GetCameraPosition()
         return Vector3(playerX_, feetY_ + EYE_HEIGHT, playerZ_)
     end
     return cameraNode_.position
+end
+
+--- 玩家逻辑眼睛世界位置（不受首页全景借用相机影响，供飞镜精确落点使用）
+---@return Vector3
+function Player.GetEyePosition()
+    return Vector3(playerX_, feetY_ + EYE_HEIGHT, playerZ_)
 end
 
 return Player
