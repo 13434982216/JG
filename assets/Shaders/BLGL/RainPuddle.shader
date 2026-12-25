@@ -197,12 +197,12 @@ vec3 scene_fallback_reflection(vec3 wp, vec3 refl) {
     // 4. 关键街灯垂向光柱拉丝（西侧暖黄 / 东侧冷蓝 / 取暖炉暖橘 / 售货机蓝白）
     vec3 l0 = normalize(vec3(-8.65, 3.50, 12.90) - wp);
     vec3 l1 = normalize(vec3( 8.85, 3.50, 12.90) - wp);
-    vec3 l2 = normalize(vec3( 0.00, 1.90,  6.30) - wp);
+    vec3 l2 = normalize(vec3( 5.20, 1.90,  7.20) - wp);
     vec3 l3 = normalize(vec3(-10.15, 1.45, 12.15) - wp);
 
     float g0 = pow(max(dot(refl, l0), 0.0), 54.0) / (1.0 + length(vec3(-8.65, 3.50, 12.90) - wp) * 0.11);
     float g1 = pow(max(dot(refl, l1), 0.0), 54.0) / (1.0 + length(vec3( 8.85, 3.50, 12.90) - wp) * 0.11);
-    float g2 = pow(max(dot(refl, l2), 0.0), 42.0) / (1.0 + length(vec3( 0.00, 1.90,  6.30) - wp) * 0.14);
+    float g2 = pow(max(dot(refl, l2), 0.0), 42.0) / (1.0 + length(vec3( 5.20, 1.90,  7.20) - wp) * 0.14);
     float g3 = pow(max(dot(refl, l3), 0.0), 46.0) / (1.0 + length(vec3(-10.15, 1.45, 12.15) - wp) * 0.13);
 
     col += vec3(1.10, 0.62, 0.24) * g0 * 1.05;
