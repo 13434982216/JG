@@ -350,12 +350,12 @@ end
 ---@param floorY number
 ---@param blocks FloorBox[]
 function BuildingFurniture.AddBalcony(b, floorY, blocks)
-    -- 露台底板：x ∈ [-5.30, 5.30], z ∈ [3.68, 5.20]，紧贴正立面悬挑 1.52 m
+    -- 露台底板：x ∈ [-5.30, 5.30], z ∈ [3.68, 5.20]，底托与面层严格上下分层无重叠
     local bw = 10.60
-    local bd = 1.56
+    local bd = 1.52
     local bz = 4.44
-    CBox(b, "woodDark", 0.0, floorY - 0.09, bz, bw + 0.12, 0.18, bd + 0.08, 0.012)
-    CBox(b, "woodLight", 0.0, floorY - 0.005, bz, bw, 0.03, bd, 0.006)
+    CBox(b, "woodDark", 0.0, floorY - 0.11, bz, bw + 0.12, 0.16, bd + 0.06, 0.010)
+    CBox(b, "woodLight", 0.0, floorY - 0.015, bz, bw, 0.03, bd, 0.005)
     -- 下方 4 根斜向黑钢承重托臂（撑在建筑正立面墙体上，结构真实扎实）
     for _, sx in ipairs({ -4.60, -1.75, 1.75, 4.60 }) do
         Tube(b, "frame", Vector3(sx, floorY - 0.72, 3.68),

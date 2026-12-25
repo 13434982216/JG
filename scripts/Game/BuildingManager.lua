@@ -531,8 +531,8 @@ local function AddStairDoorTrim(b, floor, floorY, innerPlaque, stairPlaque)
     local dW = dz1 - dz0
     local dTop = floorY + BuildingManager.STAIR_DOOR_H
 
-    -- 门槛通道平接地板（覆盖主楼西厚砖墙 x∈[-6.60, -5.72]）
-    CBox(b, "woodLight", -6.16, floorY - 0.03, dMidZ, 0.90, 0.06, dW + 0.08, 0.006)
+    -- 门槛通道平接地板（精准跨在西墙厚度 [-6.56, -5.76] 之间，顶面微凸 6mm 形成真实实木过门石，零共面闪烁）
+    CBox(b, "woodLight", -6.16, floorY - 0.024, dMidZ, 0.80, 0.06, dW + 0.04, 0.006)
     -- 门洞两侧竖木门框与顶部横木门楣（跨通墙厚，视觉厚重高级）
     CBox(b, "woodDark", -6.16, floorY + BuildingManager.STAIR_DOOR_H * 0.5, dz0 - 0.04,
         0.94, BuildingManager.STAIR_DOOR_H + 0.06, 0.09, 0.008)
@@ -701,11 +701,11 @@ local function BuildStairTower(parent, topFloor)
                 isPost and 0.055 or 0.022, railH, isPost and 0.055 or 0.022, 0.004)
         end
 
-        -- === 北端半层转角观景休息平台（y = hy） ===
-        CBox(b, "woodDark", (ix0 + ix1) * 0.5, hy - 0.09, (LAND_NORTH_Z0 + LAND_NORTH_Z1) * 0.5,
-            ix1 - ix0, 0.18, LAND_NORTH_Z1 - LAND_NORTH_Z0, 0.010)
-        CBox(b, "woodLight", (ix0 + ix1) * 0.5, hy - 0.01, (LAND_NORTH_Z0 + LAND_NORTH_Z1) * 0.5,
-            ix1 - ix0 - 0.04, 0.03, LAND_NORTH_Z1 - LAND_NORTH_Z0 - 0.04, 0.006)
+        -- === 北端半层转角观景休息平台（y = hy，底托与面层严格分层无重叠） ===
+        CBox(b, "woodDark", (ix0 + ix1) * 0.5, hy - 0.11, (LAND_NORTH_Z0 + LAND_NORTH_Z1) * 0.5,
+            ix1 - ix0, 0.16, LAND_NORTH_Z1 - LAND_NORTH_Z0, 0.010)
+        CBox(b, "woodLight", (ix0 + ix1) * 0.5, hy - 0.015, (LAND_NORTH_Z0 + LAND_NORTH_Z1) * 0.5,
+            ix1 - ix0 - 0.02, 0.03, LAND_NORTH_Z1 - LAND_NORTH_Z0 - 0.02, 0.005)
         -- 转角中央黄铜球头新柱（视觉指引 180° 转向）
         CBox(b, "frame", MID_RAIL_X, hy + 0.49, FLIGHT_Z0, 0.068, 0.98, 0.068, 0.008)
         Geo(b, "brass", SphereGeometry(0.052, 14, 10):Translate(MID_RAIL_X, hy + 1.02, FLIGHT_Z0))
@@ -768,11 +768,11 @@ local function BuildStairTower(parent, topFloor)
                 isPost and 0.055 or 0.022, railH, isPost and 0.055 or 0.022, 0.004)
         end
 
-        -- === 第 k+1 层南端全宽到达平台（y = fy1） ===
-        CBox(b, "woodDark", (ix0 + ix1) * 0.5, fy1 - 0.09, (LAND_SOUTH_Z0 + LAND_SOUTH_Z1) * 0.5,
-            ix1 - ix0, 0.18, LAND_SOUTH_Z1 - LAND_SOUTH_Z0, 0.010)
-        CBox(b, "woodLight", (ix0 + ix1) * 0.5, fy1 - 0.01, (LAND_SOUTH_Z0 + LAND_SOUTH_Z1) * 0.5,
-            ix1 - ix0 - 0.04, 0.03, LAND_SOUTH_Z1 - LAND_SOUTH_Z0 - 0.04, 0.006)
+        -- === 第 k+1 层南端全宽到达平台（y = fy1，底托与面层严格分层无重叠） ===
+        CBox(b, "woodDark", (ix0 + ix1) * 0.5, fy1 - 0.11, (LAND_SOUTH_Z0 + LAND_SOUTH_Z1) * 0.5,
+            ix1 - ix0, 0.16, LAND_SOUTH_Z1 - LAND_SOUTH_Z0, 0.010)
+        CBox(b, "woodLight", (ix0 + ix1) * 0.5, fy1 - 0.015, (LAND_SOUTH_Z0 + LAND_SOUTH_Z1) * 0.5,
+            ix1 - ix0 - 0.02, 0.03, LAND_SOUTH_Z1 - LAND_SOUTH_Z0 - 0.02, 0.005)
         -- 到达平台顶部壁灯
         CBox(b, "frame", (ix0 + ix1) * 0.5, fy1 + 2.35, iz1 - 0.05, 0.22, 0.18, 0.06, 0.008)
         Geo(b, "warmGlow", SphereGeometry(0.08, 12, 8):Translate((ix0 + ix1) * 0.5, fy1 + 2.35, iz1 - 0.14), false)
@@ -837,7 +837,7 @@ end
 local function BuildUpperFloor(parent, floor)
     local fy = BuildingManager.GetFloorY(floor)
     local topY = fy + BuildingManager.STORY_H
-    local ceilY = topY - 0.24
+    local ceilY = topY - 0.26
     local wallH = topY - fy
     local midY = fy + wallH * 0.5
     local hasBalcony = RenovationState.HasFurniture(floor, "balcony")
@@ -860,16 +860,18 @@ local function BuildUpperFloor(parent, floor)
     local bGlass = PropBuilder.new()
     local furnBlocks = {} ---@type FloorBox[]
 
-    -- (A) 室内主题地板 + 顶板天花 + 两条纵贯主题氛围灯槽
+    -- (A) 室内主题地板 + 顶板天花 + 结构楼板（严格分层无共面 Z-Fighting）：
+    --     本层地板 y∈[fy-0.06, fy]，本层天花 y∈[topY-0.26, topY-0.16]，
+    --     层间结构板 y∈[topY-0.16, topY-0.06]（顶面低于上一层地板顶面 6cm，彻底杜绝 3F/4F 地板闪烁！）
     local roomCX = 0.0
     local roomCZ = (MAIN_IZ0 + MAIN_IZ1) * 0.5
     local roomW = MAIN_IX1 - MAIN_IX0
     local roomD = MAIN_IZ1 - MAIN_IZ0
-    Box(b, "themeFloor", roomCX, fy - 0.055, roomCZ, roomW + 0.30, 0.11, roomD + 0.30)
-    Box(b, "themeCeil", roomCX, ceilY + 0.09, roomCZ, roomW + 0.20, 0.18, roomD + 0.20)
-    -- 层间结构楼板顶面（托住上一层或屋顶）
-    Box(b, "mortar", 0.0, topY - 0.06, (MAIN_Z0 + MAIN_Z1) * 0.5,
-        MAIN_X1 - MAIN_X0 - 0.10, 0.12, MAIN_Z1 - MAIN_Z0 - 0.10)
+    Box(b, "themeFloor", roomCX, fy - 0.03, roomCZ, roomW + 0.02, 0.06, roomD + 0.04)
+    Box(b, "themeCeil", roomCX, topY - 0.21, roomCZ, roomW + 0.10, 0.10, roomD + 0.10)
+    -- 层间结构楼板（稳托上一层地板，顶面止于 topY - 0.06）
+    Box(b, "mortar", 0.0, topY - 0.11, (MAIN_Z0 + MAIN_Z1) * 0.5,
+        MAIN_X1 - MAIN_X0 - 0.10, 0.10, MAIN_Z1 - MAIN_Z0 - 0.10)
     -- 天花主题氛围灯带
     for _, lx in ipairs({ -2.75, 2.75 }) do
         Box(b, "themeGlow", lx, ceilY - 0.04, roomCZ, 0.075, 0.045, roomD - 1.4, false)
@@ -990,8 +992,8 @@ local function BuildUpperFloor(parent, floor)
     Box(b, "frame", 0.0, doorHead + 0.03, frontZ + 0.12, 2.52, 0.08, 0.16)
     -- 根据是否安装「雨夜观景阳台」决定中央是敞开阳台推门还是法式观景玻璃窗
     if hasBalcony then
-        -- 敞开推拉门：左右各收起一扇玻璃移门，中间畅通可直出露台！
-        Box(b, "woodLight", 0.0, fy - 0.015, frontZ + 0.12, 2.54, 0.04, 0.78)
+        -- 敞开推拉门：精准衔接室内地板（z=2.71）与室外露台（z=3.68），无重叠零闪烁
+        Box(b, "woodLight", 0.0, fy - 0.024, 3.195, 2.54, 0.048, 0.96)
         for _, sx in ipairs({ -1, 1 }) do
             Box(b, "frame", sx * 1.18, (fy + doorHead) * 0.5, frontZ + 0.14, 0.08, doorHead - fy, 0.14)
         end
