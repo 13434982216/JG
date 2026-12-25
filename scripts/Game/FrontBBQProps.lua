@@ -855,7 +855,7 @@ function FrontBBQProps.Build(scene, root, opts)
             local kind = rawKinds[i][k]
             local colX = bx + (k - 2) * 0.112
             local list = {} ---@type Node[]
-            local mdl = skewerModels_[kind]
+            local mdl = skewerModels_[kind] ---@type Model
             local mat = mats["raw_" .. kind]
             for idx = 1, 8 do
                 local layer = (idx <= 4) and 0 or 1
@@ -867,8 +867,12 @@ function FrontBBQProps.Build(scene, root, opts)
                 sn.position = Vector3(colX + ox, oy, bz + oz)
                 sn.rotation = QY((k - 2) * 10 + (sub - 1.5) * 6) * QX(-72 + layer * 10) * QZ((sub - 1.5) * 4)
                 local sm = sn:CreateComponent("StaticModel")
-                sm:SetModel(mdl)
-                sm:SetMaterial(mat)
+                if mdl ~= nil then
+                    sm:SetModel(mdl)
+                end
+                if mat ~= nil then
+                    sm:SetMaterial(mat)
+                end
                 sm.castShadows = true
                 list[idx] = sn
             end

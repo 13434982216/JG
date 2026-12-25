@@ -142,6 +142,13 @@ local riceMoundNode_
 local eggInWokNode_
 ---@type Node[]
 local eggNodes_ = {}
+---@type Node|nil
+local riceBowlMoundNode_
+---@type Node|nil
+local riceBinFillNode_
+---@type Node[]
+local eggBasketNodes_ = {}
+local kitchenStockBound_ = false
 ---@type Node[]
 local markers_ = {}
 ---@type Node[]
@@ -370,6 +377,8 @@ local function CreateCookingMaterials()
     AddSolid("cookWokIron", Color(0.075, 0.078, 0.082, 1.0), 0.42, 0.62)
     AddSolid("cookWokSeasoned", Color(0.105, 0.088, 0.072, 1.0), 0.30, 0.35)
     AddSolid("cookWokHandle", Color(0.30, 0.19, 0.11, 1.0), 0.72)
+    AddSolid("cookBasketWood", Color(0.76, 0.56, 0.34, 1.0), 0.74)
+    AddSolid("cookBinTrim", Color(0.54, 0.31, 0.16, 1.0), 0.68)
     AddSolid("cookSpatula", Color(0.62, 0.65, 0.68, 1.0), 0.32, 0.75)
     AddSolid("cookFlame", Color(0.18, 0.46, 1.0, 1.0), 0.40, 0.0,
         Color(0.42, 1.25, 3.1, 1.0))
@@ -455,7 +464,7 @@ local function BuildPrepBoard()
         eggNodes_[i] = node
     end
 
-    -- 生米碗（装米饭，下锅时从这里飞过去）
+    -- 生米碗（装米饭，下锅时从这里飞过去；米量随大米库存实时升降）
     local riceBowl = NewNode(root_, "CookRiceBowl", RICE_BOWL_POS)
     local rb = PropBuilder.new()
     rb:Add("cookPorcelain", LatheGeometry({
@@ -465,11 +474,72 @@ local function BuildPrepBoard()
     }, 24))
     PropBuilder.Attach(riceBowl, rb:Build(), materials_)
     -- 碗里的生米也做成颗粒状，和锅里 / 成品盘同一套观感
-    BuildGrainMound(riceBowl, "RiceBowlMound", 0.060, 0.060, 0.042, Vector3(0, 0, 0), 0.030, {
+    riceBowlMoundNode_ = BuildGrainMound(riceBowl, "RiceBowlMound", 0.060, 0.060, 0.042, Vector3(0, 0, 0), 0.030, {
         seed = 20261221, count = 130,
         grainMats = { "cookGrainRawA", "cookGrainRawB" },
         grainLength = 0.0085, grainWidth = 0.0052, grainHeight = 0.0034,
     })
+
+    -- ===== 案板旁后厨实时库存实体 1：木质土鸡蛋篮（10 颗独立 3D 土鸡蛋，随鸡蛋库存实时增减） =====
+    local basketPos = Vector3(7.14, CT, -9.80)
+    local basketNode = NewNode(root_, "KitchenEggBasket", basketPos)
+    local bk = PropBuilder.new()
+    -- 浅木底盘 + 四周矮木框
+    bk:Add("cookBasketWood", BoxGeometry(0.24, 0.014, 0.19):Translate(0, 0.007, 0))
+    bk:Add("cookBinTrim", BoxGeometry(0.25, 0.042, 0.014):Translate(0, 0.026, -0.095))
+    bk:Add("cookBinTrim", BoxGeometry(0.25, 0.042, 0.014):Translate(0, 0.026,  0.095))
+    bk:Add("cookBinTrim", BoxGeometry(0.014, 0.042, 0.19):Translate(-0.118, 0.026, 0))
+    bk:Add("cookBinTrim", BoxGeometry(0.014, 0.042, 0.19):Translate( 0.118, 0.026, 0))
+    PropBuilder.Attach(basketNode, bk:Build(), materials_)
+
+    eggBasketNodes_ = {}
+    local eggOffsets = {
+        -- 下层 6 颗（2×3 整齐码放）
+        { -0.068, 0.024, -0.036,  10 },
+        {  0.000, 0.024, -0.036, -15 },
+        {  0.068, 0.024, -0.036,  22 },
+        { -0.068, 0.024,  0.036, -18 },
+        {  0.000, 0.024,  0.036,  12 },
+        {  0.068, 0.024,  0.036,  -8 },
+        -- 上层 4 颗（错位叠放）
+        { -0.040, 0.056, -0.010,  26 },
+        {  0.038, 0.056, -0.012, -24 },
+        { -0.036, 0.056,  0.022, -12 },
+        {  0.036, 0.056,  0.022,  19 },
+    }
+    for ei, off in ipairs(eggOffsets) do
+        local en = NewNode(basketNode, "BasketEgg" .. ei, Vector3(off[1], off[2], off[3]))
+        en.scale = Vector3(0.026, 0.026, 0.026)
+        en.rotation = Quaternion(off[4], Vector3.UP) * Quaternion(18.0, Vector3.RIGHT)
+        AddModel(en, eggModel_, materials_["cookEggShell"])
+        eggBasketNodes_[ei] = en
+    end
+
+    -- ===== 案板旁后厨实时库存实体 2：复古木米斗（内部米面高度随大米库存 0..50 实时升降） =====
+    local binPos = Vector3(7.14, CT, -9.45)
+    local binNode = NewNode(root_, "KitchenRiceBin", binPos)
+    local rn = PropBuilder.new()
+    -- 四面围板 + 底板（中空木斗，方便一眼看见米面高度）
+    rn:Add("cookBasketWood", BoxGeometry(0.22, 0.016, 0.20):Translate(0, 0.008, 0))
+    rn:Add("cookBasketWood", BoxGeometry(0.22, 0.140, 0.016):Translate(0, 0.078, -0.092))
+    rn:Add("cookBasketWood", BoxGeometry(0.22, 0.140, 0.016):Translate(0, 0.078,  0.092))
+    rn:Add("cookBasketWood", BoxGeometry(0.016, 0.140, 0.17):Translate(-0.102, 0.078, 0))
+    rn:Add("cookBasketWood", BoxGeometry(0.016, 0.140, 0.17):Translate( 0.102, 0.078, 0))
+    -- 顶部深木口沿装饰框
+    rn:Add("cookBinTrim", BoxGeometry(0.236, 0.014, 0.022):Translate(0, 0.148, -0.094))
+    rn:Add("cookBinTrim", BoxGeometry(0.236, 0.014, 0.022):Translate(0, 0.148,  0.094))
+    rn:Add("cookBinTrim", BoxGeometry(0.022, 0.014, 0.210):Translate(-0.104, 0.148, 0))
+    rn:Add("cookBinTrim", BoxGeometry(0.022, 0.014, 0.210):Translate( 0.104, 0.148, 0))
+    PropBuilder.Attach(binNode, rn:Build(), materials_)
+
+    -- 可缩放升降的珍珠白米体（原点在底面，scale.y = 0.018..0.132 对应 0..满斗）
+    riceBinFillNode_ = NewNode(binNode, "KitchenRiceFill", Vector3(0, 0.016, 0))
+    AddModel(riceBinFillNode_, BoxGeometry(0.184, 1.0, 0.164):Translate(0, 0.5, 0):ToModel(),
+        materials_["cookRiceGrain"], false)
+    -- 顶层微微隆起的白米丘，增强满斗视觉
+    local cap = NewNode(riceBinFillNode_, "KitchenRiceCap", Vector3(0, 1.0, 0))
+    AddModel(cap, SphereGeometry(0.092, 14, 8):Scale(0.95, 0.22, 0.85):ToModel(),
+        materials_["cookGrainRawA"], false)
 
     -- 葱花小碟
     local dish = NewNode(root_, "CookScallionDish", SCALLION_DISH_POS)
@@ -1929,6 +1999,50 @@ function FriedRice.GetState()
     }
 end
 
+--- 按实时库存同步后厨 3D 食材实体：鸡蛋篮鸡蛋数量（0..10 颗）+ 生米碗与木米斗米面高度
+local function SyncKitchenStockVisuals()
+    local eggCur = math.max(0, ShopEconomy.GetStock("egg"))
+    local eggVis = 0
+    if eggCur <= 0 then
+        eggVis = 0
+    elseif eggCur <= 6 then
+        eggVis = eggCur
+    elseif eggCur <= 10 then
+        eggVis = 7
+    elseif eggCur <= 18 then
+        eggVis = 8
+    elseif eggCur <= 30 then
+        eggVis = 9
+    else
+        eggVis = 10
+    end
+    for i = 1, #eggBasketNodes_ do
+        eggBasketNodes_[i]:SetDeepEnabled(i <= eggVis)
+    end
+
+    local riceCur = math.max(0, ShopEconomy.GetStock("rice"))
+    local riceMax = math.max(1, ShopEconomy.GetMaxStock("rice"))
+    local ratio = math.max(0.0, math.min(1.0, riceCur / riceMax))
+    if riceBowlMoundNode_ ~= nil then
+        if riceCur <= 0 then
+            riceBowlMoundNode_:SetDeepEnabled(false)
+        else
+            riceBowlMoundNode_:SetDeepEnabled(true)
+            local sy = 0.25 + 0.90 * ratio
+            riceBowlMoundNode_.scale = Vector3(0.88 + 0.14 * ratio, sy, 0.88 + 0.14 * ratio)
+        end
+    end
+    if riceBinFillNode_ ~= nil then
+        if riceCur <= 0 then
+            riceBinFillNode_:SetDeepEnabled(false)
+        else
+            riceBinFillNode_:SetDeepEnabled(true)
+            local fillH = 0.016 + 0.118 * ratio
+            riceBinFillNode_.scale = Vector3(1.0, fillH, 1.0)
+        end
+    end
+end
+
 ---@param scene Scene
 ---@param materials table<string, Material>
 function FriedRice.Build(scene, materials)
@@ -1936,6 +2050,9 @@ function FriedRice.Build(scene, materials)
     materials_ = materials
     pieces_ = {}
     eggNodes_ = {}
+    eggBasketNodes_ = {}
+    riceBowlMoundNode_ = nil
+    riceBinFillNode_ = nil
     markers_ = {}
     waypoints_ = {}
     served_ = {}
@@ -1962,6 +2079,11 @@ function FriedRice.Build(scene, materials)
     CookingHUD.Init()
     CookingHUD.SetStats(0, TARGET_SERVED, 0)
     ResetToIdle()
+    SyncKitchenStockVisuals()
+    if not kitchenStockBound_ then
+        kitchenStockBound_ = true
+        ShopEconomy.OnChange(SyncKitchenStockVisuals)
+    end
 
     button_ = VirtualControls.CreateButton({
         position = Vector2(-235, -240),
