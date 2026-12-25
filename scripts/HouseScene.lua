@@ -73,7 +73,6 @@ local COLORS = {
     wood = Color(0.34, 0.16, 0.09, 1.0),
     woodLight = Color(0.62, 0.34, 0.13, 1.0),
     interior = Color(0.30, 0.19, 0.13, 1.0),
-    puddle = Color(0.045, 0.105, 0.19, 1.0),
     warmGlow = Color(1.0, 0.49, 0.14, 1.0),
 }
 
@@ -147,7 +146,6 @@ local function CreateMaterials()
         Color(2.4, 0.9, 0.18, 1.0), true)
     CreateMaterial("leafGreen", Color(0.14, 0.30, 0.12, 1.0), 0.72)
     CreateMaterial("glass", Color(0.52, 0.72, 0.82, 0.16), 0.13, 0.14, nil, true)
-    CreateMaterial("puddle", COLORS.puddle, 0.12, 0.16)
     CreateMaterial("warmGlow", COLORS.warmGlow, 0.32, 0.0, Color(2.6, 1.05, 0.23, 1.0))
 
     -- 程序化烘焙贴图：大面用 uvMeters 对齐网格面尺寸，家具件用默认 1 UV = 1 m。
@@ -626,12 +624,6 @@ local function CreateArchitecture()
     facade:Pop()
     for _, x in ipairs({ -4.8, -1.7, 1.7, 4.8 }) do
         AddBox(facade, "warmGlow", x, 3.62, FACADE_Z + 1.10, 0.42, 0.055, 0.26)
-    end
-    for i = 1, 5 do
-        local x = -5.6 + i * 2.15
-        local z = 4.55 + (i % 2) * 1.16
-        AddGeometry(shell, "puddle", SphereGeometry(1.0, 16, 8):Scale(0.78, 0.018, 0.31)
-            :Translate(x, 0.105, z), nil, false)
     end
 
     AttachBuilder("HouseExterior", shell)

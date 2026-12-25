@@ -577,20 +577,70 @@ local function WetPavement(b, atlas)
     b:Add("roadText", RoadText(-11.56, 8.2, 1.10, 90), { castShadows = false })
     -- 直行/转向箭头禁区白线（门前）
     Box(b, "roadPaint", 0, MARK_Y, 15.35, 29.4, 0.004, 0.16, 0.001)
+end
 
-    -- 水洼：极薄的镜面感椭圆（低粗糙度），沿灯光方向拉长
-    for i, p in ipairs({
-        { -3.2, 7.2, 1.15, 0.42 }, { 2.6, 7.7, 0.95, 0.38 },
-        { -6.4, 9.6, 1.35, 0.50 }, { 5.4, 9.3, 1.20, 0.44 },
-        { 0.4, 11.0, 1.60, 0.52 }, { -1.9, 13.4, 1.30, 0.46 },
-        { 7.8, 12.8, 1.45, 0.48 }, { -8.6, 12.1, 1.10, 0.40 },
-        { -11.6, 2.2, 1.10, 0.48 }, { 13.6, -5.2, 1.05, 0.42 },
-        { 4.6, -13.6, 1.40, 0.50 }, { -3.8, -13.9, 1.05, 0.40 },
-    }) do
-        Geo(b, "puddle", SphereGeometry(1.0, 32, 16)
-            :Scale(p[3], 0.006, p[4])
-            :Translate(p[1], GY + 0.035, p[2]), false)
+-- ===== 雨夜写实路面积水：独立读屏透明批次，按人行道/马路精确贴地，零硬边有机岸线 + 湿边暗化 + SSR 倒影 + 微波涟漪 =====
+---@param root Node
+local function BuildPuddles(root)
+    local puddleMat = Material:new()
+    if puddleMat:SetSurfaceShader("Shaders/BLGL/RainPuddle.shader") then
+        local apiName = ""
+        if graphics ~= nil and graphics.GetApiName ~= nil then
+            apiName = tostring(graphics:GetApiName() or "")
+        end
+        local isGL = string.find(string.upper(apiName), "GL") ~= nil
+        local yFlip = isGL and 0.0 or 1.0
+        puddleMat:SetShaderParameter("ssr_y_flip", Variant(yFlip))
+        puddleMat:SetShaderParameter("ssr_strength", Variant(1.08))
+        puddleMat:SetShaderParameter("ripple_strength", Variant(1.0))
+        puddleMat:SetShaderParameter("wetness_darken", Variant(0.56))
+        puddleMat:SetShaderParameter("water_clarity", Variant(0.56))
+        puddleMat:SetDepthBias(BiasParameters(-0.000015, -1.0))
+        print(string.format("[Patio] RainPuddle.shader 已加载 (api=%s, ssr_y_flip=%.1f)", apiName, yFlip))
+    else
+        print("[Patio] WARNING: RainPuddle.shader 加载失败，回退半透明暗水材质")
+        puddleMat:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTextureAlpha.xml"))
+        puddleMat:SetShaderParameter("MatDiffColor", Variant(Color(0.02, 0.03, 0.045, 0.52)))
+        puddleMat:SetShaderParameter("Roughness", Variant(0.04))
+        puddleMat:SetShaderParameter("Metallic", Variant(0.05))
     end
+
+    -- 人行道石板缝顶面 = 0.056 → 水面贴 0.0575；马路白漆顶面 = -0.008 → 水面贴 -0.0055
+    local SIDEWALK_Y = 0.0575
+    local ROAD_Y = -0.0055
+
+    ---@type { x: number, z: number, w: number, d: number, yaw: number, y: number }[]
+    local specs = {
+        -- 人行道水洼（严格避开台阶、花箱、桌椅与路缘石）
+        { x =  0.35, z =  9.46, w = 2.85, d = 1.62, yaw =  -8, y = SIDEWALK_Y }, -- 店门主通道
+        { x = -4.55, z =  9.62, w = 2.95, d = 1.48, yaw =   6, y = SIDEWALK_Y }, -- 左侧花箱前靠路缘
+        { x =  4.95, z =  9.58, w = 2.70, d = 1.48, yaw =  -5, y = SIDEWALK_Y }, -- 右侧花箱前靠路缘
+        { x = -1.55, z =  7.22, w = 1.55, d = 1.08, yaw =  14, y = SIDEWALK_Y }, -- 左桌与暖炉间小水渍
+        { x =  1.60, z =  7.18, w = 1.45, d = 1.05, yaw = -12, y = SIDEWALK_Y }, -- 右桌与暖炉间小水渍
+        -- 马路沥青水洼（漫过斑马线与车辙，保留水底白漆与沥青质感）
+        { x =  1.45, z = 11.90, w = 3.75, d = 2.02, yaw =  -4, y = ROAD_Y },     -- 门前斑马线旁 C 位大水洼
+        { x = -2.45, z = 13.45, w = 3.55, d = 1.98, yaw =   7, y = ROAD_Y },     -- 门前左车道大水洼
+        { x =  6.75, z = 12.75, w = 3.30, d = 1.85, yaw =  -9, y = ROAD_Y },     -- 东侧冷蓝街灯下大水洼
+        { x = -7.85, z = 12.45, w = 3.00, d = 1.75, yaw =  11, y = ROAD_Y },     -- 西侧售货机前路口积水
+        { x =  4.35, z = 14.55, w = 2.85, d = 1.58, yaw =   5, y = ROAD_Y },     -- 南侧远车道浅水洼
+        { x = -11.45, z =  2.20, w = 2.35, d = 3.05, yaw =  82, y = ROAD_Y },    -- 西侧支路积水
+        { x =  11.80, z = -4.60, w = 2.30, d = 2.85, yaw = -78, y = ROAD_Y },    -- 东侧支路积水
+        { x =  4.20, z = -13.60, w = 3.10, d = 1.85, yaw =  -6, y = ROAD_Y },    -- 后街东积水
+        { x = -3.90, z = -13.90, w = 2.75, d = 1.65, yaw =   8, y = ROAD_Y },    -- 后街西积水
+    }
+
+    local pb = PropBuilder.new()
+    for _, s in ipairs(specs) do
+        -- PlaneGeometry 默认朝 -Z，绕 X 旋 +90° 后法线严格朝 +Y（正面朝上）
+        local quad = PlaneGeometry(s.w, s.d, 1, 1)
+            :ApplyQuaternion(Quaternion(90, Vector3.RIGHT))
+            :ApplyQuaternion(Quaternion(s.yaw, Vector3.UP))
+            :Translate(s.x, s.y, s.z)
+        pb:Add("rainPuddle", quad, { castShadows = false })
+    end
+
+    local puddleRoot = root:CreateChild("PatioPuddles")
+    PropBuilder.Attach(puddleRoot, pb:Build(), { rainPuddle = puddleMat })
 end
 
 -- ===== 雨棚支架 + 侧墙装饰（壁灯、落水管、招牌灯箱）=====
@@ -862,7 +912,6 @@ function Patio.Build(scene, extAtlas)
     Solid("foliageLight", Color(0.17, 0.30, 0.09, 1.0), 0.86)
     Solid("grout", Color(0.045, 0.048, 0.058, 1.0), 0.92)
     Solid("curb", Color(0.26, 0.26, 0.29, 1.0), 0.78)
-    Solid("puddle", Color(0.035, 0.055, 0.085, 1.0), 0.055, 0.18)
     Solid("bulbWarm", Color(1.0, 0.72, 0.32, 1.0), 0.30, 0.0,
         Color(3.4, 1.75, 0.42, 1.0))
     Solid("bulbHot", Color(1.0, 0.64, 0.26, 1.0), 0.28, 0.0,
@@ -993,6 +1042,7 @@ function Patio.Build(scene, extAtlas)
 
     local root = scene:CreateChild("PatioExterior")
     PropBuilder.Attach(root, b:Build({ grime = { seed = 21 } }), materials)
+    BuildPuddles(root)
 
     -- 少量叙事性点光源（不开阴影，避免视角切换闪烁）
     ---@param name string
