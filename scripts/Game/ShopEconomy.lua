@@ -115,36 +115,43 @@ ShopEconomy.ITEMS = {
     {
         key = "rice", name = "优质珍珠米", short = "大米", category = "kitchen",
         cost = 4, sellPrice = 12, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
+        image = "image/kitchen_icons/rice_20261225170150.png",
         badgeColor = { 236, 198, 120 }, badgeText = "米",
     },
     {
         key = "egg", name = "农家土鸡蛋", short = "鸡蛋", category = "kitchen",
         cost = 3, sellPrice = 10, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
+        image = "image/kitchen_icons/egg_20261225170148.png",
         badgeColor = { 250, 166, 56 }, badgeText = "蛋",
     },
     {
         key = "clam", name = "鲜活花甲", short = "花甲", category = "kitchen",
         cost = 5, sellPrice = 18, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
+        image = "image/kitchen_icons/clam_20261225170150.png",
         badgeColor = { 236, 134, 68 }, badgeText = "蛤",
     },
     {
         key = "pepper", name = "青红小米椒", short = "辣椒", category = "kitchen",
         cost = 2, sellPrice = 6, pack = 5, unit = "份", initStock = 10, safeStock = 8, maxStock = 50,
+        image = "image/kitchen_icons/pepper_20261225170149.png",
         badgeColor = { 226, 56, 56 }, badgeText = "椒",
     },
     {
         key = "beef", name = "鲜嫩黄牛肉", short = "牛肉", category = "kitchen",
         cost = 6, sellPrice = 20, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
+        image = "image/kitchen_icons/beef_20261225170149.png",
         badgeColor = { 188, 52, 62 }, badgeText = "牛",
     },
     {
         key = "tofu", name = "嫩豆腐青菜", short = "豆腐", category = "kitchen",
         cost = 3, sellPrice = 8, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
+        image = "image/kitchen_icons/tofu_20261225170148.png",
         badgeColor = { 92, 186, 118 }, badgeText = "豆",
     },
     {
         key = "prawn", name = "鲜活基围虾", short = "鲜虾", category = "kitchen",
         cost = 6, sellPrice = 22, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
+        image = "image/kitchen_icons/prawn_20261225170151.png",
         badgeColor = { 246, 116, 84 }, badgeText = "虾",
     },
 }
