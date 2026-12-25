@@ -206,19 +206,27 @@ function FullHouseCrowd.Rebuild(scene)
     local seats, nFloor1, nPatio, nUpper = CollectAllSeats()
     local varCount = FrontBBQProps.CUSTOMER_VARIANT_COUNT or 7
 
-    -- 错峰挑选 7 款不同角色模型，保证同桌/邻座穿搭丰富不重样
+    -- 错峰挑选 7 款不同角色模型 + 3 种自然坐姿混搭（双手趴桌 1.0 / 微倾搭桌 0.58 / 端坐聊天 0.0）
     local pickOrder = { 1, 5, 2, 6, 3, 7, 4 }
+    local posePattern = { 1.0, 0.0, 0.58, 1.0, 0.58, 0.0, 1.0, 0.0, 1.0, 0.58 }
     for idx, s in ipairs(seats) do
         local variant = pickOrder[((idx - 1) % #pickOrder) + 1] or (((idx - 1) % varCount) + 1)
+        local leanTable = posePattern[((idx - 1) % #posePattern) + 1] or 0.0
+        -- 趴桌/微倾顾客顺着朝向往桌边微挪 5.5cm，双肘与双手更稳当地趴在桌面上
+        local fx = math.cos(s.yaw)
+        local fz = -math.sin(s.yaw)
+        local nudge = leanTable * 0.055
+        local px = s.x + fx * nudge
+        local pz = s.z + fz * nudge
         local node, baseY = FrontBBQProps.AttachSeatedCustomer(
             root_, string.format("FullPatron_%d", idx),
-            variant, s.x, s.z, s.yaw, s.seatTop
+            variant, px, pz, s.yaw, s.seatTop, leanTable
         )
         if node ~= nil then
             patrons_[#patrons_ + 1] = {
                 node = node,
-                x = s.x,
-                z = s.z,
+                x = px,
+                z = pz,
                 baseY = baseY,
                 yawDeg = math.deg(s.yaw),
                 phase = idx * 1.17,

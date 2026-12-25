@@ -14,6 +14,7 @@ uniform float walk_phase = 0.0;
 uniform float walk_amount = 0.0;
 uniform float sit_amount = 0.0;
 uniform float arm_drop = 0.0;
+uniform float lean_table = 0.0;
 
 // 漫画赛璐璐卡渲参数（贴合雨夜烧烤酒吧的暖光氛围与动漫画风 UI）
 uniform float toon_softness : hint_range(0.005, 0.5, 0.005) = 0.055;
@@ -119,33 +120,128 @@ void vertex() {
         NORMAL = vec3(NORMAL.x * cna - NORMAL.y * sna, NORMAL.x * sna + NORMAL.y * cna, NORMAL.z);
     }
 
-    // 坐姿：大腿绕髋向前抬平，小腿绕膝向下垂（坐在吧凳 / 圆桌椅上）
+    // 坐姿 + 伏案/双手趴桌：严格使用站姿坐标 baseP 分离「腿部」与「手臂/上半身」，
+    // 两者互不串扰，绝不会把裤腿或裙摆误判成手臂扯到桌面上。
     float sit = clamp(sit_amount, 0.0, 1.0);
     if (sit > 0.001) {
-        vec3 sp = VERTEX;
-        float legMask = smoothstep(HIP_Y + 0.02, HIP_Y - 0.06, sp.y);
-        float hipAngle = 1.42 * sit;
-        float ca = cos(hipAngle);
-        float sa = sin(hipAngle);
-        float dy = sp.y - HIP_Y;
-        vec3 legP = vec3(
-            sp.x * ca - dy * sa,
-            sp.x * sa + dy * ca + HIP_Y,
-            sp.z
-        );
-        float kneeDy = KNEE_Y - HIP_Y;
-        float kneeX = -kneeDy * sa;
-        float kneeY = kneeDy * ca + HIP_Y;
-        float kneeMask = smoothstep(KNEE_Y + 0.05, KNEE_Y - 0.05, sp.y);
-        float kneeBend = -1.42 * sit * kneeMask;
-        float cb = cos(kneeBend);
-        float sb = sin(kneeBend);
-        float kdx = legP.x - kneeX;
-        float kdy = legP.y - kneeY;
-        legP.x = kdx * cb - kdy * sb + kneeX;
-        legP.y = kdx * sb + kdy * cb + kneeY;
-        VERTEX = mix(VERTEX, legP, legMask);
-        NORMAL = vec3(NORMAL.x * ca - NORMAL.y * sa, NORMAL.x * sa + NORMAL.y * ca, NORMAL.z);
+        vec3 baseP = VERTEX;
+        float sideSign = (baseP.z >= 0.0) ? 1.0 : -1.0;
+        float absZ = abs(baseP.z);
+
+        // 站姿下严格识别双臂（位于躯干/大腿外侧 |z| > 0.116，垂直涵盖从肩到最底端手指尖 -0.24）
+        float armMask = smoothstep(0.116, 0.145, absZ)
+            * smoothstep(-0.24, -0.18, baseP.y)
+            * smoothstep(SHOULDER_Y + 0.05, SHOULDER_Y - 0.02, baseP.y);
+
+        // 1) 下半身坐姿（严格排除双臂，避免垂落的手跟着大腿前弯）
+        float legMask = smoothstep(HIP_Y + 0.02, HIP_Y - 0.06, baseP.y) * (1.0 - armMask);
+        vec3 sp = baseP;
+        vec3 sn = NORMAL;
+        if (legMask > 0.001) {
+            float hipAngle = 1.42 * sit;
+            float ca = cos(hipAngle);
+            float sa = sin(hipAngle);
+            float dy = baseP.y - HIP_Y;
+            vec3 legP = vec3(
+                baseP.x * ca - dy * sa,
+                baseP.x * sa + dy * ca + HIP_Y,
+                baseP.z
+            );
+            float kneeDy = KNEE_Y - HIP_Y;
+            float kneeX = -kneeDy * sa;
+            float kneeY = kneeDy * ca + HIP_Y;
+            float kneeMask = smoothstep(KNEE_Y + 0.05, KNEE_Y - 0.05, baseP.y);
+            float kneeBend = -1.42 * sit * kneeMask;
+            float cb = cos(kneeBend);
+            float sb = sin(kneeBend);
+            float kdx = legP.x - kneeX;
+            float kdy = legP.y - kneeY;
+            legP.x = kdx * cb - kdy * sb + kneeX;
+            legP.y = kdx * sb + kdy * cb + kneeY;
+            sp = mix(sp, legP, legMask);
+            float lna = (hipAngle + kneeBend) * legMask;
+            float cln = cos(lna);
+            float sln = sin(lna);
+            sn = vec3(sn.x * cln - sn.y * sln, sn.x * sln + sn.y * cln, sn.z);
+        }
+
+        // 2) 伏案 / 双手趴桌姿态（lean_table ∈ [0, 1]）：
+        //    基于站姿 baseP 区分手臂与躯干，双臂前伸折肘收拢平贴桌面，上半身前倾，头部微仰对视好友
+        float lean = clamp(lean_table, 0.0, 1.0) * sit;
+        if (lean > 0.001) {
+            vec3 tp = sp;
+            vec3 tn = sn;
+
+            // 2a) 双臂绕肩前抬至桌面齐平 + 肘以下前臂平铺向桌心合拢，双手稳稳趴在桌面上表面
+            if (armMask > 0.001) {
+                float raiseAng = 1.24 * lean * armMask;
+                float cr = cos(raiseAng);
+                float sr = sin(raiseAng);
+                float dySh = baseP.y - SHOULDER_Y;
+                vec3 ap = vec3(
+                    baseP.x * cr - dySh * sr,
+                    baseP.x * sr + dySh * cr + SHOULDER_Y,
+                    baseP.z
+                );
+                // 肘关节（原始 y ≈ 0.08 绕肩旋转后的位置）
+                float elDy = 0.08 - SHOULDER_Y;
+                float elX = -elDy * sr;
+                float elY = elDy * cr + SHOULDER_Y;
+                float foreMask = smoothstep(0.10, 0.00, baseP.y) * armMask;
+                if (foreMask > 0.001) {
+                    float elAng = 0.24 * lean * foreMask;
+                    float ce = cos(elAng);
+                    float se = sin(elAng);
+                    float edx = ap.x - elX;
+                    float edy = ap.y - elY;
+                    ap.x = edx * ce - edy * se + elX;
+                    ap.y = edx * se + edy * ce + elY;
+                    // 前臂与双手往桌心略微收拢，呈惬意趴桌姿
+                    ap.z -= sideSign * 0.085 * lean * foreMask;
+                }
+                tp = mix(tp, ap, armMask);
+                float ana = raiseAng + 0.24 * lean * foreMask;
+                float can = cos(ana);
+                float san = sin(ana);
+                tn = vec3(tn.x * can - tn.y * san, tn.x * san + tn.y * can, tn.z);
+            }
+
+            // 2b) 上半身（站姿 baseP.y > HIP_Y）与已抬起的双臂一起绕髋部自然前倾俯身
+            float torsoMask = max(smoothstep(HIP_Y - 0.02, HIP_Y + 0.09, baseP.y), armMask);
+            if (torsoMask > 0.001) {
+                float bendAng = -0.32 * lean * torsoMask;
+                float cb = cos(bendAng);
+                float sb = sin(bendAng);
+                float dyHip = tp.y - HIP_Y;
+                tp = vec3(
+                    tp.x * cb - dyHip * sb,
+                    tp.x * sb + dyHip * cb + HIP_Y,
+                    tp.z
+                );
+                tn = vec3(tn.x * cb - tn.y * sb, tn.x * sb + tn.y * cb, tn.z);
+            }
+
+            // 2c) 头部绕颈部微幅回仰，自然看向同桌好友或桌上烧烤
+            float headMask = smoothstep(0.30, 0.36, baseP.y) * (1.0 - armMask);
+            if (headMask > 0.001) {
+                float neckY = 0.31;
+                float neckX = 0.32 * lean * (neckY - HIP_Y);
+                float headAng = 0.22 * lean * headMask;
+                float ch = cos(headAng);
+                float sh = sin(headAng);
+                float hdx = tp.x - neckX;
+                float hdy = tp.y - neckY;
+                tp.x = hdx * ch - hdy * sh + neckX;
+                tp.y = hdx * sh + hdy * ch + neckY;
+                tn = vec3(tn.x * ch - tn.y * sh, tn.x * sh + tn.y * ch, tn.z);
+            }
+
+            sp = tp;
+            sn = tn;
+        }
+
+        VERTEX = sp;
+        NORMAL = normalize(sn);
     }
 }
 

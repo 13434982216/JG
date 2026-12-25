@@ -583,7 +583,7 @@ end
 ---@field staticNode Node
 ---@field rawStockNodes table<string, Node[]>
 ---@field drinkStockVisuals table<string, { bottles: Node[], glass?: Node, liquidNode?: Node, foamNode?: Node, liquidBaseY?: number, liquidMaxH?: number }>
----@field seatedSharedMats table<integer, Material>
+---@field seatedSharedMats table<string, Material>
 local state_ = nil ---@type FrontBBQPropsState|nil
 
 ---@return FrontBBQPropsState|nil
@@ -1573,6 +1573,9 @@ function FrontBBQProps.SetCustomer(poolIndex, gender, x, z, yaw, visible, bob, l
             walkMat:SetShaderParameter("walk_amount", Variant(walkAmount or 0.0))
             walkMat:SetShaderParameter("sit_amount", Variant(sit))
             walkMat:SetShaderParameter("arm_drop", Variant(CUSTOMER_ARM_DROPS[g] or 0.0))
+            -- 动态营业顾客就座时也错落混搭：部分端坐、部分手肘搭桌、部分双手趴桌，更显鲜活
+            local dynLean = ({ 0.0, 1.0, 0.58, 1.0, 0.0, 0.85 })[((poolIndex - 1) % 6) + 1] or 0.0
+            walkMat:SetShaderParameter("lean_table", Variant(dynLean))
         elseif sm.model ~= st.customerModels[g] then
             sm:SetModel(st.customerModels[g])
             sm:SetMaterial(st.customerMats[g])
@@ -1611,7 +1614,7 @@ function FrontBBQProps.CustomerHeight(gender)
     return CUSTOMER_HEIGHTS[g] or 1.70
 end
 
---- 在任意位置生成一位完整就座的 3D 顾客（共享 7 份坐姿 Shader 材质 + 漫画描边，海量满座零额外贴图开销）
+--- 在任意位置生成一位完整就座的 3D 顾客（共享 7×3 坐姿材质 + 漫画描边，支持端坐/微倾/双手趴桌多种姿态）
 ---@param parent Node
 ---@param name string
 ---@param variant integer 1..7 外观编号
@@ -1619,9 +1622,10 @@ end
 ---@param z number
 ---@param yaw number 朝向弧度（0 = +X，π/2 = -Z，π = -X，-π/2 = +Z）
 ---@param seatTop number 椅面/凳面顶高度（米）
+---@param leanTable? number 伏案趴桌程度 0.0（端坐）.. 1.0（双手趴桌），默认 0.0
 ---@return Node|nil node
 ---@return number baseY
-function FrontBBQProps.AttachSeatedCustomer(parent, name, variant, x, z, yaw, seatTop)
+function FrontBBQProps.AttachSeatedCustomer(parent, name, variant, x, z, yaw, seatTop, leanTable)
     local st = S()
     if st == nil or parent == nil then
         return nil, seatTop
@@ -1633,8 +1637,13 @@ function FrontBBQProps.AttachSeatedCustomer(parent, name, variant, x, z, yaw, se
         return nil, seatTop
     end
 
-    -- 延迟创建并复用 7 款静态坐姿材质（sit_amount = 1.0, walk_amount = 0.0）
-    local mat = st.seatedSharedMats[g]
+    -- 量化为 0 / 58 / 100 三档共享材质，海量满座不增多余材质开销
+    local leanVal = math.max(0.0, math.min(1.0, leanTable or 0.0))
+    local poseBucket = (leanVal >= 0.8) and 100 or ((leanVal >= 0.3) and 58 or 0)
+    local realLean = poseBucket * 0.01
+    local matKey = string.format("%d_%d", g, poseBucket)
+
+    local mat = st.seatedSharedMats[matKey]
     if mat == nil then
         mat = CustomerWalkMat(st.customerTexPaths[g], 0.85)
         if mat ~= nil then
@@ -1642,7 +1651,8 @@ function FrontBBQProps.AttachSeatedCustomer(parent, name, variant, x, z, yaw, se
             mat:SetShaderParameter("walk_amount", Variant(0.0))
             mat:SetShaderParameter("sit_amount", Variant(1.0))
             mat:SetShaderParameter("arm_drop", Variant(CUSTOMER_ARM_DROPS[g] or 0.0))
-            st.seatedSharedMats[g] = mat
+            mat:SetShaderParameter("lean_table", Variant(realLean))
+            st.seatedSharedMats[matKey] = mat
         else
             mat = st.customerMats[g]
         end
