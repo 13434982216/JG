@@ -588,6 +588,16 @@ local function BuildPreloadList()
         add("model/" .. id .. "/Textures/" .. id .. "_00_N.png")
     end
 
+    -- 3D 烧烤木炭模型贴图（3 种木炭造型）
+    for _, id in ipairs({
+        "0ac60bd8e49340038f8970587aad49bf",
+        "81a32d57c6184220a3ec2a63a7a60fb2",
+        "421de55a31664413a68ae41921b45e25",
+    }) do
+        add("model/" .. id .. "/Textures/" .. id .. "_00_D.jpg")
+        add("model/" .. id .. "/Textures/" .. id .. "_00_N.png")
+    end
+
     -- 烟花粒子贴图
     add("TextureBaker/star-spark.png")
 
