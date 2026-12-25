@@ -155,15 +155,17 @@ end
 
 --- 返回当前 Tab 下第 idx 项的统一展示数据（用于同步渲染左侧画册卡与右侧大预览区）
 ---@param idx integer
----@return { title: string, shortTitle: string, desc: string, meta: string, image: string, tag: string, tagColor: integer[], statusText: string, statusColor: integer[], priceText: string, bonusPct: integer, charm: integer, actionText: string, actionBg: integer[], actionFg: integer[], actionEnabled: boolean, canVisitFloor: integer|nil, canShowHome?: boolean, swatchLabels?: string[], swatch?: { floor: integer[], wall: integer[], glow: integer[] } }
+---@return { key?: string, floorNum?: integer, title: string, shortTitle: string, desc: string, meta: string, image: string, tag: string, tagColor: integer[], statusText: string, statusColor: integer[], priceText: string, bonusPct: integer, charm: integer, actionText: string, actionBg: integer[], actionFg: integer[], actionEnabled: boolean, canVisitFloor: integer|nil, canShowHome?: boolean, swatchLabels?: string[], swatch?: { floor: integer[], wall: integer[], glow: integer[] } }
 local function ResolveItemData(idx)
     local coins = ShopEconomy.GetCoins()
     local builtFloors = RenovationState.GetBuiltFloors()
+    local LOCK_COL = { 126, 98, 138, 255 }
 
     if activeTab_ == "whole" then
         local def = (RenovationState.WHOLE_STYLES[idx] or RenovationState.WHOLE_STYLES[1]) --[[@as WholeStyleDef]]
         local owned = RenovationState.IsWholeStyleOwned(def.key)
         local using = (RenovationState.GetWholeStyle() == def.key)
+        local unlocked, doneNights, remainNights = RenovationState.IsUnlockedByNight(def.unlockNights)
         local bonusPct = math.floor(def.bonus * 100 + 0.5)
         local okMoney = coins >= def.cost
         local isPink = (def.key == "sakura_pink")
@@ -180,8 +182,13 @@ local function ResolveItemData(idx)
             actBg = isPink and { 238, 114, 162, 255 } or GREEN
             actFg = isPink and WHITE or INK
             actEn = true
+        elseif not unlocked then
+            stText, stCol = string.format("满%d晚锁", def.unlockNights), LOCK_COL
+            prText = string.format("营业满 %d 晚解锁（已营%d晚）", def.unlockNights, doneNights)
+            actText = string.format("还差 %d 晚营业解锁（%d/%d 晚）", remainNights, doneNights, def.unlockNights)
+            actBg, actFg, actEn = PAPER3, INK3, false
         else
-            stText, stCol = "整栋限定", isPink and { 236, 96, 150, 255 } or SUNNY_DEEP
+            stText, stCol = "整栋可购", isPink and { 236, 96, 150, 255 } or SUNNY_DEEP
             prText = string.format("¥%d · 整栋换装", def.cost)
             actText = string.format("解锁整栋「%s」 (¥%d)", def.short, def.cost)
             actBg = okMoney and (isPink and { 236, 96, 150, 255 } or CORAL) or PAPER3
@@ -189,10 +196,13 @@ local function ResolveItemData(idx)
             actEn = okMoney
         end
         return {
+            key = def.key,
             title = def.name .. "（整栋）",
             shortTitle = def.name,
             desc = def.desc,
-            meta = def.scope,
+            meta = (not owned and not unlocked)
+                and string.format("需营业满 %d 晚解锁（当前 %d/%d 晚）· 造价 ¥%d", def.unlockNights, doneNights, def.unlockNights, def.cost)
+                or def.scope,
             image = def.image,
             tag = def.short,
             tagColor = { def.badgeColor[1], def.badgeColor[2], def.badgeColor[3], 255 },
@@ -215,6 +225,7 @@ local function ResolveItemData(idx)
         local def = RenovationState.GetFloorDef(f) --[[@as FloorDef]]
         local isBuilt = (f <= builtFloors)
         local isNext = (f == builtFloors + 1)
+        local unlocked, doneNights, remainNights = RenovationState.IsUnlockedByNight(def.unlockNights)
         local bonusPct = math.floor(def.bonus * 100 + 0.5)
         local tk = RenovationState.GetFloorTheme(f)
         local tdef = RenovationState.GetThemeDef(tk)
@@ -225,6 +236,7 @@ local function ResolveItemData(idx)
                 and "主厅炭火烧烤 · 后厨双槽洗碗"
                 or string.format("软装已布置 %d/%d 项", RenovationState.CountFloorFurniture(f), #RenovationState.FURNITURE_SETS)
             return {
+                floorNum = f,
                 title = def.title,
                 shortTitle = def.title,
                 desc = def.subtitle,
@@ -243,13 +255,36 @@ local function ResolveItemData(idx)
                 actionEnabled = true,
                 canVisitFloor = nil, -- 主按钮本身就是前往参观
             }
-        elseif isNext then
-            local okMoney = coins >= def.cost
+        elseif not unlocked then
             return {
+                floorNum = f,
                 title = def.title,
                 shortTitle = def.title,
                 desc = def.subtitle,
-                meta = "落成后西侧观景玻璃楼梯塔与屋顶招牌自动同步长高一层！",
+                meta = string.format("解锁条件：需完成营业满 %d 晚（当前已营 %d 晚，还差 %d 晚）· 造价 ¥%d",
+                    def.unlockNights, doneNights, remainNights, def.cost),
+                image = def.image,
+                tag = def.short,
+                tagColor = LOCK_COL,
+                statusText = string.format("满%d晚锁", def.unlockNights),
+                statusColor = LOCK_COL,
+                priceText = string.format("营业满 %d 晚解锁（已营%d晚）", def.unlockNights, doneNights),
+                bonusPct = bonusPct,
+                charm = def.charm,
+                actionText = string.format("还差 %d 晚营业解锁（%d/%d 晚）", remainNights, doneNights, def.unlockNights),
+                actionBg = PAPER3,
+                actionFg = INK3,
+                actionEnabled = false,
+                canVisitFloor = nil,
+            }
+        elseif isNext then
+            local okMoney = coins >= def.cost
+            return {
+                floorNum = f,
+                title = def.title,
+                shortTitle = def.title,
+                desc = def.subtitle,
+                meta = "已满足晚数条件！落成后西侧玻璃楼梯塔与屋顶招牌自动长高一层！",
                 image = def.image,
                 tag = def.short,
                 tagColor = CORAL,
@@ -266,6 +301,7 @@ local function ResolveItemData(idx)
             }
         else
             return {
+                floorNum = f,
                 title = def.title,
                 shortTitle = def.title,
                 desc = def.subtitle,
@@ -273,7 +309,7 @@ local function ResolveItemData(idx)
                 image = def.image,
                 tag = def.short,
                 tagColor = MUTED_BADGE,
-                statusText = "待解锁",
+                statusText = "待建下层",
                 statusColor = MUTED_BADGE,
                 priceText = string.format("造价 ¥%d · 需先建 %dF", def.cost, f - 1),
                 bonusPct = bonusPct,
@@ -290,6 +326,7 @@ local function ResolveItemData(idx)
         local floor = math.max(1, math.min(builtFloors, targetFloor_))
         local owned = RenovationState.IsThemeOwned(def.key)
         local using = (RenovationState.GetFloorTheme(floor) == def.key)
+        local unlocked, doneNights, remainNights = RenovationState.IsUnlockedByNight(def.unlockNights)
         local bonusPct = math.floor(def.bonus * 100 + 0.5)
         local okMoney = coins >= def.cost
 
@@ -302,6 +339,11 @@ local function ResolveItemData(idx)
             stText, stCol = "已拥有", SKY_DEEP
             prText = "全楼层免费切换"
             actText, actBg, actFg, actEn = string.format("免费应用到 %dF", floor), GREEN, INK, true
+        elseif not unlocked then
+            stText, stCol = string.format("满%d晚锁", def.unlockNights), LOCK_COL
+            prText = string.format("营业满 %d 晚解锁（已营%d晚）", def.unlockNights, doneNights)
+            actText = string.format("还差 %d 晚营业解锁（%d/%d 晚）", remainNights, doneNights, def.unlockNights)
+            actBg, actFg, actEn = PAPER3, INK3, false
         else
             stText, stCol = "可解锁", SUNNY_DEEP
             prText = string.format("¥%d · 永久解锁", def.cost)
@@ -311,10 +353,13 @@ local function ResolveItemData(idx)
             actEn = okMoney
         end
         return {
+            key = def.key,
             title = def.name,
             shortTitle = def.name,
             desc = def.desc,
-            meta = string.format("目标：%dF · 解锁后全楼层免费切换", floor),
+            meta = (not owned and not unlocked)
+                and string.format("解锁条件：需完成营业满 %d 晚（当前 %d/%d 晚）· 造价 ¥%d", def.unlockNights, doneNights, def.unlockNights, def.cost)
+                or string.format("目标：%dF · 解锁后全楼层免费切换", floor),
             image = def.image,
             tag = string.format("%dF", floor),
             tagColor = HEADER_BG,
@@ -334,6 +379,7 @@ local function ResolveItemData(idx)
         local def = (RenovationState.FURNITURE_SETS[idx] or RenovationState.FURNITURE_SETS[1]) --[[@as FurnitureDef]]
         local floor = math.max(2, math.min(builtFloors, targetFloor_ >= 2 and targetFloor_ or 2))
         local installed = RenovationState.HasFurniture(floor, def.key)
+        local unlocked, doneNights, remainNights = RenovationState.IsUnlockedByNight(def.unlockNights)
         local bonusPct = math.floor(def.bonus * 100 + 0.5)
         local okMoney = coins >= def.cost
 
@@ -342,6 +388,11 @@ local function ResolveItemData(idx)
             stText, stCol = "已安装", GREEN_DEEP
             prText = string.format("%dF 实景已落位", floor)
             actText, actBg, actFg, actEn = string.format("%dF 已完成安装", floor), PAPER3, INK3, false
+        elseif not unlocked then
+            stText, stCol = string.format("满%d晚锁", def.unlockNights), LOCK_COL
+            prText = string.format("营业满 %d 晚解锁（已营%d晚）", def.unlockNights, doneNights)
+            actText = string.format("还差 %d 晚营业解锁（%d/%d 晚）", remainNights, doneNights, def.unlockNights)
+            actBg, actFg, actEn = PAPER3, INK3, false
         else
             stText, stCol = "可布置", CORAL_DEEP
             prText = string.format("¥%d · +%d%% 收益", def.cost, bonusPct)
@@ -351,10 +402,13 @@ local function ResolveItemData(idx)
             actEn = okMoney
         end
         return {
+            key = def.key,
             title = def.name,
             shortTitle = def.name,
             desc = def.desc,
-            meta = string.format("目标：%dF · 施工后立即 3D 落成可参观", floor),
+            meta = (not installed and not unlocked)
+                and string.format("解锁条件：需完成营业满 %d 晚（当前 %d/%d 晚）· 造价 ¥%d", def.unlockNights, doneNights, def.unlockNights, def.cost)
+                or string.format("目标：%dF · 施工后立即 3D 落成可参观", floor),
             image = def.image,
             tag = def.tag,
             tagColor = { def.badgeColor[1], def.badgeColor[2], def.badgeColor[3], 255 },
@@ -388,10 +442,11 @@ local function RefreshUI()
         targetFloor_ = 2
     end
 
-    -- 顶部统计与钱包（含装修带来的每晚固定客流展示）
+    -- 顶部统计与钱包（含已营业晚数与装修带来的每晚固定客流展示）
     local nightQuota = RenovationState.GetNightCustomerQuota()
+    local doneNights = RenovationState.GetCompletedNights()
     if statFloorsLabel_ ~= nil then
-        statFloorsLabel_:SetText(string.format("%d/%d 层", builtFloors, RenovationState.MAX_FLOORS))
+        statFloorsLabel_:SetText(string.format("已营%d晚 · %d/%d层", doneNights, builtFloors, RenovationState.MAX_FLOORS))
     end
     if statCharmLabel_ ~= nil then
         statCharmLabel_:SetText(string.format("每晚%d客 · 魅力%d", nightQuota, charm))

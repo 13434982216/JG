@@ -224,9 +224,16 @@ local function RefreshUI()
         forecastTitle_:SetText(string.format("第 %d 晚预计客流：固定 %d 位顾客 · 每晚限时 30:00", curNight, bd.total))
     end
     if forecastDetail_ ~= nil then
+        local nextN, nextNames = RenovationState.GetNextUnlockMilestone()
+        local unlockHint = ""
+        if nextN ~= nil and #nextNames > 0 then
+            local doneN = RenovationState.GetCompletedNights()
+            local preview = table.concat(nextNames, "、", 1, math.min(2, #nextNames))
+            unlockHint = string.format("  |  再营 %d 晚解锁：%s", math.max(1, nextN - doneN), preview)
+        end
         forecastDetail_:SetText(string.format(
-            "基础 %d 位  +  叠楼 +%d  ·  整栋风格 +%d  ·  单层主题 +%d  ·  特色家具 +%d（装修总增客 +%d 位）",
-            bd.base, bd.floors, bd.wholeStyles, bd.themes, bd.furniture, bd.bonus
+            "基础 %d 位 + 叠楼 +%d · 整栋 +%d · 主题 +%d · 家具 +%d（装修 +%d 客）%s",
+            bd.base, bd.floors, bd.wholeStyles, bd.themes, bd.furniture, bd.bonus, unlockHint
         ))
     end
 
