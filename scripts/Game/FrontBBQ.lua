@@ -170,8 +170,8 @@ local MAX_ACTIVE = 3
 local HAND_MAX = 18
 local GRACE = 1.2
 local BURN_TIME = 0.9
-local HEAT_LIMIT = 25.0
-local HEAT_WARN = 15.0
+local HEAT_LIMIT = 40.0
+local HEAT_WARN = 25.0
 local FLIP_ANIM = 0.28
 local GAME_OVER_DELAY = 0.9
 local POUR_GRACE = 1.0          -- 倒过绿区后的宽限时间（秒）
@@ -232,29 +232,29 @@ local DRINK_ORDER = { "beer", "baijiu", "wine", "whiskey" }
 -- 任意连续 3 单占炉数 ≤ 8，且每单附带 1–2 杯酒（扎啤/白酒/红酒/威士忌）。
 ---@type BBQOrderDef[]
 local ORDERS = {
-    { patience = 100, items = { { kind = "lamb", count = 3 }, { kind = "sausage", count = 2 } },
+    { patience = 180, items = { { kind = "lamb", count = 3 }, { kind = "sausage", count = 2 } },
         drinks = { { kind = "beer", count = 1 } } },
-    { patience = 90, items = { { kind = "gluten", count = 3 }, { kind = "wing", count = 2 } },
+    { patience = 175, items = { { kind = "gluten", count = 3 }, { kind = "wing", count = 2 } },
         drinks = { { kind = "beer", count = 1 } } },
-    { patience = 90, items = { { kind = "eggplant", count = 2 }, { kind = "chive", count = 3 } },
+    { patience = 175, items = { { kind = "eggplant", count = 2 }, { kind = "chive", count = 3 } },
         drinks = { { kind = "baijiu", count = 1 } } },
-    { patience = 85, items = { { kind = "squid", count = 3 }, { kind = "bun", count = 3 } },
+    { patience = 170, items = { { kind = "squid", count = 3 }, { kind = "bun", count = 3 } },
         drinks = { { kind = "wine", count = 1 } } },
-    { patience = 85, items = { { kind = "shrimp", count = 3 }, { kind = "gluten", count = 3 } },
+    { patience = 170, items = { { kind = "shrimp", count = 3 }, { kind = "gluten", count = 3 } },
         drinks = { { kind = "beer", count = 2 } } },
-    { patience = 85, items = { { kind = "eggplant", count = 3 }, { kind = "sausage", count = 3 } },
+    { patience = 170, items = { { kind = "eggplant", count = 3 }, { kind = "sausage", count = 3 } },
         drinks = { { kind = "baijiu", count = 1 }, { kind = "wine", count = 1 } } },
-    { patience = 80, items = { { kind = "shrimp", count = 2 }, { kind = "squid", count = 2 }, { kind = "chive", count = 2 } },
+    { patience = 185, items = { { kind = "shrimp", count = 2 }, { kind = "squid", count = 2 }, { kind = "chive", count = 2 } },
         drinks = { { kind = "whiskey", count = 1 }, { kind = "beer", count = 1 } } },
-    { patience = 80, items = { { kind = "wing", count = 2 }, { kind = "lamb", count = 2 }, { kind = "eggplant", count = 2 } },
+    { patience = 185, items = { { kind = "wing", count = 2 }, { kind = "lamb", count = 2 }, { kind = "eggplant", count = 2 } },
         drinks = { { kind = "whiskey", count = 1 }, { kind = "wine", count = 1 } } },
-    { patience = 85, items = { { kind = "lamb", count = 3 }, { kind = "chive", count = 2 } },
+    { patience = 170, items = { { kind = "lamb", count = 3 }, { kind = "chive", count = 2 } },
         drinks = { { kind = "beer", count = 2 } } },
-    { patience = 85, items = { { kind = "shrimp", count = 2 }, { kind = "wing", count = 2 }, { kind = "bun", count = 2 } },
+    { patience = 185, items = { { kind = "shrimp", count = 2 }, { kind = "wing", count = 2 }, { kind = "bun", count = 2 } },
         drinks = { { kind = "baijiu", count = 1 }, { kind = "beer", count = 1 } } },
-    { patience = 82, items = { { kind = "squid", count = 2 }, { kind = "sausage", count = 2 }, { kind = "gluten", count = 2 } },
+    { patience = 185, items = { { kind = "squid", count = 2 }, { kind = "sausage", count = 2 }, { kind = "gluten", count = 2 } },
         drinks = { { kind = "wine", count = 1 }, { kind = "whiskey", count = 1 } } },
-    { patience = 82, items = { { kind = "lamb", count = 2 }, { kind = "shrimp", count = 2 }, { kind = "eggplant", count = 2 } },
+    { patience = 185, items = { { kind = "lamb", count = 2 }, { kind = "shrimp", count = 2 }, { kind = "eggplant", count = 2 } },
         drinks = { { kind = "beer", count = 1 }, { kind = "baijiu", count = 1 } } },
 }
 local LANE_LETTERS = { "A", "B", "C" }
@@ -304,7 +304,7 @@ function FrontBBQ._ext.generateRandomOrder()
         drinks[2] = { kind = dPool[2], count = 1 }
     end
 
-    local patience = (kindCount == 3) and math.random(84, 96) or math.random(88, 102)
+    local patience = (kindCount == 3) and math.random(165, 195) or math.random(155, 180)
     return { patience = patience, items = items, drinks = drinks }
 end
 
@@ -1986,12 +1986,12 @@ end
 ---@param dt number
 ---@return boolean 是否仍在活动
 local function UpdateTicket(t, dt)
-    -- 耐心
+    -- 耐心（进店走路途中不扣耐心，坐下/就位等餐后再开始计时；放错口惩罚适度放缓）
     local drain = 1.0
-    if t.custState == "pickup" then
+    if t.custState == "toWait" or t.custState == "pickup" then
         drain = 0.0
     elseif t.confused then
-        drain = 2.0
+        drain = 1.35
     elseif t.called then
         drain = 0.0
     end
