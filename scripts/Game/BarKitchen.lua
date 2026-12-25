@@ -659,15 +659,8 @@ local function BuildKitchenInterior(b, bGlass, atlas)
     -- 下层：木箱 + 汤锅
     CBox(b, "bkWoodLight", IX - 0.62, 1.05, IZ, 0.56, 0.34, 0.44, 0.01)
     Cyl(b, "ktSteel", 0.17, 0.16, 0.26, 20, IX + 0.45, 1.01, IZ)
-    -- 台面左：不锈钢托盘 + 5 根烤串（本店招牌备料）
-    CBox(b, "ktSteel", IX - 0.55, CT + 0.015, IZ, 0.64, 0.03, 0.52, 0.008)
-    for i = 0, 4 do
-        local sz = IZ - 0.16 + i * 0.08
-        Box(b, "bkWoodLight", IX - 0.55, CT + 0.04, sz, 0.42, 0.008, 0.012)
-        for k = -1, 1 do
-            CBox(b, "foodMeat", IX - 0.55 + k * 0.12, CT + 0.055, sz, 0.07, 0.034, 0.045, 0.006)
-        end
-    end
+    -- 台面左：后厨鲜活配料保鲜托盘底槽（上面 5 格 1:1 实时食材盆由 Game/KitchenDishes3D.lua 动态挂载）
+    CBox(b, "ktSteel", IX - 0.62, CT + 0.010, IZ, 0.86, 0.020, 0.68, 0.006)
     -- 台面右：番茄鸡蛋备料碗 + 一摞盘子
     Cyl(b, "porcelainW", 0.18, 0.11, 0.11, 20, IX + 0.45, CT + 0.055, IZ + 0.08)
     Geo(b, "ktTomato", SphereGeometry(0.05, 14, 10):Scale(1.0, 0.85, 1.0)

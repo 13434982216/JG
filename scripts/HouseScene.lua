@@ -1578,10 +1578,8 @@ local function HandleUpdate(eventType, eventData)
             riceBusy = riceBusy,
             paused = false,
         })
-        -- 前台烧烤营业中（含结账）暂停后厨蛋炒饭交互；洗碗区或吧台占着 HUD 时静默避让
-        if not bbqActive then
-            Cooking.Update(dt, px, pz, Dishwash.WantsCookingHUD() or bbqHudShown)
-        end
+        -- 前台烧烤营业中（含结账）暂停后厨做菜交互；洗碗区或吧台占着 HUD 时静默避让
+        Cooking.Update(dt, px, pz, bbqActive or Dishwash.WantsCookingHUD() or bbqHudShown)
     end
 
     -- 顾客进出店经过自动门时也感应开门（楼上/首页待机不误触 1F 自动门；营业态开门清脆响起「叮当」风铃！）
@@ -1823,6 +1821,11 @@ end
                 SyncOverlayMode()
             end,
         })
+        Cooking.SetOpenMarketCallback(function()
+            if RenovationUI.IsOpen() then RenovationUI.Close() end
+            if LedgerUI.IsOpen() then LedgerUI.Close() end
+            MarketUI.Open("kitchen")
+        end)
         RenovationUI.Build(scene_, baseRoot, {
             onOpenChange = function()
                 SyncOverlayMode()

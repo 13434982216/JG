@@ -1,7 +1,7 @@
 -- Game/ShopEconomy.lua
 -- 全店统一经济与食材采购库存系统：
---   · 管理老板资金钱包、经营天数、15 种真实商品（9 种烧烤生串 + 4 种吧台酒水 + 2 种后厨炒饭食材）的实时库存；
---   · 与前台烧烤（取串/倒酒/营收）、后厨铁锅蛋炒饭（打蛋下米/营收）、后厨洗碗（小费）双向联动；
+--   · 管理老板资金钱包、经营天数、20 种真实商品（9 种烧烤生串 + 4 种吧台酒水 + 7 种后厨招牌菜食材）的实时库存；
+--   · 与前台烧烤（取串/倒酒/营收）、后厨四大招牌菜（蛋炒饭/爆炒花甲/牛肉丸汤/鲜虾砂锅粥）、后厨洗碗（小费）双向联动；
 --   · 支持 UrhoX 本地文件持久化存档（shop_economy_v1.json）。
 local ShopEconomy = {}
 
@@ -111,7 +111,7 @@ ShopEconomy.ITEMS = {
         badgeColor = { 196, 114, 42 }, badgeText = "威",
     },
 
-    -- ===== 后厨主食食材（2 种，对应铁锅蛋炒饭） =====
+    -- ===== 后厨招牌菜食材（7 种，对应蛋炒饭 / 爆炒花甲 / 牛肉丸汤 / 鲜虾砂锅粥） =====
     {
         key = "rice", name = "优质珍珠米", short = "大米", category = "kitchen",
         cost = 4, sellPrice = 12, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
@@ -121,6 +121,31 @@ ShopEconomy.ITEMS = {
         key = "egg", name = "农家土鸡蛋", short = "鸡蛋", category = "kitchen",
         cost = 3, sellPrice = 10, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
         badgeColor = { 250, 166, 56 }, badgeText = "蛋",
+    },
+    {
+        key = "clam", name = "鲜活花甲", short = "花甲", category = "kitchen",
+        cost = 5, sellPrice = 18, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
+        badgeColor = { 236, 134, 68 }, badgeText = "蛤",
+    },
+    {
+        key = "pepper", name = "青红小米椒", short = "辣椒", category = "kitchen",
+        cost = 2, sellPrice = 6, pack = 5, unit = "份", initStock = 10, safeStock = 8, maxStock = 50,
+        badgeColor = { 226, 56, 56 }, badgeText = "椒",
+    },
+    {
+        key = "beef", name = "鲜嫩黄牛肉", short = "牛肉", category = "kitchen",
+        cost = 6, sellPrice = 20, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
+        badgeColor = { 188, 52, 62 }, badgeText = "牛",
+    },
+    {
+        key = "tofu", name = "嫩豆腐青菜", short = "豆腐", category = "kitchen",
+        cost = 3, sellPrice = 8, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
+        badgeColor = { 92, 186, 118 }, badgeText = "豆",
+    },
+    {
+        key = "prawn", name = "鲜活基围虾", short = "鲜虾", category = "kitchen",
+        cost = 6, sellPrice = 22, pack = 4, unit = "份", initStock = 8, safeStock = 6, maxStock = 50,
+        badgeColor = { 246, 116, 84 }, badgeText = "虾",
     },
 }
 

@@ -470,7 +470,7 @@ function CookingHUD.Init()
         textAlign = "center", pointerEvents = "none",
     }
     toastPanel_ = UI.Panel {
-        position = "absolute", top = 132, left = 0, right = 0,
+        position = "absolute", top = 152, left = 0, right = 0,
         alignItems = "center", justifyContent = "center",
         pointerEvents = "none", visible = false,
         children = {

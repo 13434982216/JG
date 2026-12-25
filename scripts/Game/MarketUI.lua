@@ -510,11 +510,11 @@ function MarketUI.Build(scene, parentRoot, opts)
         end,
     }
 
-    -- 分类标签按钮 + 一键补齐缺货
+    -- 分类标签按钮 + 一键补齐缺货（按当前目录实时计数）
     local tabMeta = {
-        { id = "bbq",     label = "烧烤生串 (9)" },
-        { id = "drink",   label = "吧台酒水 (4)" },
-        { id = "kitchen", label = "后厨食材 (2)" },
+        { id = "bbq",     label = string.format("烧烤生串 (%d)", #ShopEconomy.GetItemsByCategory("bbq")) },
+        { id = "drink",   label = string.format("吧台酒水 (%d)", #ShopEconomy.GetItemsByCategory("drink")) },
+        { id = "kitchen", label = string.format("后厨食材 (%d)", #ShopEconomy.GetItemsByCategory("kitchen")) },
     }
     local tabRowChildren = {} ---@type Widget[]
     for _, tm in ipairs(tabMeta) do
@@ -661,7 +661,7 @@ function MarketUI.Build(scene, parentRoot, opts)
                                 textStroke = { width = 1.5, color = WHITE },
                             },
                             UI.Label {
-                                text = "补齐烧烤生串、吧台酒水与后厨炒饭食材，库存实时同步到店里",
+                                text = "补齐烧烤生串、吧台酒水与后厨招牌菜食材，库存实时同步到店里",
                                 fontSize = 11, fontColor = INK2,
                             },
                         },
@@ -744,7 +744,7 @@ function MarketUI.Build(scene, parentRoot, opts)
         end
     end)
     RefreshUI()
-    print("[MarketUI] 食材采购中心弹窗已就绪（15 种商品 · 3 分类 · 一键补货）")
+    print(string.format("[MarketUI] 食材采购中心弹窗已就绪（%d 种商品 · 3 分类 · 一键补货）", #ShopEconomy.ITEMS))
 end
 
 ---@param tab? "bbq"|"drink"|"kitchen"
