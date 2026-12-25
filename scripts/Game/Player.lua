@@ -73,13 +73,17 @@ local feetY_ = FLOOR_Y
 local focusTarget_ = nil
 -- 软聚焦：玩家拖动视角时自动取消（前台烧烤用）；硬聚焦（后厨）锁定拖动
 local focusSoft_ = false
+---@type (fun())[]
+local focusClearedListeners_ = {}
 ---@type Node
 local cameraNode_
 ---@type Node 玩家碰撞体可视化节点(仅调试模式)
 local debugPlayerNode_
 ---@type Octree 场景八叉树(相机遮挡拉近用)
 local octree_
+---@type any
 local joystick_
+---@type any
 local touchLookArea_
 local controlEnabled_ = true
 ---@type { SampleTargetY: (fun(px: number, pz: number, curY: number): number|nil), ResolveCollisions: (fun(px: number, pz: number, feetY: number, radius: number): number, number) }|nil
@@ -172,19 +176,26 @@ local function TargetFloorY(px, pz)
     return ROAD_Y, false
 end
 
+local function NotifyFocusCleared()
+    for _, fn in ipairs(focusClearedListeners_) do
+        fn()
+    end
+end
+
 --- 视角回调:TouchLookArea/鼠标拖动统一入口,delta 单位是度。
 --- 第一人称语义:拖上(deltaPitch<0)= 视线上抬,拖右(deltaYaw>0)= 视线向右转。
 --- 只累积目标角,实际朝向由 Update 平滑逼近。
 local function OnLook(deltaYaw, deltaPitch)
     if focusTarget_ ~= nil then
         if not focusSoft_ then
-            return -- 硬聚焦（后厨做菜）锁定视角，离开操作台后自动恢复
+            return -- 硬聚焦（后厨做菜）锁定视角，点击「离开」或离开操作台后恢复
         end
         -- 软聚焦（前台操作）：玩家主动拖动视角即取消聚焦，以当前朝向为起点继续拖
         focusTarget_ = nil
         focusSoft_ = false
         targetYaw_ = camYaw_
         targetPitch_ = camPitch_
+        NotifyFocusCleared()
     end
     targetYaw_ = targetYaw_ + math.rad(deltaYaw)
     targetPitch_ = math.min(math.max(targetPitch_ - math.rad(deltaPitch), PITCH_MIN), PITCH_MAX)
@@ -203,10 +214,34 @@ function Player.SetFocus(target, soft)
     focusSoft_ = (target ~= nil) and (soft == true)
 end
 
---- 当前是否处于聚焦状态
+--- 主动解除当前视角锁定/聚焦，恢复自由拖动视角，并通知各玩法模块同步释放聚焦占用
+function Player.ClearFocus()
+    if focusTarget_ == nil then
+        return
+    end
+    focusTarget_ = nil
+    focusSoft_ = false
+    targetYaw_ = camYaw_
+    targetPitch_ = camPitch_
+    NotifyFocusCleared()
+end
+
+--- 注册视角锁定被玩家主动解除（点「离开」/按 ESC / 拖动取消）时的回调
+---@param fn fun()
+function Player.OnFocusCleared(fn)
+    focusClearedListeners_[#focusClearedListeners_ + 1] = fn
+end
+
+--- 当前是否处于聚焦状态（含软聚焦与硬锁定）
 ---@return boolean
 function Player.HasFocus()
     return focusTarget_ ~= nil
+end
+
+--- 当前是否处于硬锁定视角状态（拖动被禁）
+---@return boolean
+function Player.IsFocusLocked()
+    return focusTarget_ ~= nil and not focusSoft_
 end
 
 --- 动漫画风虚拟摇杆 / WASD 键帽（覆盖默认渲染）

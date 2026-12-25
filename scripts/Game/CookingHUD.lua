@@ -330,6 +330,11 @@ local guideArrow_
 ---@type Label[]
 local guideRows_ = {}
 local GUIDE_ROW_COUNT = 5
+---@type Panel|nil
+local leaveFocusHost_
+---@type (fun())|nil
+local onLeaveFocusCb_
+local leaveFocusVisible_ = false
 local toastTimer_ = 0.0
 local gaugeFlash_ = 0.0
 local built_ = false
@@ -490,6 +495,37 @@ function CookingHUD.Init()
         pointerEvents = "none", visible = false,
     } --[[@as CookingArrow]]
 
+    -- 视角锁定/聚焦时浮现的「离开」解除锁定胶囊按钮（悬浮于底部快捷条上方居中，零遮挡）
+    local leaveBtn = UI.Button {
+        text = "✕ 离开",
+        height = 36,
+        paddingHorizontal = 18,
+        fontSize = 14,
+        borderRadius = 18,
+        backgroundColor = { C.coral[1], C.coral[2], C.coral[3], 255 },
+        hoverBackgroundColor = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 },
+        pressedBackgroundColor = { 188, 52, 68, 255 },
+        textColor = { 255, 255, 255, 255 },
+        borderWidth = 3,
+        borderColor = PANEL_BORDER,
+        boxShadow = AnimeUI.stickerShadow(3, 4, 145),
+        onClick = function()
+            if onLeaveFocusCb_ ~= nil then
+                onLeaveFocusCb_()
+            end
+        end,
+    }
+    leaveFocusHost_ = UI.Panel {
+        position = "absolute",
+        bottom = 64,
+        left = 0,
+        right = 0,
+        alignItems = "center",
+        pointerEvents = "box-none",
+        visible = false,
+        children = { leaveBtn },
+    }
+
     root_ = UI.Panel {
         width = "100%", height = "100%", pointerEvents = "box-none",
         children = {
@@ -502,10 +538,33 @@ function CookingHUD.Init()
             guidePanel_,
             toastPanel_,
             guideArrow_,
+            leaveFocusHost_,
         },
     }
     UI.SetRoot(root_)
     CookingHUD.SetVisible(false)
+end
+
+---@param cb fun()|nil
+function CookingHUD.SetOnLeaveFocus(cb)
+    onLeaveFocusCb_ = cb
+end
+
+---@param visible boolean
+function CookingHUD.SetLeaveFocusVisible(visible)
+    local v = visible and true or false
+    if leaveFocusVisible_ == v then
+        return
+    end
+    leaveFocusVisible_ = v
+    if leaveFocusHost_ ~= nil then
+        leaveFocusHost_:SetVisible(v)
+    end
+end
+
+---@return boolean
+function CookingHUD.IsLeaveFocusVisible()
+    return leaveFocusVisible_
 end
 
 ---@param visible boolean 仅控制顶部步骤卡片（统计与右侧指引常驻）

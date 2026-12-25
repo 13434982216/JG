@@ -3618,6 +3618,16 @@ function FrontBBQ.Build(scene, materials, opts)
     cameraNode_ = Player.GetCameraNode()
     FrontBBQProps.Build(scene, root_, opts)
     FrontBBQHUD.Init()
+    if not FrontBBQ._ext.focusClearBound then
+        FrontBBQ._ext.focusClearBound = true
+        Player.OnFocusCleared(function()
+            Focus.owned = false
+            Focus.applied = false
+            Focus.holdT = 0.0
+            Focus.point = nil
+            Focus.key = nil
+        end)
+    end
     FrontBBQHUD.SetSummaryHandlers(function()
         if mode_ == "summary" then
             FrontBBQHUD.HideSummary()

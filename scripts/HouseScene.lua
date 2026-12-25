@@ -1516,7 +1516,15 @@ local function HandleUpdate(eventType, eventData)
             RenovationUI.Close()
         elseif MarketUI.IsOpen() then
             MarketUI.Close()
+        elseif not MainHomeUI.IsHomeActive() and Player.HasFocus() then
+            Player.ClearFocus()
+            CookingHUD.Toast("已解除视角锁定，可自由转动视角", 1.2)
         end
+    elseif input:GetKeyPress(KEY_Q) and not MainHomeUI.IsHomeActive()
+        and not MarketUI.IsOpen() and not RenovationUI.IsOpen() and not LedgerUI.IsOpen()
+        and Player.HasFocus() then
+        Player.ClearFocus()
+        CookingHUD.Toast("已解除视角锁定，可自由转动视角", 1.2)
     elseif input:GetKeyPress(KEY_B) then
         if MarketUI.IsOpen() then
             MarketUI.Close()
@@ -1590,6 +1598,7 @@ local function HandleUpdate(eventType, eventData)
     AutoDoor.Update(dt, doorPx, doorPz, FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3), not MainHomeUI.IsHomeActive())
     MainHomeUI.Update(dt)
     MarketUI.Update(dt)
+    CookingHUD.SetLeaveFocusVisible(not blocked and Player.IsControlEnabled() and Player.HasFocus())
     RenovationUI.Update(dt)
     RainWeather.Update(dt, px, pz, AutoDoor.GetOpen(), py)
     CharcoalBed.Update(dt)
@@ -1793,6 +1802,12 @@ end
     end)
 
     -- 挂载 3D 全景首页（底）与食材采购 / 店铺装修弹窗（顶），共享 CookingHUD 唯一 UI 根节点
+    CookingHUD.SetOnLeaveFocus(function()
+        if Player.HasFocus() then
+            Player.ClearFocus()
+            CookingHUD.Toast("已解除视角锁定，可自由转动视角", 1.2)
+        end
+    end)
     local baseRoot = CookingHUD.GetRoot()
     if baseRoot ~= nil then
         MainHomeUI.Build(baseRoot, {

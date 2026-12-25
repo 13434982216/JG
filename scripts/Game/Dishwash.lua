@@ -1493,6 +1493,11 @@ end
 function Dishwash.Build(scene)
     CreateMaterials()
     PrepareSharedGeometries()
+    Player.OnFocusCleared(function()
+        focusOwned_ = false
+        focusApplied_ = false
+        focusHoldT_ = 0.0
+    end)
 
     root_ = scene:CreateChild("DishwashDynamics")
 

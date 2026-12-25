@@ -2302,6 +2302,11 @@ function FriedRice.Build(scene, materials)
     if not kitchenStockBound_ then
         kitchenStockBound_ = true
         ShopEconomy.OnChange(SyncKitchenStockVisuals)
+        Player.OnFocusCleared(function()
+            focusActive_ = false
+            focusHoldT_ = 0.0
+            focusHoldStation_ = nil
+        end)
     end
 
     button_ = VirtualControls.CreateButton({
