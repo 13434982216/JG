@@ -21,6 +21,8 @@ local stringsRoot_
 local snowRoot_
 ---@type table<string, Material>|nil
 local mats_
+---@type Material|nil
+local roadSnowMat_
 
 ---@param diff Color
 ---@param rough number
@@ -57,8 +59,40 @@ local function EnsureMaterials()
         bulbPink  = MakeMat(Color(1.00, 0.72, 0.88, 1.0), 0.15, 0.0, Color(3.30, 1.40, 2.25, 1.0)),
         bulbRed   = MakeMat(Color(1.00, 0.30, 0.24, 1.0), 0.15, 0.0, Color(3.20, 0.55, 0.38, 1.0)),
         bulbIce   = MakeMat(Color(0.76, 0.92, 1.00, 1.0), 0.15, 0.0, Color(1.65, 2.45, 3.30, 1.0)),
+        -- 精致 3D 雪人专属材质组（蓬松手堆雪体 / 复古黑绒礼帽 / 针织红白围巾 / 鲜橙胡萝卜 / 亮黑煤球 / 树枝 / 腮红 / 暖金提灯）
+        smSnow    = MakeMat(Color(0.97, 0.985, 1.00, 1.0), 0.76, 0.0, Color(0.085, 0.11, 0.165, 1.0)),
+        smHat     = MakeMat(Color(0.065, 0.070, 0.095, 1.0), 0.78, 0.05, Color(0.012, 0.014, 0.020, 1.0)),
+        smScarfR  = MakeMat(Color(0.84, 0.085, 0.11, 1.0), 0.82, 0.0, Color(0.14, 0.012, 0.015, 1.0)),
+        smScarfW  = MakeMat(Color(0.98, 0.94, 0.86, 1.0), 0.82, 0.0, Color(0.16, 0.14, 0.11, 1.0)),
+        smCarrot  = MakeMat(Color(0.98, 0.42, 0.06, 1.0), 0.52, 0.0, Color(0.24, 0.08, 0.01, 1.0)),
+        smCoal    = MakeMat(Color(0.04, 0.04, 0.05, 1.0), 0.22, 0.12),
+        smEyeSpec = MakeMat(Color(1.00, 1.00, 1.00, 1.0), 0.10, 0.0, Color(0.95, 0.98, 1.00, 1.0)),
+        smBlush   = MakeMat(Color(1.00, 0.56, 0.62, 1.0), 0.85, 0.0, Color(0.22, 0.07, 0.09, 1.0)),
+        smTwig    = MakeMat(Color(0.26, 0.14, 0.07, 1.0), 0.88, 0.0, Color(0.03, 0.015, 0.008, 1.0)),
+        smHollyG  = MakeMat(Color(0.05, 0.34, 0.14, 1.0), 0.64, 0.0, Color(0.01, 0.07, 0.028, 1.0)),
+        smBrass   = MakeMat(Color(0.88, 0.68, 0.26, 1.0), 0.26, 0.72, Color(0.16, 0.11, 0.03, 1.0)),
     }
     return mats_
+end
+
+---@return Material
+local function EnsureRoadSnowMaterial()
+    if roadSnowMat_ ~= nil then
+        return roadSnowMat_
+    end
+    local m = Material:new()
+    if m:SetSurfaceShader("Shaders/BLGL/RoadSnow.shader") then
+        m:SetDepthBias(BiasParameters(-0.00002, -1.0))
+        print("[WinterNightDecor] RoadSnow.shader 全环屋写实车辙路面积雪着色器已加载")
+    else
+        print("[WinterNightDecor] WARNING: RoadSnow.shader 加载失败，回退柔和积雪材质")
+        m:SetTechnique(0, cache:GetResource("Technique", "Techniques/PBR/PBRNoTexture.xml"))
+        m:SetShaderParameter("MatDiffColor", Variant(Color(0.92, 0.95, 1.00, 1.0)))
+        m:SetShaderParameter("MatEmissiveColor", Variant(Color(0.05, 0.07, 0.12, 1.0)))
+        m:SetShaderParameter("Roughness", Variant(0.78))
+    end
+    roadSnowMat_ = m
+    return roadSnowMat_
 end
 
 ---@param b PropBuilder
@@ -167,6 +201,229 @@ local function AddSnowMound(b, cx, baseY, cz, rx, ry, rz, mat)
     Geo(b, mat or "snow", SphereGeometry(1.0, 12, 8)
         :Scale(rx, ry, rz)
         :Translate(cx, baseY + ry * 0.32, cz), false)
+end
+
+--- 高精细 3D 童话雪人雕塑（高约 1.54m）：
+---   · LatheGeometry 连续手堆感三节圆润胖雪身 + 融地雪裙底座（告别生硬几何球叠罗汉！）
+---   · 亮黑煤球大眼带雪眸高光点 + 多节车削胡萝卜长鼻 + 7 颗弯弯笑嘴 + 粉嫩小腮红 + 3 颗煤球大纽扣
+---   · 微歪 11° 复古黑绒高礼帽（曲线帽檐 + 红缎带 + 金帽扣 + 两片冬青叶三颗红浆果 + 帽顶积雪）
+---   · 红白条纹厚实针织围巾（双层环颈 + 围巾结 + 两根自然贴胸垂坠飘带与末端流苏）
+---   · 自然弯曲分叉树枝双臂（左臂扬起热情招手，右臂稳稳提着一盏真实发光的复古暖金小提灯！）
+---@param b PropBuilder
+---@param root Node
+---@param cx number
+---@param baseY number
+---@param cz number
+---@param yawDeg number 面向角度（度，0 = 朝 +Z 正街）
+local function AddCuteSnowman(b, root, cx, baseY, cz, yawDeg)
+    local qYaw = Quaternion(yawDeg, Vector3.UP)
+    b:Push(Vector3(cx, baseY, cz), qYaw)
+
+    -- 1. 手堆感三节圆润胖雪身 + 融地蓬松雪裙底座（单条平滑 LatheGeometry 剖面，过渡圆润自然！）
+    local bodyProfile = {
+        Vector2(0.000, 0.00),
+        Vector2(0.580, 0.00),
+        Vector2(0.545, 0.05),
+        Vector2(0.475, 0.12), -- 底部柔和雪裙自然过渡到下肚
+        Vector2(0.445, 0.24),
+        Vector2(0.432, 0.36),
+        Vector2(0.382, 0.49),
+        Vector2(0.305, 0.58), -- 肚与胸之间自然凹腰
+        Vector2(0.334, 0.69),
+        Vector2(0.330, 0.81),
+        Vector2(0.285, 0.92),
+        Vector2(0.205, 0.99), -- 颈部凹槽（给厚围巾让位）
+        Vector2(0.238, 1.07),
+        Vector2(0.248, 1.18), -- 圆滚滚雪人脑袋
+        Vector2(0.222, 1.29),
+        Vector2(0.155, 1.37),
+        Vector2(0.070, 1.40),
+        Vector2(0.000, 1.41),
+    }
+    Geo(b, "smSnow", LatheGeometry(bodyProfile, 28))
+
+    -- 底部环绕 4 团柔和蓬松小雪堆，让雪人脚底像真用手拍实进雪地里一样自然
+    for _, sp in ipairs({
+        { -0.34, 0.04,  0.26, 0.26, 0.12, 0.22 },
+        {  0.32, 0.04,  0.24, 0.24, 0.11, 0.24 },
+        { -0.26, 0.04, -0.30, 0.25, 0.12, 0.23 },
+        {  0.28, 0.04, -0.28, 0.24, 0.11, 0.22 },
+    }) do
+        Geo(b, "smSnow", SphereGeometry(1.0, 10, 8)
+            :Scale(sp[4], sp[5], sp[6])
+            :Translate(sp[1], sp[2], sp[3]), false)
+    end
+
+    -- 2. 灵动五官表情（面向局部 +Z）：亮煤球大眼 + 白色眸光 + 俏皮微翘胡萝卜长鼻 + 弯弯煤球笑嘴 + 粉嫩腮红
+    local headCY = 1.18
+    for _, sx in ipairs({ -1, 1 }) do
+        -- 煤球圆眼
+        Geo(b, "smCoal", SphereGeometry(0.032, 12, 10)
+            :Scale(1.0, 1.08, 0.80)
+            :Translate(sx * 0.088, headCY + 0.048, 0.226))
+        -- 眼内白色雪眸高光点（让雪人瞬间神采奕奕！）
+        Geo(b, "smEyeSpec", SphereGeometry(0.010, 8, 6)
+            :Translate(sx * 0.088 + 0.011, headCY + 0.060, 0.249), false)
+        -- 淡淡粉嫩圆腮红
+        Geo(b, "smBlush", SphereGeometry(0.034, 10, 8)
+            :Scale(1.20, 0.72, 0.42)
+            :Translate(sx * 0.145, headCY - 0.010, 0.205), false)
+    end
+    -- 俏皮微翘车削胡萝卜长鼻（沿 +Z 伸出 0.23m，根粗尖细带微凹凸环纹）
+    local carrotProfile = {
+        Vector2(0.000, 0.000),
+        Vector2(0.036, 0.006),
+        Vector2(0.032, 0.055),
+        Vector2(0.029, 0.080),
+        Vector2(0.024, 0.125),
+        Vector2(0.018, 0.170),
+        Vector2(0.009, 0.212),
+        Vector2(0.000, 0.230),
+    }
+    Geo(b, "smCarrot", LatheGeometry(carrotProfile, 16)
+        :ApplyQuaternion(Quaternion(83.0, Vector3.RIGHT)) -- 绕 X 转 83° 使尖端朝 +Z 且俏皮微上扬 7°！
+        :Translate(0.0, headCY + 0.002, 0.232))
+
+    -- 7 颗大小错落的煤球弧形灿烂笑嘴（严格沿球面贴合外凸，颗颗清晰露出温暖月牙大笑！）
+    for mi = -3, 3 do
+        local mx = mi * 0.032
+        local my = headCY - 0.098 + (mi * mi) * 0.0056
+        local dy = my - headCY
+        local surfR = 0.246
+        local mz = math.sqrt(math.max(0.01, surfR * surfR - mx * mx - dy * dy)) + 0.004
+        local mr = (math.abs(mi) == 3) and 0.016 or 0.019
+        Geo(b, "smCoal", SphereGeometry(mr, 10, 8):Translate(mx, my, mz))
+    end
+
+    -- 3. 肚子与胸口 3 颗微错落光滑黑煤球大纽扣
+    for _, btn in ipairs({
+        {  0.004, 0.80, 0.326, 0.034 },
+        { -0.008, 0.65, 0.332, 0.038 },
+        {  0.006, 0.48, 0.392, 0.036 },
+    }) do
+        Geo(b, "smCoal", SphereGeometry(btn[4], 12, 8)
+            :Scale(1.0, 1.0, 0.68)
+            :Translate(btn[1], btn[2], btn[3]))
+    end
+
+    -- 4. 厚实针织红白相间大围巾（双层柔软围巾环 + 左侧圆结 + 一长一短自然贴胸垂坠飘带与末端流苏）
+    Geo(b, "smScarfR", TorusGeometry(0.215, 0.052, 12, 28)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+        :Translate(0.0, 1.005, 0.005))
+    -- 下沿衬一圈精致奶油白针织滚边（柔和围裹颈部，干净自然绝不穿帮！）
+    Geo(b, "smScarfW", TorusGeometry(0.228, 0.020, 10, 28)
+        :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+        :Translate(0.0, 0.962, 0.005), false)
+    -- 颈前偏左大围巾结
+    Geo(b, "smScarfR", SphereGeometry(0.068, 12, 10)
+        :Scale(1.15, 0.92, 0.92)
+        :Translate(-0.115, 0.985, 0.215))
+    -- 长飘带（自然贴着圆胸垂下，带白条纹与末端金白流苏）
+    local tailLong = {
+        Vector3(-0.12, 0.96, 0.23),
+        Vector3(-0.15, 0.84, 0.30),
+        Vector3(-0.17, 0.70, 0.34),
+        Vector3(-0.19, 0.56, 0.37),
+    }
+    Geo(b, "smScarfR", TubeGeometry(tailLong, 12, 0.042, 10, false))
+    Geo(b, "smScarfW", SphereGeometry(0.044, 10, 8):Scale(1.05, 0.42, 0.85):Translate(-0.155, 0.81, 0.312), false)
+    Geo(b, "smScarfW", SphereGeometry(0.044, 10, 8):Scale(1.05, 0.42, 0.85):Translate(-0.180, 0.64, 0.355), false)
+    -- 末端流苏穗
+    for fi = -1, 1 do
+        Geo(b, "smScarfW", CylinderGeometry(0.008, 0.006, 0.065, 6)
+            :Translate(-0.19 + fi * 0.022, 0.515, 0.375), false)
+    end
+    -- 短飘带（略向外俏皮扬起）
+    local tailShort = {
+        Vector3(-0.10, 0.95, 0.23),
+        Vector3(-0.04, 0.84, 0.32),
+        Vector3( 0.02, 0.73, 0.35),
+    }
+    Geo(b, "smScarfR", TubeGeometry(tailShort, 10, 0.036, 10, false))
+    Geo(b, "smScarfW", SphereGeometry(0.038, 8, 6):Scale(1.0, 0.40, 0.85):Translate(-0.01, 0.79, 0.338), false)
+
+    -- 5. 微歪 11° 戴在头顶的复古优雅黑绒大礼帽 + 红缎带 + 金帽扣 + 冬青叶三红果 + 帽顶积雪
+    b:Push(Vector3(0.025, 1.355, -0.015), Quaternion(-11.0, Vector3.FORWARD) * Quaternion(-6.0, Vector3.RIGHT))
+    local hatProfile = {
+        Vector2(0.000, 0.00),
+        Vector2(0.325, 0.00),
+        Vector2(0.335, 0.022), -- 微卷优雅宽帽檐
+        Vector2(0.295, 0.042),
+        Vector2(0.205, 0.048),
+        Vector2(0.212, 0.165),
+        Vector2(0.238, 0.330), -- 复古上宽下收礼帽筒身
+        Vector2(0.228, 0.355),
+        Vector2(0.000, 0.360),
+    }
+    Geo(b, "smHat", LatheGeometry(hatProfile, 24))
+    -- 鲜红丝绒帽箍缎带 + 前侧复古金色方扣
+    Geo(b, "smScarfR", CylinderGeometry(0.214, 0.208, 0.072, 24):Translate(0.0, 0.082, 0.0))
+    Geo(b, "smBrass", ChamferBoxGeometry(0.072, 0.068, 0.026, 0.006):Translate(0.0, 0.082, 0.210), false)
+    -- 帽箍右前方冬青绿叶 ×2 + 亮红冬青浆果 ×3
+    Geo(b, "smHollyG", SphereGeometry(0.055, 8, 6):Scale(1.45, 0.55, 0.35)
+        :ApplyQuaternion(Quaternion(28, Vector3.FORWARD))
+        :Translate(0.145, 0.095, 0.185), false)
+    Geo(b, "smHollyG", SphereGeometry(0.050, 8, 6):Scale(1.40, 0.55, 0.35)
+        :ApplyQuaternion(Quaternion(-22, Vector3.FORWARD))
+        :Translate(0.185, 0.072, 0.150), false)
+    for _, br in ipairs({ { 0.13, 0.09, 0.205 }, { 0.158, 0.105, 0.198 }, { 0.155, 0.075, 0.202 } }) do
+        Geo(b, "bulbRed", SphereGeometry(0.019, 8, 6):Translate(br[1], br[2], br[3]), false)
+    end
+    -- 帽顶一撮可爱蓬松积雪帽
+    Geo(b, "smSnow", SphereGeometry(0.215, 14, 8):Scale(1.0, 0.32, 1.0):Translate(0.0, 0.365, 0.0), false)
+    b:Pop()
+
+    -- 6. 自然有机分叉树枝双臂：
+    -- 左臂（-X，热情向斜上方扬起挥手迎客！）
+    local leftArm = {
+        Vector3(-0.30, 0.80, 0.02),
+        Vector3(-0.50, 0.90, 0.08),
+        Vector3(-0.68, 1.08, 0.14),
+        Vector3(-0.78, 1.22, 0.18),
+    }
+    Geo(b, "smTwig", TubeGeometry(leftArm, 12, 0.024, 8, false))
+    -- 左手三根自然小分叉树枝手指
+    Geo(b, "smTwig", TubeGeometry({ Vector3(-0.67, 1.07, 0.14), Vector3(-0.78, 1.12, 0.24) }, 6, 0.013, 6, false))
+    Geo(b, "smTwig", TubeGeometry({ Vector3(-0.72, 1.14, 0.16), Vector3(-0.68, 1.28, 0.16) }, 6, 0.012, 6, false))
+    Geo(b, "smTwig", TubeGeometry({ Vector3(-0.76, 1.20, 0.18), Vector3(-0.88, 1.26, 0.12) }, 6, 0.011, 6, false))
+
+    -- 右臂（+X，优雅向前平伸，末端稳稳提着一盏复古发光暖金小提灯！）
+    local rightArm = {
+        Vector3(0.30, 0.80, 0.03),
+        Vector3(0.49, 0.83, 0.14),
+        Vector3(0.64, 0.89, 0.28),
+    }
+    Geo(b, "smTwig", TubeGeometry(rightArm, 10, 0.024, 8, false))
+    Geo(b, "smTwig", TubeGeometry({ Vector3(0.56, 0.85, 0.21), Vector3(0.68, 0.97, 0.22) }, 6, 0.012, 6, false))
+
+    -- 7. 右手树枝悬吊的复古黄铜玻璃暖金小提灯（点亮雪人笑脸与周围积雪的灵魂点睛细节！）
+    local lx, ly, lz = 0.63, 0.66, 0.28
+    -- 提环
+    Geo(b, "smBrass", TorusGeometry(0.036, 0.008, 6, 14):Translate(lx, ly + 0.195, lz), false)
+    -- 顶帽与底盘
+    Geo(b, "smBrass", ConeGeometry(0.095, 0.075, 6):Translate(lx, ly + 0.135, lz), false)
+    Geo(b, "smBrass", CylinderGeometry(0.088, 0.095, 0.028, 6):Translate(lx, ly - 0.085, lz), false)
+    -- 四根细铜框立柱
+    for _, ox in ipairs({ -0.064, 0.064 }) do
+        for _, oz in ipairs({ -0.064, 0.064 }) do
+            Geo(b, "smBrass", CylinderGeometry(0.007, 0.007, 0.18, 6):Translate(lx + ox, ly + 0.012, lz + oz), false)
+        end
+    end
+    -- 提灯内温暖发光烛芯球
+    Geo(b, "bulbGold", SphereGeometry(0.058, 12, 10):Scale(1.0, 1.32, 1.0):Translate(lx, ly + 0.012, lz), false)
+
+    b:Pop()
+
+    -- 为雪人手中小提灯挂 1 盏专属柔和暖金点光源（把雪人胖乎乎的身体、红围巾、胡萝卜鼻子和脚下积雪温柔照亮！）
+    local worldLantern = Vector3(cx, baseY, cz) + qYaw * Vector3(lx, ly + 0.08, lz + 0.12)
+    local ln = root:CreateChild("SnowmanLanternLight")
+    ln.position = worldLantern
+    local lt = ln:CreateComponent("Light") --[[@as Light]]
+    lt.lightType = LIGHT_POINT
+    lt.color = Color(1.0, 0.72, 0.32, 1.0)
+    lt.brightness = 4.6
+    lt.range = 5.4
+    lt.castShadows = false
 end
 
 -- =========================================================================
@@ -293,11 +550,11 @@ function WinterNightDecor.RebuildSnowCover(scene, builtFloors, enabled)
         AddSnowMound(b, cx - spreadX * 0.50, baseY, cz - spreadZ * 0.42, baseR * 0.64, h * 0.70, baseR * 0.62, "snow")
     end
 
-    -- 门前左右路缘边自然雪堆簇（自然衬托清扫出的门口石板通道）
+    -- 门前左右路缘边自然雪堆簇（自然衬托清扫出的门口石板通道，东侧给雪人留出开阔平滑雪毯）
     AddSnowCluster(-2.20, SW_Y, 9.88, 0.55, 0.28, 0.62, 0.20)
     AddSnowCluster( 2.25, SW_Y, 9.88, 0.55, 0.28, 0.62, 0.20)
-    AddSnowCluster(-5.80, SW_Y, 9.96, 0.85, 0.32, 0.76, 0.24)
-    AddSnowCluster( 5.80, SW_Y, 9.96, 0.85, 0.32, 0.76, 0.24)
+    AddSnowCluster(-5.40, SW_Y, 9.96, 0.78, 0.30, 0.70, 0.22)
+    AddSnowCluster( 4.65, SW_Y, 9.96, 0.72, 0.30, 0.66, 0.21)
     -- 紧贴东西人行道外缘路缘石的连续细软积雪缘带（自然融在人行道与马路交界处，不再突兀躺路中间）
     Geo(b, "snowSoft", ChamferBoxGeometry(0.55, 0.085, 19.2, 0.04):Translate(-8.82, RD_Y + 0.032, 0.65), false)
     Geo(b, "snowSoft", ChamferBoxGeometry(0.55, 0.085, 13.8, 0.04):Translate( 8.82, RD_Y + 0.032, 3.25), false)
@@ -400,7 +657,33 @@ function WinterNightDecor.RebuildSnowCover(scene, builtFloors, enabled)
     Geo(b, "snow", ChamferBoxGeometry(0.44, 0.15, 13.75, 0.045):Translate(-6.34, topRoofY + 0.82, -3.25), false)
     Geo(b, "snow", ChamferBoxGeometry(0.44, 0.15, 13.75, 0.045):Translate( 6.34, topRoofY + 0.82, -3.25), false)
 
+    -- 8. 黄金迎宾位可爱 3D 大雪人（东侧发光大圣诞树正前方开阔积雪人行道上，
+    --    面向店门与街口灿烂微笑招手、手提暖金小提灯；首页全景位于「开始营业」按钮左外侧 100% 完整露脸不遮挡！）
+    AddCuteSnowman(b, snowRoot_, 6.95, SW_Y + 0.055, 9.42, -28.0)
+
     PropBuilder.Attach(snowRoot_, b:Build(), mats)
+
+    -- 9. 全环屋马路写实车辙积雪覆盖层（独立使用 RoadSnow.shader，PBR 吃四盏暖黄路灯光池 + 汽车双车辙 + 冰晶微闪！）
+    local roadMat = EnsureRoadSnowMaterial()
+    local rb = PropBuilder.new()
+    local ROAD_SNOW_Y = 0.002 -- 略高于路面标线(-0.006)且带负 DepthBias，绝对零 Z-Fighting！
+    ---@param rx number
+    ---@param rz number
+    ---@param rw number
+    ---@param rd number
+    local function AddRoadSnowSheet(rx, rz, rw, rd)
+        local quad = PlaneGeometry(rw, rd, 1, 1)
+            :ApplyQuaternion(Quaternion(90.0, Vector3.RIGHT))
+            :Translate(rx, ROAD_SNOW_Y, rz)
+        rb:Add("roadSnow", quad, { castShadows = false })
+    end
+    -- 正面主马路（z 10.70..16.05）+ 背面后街（z -17.45..-11.45）+ 东西双侧支路（x ±8.70..±15.00）
+    AddRoadSnowSheet(  0.00,  13.38, 30.0,  5.36)
+    AddRoadSnowSheet(  0.00, -14.45, 30.0,  6.00)
+    AddRoadSnowSheet(-11.85,  -0.38,  6.32, 22.16)
+    AddRoadSnowSheet( 11.85,  -0.38,  6.32, 22.16)
+    local roadSnowNode = snowRoot_:CreateChild("RoadSnowSurface")
+    PropBuilder.Attach(roadSnowNode, rb:Build(), { roadSnow = roadMat })
 end
 
 return WinterNightDecor
