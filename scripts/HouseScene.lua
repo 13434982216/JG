@@ -1580,27 +1580,29 @@ local function HandleUpdate(eventType, eventData)
         FrontBBQHUD.SetOverlayVisible(true)
         local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
         local bbqActiveNow = FrontBBQ.IsShiftActive()
-        local allowBarDrink = (not bbqActiveNow) or (pz > -6.6)
+        local bbqCarrying = FrontBBQ.IsCarryingTray()
+        local allowBarDrink = (not bbqActiveNow) or ((not bbqCarrying) and pz > -6.6)
         local cookingCarrying = Cooking.IsCarrying()
-        local wantsTableAct = Cooking.WantsTableAction(px, pz, allowBarDrink)
-        -- 端着脏盘、端着后厨热菜/酒水，或靠近桌边收空盘/端堂食酒时，前台吧台 HUD 与动作按钮礼貌避让
-        FrontBBQ.SetExternalCarry(Dishwash.IsCarrying() or cookingCarrying or wantsTableAct)
+        local wantsTableAct = (not bbqCarrying) and Cooking.WantsTableAction(px, pz, allowBarDrink)
+        -- 端着烧烤餐盘外出送下方圆桌时，优先保证烧烤送餐畅通；否则端脏盘/端后厨菜/桌边收空盘时前台吧台礼貌避让
+        FrontBBQ.SetExternalCarry((not bbqCarrying) and (Dishwash.IsCarrying() or cookingCarrying or wantsTableAct))
         FrontBBQ.Update(dt, px, pz)
         local bbqActive = FrontBBQ.IsShiftActive()
         local bbqHudShown = FrontBBQ.IsHudVisible()
+        bbqCarrying = FrontBBQ.IsCarryingTray()
         if not bbqHudShown then
             CookingHUD.SetGroupVisible(true)
         end
         local riceBusy = Cooking.IsBusy() or cookingCarrying or wantsTableAct
         Dishwash.Update(dt, px, pz, {
             bbqActive = bbqActive,
-            bbqHudShown = bbqHudShown,
-            riceBusy = riceBusy,
+            bbqHudShown = bbqHudShown or bbqCarrying,
+            riceBusy = riceBusy or bbqCarrying,
             paused = false,
         })
-        -- 端着热菜/酒水、桌边收空盘或身在后厨/正在做菜时交互始终畅通
-        local suppressCooking = (not cookingCarrying) and (not wantsTableAct)
-            and (Dishwash.WantsCookingHUD() or (bbqHudShown and not inKitchen and not Cooking.IsBusy()))
+        -- 端着烧烤餐盘送下方圆桌时暂压后厨按钮免误触；其余场景端热菜/收空盘或身在后厨畅通
+        local suppressCooking = bbqCarrying or ((not cookingCarrying) and (not wantsTableAct)
+            and (Dishwash.WantsCookingHUD() or (bbqHudShown and not inKitchen and not Cooking.IsBusy())))
         Cooking.Update(dt, px, pz, suppressCooking, allowBarDrink)
     end
 

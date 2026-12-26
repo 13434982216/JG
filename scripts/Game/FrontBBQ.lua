@@ -10,6 +10,7 @@ require "urhox-libs.UI.VirtualControls"
 
 local FrontBBQ = {}
 FrontBBQ._ext = {
+    delivery = require("Game.FrontBBQDelivery"),
     onTrayReturned = nil, ---@type (fun())|nil
     getReturnedCount = nil, ---@type (fun(): integer)|nil
     plateStock = require("Game.PlateStock"),
@@ -501,12 +502,14 @@ local STATUS_BG_RED = { 255, 86, 96, 255 }
 ---@field walkAmt number
 ---@field sitAmt number
 ---@field eatT number
+---@field trayOnTable? boolean
 
 ---@class BBQTarget
----@field kind string 'none'|'start'|'box'|'slot'|'pass'|'bay'|'drink'
+---@field kind string 'none'|'start'|'box'|'slot'|'pass'|'bay'|'drink'|'deliver'
 ---@field index integer
 ---@field action string|nil
 ---@field label string
+---@field hint? string
 ---@field enabled boolean
 ---@field warning boolean
 ---@field ticket BBQTicket|nil
@@ -817,7 +820,7 @@ local function ReleasePool(pool)
     end
 end
 
---- 随机分配一个空座位：优先在空闲吧凳中随机挑一张，吧凳坐满后在空闲圆桌椅中随机挑一把
+--- 随机分配一个空座位：自然混合「前台吧台高脚凳（~50%，可直接递餐）」与「下方大厅圆桌（~50%，玩家亲手端送 / 未来员工传餐）」
 ---@return integer|nil
 local function AcquireSeat()
     local stools = {} ---@type integer[]
@@ -831,7 +834,30 @@ local function AcquireSeat()
             end
         end
     end
-    local pool = (#stools > 0) and stools or tables
+    local pool
+    if #stools > 0 and #tables > 0 then
+        -- 统计当前活跃烧烤单中前台座与下方圆桌的数量，保持平衡且随机分布
+        local barActive, tblActive = 0, 0
+        for l = 1, 3 do
+            local tk = laneTickets_[l]
+            if tk ~= nil then
+                if tk.seatIsTable then
+                    tblActive = tblActive + 1
+                else
+                    barActive = barActive + 1
+                end
+            end
+        end
+        if barActive == 0 and tblActive > 0 then
+            pool = stools
+        elseif tblActive == 0 and barActive > 0 then
+            pool = tables
+        else
+            pool = (math.random() < 0.50) and stools or tables
+        end
+    else
+        pool = (#stools > 0) and stools or tables
+    end
     if #pool == 0 then
         return nil
     end
@@ -923,10 +949,7 @@ local function SyncTray(t)
     FrontBBQProps.SetTrayDrinks(lane, t.drinkKinds)
     if t.trayLoc == "carried" then
         if cameraNode_ ~= nil then
-            trayNode:SetParent(cameraNode_)
-            trayNode.position = Vector3(0.27, -0.43, -0.82)
-            trayNode.rotation = Quaternion(-8.0, Vector3.UP)
-            trayNode.scale = Vector3(1.0, 1.0, 1.0)
+            FrontBBQ._ext.delivery.UpdateHandPose(trayNode, cameraNode_, lastPx_, lastPz_, 0.0)
         end
     elseif t.trayLoc == "bay" and t.trayBay ~= nil then
         trayNode:SetParent(root_)
@@ -1256,8 +1279,17 @@ local function RefreshComplete(t, announce)
         end
     end
     t.complete = true
+    -- 下方圆桌单齐单时同步通知未来员工传餐系统（已注册员工即可自动认领传餐）
+    if t.seatIsTable then
+        FrontBBQ._ext.delivery.NotifyOrderReady(t)
+    end
     if announce then
-        Say(string.format("%02d 号齐了！端到 %s 口", t.id, LANE_LETTERS[t.lane]), 2.0, { 255, 226, 158, 255 })
+        if t.seatIsTable then
+            local fullLbl = FrontBBQ._ext.delivery.SeatLabels(true, t.seatX, t.seatZ, t.seat)
+            Say(string.format("%02d 号齐了！端盘送到 %s", t.id, fullLbl), 2.2, { 255, 226, 158, 255 })
+        else
+            Say(string.format("%02d 号齐了！端盘直接递给前台顾客", t.id), 2.0, { 255, 226, 158, 255 })
+        end
     end
 end
 
@@ -1380,6 +1412,119 @@ local function StartDiner(t)
     -- 取到餐的瞬间就双手端起餐盘（串 + 酒都在盘上）
     local hx, hy, hz = HandTrayPos(d.x, d.z, d.y, d.yaw)
     FrontBBQProps.PlaceDinerTray(d.trayIndex, hx, hy, hz, d.trayKinds, d.trayDrinks, d.yaw)
+end
+
+--- 前台直递 / 下方圆桌亲手端送 / 员工传餐：直接把餐盘摆到顾客面前的吧台或圆桌上，顾客坐着立刻开吃！
+---@param t BBQTicket
+function FrontBBQ._ext.startDirectDiner(t)
+    if t.seat == nil then
+        FrontBBQ._ext.recoverTicketPlate(t)
+        StartReturning(t, "谢谢！")
+        return
+    end
+    local seatIdx = t.seat
+    t.seat = nil
+    t.hasPlate = false
+    local kinds = {}
+    for i = 1, #t.doneKinds do
+        kinds[i] = t.doneKinds[i]
+    end
+    local drinks = {}
+    for i = 1, #t.drinkKinds do
+        drinks[i] = t.drinkKinds[i]
+    end
+    local trayIndex = FrontBBQ._ext.acquireDinerTrayIndex(diners_)
+    local alreadySeated = (t.custState == "seated" or t.custState == "waiting")
+    local dState = alreadySeated and "eating" or "toSeat"
+    local walkPath = { { x = t.cx, z = t.cz, y = t.cy }, { x = t.seatX, z = t.seatZ, y = FLOOR_Y } }
+    local walkLen = PathLength(walkPath)
+    if not alreadySeated and t.path ~= nil then
+        walkPath = t.path
+        walkLen = t.pathLen
+    end
+    ---@type BBQDiner
+    local d = {
+        id = t.id, pool = t.pool, gender = t.gender, lane = t.lane, seat = seatIdx,
+        seatX = t.seatX, seatZ = t.seatZ, seatYaw = t.seatYaw, seatTop = t.seatTop,
+        seatIsTable = t.seatIsTable,
+        trayIndex = trayIndex, trayKinds = kinds, trayDrinks = drinks,
+        state = dState, standT = 0.0,
+        x = alreadySeated and t.seatX or t.cx,
+        z = alreadySeated and t.seatZ or t.cz,
+        y = alreadySeated and FLOOR_Y or t.cy,
+        path = walkPath, pathLen = walkLen, moveX = 0.0, moveZ = 0.0,
+        t = alreadySeated and 0.0 or t.ct,
+        dur = alreadySeated and 1.0 or math.max(0.5, t.cdur),
+        yaw = alreadySeated and t.seatYaw or t.yaw,
+        walkPhase = t.walkPhase or 0.0, walkAmt = alreadySeated and 0.0 or t.walkAmt,
+        sitAmt = alreadySeated and 1.0 or t.sitAmt,
+        eatT = DINER_EAT_TIME,
+        trayOnTable = true,
+    }
+    diners_[#diners_ + 1] = d
+    -- 直接把 3D 烤串 + 酒水餐盘稳稳摆到顾客面前的吧台或圆桌上（圆桌按切向对齐零穿模）
+    local dist = d.seatIsTable and 0.64 or 0.85
+    local fx = math.cos(d.seatYaw)
+    local fz = -math.sin(d.seatYaw)
+    local py = d.seatIsTable and (FLOOR_Y + 0.784) or (FrontBBQProps.BAR_TOP + 0.004)
+    local tx, tz = d.seatX + fx * dist, d.seatZ + fz * dist
+    FrontBBQProps.PlaceDinerTray(d.trayIndex, tx, py, tz, d.trayKinds, d.trayDrinks,
+        d.seatIsTable and d.seatYaw or 0.0)
+end
+
+--- 完成前台直递 / 亲手端送下方圆桌 / 员工传餐结账
+---@param t BBQTicket
+---@param byStaff? boolean 是否由员工传餐完成
+function FrontBBQ._ext.completeDirectDelivery(t, byStaff)
+    local base = TicketBasePrice(t)
+    local tableTip = t.seatIsTable and FrontBBQ._ext.delivery.TABLE_DELIVER_TIP or 0
+    local tips = TicketTips(t) + tableTip
+    local perfectBill = TicketPerfectBilling(t)
+    local normalBill = t.total - perfectBill
+    local perfectDrinkBill = TicketPerfectDrinkBilling(t)
+    local normalDrinkBill = t.drinkTotal - perfectDrinkBill
+    coins_ = coins_ + base + tips
+    if FrontBBQ._ext.economy ~= nil then
+        FrontBBQ._ext.economy.AddCoins(base + tips, true)
+    end
+    perfectTotal_ = perfectTotal_ + perfectBill
+    normalTotal_ = normalTotal_ + normalBill
+    perfectDrinks_ = perfectDrinks_ + perfectDrinkBill
+    normalDrinks_ = normalDrinks_ + normalDrinkBill
+    served_ = served_ + 1
+
+    local fullLbl = FrontBBQ._ext.delivery.SeatLabels(t.seatIsTable, t.seatX, t.seatZ, t.seat)
+    local wasTable = t.seatIsTable
+    local tid = t.id
+    local lane = t.lane
+    if carriedTicket_ == tid then
+        carriedTicket_ = nil
+    end
+    if t.trayBay ~= nil and bayTray_[t.trayBay] == tid then
+        bayTray_[t.trayBay] = nil
+    end
+    FrontBBQ._ext.startDirectDiner(t)
+    FreeTicketCore(t)
+    PlayBell()
+
+    local tipText = tips > 0 and string.format("（含小费 ¥%d）", tips) or ""
+    if byStaff then
+        Say(string.format("员工已送达 %02d 号（%s）！+¥%d%s", tid, fullLbl, base + tips, tipText), 2.1, C_CREAM)
+    elseif wasTable then
+        Say(string.format("已端给 %02d 号（%s）！+¥%d%s", tid, fullLbl, base + tips, tipText), 2.1, C_CREAM)
+    else
+        Say(string.format("已递给 %02d 号（%s）！+¥%d%s", tid, fullLbl, base + tips, tipText), 2.0, C_CREAM)
+    end
+    local quota = FrontBBQ._ext.nightQuota or TARGET_SERVED
+    print(string.format("[FrontBBQ] %s送达 %02d 号（%s，%s口）：基础 %d 小费 %d，累计 %d/%d，营业额 %d",
+        byStaff and "员工" or (wasTable and "亲手端桌" or "前台直递"),
+        tid, fullLbl, LANE_LETTERS[lane], base, tips, served_, quota, coins_))
+    if (served_ + FrontBBQ._ext.leftCount) >= quota and mode_ == "playing" then
+        FrontBBQ._ext.endReason = "completed"
+        shiftSuccess_ = true
+        mode_ = "ending"
+        endTimer_ = GAME_OVER_DELAY
+    end
 end
 
 ---@param t BBQTicket
@@ -1704,7 +1849,23 @@ local function CarryTray(lane)
     t.trayLoc = "carried"
     carriedTicket_ = t.id
     SyncTray(t)
-    Say(string.format("端盘：%02d 号 → %s 口", t.id, LANE_LETTERS[t.lane]), 1.4, C_CREAM)
+    if t.seatIsTable then
+        local fullLbl = FrontBBQ._ext.delivery.SeatLabels(true, t.seatX, t.seatZ, t.seat)
+        Say(string.format("端盘：%02d 号 → 走出吧台送到 %s", t.id, fullLbl), 1.8, C_CREAM)
+    else
+        Say(string.format("端盘：%02d 号 → 走到前台直接递给顾客", t.id), 1.6, C_CREAM)
+    end
+end
+
+--- 手里端着烧烤盘时允许暂时放回装盘位，腾出手去翻炉子上的串
+function FrontBBQ._ext.putBackCarriedTray()
+    if carriedTicket_ == nil then return end
+    local t = ticketById_[carriedTicket_]
+    carriedTicket_ = nil
+    if t == nil then return end
+    t.trayLoc = "pass"
+    SyncTray(t)
+    Say(string.format("已将 %02d 号暂放回装盘位", t.id), 1.2, C_MUTED)
 end
 
 ---@param bay integer
@@ -2143,10 +2304,12 @@ local function UpdateDiners(dt)
             local lean = 0.035 * math.sin(d.walkPhase) * d.walkAmt
             FrontBBQProps.SetCustomer(d.pool, d.gender, d.x, d.z, d.yaw, true,
                 0.0, lean, d.walkPhase, d.walkAmt, d.y, 0.0, d.seatTop)
-            -- 双手端着餐盘跟着人走（轻微随步起伏）
-            local bob = 0.004 * math.abs(math.sin(d.walkPhase)) * d.walkAmt
-            local hx, hy, hz = HandTrayPos(d.x, d.z, d.y, d.yaw)
-            FrontBBQProps.PlaceDinerTray(d.trayIndex, hx, hy + bob, hz, d.trayKinds, d.trayDrinks, d.yaw)
+            -- 若不是玩家/员工已提前摆在桌上的餐盘，顾客才双手端着餐盘走回座位
+            if not d.trayOnTable then
+                local bob = 0.004 * math.abs(math.sin(d.walkPhase)) * d.walkAmt
+                local hx, hy, hz = HandTrayPos(d.x, d.z, d.y, d.yaw)
+                FrontBBQProps.PlaceDinerTray(d.trayIndex, hx, hy + bob, hz, d.trayKinds, d.trayDrinks, d.yaw)
+            end
             if u >= 1.0 then
                 d.x, d.z, d.y = d.seatX, d.seatZ, FLOOR_Y
                 d.state = "eating"
@@ -2337,7 +2500,20 @@ local function Evaluate(px, pz)
         end
         return MakeTarget("none", 0)
     end
-    if mode_ ~= "playing" or not IsBehindBar(px, pz) then
+    if mode_ ~= "playing" then
+        return MakeTarget("none", 0)
+    end
+    -- 手里正端着烧烤餐盘时：坐前台吧台的顾客可直接递给顾客；坐下方圆桌的顾客可走出吧台亲手端到桌前！
+    if carriedTicket_ ~= nil then
+        local ct = ticketById_[carriedTicket_]
+        if ct == nil then
+            carriedTicket_ = nil
+        else
+            return FrontBBQ._ext.delivery.EvaluateCarryTarget(
+                px, pz, ct, PASS_X[ct.lane], TIER_TOP + 0.048, PASS_Z)
+        end
+    end
+    if not IsBehindBar(px, pz) then
         return MakeTarget("none", 0)
     end
 
@@ -2514,7 +2690,8 @@ local function UpdateActionButton()
         HideActionButton()
         return
     end
-    if mode_ == "playing" and target_ ~= nil and target_.kind ~= "none" and IsBehindBar(lastPx_, lastPz_) then
+    if mode_ == "playing" and target_ ~= nil and target_.kind ~= "none"
+        and (IsBehindBar(lastPx_, lastPz_) or carriedTicket_ ~= nil) then
         button_.warning = target_.warning
         button_.softDisabled = not target_.enabled
         button_.label = target_.label
@@ -2555,8 +2732,8 @@ local function Press()
         return false
     end
     if mode_ ~= "playing" or target_ == nil or target_.action == nil then
-        if target_ ~= nil and target_.label ~= "" and mode_ == "playing" then
-            Say(target_.label, 0.9, C_MUTED)
+        if target_ ~= nil and (target_.hint or target_.label ~= "") and mode_ == "playing" then
+            Say(target_.hint or target_.label, target_.hint and 1.6 or 0.9, target_.hint and C_AMBER or C_MUTED)
         end
         return false
     end
@@ -2590,6 +2767,13 @@ local function Press()
         PullBatch(target_.index)
     elseif act == "carryTray" then
         CarryTray(target_.index)
+    elseif act == "putBackTray" then
+        FrontBBQ._ext.putBackCarriedTray()
+    elseif act == "deliverDirect" or act == "deliverTable" then
+        local ct = carriedTicket_ and ticketById_[carriedTicket_] or nil
+        if ct ~= nil then
+            FrontBBQ._ext.completeDirectDelivery(ct, false)
+        end
     elseif act == "placeBay" then
         PlaceBay(target_.index)
     elseif act == "ringBell" then
@@ -2659,9 +2843,11 @@ local function TicketCardData(t, highlight)
             statusText, statusColor, statusBg = "待按铃", C_WHITE, STATUS_BG_AMBER
         end
     elseif t.trayLoc == "carried" then
-        statusText, statusColor, statusBg = "端盘中", C_WHITE, STATUS_BG_AMBER
+        statusText = t.seatIsTable and "端去送桌" or "前台直递"
+        statusColor, statusBg = C_WHITE, STATUS_BG_GREEN
     elseif t.complete then
-        statusText, statusColor, statusBg = "请端盘", C_WHITE, STATUS_BG_AMBER
+        statusText = t.seatIsTable and "端盘送桌" or "端盘直递"
+        statusColor, statusBg = C_WHITE, STATUS_BG_AMBER
     else
         statusText = string.format("制作中 %d/%d", t.doneCount + t.drinkDone, t.total + t.drinkTotal)
     end
@@ -2684,8 +2870,10 @@ local function TicketCardData(t, highlight)
         prog = pr
         barColor = footColor
     end
+    local _, shortSeat = FrontBBQ._ext.delivery.SeatLabels(t.seatIsTable, t.seatX, t.seatZ, t.seat)
     return {
-        lane = lane, laneLetter = LANE_LETTERS[lane], numText = string.format("%02d 号", t.id),
+        lane = lane, laneLetter = LANE_LETTERS[lane],
+        numText = string.format("%02d号·%s", t.id, shortSeat),
         statusText = statusText, statusColor = statusColor, statusBg = statusBg,
         itemsText = ItemsSummary(t), footText = footText, footColor = footColor,
         progress = prog, barColor = barColor, highlight = highlight,
@@ -2800,6 +2988,13 @@ local function GuideArrowTarget(kind, index)
         return PASS_X[index], PASS_Z, "装盘位 " .. LANE_LETTERS[index] .. " 口"
     elseif kind == "bay" then
         return BAY_X[index], BAY_Z, "取餐口 " .. LANE_LETTERS[index] .. " 口"
+    elseif kind == "deliver" then
+        local tk = ticketById_[index]
+        if tk ~= nil then
+            local _, shortSeat = FrontBBQ._ext.delivery.SeatLabels(tk.seatIsTable, tk.seatX, tk.seatZ, tk.seat)
+            local actLbl = tk.seatIsTable and ("端去" .. shortSeat) or ("递给前台" .. string.format("%02d号", tk.id))
+            return tk.seatX, tk.seatZ, actLbl
+        end
     elseif kind == "drink" then
         local st = drinkStations_[index]
         local name = (st ~= nil) and DRINK_DEFS[st.kind].name or "酒水"
@@ -2818,10 +3013,10 @@ end
 ---@return string kind
 ---@return integer index
 local function NextGuideTarget()
-    -- 1) 手里端着餐盘 → 去对应取餐口
+    -- 1) 手里端着餐盘 → 坐前台直接指向前台顾客，坐下面指向下方圆桌顾客
     if carriedTicket_ ~= nil then
         local t = ticketById_[carriedTicket_]
-        if t ~= nil then return "bay", t.lane end
+        if t ~= nil then return "deliver", t.id end
     end
     -- 2) 正在倒酒 → 去该酒水台停手（防止洒酒）
     for i = 1, #drinkStations_ do
@@ -3112,10 +3307,15 @@ local function BuildMarkers()
             if t ~= nil then
                 local text = nil
                 if t.custState == "waiting" or t.custState == "seated" then
-                    if t.patience / t.patienceMax < 0.25 then
+                    local _, shortSeat = FrontBBQ._ext.delivery.SeatLabels(t.seatIsTable, t.seatX, t.seatZ, t.seat)
+                    if carriedTicket_ == t.id then
+                        text = t.seatIsTable
+                            and string.format("端到这里！%02d号(%s)", t.id, shortSeat)
+                            or string.format("直接递我！%02d号", t.id)
+                    elseif t.patience / t.patienceMax < 0.25 then
                         text = "还要多久呀…"
                     else
-                        text = string.format("%02d号 · 等餐", t.id)
+                        text = string.format("%02d号·%s等餐", t.id, shortSeat)
                     end
                 elseif t.custState == "toBay" or t.custState == "standup" then
                     text = t.confused and "我的餐呢？" or string.format("%02d号 · 来取餐", t.id)
@@ -3558,6 +3758,14 @@ local function FrameUpdate(dt)
 
     UpdateReturning(dt)
     UpdateDiners(dt)
+    -- 手持烧烤餐盘实时步态轻晃（位于相机正前方，走出吧台送下面圆桌时沉浸感拉满！）
+    if carriedTicket_ ~= nil and cameraNode_ ~= nil then
+        local ct = ticketById_[carriedTicket_]
+        if ct ~= nil and ct.trayLoc == "carried" then
+            local trayNode = FrontBBQProps.GetTrayNode(ct.lane)
+            FrontBBQ._ext.delivery.UpdateHandPose(trayNode, cameraNode_, lastPx_, lastPz_, dt)
+        end
+    end
     for bay = 1, 3 do
         if bellBounce_[bay] > 0.0 then
             bellBounce_[bay] = bellBounce_[bay] + dt * 4.0
@@ -3788,6 +3996,7 @@ function FrontBBQ.GetState()
                 id = t.id, lane = l, patience = t.patience, complete = t.complete,
                 trayLoc = t.trayLoc, trayBay = t.trayBay, called = t.called, confused = t.confused,
                 custState = t.custState, done = t.doneCount, total = t.total, heat = t.heat, cold = t.cold,
+                seat = t.seat, seatIsTable = t.seatIsTable, seatX = t.seatX, seatZ = t.seatZ,
                 drinkDone = t.drinkDone, drinkTotal = t.drinkTotal, drinkKinds = t.drinkKinds,
                 doneDrinks = t.doneDrinks, needDrinks = t.needDrinks, perfectDrinks = t.perfectDrinks,
             }
@@ -3854,6 +4063,42 @@ end
 ---@return boolean
 function FrontBBQ.IsShiftActive()
     return mode_ == "playing" or mode_ == "ending" or mode_ == "summary"
+end
+
+--- 当前玩家手里是否正端着前台烧烤餐盘（用于与后厨/洗碗互斥，外出送圆桌单时不被打断）
+---@return boolean
+function FrontBBQ.IsCarryingTray()
+    return mode_ == "playing" and carriedTicket_ ~= nil and ticketById_[carriedTicket_] ~= nil
+end
+
+--- 预留员工传餐接口 1：注册传菜员回调（下方圆桌烧烤单齐单后自动通知员工）
+---@param fn (fun(order: { ticketId: integer, lane: integer, seatIdx: integer|nil, seatLabel: string, seatX: number, seatZ: number }))|nil
+function FrontBBQ.RegisterStaffDeliveryHook(fn)
+    FrontBBQ._ext.delivery.RegisterStaffHook(fn)
+end
+
+--- 预留员工传餐接口 2：查询当前装盘位上所有待员工传餐的下方圆桌订单
+---@return { ticketId: integer, lane: integer, seatIdx: integer|nil, seatLabel: string, seatX: number, seatZ: number }[]
+function FrontBBQ.GetPendingStaffDeliveries()
+    return FrontBBQ._ext.delivery.ListPendingStaffOrders(laneTickets_)
+end
+
+--- 预留员工传餐接口 3：由员工（传菜员）将指定编号的下方圆桌烤串订单送到顾客桌上并完成结账
+---@param ticketId integer
+---@return boolean ok
+function FrontBBQ.DeliverTicketByStaff(ticketId)
+    if mode_ ~= "playing" then
+        return false
+    end
+    local t = ticketById_[ticketId]
+    if t == nil or not t.complete or not t.seatIsTable then
+        return false
+    end
+    if t.trayLoc ~= "pass" and t.trayLoc ~= "bay" then
+        return false
+    end
+    FrontBBQ._ext.completeDirectDelivery(t, true)
+    return true
 end
 
 ---@return boolean

@@ -674,7 +674,7 @@ local function MakeTicketCard(index)
         children = { laneLabel, laneSub },
     }
     local numLabel = UI.Label {
-        text = "", fontSize = 16, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
+        text = "", fontSize = 13.5, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
     }
     local statusLabel = UI.Label {
         text = "", fontSize = 9.5, fontWeight = "bold", fontColor = { 255, 255, 255, 255 },
