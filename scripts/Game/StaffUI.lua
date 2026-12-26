@@ -54,12 +54,13 @@ local function RefreshUI()
     end
     local coins = ShopEconomy.GetCoins()
     local hired, working, total = StaffState.GetCounts()
+    local runWork = StaffState.GetWorkingCountByRole("runner")
     if coinsLabel_ ~= nil then
         coinsLabel_:SetText(string.format("店长金币 ¥%d", coins))
     end
     if summaryLabel_ ~= nil then
-        summaryLabel_:SetText(string.format("在岗 %d/%d（已雇 %d） · 累计协助 %d 次",
-            working, total, hired, StaffState.GetTotalTasksDone()))
+        summaryLabel_:SetText(string.format("在岗 %d/%d · 传菜员 %d/3 · 累计协助 %d 次",
+            working, total, runWork, StaffState.GetTotalTasksDone()))
     end
     for _, d in ipairs(StaffState.DEFS) do
         local ref = cardRefs_[d.id]
@@ -69,9 +70,11 @@ local function RefreshUI()
             local live = StaffManager.GetLiveStatus(d.id)
             ref.status:SetText("状态：" .. live)
             ref.doneLine:SetText(string.format("已协助完成：%d 次", e.tasksDone or 0))
-            if d.id == "runner" then
+            if d.roleGroup == "runner" then
                 ref.statLine:SetText(string.format("步速 %.1fm/s · 传餐小费 +¥%d", speed, tip))
-            elseif d.id == "busser" then
+            elseif d.roleGroup == "chef" then
+                ref.statLine:SetText(string.format("出菜 %.1fs/道 · 主厨加成 +¥%d", dur, tip))
+            elseif d.roleGroup == "busser" then
                 ref.statLine:SetText(string.format("洗盘 %.1fs/只 · 洗盘奖励 +¥%d", dur, tip))
             else
                 ref.statLine:SetText(string.format("接酒 %.1fs/杯 · 调酒小费 +¥%d", dur, tip))
@@ -125,63 +128,63 @@ end
 local function BuildStaffCard(d)
     local bc = { d.badgeColor[1] or 240, d.badgeColor[2] or 140, d.badgeColor[3] or 56, 255 }
     local badgeLbl = UI.Label {
-        text = "未招募", fontSize = 10.5, fontWeight = "bold", fontColor = WHITE,
+        text = "未招募", fontSize = 9.8, fontWeight = "bold", fontColor = WHITE,
         pointerEvents = "none",
     }
     local badgePill = UI.Panel {
-        paddingHorizontal = 7, paddingVertical = 2, borderRadius = 8,
-        backgroundColor = bc, borderWidth = 1.6, borderColor = CHOC,
+        paddingHorizontal = 6, paddingVertical = 1.5, borderRadius = 7,
+        backgroundColor = bc, borderWidth = 1.5, borderColor = CHOC,
         pointerEvents = "none", children = { badgeLbl },
     }
     local nameLbl = UI.Label {
         text = d.name .. " · " .. d.roleTitle,
-        fontSize = 13.5, fontWeight = "bold", fontColor = CHOC,
+        fontSize = 12.2, fontWeight = "bold", fontColor = CHOC,
         pointerEvents = "none",
     }
     local tagCol = { d.hatColor[1] or 180, d.hatColor[2] or 80, d.hatColor[3] or 60, 255 }
     local tagLbl = UI.Label {
-        text = d.tagline, fontSize = 10.5, fontWeight = "bold",
+        text = d.tagline, fontSize = 9.6, fontWeight = "bold",
         fontColor = tagCol,
-        marginTop = 3, whiteSpace = "normal", pointerEvents = "none",
+        marginTop = 2, whiteSpace = "normal", pointerEvents = "none",
     }
 
     ---@type Widget[]
     local dutyChildren = {}
     for _, line in ipairs(d.duties) do
         dutyChildren[#dutyChildren + 1] = UI.Label {
-            text = "· " .. line, fontSize = 9.8, fontColor = INK2,
-            marginTop = 2, whiteSpace = "normal", pointerEvents = "none",
+            text = "· " .. line, fontSize = 9.0, fontColor = INK2,
+            marginTop = 1.5, whiteSpace = "normal", pointerEvents = "none",
         }
     end
     local dutyBox = UI.Panel {
         width = "100%", flexDirection = "column",
-        paddingHorizontal = 8, paddingVertical = 6, marginTop = 6,
-        backgroundColor = CREAM2, borderRadius = 10,
-        borderWidth = 1.5, borderColor = { 184, 152, 118, 200 },
+        paddingHorizontal = 7, paddingVertical = 4, marginTop = 4,
+        backgroundColor = CREAM2, borderRadius = 8,
+        borderWidth = 1.4, borderColor = { 184, 152, 118, 200 },
         pointerEvents = "none",
         children = dutyChildren,
     }
 
     local statLine = UI.Label {
-        text = "", fontSize = 10.2, fontWeight = "bold", fontColor = CHOC,
-        marginTop = 6, pointerEvents = "none",
+        text = "", fontSize = 9.4, fontWeight = "bold", fontColor = CHOC,
+        marginTop = 4, pointerEvents = "none",
     }
     local statusLbl = UI.Label {
-        text = "状态：待招募", fontSize = 10.0, fontColor = { 46, 134, 92, 255 },
-        marginTop = 2, pointerEvents = "none",
+        text = "状态：待招募", fontSize = 9.2, fontColor = { 46, 134, 92, 255 },
+        marginTop = 1.5, pointerEvents = "none",
     }
     local doneLine = UI.Label {
-        text = "已协助完成：0 次", fontSize = 9.6, fontColor = INK2,
+        text = "已协助完成：0 次", fontSize = 8.8, fontColor = INK2,
         marginTop = 1, pointerEvents = "none",
     }
 
     local mainBtn = UI.Button {
         text = string.format("雇佣 ¥%d", d.hireCost),
-        flexGrow = 1, flexShrink = 1, height = 30,
-        fontSize = 11.5, borderRadius = 10,
+        flexGrow = 1, flexShrink = 1, height = 26,
+        fontSize = 10.6, borderRadius = 8,
         backgroundColor = SUNNY, hoverBackgroundColor = SUNNY_DK,
         pressedBackgroundColor = SUNNY_DK, textColor = CHOC,
-        borderWidth = 2.0, borderColor = CHOC,
+        borderWidth = 1.8, borderColor = CHOC,
         onClick = function()
             local e = StaffState.GetEntry(d.id)
             local ok, msg
@@ -195,11 +198,11 @@ local function BuildStaffCard(d)
         end,
     }
     local toggleBtn = UI.Button {
-        text = "休息", width = 54, height = 30,
-        fontSize = 11.0, borderRadius = 10,
+        text = "休息", width = 46, height = 26,
+        fontSize = 10.2, borderRadius = 8,
         backgroundColor = CREAM2, hoverBackgroundColor = MINT_DK,
         pressedBackgroundColor = MINT_DK, textColor = CHOC,
-        borderWidth = 2.0, borderColor = CHOC,
+        borderWidth = 1.8, borderColor = CHOC,
         visible = false,
         onClick = function()
             local nowActive = StaffState.ToggleActive(d.id)
@@ -210,24 +213,30 @@ local function BuildStaffCard(d)
 
     local card = UI.Panel {
         flexGrow = 1, flexShrink = 1, flexBasis = 0,
-        flexDirection = "column", paddingHorizontal = 10, paddingVertical = 9,
-        backgroundColor = CREAM, borderRadius = 14,
-        borderWidth = 2.4, borderColor = CHOC,
-        boxShadow = AnimeUI.stickerShadow(3, 4, 100),
+        flexDirection = "column", justifyContent = "spaceBetween",
+        paddingHorizontal = 8, paddingVertical = 7,
+        backgroundColor = CREAM, borderRadius = 12,
+        borderWidth = 2.0, borderColor = CHOC,
+        boxShadow = AnimeUI.stickerShadow(2, 3, 90),
         children = {
             UI.Panel {
-                width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
-                pointerEvents = "none",
-                children = { nameLbl, badgePill },
+                width = "100%", flexDirection = "column", pointerEvents = "none",
+                children = {
+                    UI.Panel {
+                        width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
+                        pointerEvents = "none",
+                        children = { nameLbl, badgePill },
+                    },
+                    tagLbl,
+                    dutyBox,
+                    statLine,
+                    statusLbl,
+                    doneLine,
+                },
             },
-            tagLbl,
-            dutyBox,
-            statLine,
-            statusLbl,
-            doneLine,
             UI.Panel {
-                width = "100%", flexDirection = "row", alignItems = "center", gap = 6,
-                marginTop = 8,
+                width = "100%", flexDirection = "row", alignItems = "center", gap = 5,
+                marginTop = 5,
                 children = { mainBtn, toggleBtn },
             },
         },
@@ -258,14 +267,14 @@ function StaffUI.Build(parentRoot, onToggle)
         text = "在岗 0/3", fontSize = 10.8, fontColor = INK2, pointerEvents = "none",
     }
     feedbackLabel_ = UI.Label {
-        text = "提示：雇佣员工后他们会亲自在店内走动传餐、洗盘、打酒，老板专心把控烤串和招牌热菜！",
-        fontSize = 10.2, fontWeight = "bold", fontColor = { 46, 134, 92, 255 },
+        text = "提示：最多可同时雇佣 3 名传菜员并肩出餐（预备楼上扩建），雇佣后厨主厨「老陈」自动炒菜熬汤上岛台！",
+        fontSize = 9.6, fontWeight = "bold", fontColor = { 46, 134, 92, 255 },
         pointerEvents = "none",
     }
 
     local closeBtn = UI.Button {
-        text = "✕ 关闭", height = 28, paddingHorizontal = 12,
-        fontSize = 11.5, borderRadius = 10,
+        text = "✕ 关闭", height = 26, paddingHorizontal = 11,
+        fontSize = 11.0, borderRadius = 9,
         backgroundColor = CORAL, hoverBackgroundColor = CORAL_DK,
         pressedBackgroundColor = CORAL_DK, textColor = WHITE,
         borderWidth = 2.0, borderColor = CHOC,
@@ -274,17 +283,22 @@ function StaffUI.Build(parentRoot, onToggle)
         end,
     }
 
-    local cards = {} ---@type Widget[]
+    local rowRunners = {} ---@type Widget[]
+    local rowCore = {} ---@type Widget[]
     for _, d in ipairs(StaffState.DEFS) do
-        cards[#cards + 1] = BuildStaffCard(d)
+        if d.roleGroup == "runner" then
+            rowRunners[#rowRunners + 1] = BuildStaffCard(d)
+        else
+            rowCore[#rowCore + 1] = BuildStaffCard(d)
+        end
     end
 
     local modal = UI.Panel {
-        width = "92%", maxWidth = 760,
+        width = "94%", maxWidth = 820,
         flexDirection = "column",
-        paddingHorizontal = 14, paddingVertical = 12,
+        paddingHorizontal = 12, paddingVertical = 9,
         backgroundColor = { 255, 246, 224, 255 },
-        borderRadius = 20, borderWidth = 3.2, borderColor = CHOC,
+        borderRadius = 18, borderWidth = 3.0, borderColor = CHOC,
         boxShadow = AnimeUI.stickerShadow(5, 7, 150),
         pointerEvents = "auto",
         children = {
@@ -295,26 +309,32 @@ function StaffUI.Build(parentRoot, onToggle)
                         flexDirection = "column", pointerEvents = "none",
                         children = {
                             UI.Label {
-                                text = "雨夜小馆 · 员工招聘馆", fontSize = 16, fontWeight = "bold",
+                                text = "雨夜小馆 · 员工招聘馆（最多 3 名传菜员 + 主厨 / 洗碗 / 调酒）",
+                                fontSize = 14.2, fontWeight = "bold",
                                 fontColor = CHOC, pointerEvents = "none",
                             },
                             summaryLabel_,
                         },
                     },
                     UI.Panel {
-                        flexDirection = "row", alignItems = "center", gap = 10,
+                        flexDirection = "row", alignItems = "center", gap = 8,
                         children = { coinsLabel_, closeBtn },
                     },
                 },
             },
             UI.Panel {
-                width = "100%", flexDirection = "row", alignItems = "stretch", gap = 10,
-                marginTop = 10,
-                children = cards,
+                width = "100%", flexDirection = "row", alignItems = "stretch", gap = 8,
+                marginTop = 7,
+                children = rowRunners,
             },
             UI.Panel {
-                width = "100%", marginTop = 8, paddingHorizontal = 10, paddingVertical = 5,
-                backgroundColor = CREAM, borderRadius = 10, borderWidth = 1.6,
+                width = "100%", flexDirection = "row", alignItems = "stretch", gap = 8,
+                marginTop = 7,
+                children = rowCore,
+            },
+            UI.Panel {
+                width = "100%", marginTop = 6, paddingHorizontal = 9, paddingVertical = 4,
+                backgroundColor = CREAM, borderRadius = 9, borderWidth = 1.5,
                 borderColor = { 184, 152, 118, 200 }, pointerEvents = "none",
                 children = { feedbackLabel_ },
             },

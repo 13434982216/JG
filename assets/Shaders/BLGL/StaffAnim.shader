@@ -8,7 +8,9 @@ uniform sampler2D albedo_map : filter_linear_mipmap, repeat_enable;
 uniform float srgb_decode = 0.0;
 uniform float roughness_value : hint_range(0.0, 1.0, 0.01) = 0.82;
 
-// 岗位制服换装编号：1.0 = 传菜员「小满」(#6) / 2.0 = 洗碗工「阿强」(#4) / 3.0 = 调酒师「小柚」(#5)
+// 岗位制服换装编号：
+//   1.0 = 传菜员「小满」(#6) | 2.0 = 洗碗工「阿强」(#4) | 3.0 = 调酒师「小柚」(#5)
+//   4.0 = 传菜员「阿宁」(#3) | 5.0 = 传菜员「小晴」(#2) | 6.0 = 后厨大厨「老陈」(#7)
 uniform float staff_role = 1.0;
 
 // 角色真实关节几何参数（由 MDL 顶点解析精确标定）：x=sh_y, y=sh_z, z=elb_y, w=arm_drop
@@ -311,7 +313,7 @@ void fragment() {
             rough = mix(rough, 0.28, gloveMask);
         }
 
-    } else {
+    } else if (staff_role < 3.5) {
         // ---- 3. 调酒师「小柚」（#5 酷飒高马尾女生改制服：暗紫红挑染高马尾 + 雪白衬衫 + 深紫黑修身调酒马甲 + 炭黑西裤）----
         // (a) 头发微调紫红暗彩（仅头顶部与脑后高马尾，严格避开正面脸部区域！）
         float isHairZone = smoothstep(0.285, 0.320, op.y)
@@ -350,9 +352,86 @@ void fragment() {
             * (1.0 - v_arm_mask)
             * (1.0 - isRedInner);
         if (isPants > 0.01) {
-            // 统一将高腰裤及裤腰牛仔蓝/侧边高光收敛为优雅炭黑西裤（保留柔和裤褶层次）
             vec3 blackSlacks = recolorFabric(col, vec3(0.036, 0.034, 0.046), 2.15, 0.65);
             col = mix(col, blackSlacks, isPants);
+        }
+
+    } else if (staff_role < 4.5) {
+        // ---- 4. 传菜员 2 号「阿宁」（#3 眼镜白衬衫男改侍应生：洁白衬衫袖 + 深酒红西装马甲 + 原红领带 + 炭黑西裤）----
+        float isRedTie = smoothstep(0.08, 0.18, r - g) * smoothstep(0.06, 0.16, r - b) * smoothstep(0.038, 0.022, abs(op.z));
+        // 胸前经典窄 V 领保留白衬衫与红领带，双肩与前胸完整覆盖高级酒红西装马甲
+        float vWidth = max(0.0, (op.y - 0.185) * 0.42);
+        float vNeck = smoothstep(0.012, 0.026, op.x) * smoothstep(0.182, 0.205, op.y)
+            * smoothstep(vWidth + 0.012, vWidth - 0.006, abs(op.z));
+        float vestMask = smoothstep(0.292, 0.270, op.y)
+            * smoothstep(-0.005, 0.022, op.y)
+            * (1.0 - smoothstep(0.36, 0.62, v_arm_mask))
+            * (1.0 - vNeck) * (1.0 - isRedTie);
+        if (vestMask > 0.01) {
+            vec3 wineVest = recolorFabric(col, vec3(0.44, 0.048, 0.062), 1.65, 0.78);
+            col = mix(col, wineVest, vestMask);
+        }
+        // 下半身西裤加深为炭黑侍应生西裤（腰际留一道精致黑色半围裙围边）
+        float slacks = smoothstep(0.010, -0.020, op.y) * smoothstep(-0.425, -0.390, op.y) * (1.0 - v_arm_mask);
+        if (slacks > 0.01) {
+            vec3 darkSlacks = recolorFabric(col, vec3(0.045, 0.044, 0.056), 2.10, 0.72);
+            col = mix(col, darkSlacks, slacks);
+        }
+
+    } else if (staff_role < 5.5) {
+        // ---- 5. 传菜员 3 号「小晴」（#2 温柔短发女生改传菜服：奶油白衬衫 + 暖珊瑚酒红挂脖复古围裙 + 咖啡裙）----
+        float upperCloth = smoothstep(0.240, 0.215, op.y) * smoothstep(-0.010, 0.020, op.y);
+        if (upperCloth > 0.01 && sat < 0.28) {
+            vec3 creamTop = recolorFabric(col, vec3(0.92, 0.89, 0.84), 1.42, 0.62);
+            col = mix(col, creamTop, upperCloth * 0.75);
+        }
+        // 前胸与腰裙挂脖复古酒红围裙（含左右肩带与精致暖金滚边）
+        float apronFront = smoothstep(-0.010, 0.012, op.x)
+            * smoothstep(0.095, 0.082, abs(op.z))
+            * smoothstep(0.185, 0.168, op.y)
+            * smoothstep(-0.185, -0.165, op.y)
+            * (1.0 - smoothstep(0.35, 0.62, v_arm_mask));
+        float apronStraps = smoothstep(-0.005, 0.014, op.x)
+            * smoothstep(0.238, 0.222, op.y)
+            * smoothstep(0.160, 0.175, op.y)
+            * smoothstep(0.016, 0.009, abs(abs(op.z) - 0.048));
+        float apronM = clamp(apronFront + apronStraps, 0.0, 1.0);
+        if (apronM > 0.01) {
+            float hemTrim = exp(-pow((op.y + 0.170) / 0.006, 2.0)) * apronFront;
+            vec3 coralApron = recolorFabric(col, vec3(0.54, 0.085, 0.075), 1.75, 0.78);
+            coralApron = mix(coralApron, vec3(0.90, 0.74, 0.42), hemTrim * 0.75);
+            col = mix(col, coralApron, apronM);
+        }
+
+    } else {
+        // ---- 6. 后厨大厨「老陈」（#7 热情微笑大叔改名厨装：雪白双排扣名厨大厨服 + 深炭黑主厨腰围裙 + 厨师裤）----
+        // (a) 上半身原军绿夹克与条纹内搭（y ∈ [-0.02, 0.31]，严格保护颈部/脸部与双手肌肤）-> 雪白挺括名厨大厨服！
+        float isNotHead = 1.0 - smoothstep(0.295, 0.320, op.y);
+        float isNotHand = 1.0 - (smoothstep(0.38, 0.65, v_arm_mask) * smoothstep(0.015, -0.020, op.y));
+        float chefCoat = smoothstep(-0.025, 0.008, op.y) * isNotHead * isNotHand;
+        if (chefCoat > 0.01) {
+            // 保护正面颈部极小皮肤三角区 (x>0.03, y>0.27, |z|<0.03)
+            float neckSkin = smoothstep(0.025, 0.045, op.x) * smoothstep(0.265, 0.285, op.y)
+                * smoothstep(0.038, 0.022, abs(op.z)) * smoothstep(0.06, 0.16, r - b);
+            float coatM = chefCoat * (1.0 - neckSkin);
+            vec3 whiteCoat = recolorFabric(col, vec3(0.91, 0.91, 0.89), 2.55, 0.56);
+            // 中式/日系名厨立领一道精致深红暗滚边
+            float collarTrim = smoothstep(0.268, 0.280, op.y) * smoothstep(0.305, 0.292, op.y) * smoothstep(0.068, 0.052, abs(op.z));
+            whiteCoat = mix(whiteCoat, vec3(0.55, 0.06, 0.07), collarTrim * 0.80);
+            // 前襟一条细垂直压线
+            float placket = smoothstep(0.025, 0.045, op.x) * exp(-pow((op.z - 0.012) / 0.005, 2.0))
+                * smoothstep(0.265, 0.240, op.y) * smoothstep(0.015, 0.040, op.y);
+            whiteCoat = mix(whiteCoat, vec3(0.22, 0.22, 0.24), placket * 0.45);
+            col = mix(col, whiteCoat, coatM);
+        }
+        // (b) 腰际深炭黑专业主厨半身围裙（y ∈ [-0.21, -0.01]）
+        float chefApron = smoothstep(-0.215, -0.200, op.y) * smoothstep(0.005, -0.012, op.y)
+            * (1.0 - smoothstep(0.35, 0.62, v_arm_mask));
+        if (chefApron > 0.01) {
+            float beltLine = exp(-pow((op.y + 0.015) / 0.008, 2.0));
+            vec3 blackApron = recolorFabric(col, vec3(0.048, 0.048, 0.058), 2.35, 0.78);
+            blackApron = mix(blackApron, vec3(0.58, 0.08, 0.08), beltLine * 0.75);
+            col = mix(col, blackApron, chefApron);
         }
     }
 

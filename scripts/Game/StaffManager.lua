@@ -28,7 +28,7 @@ local playerZ_ = nil
 ---@field z number
 
 ---@class StaffAgent
----@field id "runner"|"busser"|"bartender"
+---@field id string
 ---@field def StaffRoleDef
 ---@field rig StaffRig|nil
 ---@field x number
@@ -39,7 +39,7 @@ local playerZ_ = nil
 ---@field path StaffWaypoint[]
 ---@field pathIdx integer
 ---@field state string
----@field animMode "idle"|"walk"|"carry"|"place"|"wash"|"shake"
+---@field animMode "idle"|"walk"|"carry"|"place"|"wash"|"shake"|"cook"
 ---@field workT number
 ---@field workDur number
 ---@field statusText string
@@ -52,7 +52,14 @@ local scene_
 local root_
 ---@type table<string, StaffAgent>
 local agents_ = {}
----@type { frontBBQ: table, dishwash: table, getDelivery: fun(): table, toastFn: fun(msg: string, dur?: number) }|nil
+---@class StaffHooks
+---@field frontBBQ table
+---@field dishwash table
+---@field getDelivery fun(): any
+---@field getPlayerCookingRecipe (fun(): string)|nil
+---@field toastFn fun(msg: string, dur?: number)
+
+---@type StaffHooks|nil
 local hooks_
 local built_ = false
 local scanTimer_ = 0.0
@@ -243,7 +250,10 @@ local function ClampSafeZone(zName, x, z)
         end
         return cx, cz
     else
-        return math.max(-5.25, math.min(5.32, x)), math.max(-6.20, math.min(1.20, z))
+        local cx = math.max(-5.30, math.min(5.38, x))
+        -- 仅在吧台柜体正前方 (|x| <= 4.70) 限制 z >= -6.20；左右两侧进吧台/进厨房门洞通道可直达北沿 z = -9.35！
+        local minZ = (math.abs(cx) <= 4.70) and -6.20 or -9.35
+        return cx, math.max(minZ, math.min(1.20, z))
     end
 end
 
@@ -276,8 +286,11 @@ local function StepWalk(ag, speed, dt)
     else
         local inv = 1.0 / dist
         local vx, vz = dx * inv, dz * inv
-        -- 迎面遇到玩家 (<1.05m，且不在窄门洞内) 时优雅侧身避让，不贴脸挡路！
-        if playerX_ ~= nil and playerZ_ ~= nil and not (ag.x > 5.45 and ag.x < 6.85) then
+        local dodged = false
+        -- 迎面遇到玩家 (<1.05m，且不在窄门洞/吧台出口内) 时优雅侧身避让，不贴脸挡路！
+        if playerX_ ~= nil and playerZ_ ~= nil
+            and not (ag.x > 4.65 and ag.x < 7.05 and ag.z < -7.40)
+            and not (ag.x < -4.65 and ag.z < -7.40) then
             local awayX = ag.x - playerX_
             local awayZ = ag.z - playerZ_
             local pDist = math.sqrt(awayX * awayX + awayZ * awayZ)
@@ -289,10 +302,12 @@ local function StepWalk(ag, speed, dt)
                 if vn > 1e-4 then
                     vx, vz = vx / vn, vz / vn
                 end
+                dodged = true
             end
         end
         local nx, nz = ag.x + vx * step, ag.z + vz * step
-        if not (ag.x > 5.45 and ag.x < 6.85) then
+        -- 仅在侧身避让玩家时夹在安全区域内，正常沿 BuildSafePath 跨门洞/出吧台时绝不阻挡！
+        if dodged then
             local zn = ZoneOf(ag.x, ag.z)
             if zn == ZoneOf(nx, nz) then
                 nx, nz = ClampSafeZone(zn, nx, nz)
@@ -389,12 +404,39 @@ local function UpdateIdleStand(ag, speed, dt)
     end
 end
 
--- ===== 岗位 1：传菜员「小满」(runner) 状态机 =====
+-- ===== 多传菜员智能防抢单锁（最多 3 名传菜员并肩出餐，绝不重复抢同一盘！）=====
+
+---@param ticketId integer
+---@param selfId string
+---@return boolean
+local function IsBbqTicketReserved(ticketId, selfId)
+    for id, other in pairs(agents_) do
+        if id ~= selfId and other.task ~= nil and other.task.kind == "bbq" and other.task.ticketId == ticketId then
+            return true
+        end
+    end
+    return false
+end
+
+---@param spotIdx integer
+---@param selfId string
+---@return boolean
+local function IsKitchenSpotReserved(spotIdx, selfId)
+    for id, other in pairs(agents_) do
+        if id ~= selfId and other.task ~= nil and other.task.kind == "kitchen" and other.task.spotIdx == spotIdx then
+            return true
+        end
+    end
+    return false
+end
+
+-- ===== 岗位 1：传菜员团队（小满 / 阿宁 / 小晴，支持 1~3 人同时在岗并发出餐！）=====
 ---@param ag StaffAgent
 ---@param dt number
 local function UpdateRunner(ag, dt)
     if hooks_ == nil then return end
-    local speed, workDur, bonusTip = StaffState.GetStats("runner")
+    local speed, workDur, bonusTip = StaffState.GetStats(ag.id)
+    local myName = ag.def.name
     local frontBBQ = hooks_.frontBBQ
     local kd = hooks_.getDelivery()
 
@@ -402,63 +444,78 @@ local function UpdateRunner(ag, dt)
         ag.carryKind = "none"
         ag.animMode = "idle"
         ag.statusText = ""
-        -- 1) 优先认领前台烧烤齐单（前台吧台座 + 下方大厅圆桌全由小满出餐！）
+        -- 1) 优先认领尚未被同事锁定的前台烧烤齐单（前台吧台座 + 下方圆桌全支持，择近接单！）
         local bbqList = frontBBQ.GetPendingStaffDeliveries()
         if bbqList ~= nil and #bbqList > 0 then
-            local ord = bbqList[1]
-            local pickX = (FrontBBQProps.PASS_X[ord.lane] --[[@as number|nil]]) or 2.14
-            if ord.trayLoc == "bay" and ord.trayBay ~= nil then
-                local bx = FrontBBQProps.BAY_X[ord.trayBay] --[[@as number|nil]]
-                if bx ~= nil then
-                    pickX = bx
+            ---@type { ticketId: integer, lane: integer, seatIsTable: boolean, seatLabel: string, seatX: number, seatZ: number, trayLoc: string, trayBay: integer|nil }|nil
+            local bestOrd = nil
+            local bestPickX = 2.14
+            local bestD2 = math.huge
+            for _, ord in ipairs(bbqList) do
+                if not IsBbqTicketReserved(ord.ticketId, ag.id) then
+                    local px = (FrontBBQProps.PASS_X[ord.lane] --[[@as number|nil]]) or 2.14
+                    if ord.trayLoc == "bay" and ord.trayBay ~= nil then
+                        local bx = FrontBBQProps.BAY_X[ord.trayBay] --[[@as number|nil]]
+                        if bx ~= nil then px = bx end
+                    end
+                    local dx, dz = px - ag.x, BAR_STAFF_WORK_Z - ag.z
+                    local d2 = dx * dx + dz * dz
+                    if d2 < bestD2 then
+                        bestD2 = d2
+                        bestOrd = ord
+                        bestPickX = px
+                    end
                 end
             end
-            ag.task = {
-                kind = "bbq",
-                ticketId = ord.ticketId,
-                lane = ord.lane,
-                seatIsTable = ord.seatIsTable == true,
-                seatLabel = ord.seatLabel,
-                seatX = ord.seatX,
-                seatZ = ord.seatZ,
-                claimed = false,
-            }
-            ag.state = "to_bbq_pass"
-            ag.animMode = "walk"
-            ag.statusText = string.format("小满·出餐 %02d号", ord.ticketId)
-            StartWalk(ag, pickX, BAR_STAFF_WORK_Z)
-            return
-        end
-        -- 2) 其次认领后厨中央岛台已装盘好的堂食热菜！
-        if kd ~= nil then
-            local dishTask = kd.FindStaffDishTask()
-            if dishTask ~= nil then
+            if bestOrd ~= nil then
                 ag.task = {
-                    kind = "kitchen",
-                    spotIdx = dishTask.spotIdx,
-                    spotPos = dishTask.spotPos,
-                    targetKey = dishTask.targetKey,
-                    label = dishTask.label,
-                    standPos = dishTask.standPos,
-                    seatX = dishTask.seatX,
-                    seatZ = dishTask.seatZ,
-                    recipeName = dishTask.recipeName,
+                    kind = "bbq",
+                    ticketId = bestOrd.ticketId,
+                    lane = bestOrd.lane,
+                    seatIsTable = bestOrd.seatIsTable == true,
+                    seatLabel = bestOrd.seatLabel,
+                    seatX = bestOrd.seatX,
+                    seatZ = bestOrd.seatZ,
+                    claimed = false,
                 }
-                ag.state = "to_kitchen_pass"
+                ag.state = "to_bbq_pass"
                 ag.animMode = "walk"
-                ag.statusText = "小满·去岛台端" .. dishTask.recipeName
-                StartWalk(ag, 9.30, -5.85)
+                ag.statusText = string.format("%s·出餐 %02d号", myName, bestOrd.ticketId)
+                StartWalk(ag, bestPickX, BAR_STAFF_WORK_Z)
                 return
             end
         end
-        -- 空闲回 1F 东墙迎宾位（面向大厅绝不面壁，玩家靠近自动礼让）
+        -- 2) 其次认领尚未被同事锁定的后厨中央岛台热菜（多传菜员可一次端走不同槽位的多盘热菜！）
+        if kd ~= nil then
+            local dishList = kd.FindAllStaffDishTasks()
+            for _, dishTask in ipairs(dishList) do
+                if not IsKitchenSpotReserved(dishTask.spotIdx, ag.id) then
+                    ag.task = {
+                        kind = "kitchen",
+                        spotIdx = dishTask.spotIdx,
+                        spotPos = dishTask.spotPos,
+                        targetKey = dishTask.targetKey,
+                        label = dishTask.label,
+                        standPos = dishTask.standPos,
+                        seatX = dishTask.seatX,
+                        seatZ = dishTask.seatZ,
+                        recipeName = dishTask.recipeName,
+                    }
+                    ag.state = "to_kitchen_pass"
+                    ag.animMode = "walk"
+                    ag.statusText = myName .. "·去岛台端" .. dishTask.recipeName
+                    StartWalk(ag, 9.30, -5.85)
+                    return
+                end
+            end
+        end
+        -- 空闲回各自靠边迎宾位（面向大厅绝不面壁，玩家靠近自动礼让）
         UpdateIdleStand(ag, speed, dt)
 
     elseif ag.state == "to_bbq_pass" then
         ag.animMode = "walk"
         if StepWalk(ag, speed, dt) then
             local tk = ag.task
-            -- 真实从装盘位/自取窗端走 3D 烧烤盘（原台面餐盘同步消失，杜绝与玩家抢盘）
             if tk == nil or (not frontBBQ.ClaimTrayForStaff(tk.ticketId)) then
                 ag.task = nil
                 ag.state = "idle"
@@ -469,14 +526,12 @@ local function UpdateRunner(ag, dt)
             ag.animMode = "carry"
             ag.state = "deliver_bbq"
             ag.workT = 0.0
-            ag.statusText = "小满·端往 " .. tk.seatLabel
+            ag.statusText = myName .. "·端往 " .. tk.seatLabel
             if tk.seatIsTable then
-                -- 下方大厅圆桌：安全绕出吧台送到对应圆桌旁
                 local standX = (tk.seatX > 0) and 2.00 or -2.00
                 local tz = (tk.seatZ < -1.9) and -3.60 or -0.20
                 StartWalk(ag, standX, tz)
             else
-                -- 前台吧台座：沿靠北走廊端到该顾客正对面隔台递餐（不挡烤炉！）
                 local barX = math.max(-4.25, math.min(4.25, tk.seatX))
                 StartWalk(ag, barX, BAR_STAFF_WORK_Z)
             end
@@ -487,7 +542,6 @@ local function UpdateRunner(ag, dt)
         if not arrived then
             ag.animMode = "carry"
         else
-            -- 走到顾客面前转身正对顾客（圆桌或前台吧台座），执行优雅鞠躬前送递餐动画！
             local tk = ag.task
             if tk ~= nil then
                 ag.yawDeg = TurnDegToward(ag.yawDeg, YawDegFor(tk.seatX - ag.x, tk.seatZ - ag.z), 440.0 * dt)
@@ -499,7 +553,7 @@ local function UpdateRunner(ag, dt)
                 ag.carryKind = "none"
                 if tk ~= nil then
                     if frontBBQ.DeliverTicketByStaff(tk.ticketId, bonusTip) then
-                        StaffState.RecordTaskDone("runner")
+                        StaffState.RecordTaskDone(ag.id)
                     end
                 end
                 ag.task = nil
@@ -519,13 +573,13 @@ local function UpdateRunner(ag, dt)
             end
             tk.dishInfo = info
             if kd ~= nil then
-                kd.SetStaffDelivering(tk.targetKey, "dish", true)
+                kd.SetStaffDelivering(tk.targetKey, "dish", true, myName)
             end
             ag.carryKind = "food"
             ag.animMode = "carry"
             ag.state = "deliver_kitchen"
             ag.workT = 0.0
-            ag.statusText = "小满·端热菜→" .. tk.label
+            ag.statusText = myName .. "·端热菜→" .. tk.label
             StartWalk(ag, tk.standPos.x, tk.standPos.z)
         end
 
@@ -546,7 +600,129 @@ local function UpdateRunner(ag, dt)
                 if tk ~= nil and tk.dishInfo ~= nil and kd ~= nil then
                     local ok = kd.CompleteStaffDishDelivery(tk.targetKey, tk.dishInfo, bonusTip)
                     if ok then
-                        StaffState.RecordTaskDone("runner")
+                        StaffState.RecordTaskDone(ag.id)
+                    end
+                end
+                ag.task = nil
+                ag.state = "idle"
+            end
+        end
+    end
+end
+
+-- ===== 岗位 4：后厨大厨「老陈」(chef) 完整做菜状态机（案板备料 → 灶台翻炒/熬汤 → 装盘上岛台！）=====
+---@param ag StaffAgent
+---@param dt number
+local function UpdateChef(ag, dt)
+    if hooks_ == nil then return end
+    local speed, totalCookDur, bonusTip = StaffState.GetStats(ag.id)
+    local kd = hooks_.getDelivery()
+    if kd == nil then
+        UpdateIdleStand(ag, speed, dt)
+        return
+    end
+
+    if ag.state == "idle" then
+        ag.carryKind = "none"
+        ag.animMode = "idle"
+        local playerRec = (hooks_.getPlayerCookingRecipe ~= nil) and hooks_.getPlayerCookingRecipe() or "idle"
+        local cookTask, waitReason = kd.FindStaffCookTask(playerRec)
+        if cookTask ~= nil then
+            ag.task = {
+                kind = "chef_cook",
+                targetKey = cookTask.targetKey,
+                recipeId = cookTask.recipeId,
+                recipeName = cookTask.recipeName,
+                stove = cookTask.stove,
+                label = cookTask.label,
+            }
+            kd.SetStaffCooking(cookTask.targetKey, true)
+            ag.state = "chef_to_prep"
+            ag.animMode = "walk"
+            ag.statusText = "老陈·切配" .. cookTask.recipeName
+            StartWalk(ag, 7.50, -8.52)
+            return
+        end
+        ag.statusText = (waitReason ~= nil and waitReason ~= "岛台已满") and ("老陈·" .. waitReason) or ""
+        UpdateIdleStand(ag, speed, dt)
+
+    elseif ag.state == "chef_to_prep" then
+        ag.animMode = "walk"
+        if StepWalk(ag, speed, dt) then
+            ag.state = "chef_prepping"
+            ag.animMode = "cook"
+            ag.workT = 0.0
+            ag.workDur = math.max(1.0, totalCookDur * 0.28)
+        end
+
+    elseif ag.state == "chef_prepping" then
+        ag.walkAmt = math.max(0.0, ag.walkAmt - dt * 10.0)
+        ag.yawDeg = TurnDegToward(ag.yawDeg, 180.0, 360.0 * dt)
+        ag.animMode = "cook"
+        ag.workT = ag.workT + dt
+        if ag.workT >= ag.workDur then
+            ag.workT = 0.0
+            local tk = ag.task
+            if tk == nil then
+                ag.state = "idle"
+                return
+            end
+            ag.state = "chef_to_stove"
+            ag.animMode = "walk"
+            local stoveX = (tk.stove == "pot") and 9.06 or 8.34
+            ag.statusText = (tk.stove == "pot") and ("老陈·熬" .. tk.recipeName) or ("老陈·炒" .. tk.recipeName)
+            StartWalk(ag, stoveX, -8.52)
+        end
+
+    elseif ag.state == "chef_to_stove" then
+        ag.animMode = "walk"
+        if StepWalk(ag, speed, dt) then
+            ag.state = "chef_cooking"
+            ag.animMode = "cook"
+            ag.workT = 0.0
+            ag.workDur = math.max(2.0, totalCookDur * 0.72)
+        end
+
+    elseif ag.state == "chef_cooking" then
+        ag.walkAmt = math.max(0.0, ag.walkAmt - dt * 10.0)
+        ag.yawDeg = TurnDegToward(ag.yawDeg, 180.0, 360.0 * dt)
+        ag.animMode = "cook"
+        ag.workT = ag.workT + dt
+        if ag.workT >= ag.workDur then
+            ag.workT = 0.0
+            local tk = ag.task
+            if tk == nil then
+                ag.state = "idle"
+                return
+            end
+            ag.carryKind = "food"
+            ag.animMode = "carry"
+            ag.state = "chef_to_island"
+            ag.statusText = "老陈·装盘上岛台"
+            StartWalk(ag, 9.35, -7.65)
+        end
+
+    elseif ag.state == "chef_to_island" then
+        local arrived = StepWalk(ag, speed, dt)
+        if not arrived then
+            ag.animMode = "carry"
+        else
+            local tk = ag.task
+            ag.yawDeg = TurnDegToward(ag.yawDeg, 0.0, 400.0 * dt)
+            ag.animMode = "place"
+            ag.workT = ag.workT + dt
+            if ag.workT >= 0.40 then
+                ag.workT = 0.0
+                ag.carryKind = "none"
+                if tk ~= nil then
+                    kd.SetStaffCooking(tk.targetKey, false)
+                    local lv = StaffState.GetEntry(ag.id).level or 1
+                    local ok, msg = kd.CompleteStaffCookToIsland(tk.recipeId, lv, bonusTip)
+                    if ok then
+                        StaffState.RecordTaskDone(ag.id)
+                        if hooks_.toastFn ~= nil and (not StaffState.HasWorkingRole("runner")) then
+                            hooks_.toastFn("大厨老陈已做好「" .. msg .. "」摆上岛台，快去端给顾客！", 2.2)
+                        end
                     end
                 end
                 ag.task = nil
@@ -790,7 +966,7 @@ end
 -- ===== 生命周期与对外接口 =====
 
 ---@param scene Scene
----@param hooks { frontBBQ: table, dishwash: table, getDelivery: fun(): table, toastFn: fun(msg: string, dur?: number) }
+---@param hooks StaffHooks
 function StaffManager.Build(scene, hooks)
     scene_ = scene
     hooks_ = hooks
@@ -825,10 +1001,10 @@ function StaffManager.Build(scene, hooks)
         }
     end
     built_ = true
-    print("[StaffManager] 全新 3D 关节骨骼员工已就绪：传菜员「小满」 / 洗碗工「阿强」 / 调酒师「小柚」")
+    print("[StaffManager] 全店 6 位高精度 3D 换装员工已就绪：3 名传菜员（小满/阿宁/小晴）· 后厨主厨「老陈」· 洗碗工「阿强」· 调酒师「小柚」")
 end
 
---- 返回所有在岗员工头顶状态浮标（洗盘/摇酒时显示圆形进度环，走动传餐时显示工牌气泡）
+--- 返回所有在岗员工头顶状态浮标（洗盘/摇酒/大厨掌勺时显示圆形进度环，走动传餐时显示工牌气泡）
 ---@return table[]
 function StaffManager.GetMarkers()
     local list = {}
@@ -836,7 +1012,8 @@ function StaffManager.GetMarkers()
         local ag = agents_[d.id]
         if ag ~= nil and StaffState.IsWorking(d.id) and ag.rig ~= nil then
             local h = (ag.rig.height or 1.66) + 0.24
-            if ag.state == "washing" or ag.state == "pouring" then
+            if ag.state == "washing" or ag.state == "pouring"
+                or ag.state == "chef_prepping" or ag.state == "chef_cooking" then
                 local prog = math.max(0.0, math.min(1.0, ag.workT / math.max(0.1, ag.workDur)))
                 local remain = math.max(1, math.ceil(ag.workDur - ag.workT))
                 list[#list + 1] = {
@@ -848,7 +1025,8 @@ function StaffManager.GetMarkers()
                     remainSec = remain,
                 }
             elseif ag.statusText ~= nil and ag.statusText ~= "" then
-                local laneCol = (d.id == "runner") and 1 or ((d.id == "busser") and 3 or 2)
+                local laneCol = (d.roleGroup == "runner" or d.roleGroup == "chef") and 1
+                    or ((d.roleGroup == "busser") and 3 or 2)
                 list[#list + 1] = {
                     kind = "bubble",
                     x = ag.x,
@@ -898,12 +1076,12 @@ function StaffManager.GetLiveStatus(id)
     return "在岗待命"
 end
 
---- 供演示/验收测试强制预览指定员工的动作姿态（如 carry / wash / shake）
----@param id "runner"|"busser"|"bartender"
+--- 供演示/验收测试强制预览指定员工的动作姿态（如 carry / wash / shake / cook）
+---@param id string
 ---@param x number
 ---@param z number
 ---@param yawDeg number
----@param mode "idle"|"walk"|"carry"|"place"|"wash"|"shake"
+---@param mode "idle"|"walk"|"carry"|"place"|"wash"|"shake"|"cook"
 ---@param carryKind "none"|"food"|"dirty"|"drink"
 function StaffManager.DebugPreviewPose(id, x, z, yawDeg, mode, carryKind)
     local ag = agents_[id]
@@ -936,11 +1114,13 @@ function StaffManager.Update(dt, px, pz)
         if ag ~= nil and ag.rig ~= nil then
             local working = StaffState.IsWorking(d.id)
             if working then
-                if d.id == "runner" then
+                if d.roleGroup == "runner" then
                     UpdateRunner(ag, dt)
-                elseif d.id == "busser" then
+                elseif d.roleGroup == "chef" then
+                    UpdateChef(ag, dt)
+                elseif d.roleGroup == "busser" then
                     UpdateBusser(ag, dt)
-                elseif d.id == "bartender" then
+                elseif d.roleGroup == "bartender" then
                     UpdateBartender(ag, dt)
                 end
             else
@@ -959,6 +1139,8 @@ function StaffManager.Update(dt, px, pz)
                                     kd.ReturnStaffDishToIsland(ag.task.spotIdx, ag.task.spotPos, ag.task.dishInfo)
                                 end
                             end
+                        elseif ag.task.kind == "chef_cook" and kd ~= nil then
+                            kd.SetStaffCooking(ag.task.targetKey, false)
                         elseif ag.task.kind == "kd_drink" and kd ~= nil then
                             kd.SetStaffDelivering(ag.task.targetKey, "drink", false)
                         end

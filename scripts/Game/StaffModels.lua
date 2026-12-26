@@ -28,7 +28,7 @@ local HIP_Y = -0.02
 ---@type table<string, StaffModelSpec>
 local SPECS = {
     runner = {
-        modelId = "9d8d882a572147628d28071761a45d5b", -- #6 贝雷帽女生
+        modelId = "9d8d882a572147628d28071761a45d5b", -- #6 贝雷帽女生「小满」
         roleNum = 1.0,
         height  = 1.60,
         shY     = 0.225,
@@ -37,8 +37,38 @@ local SPECS = {
         handY   = -0.062,
         armDrop = 0.36,
     },
+    runner2 = {
+        modelId = "0ba6b260bf9543dab8708309ff90d87e", -- #3 白衬衫眼镜帅哥「阿宁」
+        roleNum = 4.0,
+        height  = 1.75,
+        shY     = 0.265,
+        shZ     = 0.095,
+        elbY    = 0.105,
+        handY   = -0.055,
+        armDrop = 0.34,
+    },
+    runner3 = {
+        modelId = "30c94588db7a4e5785ea51070113566e", -- #2 温柔知性短发女生「小晴」
+        roleNum = 5.0,
+        height  = 1.63,
+        shY     = 0.215,
+        shZ     = 0.085,
+        elbY    = 0.065,
+        handY   = -0.068,
+        armDrop = 0.16,
+    },
+    chef = {
+        modelId = "a592f365667543b4b1b4991069bd8bc8", -- #7 热情微笑大叔「老陈」
+        roleNum = 6.0,
+        height  = 1.74,
+        shY     = 0.275,
+        shZ     = 0.112,
+        elbY    = 0.110,
+        handY   = -0.060,
+        armDrop = 0.38,
+    },
     busser = {
-        modelId = "ef3e71d4766b4300b99b5f010d893c19", -- #4 阳光运动少年
+        modelId = "ef3e71d4766b4300b99b5f010d893c19", -- #4 阳光运动少年「阿强」
         roleNum = 2.0,
         height  = 1.76,
         shY     = 0.270,
@@ -48,7 +78,7 @@ local SPECS = {
         armDrop = 0.38,
     },
     bartender = {
-        modelId = "e2a951956997421190d22cfc3e00e828", -- #5 酷飒高马尾女生
+        modelId = "e2a951956997421190d22cfc3e00e828", -- #5 酷飒高马尾女生「小柚」
         roleNum = 3.0,
         height  = 1.68,
         shY     = 0.255,
@@ -60,7 +90,7 @@ local SPECS = {
 }
 
 ---@class StaffRig
----@field id "runner"|"busser"|"bartender"
+---@field id string
 ---@field spec StaffModelSpec
 ---@field root Node
 ---@field modelPivot Node
@@ -81,7 +111,9 @@ local SPECS = {
 ---@field washSpongeNode Node
 ---@field shakerAnchor Node
 ---@field shakerNode Node
----@field poseBlend { carry: number, bow: number, wash: number, shake: number }
+---@field spatulaAnchor Node
+---@field spatulaNode Node
+---@field poseBlend { carry: number, bow: number, wash: number, shake: number, cook: number }
 
 ---@type table<string, Material>
 local propMats_ = {}
@@ -115,6 +147,8 @@ local function EnsurePropMaterials()
     PropMat("goldBtn",    Color(0.98, 0.80, 0.28, 1.0), 0.20, 0.88, Color(0.08, 0.05, 0.01, 1.0))
     PropMat("tieWine",    Color(0.76, 0.10, 0.20, 1.0), 0.42, 0.00, Color(0.05, 0.01, 0.01, 1.0))
     PropMat("badgeWhite", Color(0.97, 0.95, 0.90, 1.0), 0.45, 0.00, Color(0.04, 0.04, 0.03, 1.0))
+    PropMat("chefWhite",  Color(0.98, 0.98, 0.96, 1.0), 0.68, 0.00, Color(0.04, 0.04, 0.04, 1.0))
+    PropMat("chefBtnBlk", Color(0.14, 0.13, 0.16, 1.0), 0.30, 0.25)
     PropMat("propWood",   Color(0.50, 0.30, 0.16, 1.0), 0.42, 0.05)
     PropMat("propPad",    Color(0.22, 0.16, 0.13, 1.0), 0.72, 0.00)
     PropMat("propPorc",   Color(0.98, 0.97, 0.93, 1.0), 0.18, 0.04)
@@ -260,17 +294,53 @@ end
 
 --- 在躯干贴身挂点添加精致 3D 店员标识小配饰（以模型局部坐标系建立，原点在腰部 HIP_Y）
 ---@param upperAccPivot Node
----@param id "runner"|"busser"|"bartender"
+---@param id string
 local function BuildUniformAccents(upperAccPivot, id)
     local b = PropBuilder.new()
     if id == "runner" then
-        -- 传菜员「小满」：贝雷帽前侧金色小店徽 + 胸口金色名牌 + 背后精致深红围裙蝴蝶结
+        -- 传菜员 1 号「小满」：贝雷帽前侧金色小店徽 + 胸口金色名牌 + 背后深红围裙蝴蝶结
         b:Add("goldBtn", SphereGeometry(0.011, 10, 8):Scale(0.45, 1.0, 1.0):Translate(0.056, 0.445 - HIP_Y, -0.028))
         b:Add("goldBtn", ChamferBoxGeometry(0.006, 0.016, 0.036, 0.002):Translate(0.064, 0.165 - HIP_Y, -0.034))
         b:Add("badgeWhite", ChamferBoxGeometry(0.005, 0.011, 0.028, 0.001):Translate(0.066, 0.165 - HIP_Y, -0.034))
         for _, sz in ipairs({ -1, 1 }) do
             b:Add("tieWine", SphereGeometry(0.024, 10, 8):Scale(0.42, 0.72, 1.35)
                 :ApplyQuaternion(QX(sz * 18)):Translate(-0.064, 0.020 - HIP_Y, sz * 0.026))
+        end
+    elseif id == "runner2" then
+        -- 传菜员 2 号「阿宁」：酒红侍应生马甲金名牌 + 门襟 3 颗亮金扣
+        b:Add("goldBtn", ChamferBoxGeometry(0.006, 0.015, 0.034, 0.002):Translate(0.068, 0.195 - HIP_Y, -0.038))
+        b:Add("badgeWhite", ChamferBoxGeometry(0.005, 0.010, 0.026, 0.001):Translate(0.070, 0.195 - HIP_Y, -0.038))
+        for _, sy in ipairs({ 0.145, 0.095, 0.048 }) do
+            b:Add("goldBtn", SphereGeometry(0.0055, 8, 6):Translate(0.066, sy - HIP_Y, 0.0))
+        end
+    elseif id == "runner3" then
+        -- 传菜员 3 号「小晴」：珊瑚红围裙金色胸牌 + 背后大蝴蝶结
+        b:Add("goldBtn", ChamferBoxGeometry(0.006, 0.015, 0.034, 0.002):Translate(0.074, 0.155 - HIP_Y, -0.036))
+        b:Add("badgeWhite", ChamferBoxGeometry(0.005, 0.010, 0.026, 0.001):Translate(0.076, 0.155 - HIP_Y, -0.036))
+        for _, sz in ipairs({ -1, 1 }) do
+            b:Add("tieWine", SphereGeometry(0.024, 10, 8):Scale(0.42, 0.72, 1.35)
+                :ApplyQuaternion(QX(sz * 18)):Translate(-0.072, 0.015 - HIP_Y, sz * 0.026))
+        end
+    elseif id == "chef" then
+        -- 后厨大厨「老陈」：经典高耸白色褶皱名厨帽（贴合发顶零悬空）+ 酒红厨师领巾 + 双排 6 颗名厨黑扣！
+        b:Add("chefWhite", CylinderGeometry(0.062, 0.058, 0.048, 18):Translate(-0.006, 0.472 - HIP_Y, 0.0))
+        b:Add("chefWhite", SphereGeometry(0.072, 14, 10):Scale(1.02, 0.72, 1.04):Translate(-0.006, 0.524 - HIP_Y, 0.0))
+        for _, ang in ipairs({ 0, 60, 120, 180, 240, 300 }) do
+            local rad = math.rad(ang)
+            b:Add("chefWhite", SphereGeometry(0.044, 10, 8)
+                :Translate(-0.006 + math.cos(rad) * 0.032, 0.532 - HIP_Y, math.sin(rad) * 0.032))
+        end
+        b:Add("tieWine", TorusGeometry(0.060, 0.0055, 6, 18):ApplyQuaternion(QX(90))
+            :Translate(-0.006, 0.456 - HIP_Y, 0.0))
+        -- 颈部酒红三角厨师领巾结
+        b:Add("tieWine", SphereGeometry(0.016, 8, 6):Scale(0.7, 0.85, 1.25):Translate(0.072, 0.278 - HIP_Y, 0.0))
+        b:Add("tieWine", ConeGeometry(0.022, 0.048, 4):Scale(0.35, 1.0, 1.15)
+            :ApplyQuaternion(QZ(180)):Translate(0.078, 0.246 - HIP_Y, 0.0))
+        -- 双排 6 颗经典名厨大厨扣
+        for _, sy in ipairs({ 0.215, 0.160, 0.105 }) do
+            for _, sz in ipairs({ -0.028, 0.028 }) do
+                b:Add("chefBtnBlk", SphereGeometry(0.0065, 8, 6):Translate(0.088, sy - HIP_Y, sz))
+            end
         end
     elseif id == "busser" then
         -- 洗碗工「阿强」：防水围裙胸口双金铆钉 + 精致工牌
@@ -354,7 +424,7 @@ end
 
 --- 创建一位与原顾客同级 5000+ 面高精度二次元画质 + 专属换装 + 真实双节手臂动画的员工角色
 ---@param parent Node
----@param id "runner"|"busser"|"bartender"
+---@param id string
 ---@return StaffRig
 function StaffModels.Create(parent, id)
     EnsurePropMaterials()
@@ -447,6 +517,18 @@ function StaffModels.Create(parent, id)
         shakerNode:SetDeepEnabled(false)
     end
 
+    -- 大厨专属：右手不锈钢木柄大锅铲/中式炒勺（切菜与颠锅翻炒时真实握持挥动！）
+    local spatulaAnchor = modelPivot:CreateChild("SpatulaAnchor")
+    local spatulaNode = spatulaAnchor:CreateChild("SpatulaProp")
+    do
+        local sp = PropBuilder.new()
+        sp:Add("propWood",  CylinderGeometry(0.012, 0.010, 0.14, 10):ApplyQuaternion(QZ(-90)):Translate(0.02, 0, 0))
+        sp:Add("propSteel", CylinderGeometry(0.006, 0.006, 0.18, 8):ApplyQuaternion(QZ(-90)):Translate(0.16, 0, 0))
+        sp:Add("propSteel", ChamferBoxGeometry(0.095, 0.008, 0.072, 0.003):Translate(0.28, -0.006, 0))
+        AttachOutlinedProp(spatulaNode, sp)
+        spatulaNode:SetDeepEnabled(false)
+    end
+
     return {
         id = id,
         spec = spec,
@@ -469,13 +551,15 @@ function StaffModels.Create(parent, id)
         washSpongeNode = washSpongeNode,
         shakerAnchor = shakerAnchor,
         shakerNode = shakerNode,
-        poseBlend = { carry = 0.0, bow = 0.0, wash = 0.0, shake = 0.0 },
+        spatulaAnchor = spatulaAnchor,
+        spatulaNode = spatulaNode,
+        poseBlend = { carry = 0.0, bow = 0.0, wash = 0.0, shake = 0.0, cook = 0.0 },
     }
 end
 
---- 每帧驱动高精度 3D 员工的步态、双节手臂 FK 传菜/递菜/刷盘/摇酒动作与掌心精准道具挂点
+--- 每帧驱动高精度 3D 员工的步态、双节手臂 FK 传菜/递菜/刷盘/摇酒/掌勺翻炒动作与掌心精准道具挂点
 ---@param rig StaffRig
----@param opts { visible: boolean, x: number, y: number, z: number, yawDeg: number, walkPhase: number, walkAmt: number, mode: "idle"|"walk"|"carry"|"place"|"wash"|"shake", carryKind: "none"|"food"|"dirty"|"drink", clock: number, dt: number }
+---@param opts { visible: boolean, x: number, y: number, z: number, yawDeg: number, walkPhase: number, walkAmt: number, mode: "idle"|"walk"|"carry"|"place"|"wash"|"shake"|"cook", carryKind: "none"|"food"|"dirty"|"drink", clock: number, dt: number }
 function StaffModels.UpdatePose(rig, opts)
     if rig == nil or rig.root == nil then
         return
@@ -492,6 +576,7 @@ function StaffModels.UpdatePose(rig, opts)
     rig.washPlateAnchor:SetEnabled(true)
     rig.washSpongeAnchor:SetEnabled(true)
     rig.shakerAnchor:SetEnabled(true)
+    rig.spatulaAnchor:SetEnabled(true)
 
     local spec = rig.spec
     local dt = math.min(0.05, opts.dt or 0.016)
@@ -506,15 +591,18 @@ function StaffModels.UpdatePose(rig, opts)
     local wantBow = (mode == "place") and 1.0 or 0.0
     local wantWash = (mode == "wash") and 1.0 or 0.0
     local wantShake = (mode == "shake") and 1.0 or 0.0
+    local wantCook = (mode == "cook") and 1.0 or 0.0
     rig.poseBlend.carry = Lerp(rig.poseBlend.carry, wantCarry, k)
     rig.poseBlend.bow = Lerp(rig.poseBlend.bow, wantBow, k)
     rig.poseBlend.wash = Lerp(rig.poseBlend.wash, wantWash, k)
     rig.poseBlend.shake = Lerp(rig.poseBlend.shake, wantShake, k)
+    rig.poseBlend.cook = Lerp(rig.poseBlend.cook, wantCook, k)
 
     local bCarry = rig.poseBlend.carry
     local bBow = rig.poseBlend.bow
     local bWash = rig.poseBlend.wash
     local bShake = rig.poseBlend.shake
+    local bCook = rig.poseBlend.cook
 
     -- 1. 根节点坐标 + 朝向（+Z 朝前）
     rig.root.position = Vector3(opts.x, opts.y, opts.z)
@@ -528,13 +616,11 @@ function StaffModels.UpdatePose(rig, opts)
     rig.bodyNode.position = Vector3(0, baseY, 0)
     rig.bodyNode.scale = Vector3(sc, sc, sc)
 
-    -- 3. 计算腰部前倾弧度（递菜鞠躬 14° / 洗盘微前倾 12° / 走路轻倾 3°）
-    local torsoBow = 0.05 * wAmt + 0.24 * bBow + 0.20 * bWash
-    -- 同步贴身 3D 小配饰（领结/金扣/工牌/蝴蝶结）绕腰部 HIP_Y 前倾（+X 前向对应绕 +Z 负角）
+    -- 3. 计算腰部前倾弧度（递菜鞠躬 / 洗盘前倾 / 掌勺颠锅前倾）
+    local torsoBow = 0.05 * wAmt + 0.24 * bBow + 0.20 * bWash + (0.14 + math.sin(t * 6.5) * 0.03) * bCook
     rig.upperAccPivot.rotation = QZ(-math.deg(torsoBow))
 
     -- 4. 合成左右双节手臂 FK 姿态：(shPitch, elbowPitch, shAdduct, foreInward)
-    -- 4a) 走路自然反向摆臂
     local sw = math.sin(wp) * wAmt
     local lShP = -sw * 0.34
     local rShP =  sw * 0.34
@@ -546,16 +632,16 @@ function StaffModels.UpdatePose(rig, opts)
     -- 4b) 双手屈肘 90° 稳托托盘（传菜走动 + 桌前鞠躬前送！）
     local carryBounce = math.sin(wp * 2.0) * 0.025 * wAmt
     local cShP = 0.24 + 0.28 * bBow + carryBounce
-    local cElb = 1.24 - 0.24 * bBow -- 合计 0.24+1.24 = 1.48 rad ≈ 85°，双小臂稳平前举！
+    local cElb = 1.24 - 0.24 * bBow
     local cAdd = 0.04
-    local cIn  = 0.14               -- 前臂微内扣，两手掌正正落到托盘左右底边！
+    local cIn  = 0.14
 
     lShP = Lerp(lShP, cShP, bCarry); rShP = Lerp(rShP, cShP, bCarry)
     lElb = Lerp(lElb, cElb, bCarry); rElb = Lerp(rElb, cElb, bCarry)
     lAdd = Lerp(lAdd, cAdd, bCarry); rAdd = Lerp(rAdd, cAdd, bCarry)
     lIn  = Lerp(lIn,  cIn,  bCarry); rIn  = Lerp(rIn,  cIn,  bCarry)
 
-    -- 4c) 水槽洗盘：左手稳托油盘，右手戴黄手套握海绵高速画圈搓洗！
+    -- 4c) 水槽洗盘
     local scrubA = math.sin(t * 11.5)
     local scrubB = math.cos(t * 11.5)
     lShP = Lerp(lShP, 0.42, bWash); lElb = Lerp(lElb, 1.15, bWash); lAdd = Lerp(lAdd, 0.22, bWash); lIn = Lerp(lIn, 0.34, bWash)
@@ -564,7 +650,7 @@ function StaffModels.UpdatePose(rig, opts)
     rAdd = Lerp(rAdd, 0.26 + scrubB * 0.12, bWash)
     rIn  = Lerp(rIn,  0.42 + scrubB * 0.14, bWash)
 
-    -- 4d) 吧台花式摇酒：双手举到胸肩前向中线抱拢，酷飒上下高频摇雪克杯！
+    -- 4d) 吧台花式摇酒
     local shOsc = math.sin(t * 14.0)
     lShP = Lerp(lShP, 0.54 + shOsc * 0.20, bShake)
     lElb = Lerp(lElb, 1.38 + shOsc * 0.12, bShake)
@@ -576,6 +662,19 @@ function StaffModels.UpdatePose(rig, opts)
     rAdd = Lerp(rAdd, 0.34, bShake)
     rIn  = Lerp(rIn,  0.44, bShake)
 
+    -- 4e) 大厨掌勺翻炒/切配：左手前伸扶稳铁锅柄轻颠，右手握不锈钢大炒勺大幅度翻炒！
+    local stirA = math.sin(t * 8.8)
+    local stirB = math.cos(t * 8.8)
+    lShP = Lerp(lShP, 0.36 + stirA * 0.08, bCook)
+    lElb = Lerp(lElb, 1.10 + stirA * 0.10, bCook)
+    lAdd = Lerp(lAdd, 0.10, bCook)
+    lIn  = Lerp(lIn,  0.22, bCook)
+
+    rShP = Lerp(rShP, 0.48 + stirA * 0.18, bCook)
+    rElb = Lerp(rElb, 1.18 - stirB * 0.22, bCook)
+    rAdd = Lerp(rAdd, 0.18 + stirB * 0.12, bCook)
+    rIn  = Lerp(rIn,  0.30 + stirB * 0.14, bCook)
+
     -- 5. 上传所有 FK 关节角到 StaffAnim.shader
     if rig.mat ~= nil then
         rig.mat:SetShaderParameter("walk_phase", Variant(wp))
@@ -585,20 +684,20 @@ function StaffModels.UpdatePose(rig, opts)
         rig.mat:SetShaderParameter("right_arm_pose", Variant(Vector4(rShP, rElb, rAdd, rIn)))
     end
 
-    -- 6. 用同源 FK 数学解算出当前帧左右手掌真实坐标，让 3D 托盘/海绵/雪克杯严丝合缝贴合掌心！
+    -- 6. 用同源 FK 数学解算出当前帧左右手掌真实坐标
     local lx, ly, lz = EvalHandLocal(spec,  1.0, lShP, lElb, lAdd, lIn, torsoBow)
     local rx, ry, rz = EvalHandLocal(spec, -1.0, rShP, rElb, rAdd, rIn, torsoBow)
     local lwx, lwy, lwz = lx * sc, baseY + ly * sc, lz * sc
     local rwx, rwy, rwz = rx * sc, baseY + ry * sc, rz * sc
 
-    -- (a) 传菜托盘：中心精准贴紧两只手掌正上方 +0.008m 处，且自动保持水平不洒汤！
+    -- (a) 传菜托盘
     local midX = (lwx + rwx) * 0.5 + 0.022
     local midY = (lwy + rwy) * 0.5 + 0.008
     local midZ = (lwz + rwz) * 0.5
     rig.trayAnchor.position = Vector3(midX, midY, midZ)
     rig.trayAnchor.rotation = QZ(math.sin(wp) * 1.4 * wAmt)
 
-    -- (b) 洗碗瓷盘（贴在左手掌心微斜朝向胸前）+ 菜瓜布海绵（贴在右手掌心随画圈擦拭！）
+    -- (b) 洗碗瓷盘 + 海绵
     rig.washPlateAnchor.position = Vector3(lwx + 0.03, lwy + 0.025, lwz - 0.04)
     rig.washPlateAnchor.rotation = QZ(34.0) * QX(12.0)
     if bWash > 0.35 then
@@ -607,9 +706,13 @@ function StaffModels.UpdatePose(rig, opts)
     rig.washSpongeAnchor.position = Vector3(rwx + 0.01, rwy + 0.018, rwz + 0.03)
     rig.washSpongeAnchor.rotation = QZ(34.0)
 
-    -- (c) 不锈钢雪克杯（精准夹在双手抱握中心并随节拍斜向甩动！）
+    -- (c) 不锈钢雪克杯
     rig.shakerAnchor.position = Vector3((lwx + rwx) * 0.5 + 0.025, (lwy + rwy) * 0.5 + 0.02, (lwz + rwz) * 0.5)
     rig.shakerAnchor.rotation = QX(24.0 + shOsc * 10.0) * QZ(-24.0 - shOsc * 14.0)
+
+    -- (d) 大厨右手木柄大炒勺（贴紧右手掌随翻炒节奏上下划弧！）
+    rig.spatulaAnchor.position = Vector3(rwx + 0.01, rwy + 0.015, rwz + 0.02)
+    rig.spatulaAnchor.rotation = QY(18.0 + stirB * 18.0) * QZ(-16.0 + stirA * 22.0)
 
     -- 7. 按当前任务精准显隐道具
     local ck = opts.carryKind or "none"
@@ -620,6 +723,7 @@ function StaffModels.UpdatePose(rig, opts)
     rig.washFoamNode:SetDeepEnabled(bWash > 0.35)
     rig.washSpongeNode:SetDeepEnabled(bWash > 0.35)
     rig.shakerNode:SetDeepEnabled(bShake > 0.35)
+    rig.spatulaNode:SetDeepEnabled(bCook > 0.35)
 end
 
 return StaffModels

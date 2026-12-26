@@ -10,8 +10,15 @@ local Player = require("Game.Player")
 local FrontBBQProps = require("Game.FrontBBQProps")
 local KitchenMenu = require("Game.KitchenMenu")
 local ShopEconomy = require("Game.ShopEconomy")
+local PlateStock = require("Game.PlateStock")
 
 local KitchenDelivery = {}
+
+local ISLAND_PASS_SPOTS = {
+    Vector3(9.42, 1.47, -7.01),
+    Vector3(9.22, 1.47, -6.59),
+    Vector3(9.84, 1.47, -6.59),
+}
 
 local FLOOR_Y = 0.57
 local TABLE_TOP_Y = FLOOR_Y + 0.78          -- 1F 圆桌顶面 1.35 m
@@ -129,6 +136,8 @@ local RECIPE_IDS = { "friedRice", "stirClam", "beefBallSoup", "prawnPorridge" }
 ---@field drinkServed boolean
 ---@field staffDeliveringDish boolean
 ---@field staffDeliveringDrink boolean
+---@field staffCooking boolean
+---@field staffRunnerName string|nil
 ---@field dishNode Node|nil
 ---@field dishPuffs table[]
 ---@field drinkNode Node|nil
@@ -679,6 +688,8 @@ local function SpawnSingleAmbientDiner(prevDishId, prevTableTag, occupiedSeats)
         drinkServed = false,
         staffDeliveringDish = false,
         staffDeliveringDrink = false,
+        staffCooking = false,
+        staffRunnerName = nil,
         dishNode = nil,
         dishPuffs = {},
         drinkNode = nil,
@@ -1420,11 +1431,18 @@ function KitchenDelivery.BuildSingleOrderTicket(activeRecipeId)
                 progress = math.max(0.08, math.min(0.95, ad.walkT / math.max(0.1, ad.walkDur)))
                 barCol = { 74, 166, 232, 255 }
             elseif ad.staffDeliveringDish and not ad.dishServed then
-                status = "小满出餐中"
+                local rName = ad.staffRunnerName or "传菜员"
+                status = rName .. "出餐中"
                 statusBg = { 54, 178, 108, 255 }
-                actionText = "传菜员「小满」正端往 " .. ad.label
-                progress = 0.78
+                actionText = "传菜员「" .. rName .. "」正端往 " .. ad.label
+                progress = 0.80
                 barCol = { 54, 178, 108, 255 }
+            elseif ad.staffCooking and not ad.dishServed then
+                status = "老陈掌勺中"
+                statusBg = { 226, 94, 58, 255 }
+                actionText = "后厨大厨「老陈」正在灶台现做 " .. rec.name
+                progress = 0.52
+                barCol = { 226, 94, 58, 255 }
             elseif ad.staffDeliveringDrink and drinkDef ~= nil and not ad.drinkServed then
                 status = "小柚上酒中"
                 statusBg = { 56, 158, 232, 255 }
@@ -1549,14 +1567,17 @@ function KitchenDelivery.GetEatingMarkers()
     return list
 end
 
---- 员工系统专用 1：查找与当前堂食顾客点单匹配的岛台待端热菜（供传菜员小满认领端送）
----@return { spotIdx: integer, spotPos: Vector3, targetKey: string, label: string, seatX: number, seatZ: number, standPos: Vector3, recipeName: string }|nil
-function KitchenDelivery.FindStaffDishTask()
+--- 员工系统专用 1：查找所有与当前堂食顾客点单匹配的岛台待端热菜清单（支持最多 3 位传菜员并发分头认领！）
+---@return { spotIdx: integer, spotPos: Vector3, targetKey: string, label: string, seatX: number, seatZ: number, standPos: Vector3, recipeName: string }[]
+function KitchenDelivery.FindAllStaffDishTasks()
+    local tasks = {}
+    local usedDiner = {}
     for _, tr in ipairs(islandTrays_) do
         for _, ad in ipairs(ambientDiners_) do
-            if not ad.hiddenByBBQ and ad.state == "ordering" and (not ad.dishServed)
+            if not usedDiner[ad.key] and not ad.hiddenByBBQ and ad.state == "ordering" and (not ad.dishServed)
                 and (not ad.staffDeliveringDish) and ad.wantDishId == tr.info.recipeId then
-                return {
+                usedDiner[ad.key] = true
+                tasks[#tasks + 1] = {
                     spotIdx = tr.spotIdx,
                     spotPos = tr.spotPos,
                     targetKey = ad.key,
@@ -1566,24 +1587,162 @@ function KitchenDelivery.FindStaffDishTask()
                     standPos = ad.standPos,
                     recipeName = tr.info.recipeName,
                 }
+                break
             end
         end
     end
-    return nil
+    return tasks
+end
+
+--- 兼容单传菜员调用：返回第 1 项待端热菜
+---@return { spotIdx: integer, spotPos: Vector3, targetKey: string, label: string, seatX: number, seatZ: number, standPos: Vector3, recipeName: string }|nil
+function KitchenDelivery.FindStaffDishTask()
+    local list = KitchenDelivery.FindAllStaffDishTasks()
+    return list[1]
 end
 
 --- 员工系统专用 1.5：同步某堂食订单当前是否正由员工端餐/上酒中（实时驱动纸质小票状态）
 ---@param targetKey string
 ---@param kind "dish"|"drink"
 ---@param active boolean
-function KitchenDelivery.SetStaffDelivering(targetKey, kind, active)
+---@param staffName? string
+function KitchenDelivery.SetStaffDelivering(targetKey, kind, active, staffName)
     local ad = FindAmbientByKey(targetKey)
     if ad == nil then return end
     if kind == "dish" then
         ad.staffDeliveringDish = active == true
+        ad.staffRunnerName = active and (staffName or "传菜员") or nil
     else
         ad.staffDeliveringDrink = active == true
     end
+end
+
+--- 员工系统专用（大厨老陈）：同步某堂食订单当前是否正由后厨大厨掌勺制作中
+---@param targetKey string
+---@param active boolean
+function KitchenDelivery.SetStaffCooking(targetKey, active)
+    local ad = FindAmbientByKey(targetKey)
+    if ad == nil then return end
+    ad.staffCooking = active == true
+end
+
+--- 员工系统专用（大厨老陈）：查找中央岛台 3 个品字形出餐位中的空闲摆盘位
+---@return integer|nil spotIdx
+---@return Vector3|nil spotPos
+function KitchenDelivery.FindFreeIslandSpot()
+    local occ = {}
+    for _, tr in ipairs(islandTrays_) do
+        occ[tr.spotIdx] = true
+    end
+    for i = 1, #ISLAND_PASS_SPOTS do
+        if not occ[i] then
+            return i, ISLAND_PASS_SPOTS[i]
+        end
+    end
+    return nil, nil
+end
+
+--- 员工系统专用（大厨老陈）：根据堂食点单派发下一道待炒/待熬的招牌菜
+--- 自动避让岛台已有同款、玩家正在炒的同款、缺食材或无干净餐盘的情况！
+---@param playerActiveRecipeId? string
+---@return { targetKey: string, recipeId: string, recipeName: string, stove: "wok"|"pot", label: string }|nil task
+---@return string|nil waitReason
+function KitchenDelivery.FindStaffCookTask(playerActiveRecipeId)
+    local freeIdx = KitchenDelivery.FindFreeIslandSpot()
+    if freeIdx == nil then
+        return nil, "岛台已满"
+    end
+    if not PlateStock.HasClean() then
+        return nil, "缺干净餐盘"
+    end
+    -- 统计岛台上已经摆好的各道菜数量 + 玩家正在炒/手里正端的同款，杜绝重复炒剩菜！
+    local supply = {} ---@type table<string, integer>
+    for _, tr in ipairs(islandTrays_) do
+        local rid = tr.info.recipeId
+        supply[rid] = (supply[rid] or 0) + 1
+    end
+    if carryingDish_ ~= nil then
+        supply[carryingDish_.recipeId] = (supply[carryingDish_.recipeId] or 0) + 1
+    end
+    if playerActiveRecipeId ~= nil and playerActiveRecipeId ~= "" and playerActiveRecipeId ~= "idle" then
+        supply[playerActiveRecipeId] = (supply[playerActiveRecipeId] or 0) + 1
+    end
+
+    local firstMissing = nil ---@type string|nil
+    for _, ad in ipairs(ambientDiners_) do
+        if not ad.hiddenByBBQ and (ad.state == "ordering" or ad.state == "walking_in")
+            and (not ad.dishServed) and (not ad.staffDeliveringDish) and (not ad.staffCooking) then
+            local rid = ad.wantDishId
+            if (supply[rid] or 0) > 0 then
+                supply[rid] = supply[rid] - 1
+            else
+                local rec = KitchenMenu.GetRecipe(rid)
+                if rec ~= nil then
+                    -- 检查所有所需真实食材库存是否充足
+                    local stockOk = true
+                    local missKey = nil
+                    for _, req in ipairs(rec.ingredients) do
+                        if not ShopEconomy.CanConsume(req.key, req.count) then
+                            stockOk = false
+                            missKey = req.key
+                            break
+                        end
+                    end
+                    if stockOk then
+                        return {
+                            targetKey = ad.key,
+                            recipeId = rec.id,
+                            recipeName = rec.name,
+                            stove = rec.stove,
+                            label = ad.label,
+                        }, nil
+                    elseif firstMissing == nil then
+                        local itemDef = missKey ~= nil and ShopEconomy.GetItem(missKey) or nil
+                        firstMissing = "缺" .. (itemDef ~= nil and itemDef.name or rec.name)
+                    end
+                end
+            end
+        end
+    end
+    return nil, firstMissing
+end
+
+--- 员工系统专用（大厨老陈）：实际扣除食材与 1 只干净餐盘并将现做好的热菜装盘摆上中央岛台！
+---@param recipeId string
+---@param chefLevel integer 1..3
+---@param bonusTip integer
+---@return boolean ok
+---@return string msg
+function KitchenDelivery.CompleteStaffCookToIsland(recipeId, chefLevel, bonusTip)
+    local rec = KitchenMenu.GetRecipe(recipeId)
+    if rec == nil then
+        return false, "未知菜品"
+    end
+    local spotIdx, spotPos = KitchenDelivery.FindFreeIslandSpot()
+    if spotIdx == nil or spotPos == nil then
+        return false, "岛台无空位"
+    end
+    for _, req in ipairs(rec.ingredients) do
+        if not ShopEconomy.CanConsume(req.key, req.count) then
+            return false, "食材不足"
+        end
+    end
+    if not PlateStock.ConsumeClean("kitchen") then
+        return false, "无干净餐盘"
+    end
+    for _, req in ipairs(rec.ingredients) do
+        ShopEconomy.Consume(req.key, req.count)
+    end
+    local rating = (chefLevel >= 2) and "主厨招牌" or "不错"
+    local bonus = (chefLevel >= 2) and rec.greatBonus or rec.goodBonus
+    local reward = rec.baseReward + bonus + math.max(0, math.floor(bonusTip or 0))
+    KitchenDelivery.PlaceOnIslandTray(spotIdx, spotPos, {
+        recipeId = rec.id,
+        recipeName = rec.name,
+        rating = rating,
+        reward = reward,
+    })
+    return true, rec.name
 end
 
 --- 员工系统专用 2：传菜员从岛台端起指定槽位的热菜（防与玩家重复抢同一盘）

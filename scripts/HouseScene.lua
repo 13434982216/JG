@@ -1733,6 +1733,7 @@ function HouseScene.Start()
         frontBBQ = FrontBBQ,
         dishwash = Dishwash,
         getDelivery = Cooking.GetDeliveryModule,
+        getPlayerCookingRecipe = function() return Cooking.GetState().recipe end,
         toastFn = CookingHUD.Toast,
     })
     Cooking.SetDeliveryHooks(FrontBBQ.GetSeatedDiners, Dishwash.CanCarryMore, Dishwash.AddCarriedPlate, function()

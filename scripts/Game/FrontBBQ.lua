@@ -1286,9 +1286,9 @@ local function RefreshComplete(t, announce)
     -- 齐单立即通知员工传餐系统（前台吧台座 + 下方圆桌均支持由传菜员自动出餐！）
     FrontBBQ._ext.delivery.NotifyOrderReady(t)
     if announce then
-        if FrontBBQ._ext.staffState.IsWorking("runner") then
+        if FrontBBQ._ext.staffState.HasWorkingRole("runner") then
             local fullLbl = FrontBBQ._ext.delivery.SeatLabels(t.seatIsTable, t.seatX, t.seatZ, t.seat)
-            Say(string.format("%02d 号齐了！传菜员「小满」马上出餐 → %s", t.id, fullLbl), 2.1, { 184, 246, 206, 255 })
+            Say(string.format("%02d 号齐了！传菜员马上出餐 → %s", t.id, fullLbl), 2.1, { 184, 246, 206, 255 })
         elseif t.seatIsTable then
             local fullLbl = FrontBBQ._ext.delivery.SeatLabels(true, t.seatX, t.seatZ, t.seat)
             Say(string.format("%02d 号齐了！端盘送到 %s", t.id, fullLbl), 2.2, { 255, 226, 158, 255 })
@@ -2637,7 +2637,7 @@ local function Evaluate(px, pz)
             t.x, t.y, t.z, t.w, t.d = PASS_X[laneIdx], TIER_TOP + 0.048, PASS_Z, 0.34, 0.48
             t.ticket = tk
             if tk ~= nil and tk.trayLoc == "staff" then
-                t.label = "小满配送中"
+                t.label = "员工配送中"
             elseif tk ~= nil and tk.trayLoc == "pass" then
                 t.label = "还没齐"
             else
@@ -2651,7 +2651,7 @@ local function Evaluate(px, pz)
         t.x, t.y, t.z, t.w, t.d = PASS_X[bestLane], TIER_TOP + 0.048, PASS_Z, 0.34, 0.48
         if carriedTicket_ ~= nil then
             t.label = "先送餐"
-        elseif FrontBBQ._ext.staffState.IsWorking("runner") then
+        elseif FrontBBQ._ext.staffState.HasWorkingRole("runner") then
             t.action = "carryTray"; t.label = "代端盘"; t.enabled = true
         else
             t.action = "carryTray"; t.label = "端盘"; t.enabled = true
@@ -2860,14 +2860,14 @@ local function TicketCardData(t, highlight)
             statusText, statusColor, statusBg = "待按铃", C_WHITE, STATUS_BG_AMBER
         end
     elseif t.trayLoc == "staff" then
-        statusText = "小满配送中"
+        statusText = "员工配送中"
         statusColor, statusBg = C_WHITE, STATUS_BG_GREEN
     elseif t.trayLoc == "carried" then
         statusText = t.seatIsTable and "端去送桌" or "前台直递"
         statusColor, statusBg = C_WHITE, STATUS_BG_GREEN
     elseif t.complete then
-        if FrontBBQ._ext.staffState.IsWorking("runner") then
-            statusText = "小满来出餐"
+        if FrontBBQ._ext.staffState.HasWorkingRole("runner") then
+            statusText = "员工来出餐"
             statusColor, statusBg = C_WHITE, STATUS_BG_GREEN
         else
             statusText = t.seatIsTable and "端盘送桌" or "端盘直递"
@@ -3085,8 +3085,8 @@ local function NextGuideTarget()
         end
     end
     if bestSlot ~= nil then return "slot", bestSlot end
-    -- 6) 齐单的餐盘在装盘位 → 仅在「无传菜员在岗」时引导玩家自己端盘；有传菜员小满时自动交由她出餐！
-    if not FrontBBQ._ext.staffState.IsWorking("runner") then
+    -- 6) 齐单的餐盘在装盘位 → 仅在「无传菜员在岗」时引导玩家自己端盘；有任意传菜员在岗即交由其出餐！
+    if not FrontBBQ._ext.staffState.HasWorkingRole("runner") then
         for l = 1, 3 do
             local t = laneTickets_[l]
             if t ~= nil and t.complete and t.trayLoc == "pass" then return "pass", l end
