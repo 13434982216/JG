@@ -401,27 +401,27 @@ local function BuildHome(parent)
     local brand
     if compact_ then
         brand = Row({
-            Txt("清馨", 22, P.amber, { whiteSpace = "nowrap" }),
+            Txt("烧烤", 22, P.amber, { whiteSpace = "nowrap" }),
             UI.Panel { width = 2, height = 14, backgroundColor = P.amber, marginHorizontal = 6 },
             UI.Panel {
                 flexDirection = "column",
                 gap = 0,
                 children = {
-                    Txt("快餐店", 11, P.text, { whiteSpace = "nowrap" }),
-                    Txt("雨夜营业中", 7, P.dim, { whiteSpace = "nowrap" }),
+                    Txt("酒馆", 11, P.text, { whiteSpace = "nowrap" }),
+                    Txt("营业中", 7, P.dim, { whiteSpace = "nowrap" }),
                 },
             },
         }, 0, { alignItems = "flex-end" })
     else
         brand = Row({
-            Txt("清馨", 46, P.amber, { lineHeight = 1.0, whiteSpace = "nowrap" }),
+            Txt("烧烤", 46, P.amber, { lineHeight = 1.0, whiteSpace = "nowrap" }),
             UI.Panel { width = 2, height = 32, backgroundColor = P.amber, marginHorizontal = 12 },
             UI.Panel {
                 flexDirection = "column",
                 gap = 3,
                 children = {
-                    Txt("快餐店", 18, P.text, { whiteSpace = "nowrap" }),
-                    Txt("雨夜营业中 · 炉火不熄", 10, P.dim, { whiteSpace = "nowrap" }),
+                    Txt("酒馆", 18, P.text, { whiteSpace = "nowrap" }),
+                    Txt("营业中 · 炉火不熄", 10, P.dim, { whiteSpace = "nowrap" }),
                 },
             },
         }, 0, { alignItems = "flex-end" })

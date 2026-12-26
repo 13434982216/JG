@@ -346,9 +346,9 @@ function QHeaderWidget:Render(vg)
     nvgStrokeColor(vg, CHOC_NVG); nvgStrokeWidth(vg, 3.0); nvgStroke(vg)
     ShopSignage.DrawBrandLogo(vg, lcx, lcy, lr - 1, false, "sans", RenovationState.GetWholeStyle())
 
-    DrawQText(vg, x + 82, y + 31, "雨夜烧烤酒吧", 26, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
+    DrawQText(vg, x + 82, y + 31, "烧烤酒馆", 26, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
         214, 54, 58, 2.2, 255, 252, 244)
-    DrawQText(vg, x + 84, y + 54, "炭火烧烤 · 铁锅炒饭 · 全景小馆", 11.5, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
+    DrawQText(vg, x + 84, y + 54, "炭火烧烤 · 铁锅炒饭 · 全景酒馆", 11.5, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
         132, 82, 48, 0)
 
     -- 2. 下方 4 枚独立 Q 版资源小药丸

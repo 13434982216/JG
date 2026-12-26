@@ -309,7 +309,7 @@ function StaffUI.Build(parentRoot, onToggle)
                         flexDirection = "column", pointerEvents = "none",
                         children = {
                             UI.Label {
-                                text = "雨夜小馆 · 员工招聘馆（最多 3 名传菜员 + 主厨 / 洗碗 / 调酒）",
+                                text = "烧烤酒馆 · 员工招聘馆（最多 3 名传菜员 + 主厨 / 洗碗 / 调酒）",
                                 fontSize = 14.2, fontWeight = "bold",
                                 fontColor = CHOC, pointerEvents = "none",
                             },

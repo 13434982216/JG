@@ -1681,7 +1681,7 @@ function HouseScene.Start()
     math.random()
     math.random()
 
-    graphics.windowTitle = "雨夜烧烤酒吧 · 3D 房屋"
+    graphics.windowTitle = "烧烤酒馆"
     renderer.hdrRendering = true
 
     scene_ = Scene()

@@ -7,7 +7,7 @@
   "entry": "main.lua",
   "version": "1.0.15",
   "taptap_publish": {
-    "title": "444号快餐店",
+    "title": "烧烤酒馆",
     "category": "casual",
     "screen_orientation": "landscape",
     "collection_type": "sce",
@@ -27,7 +27,7 @@
     "dcVersion": "V-20261210",
     "dcStatus": "INIT",
     "baseFields": {
-      "title": "444号快餐店",
+      "title": "烧烤酒馆",
       "description": null,
       "category": "casual",
       "trial_note": null,
@@ -42,7 +42,7 @@
     "baseGameplayDemoVideoId": 0
   },
   "metadata": {
-    "updated_at": "2026-12-25T14:32:20.172Z"
+    "updated_at": "2026-12-26T10:46:29.643Z"
   },
   "test_qrcode": {
     "url": "https://img-tc.tapimg.com/market/images/FjK044boXiqfqqsvDV8W2VILZ0um.png",

@@ -1,7 +1,7 @@
 -- 加载页：进入游戏前先下载并预加载全部图片 / 模型贴图 / 音效，完成后再搭建 3D 场景。
 -- 流程：下载 DWP 媒体资源 → 逐帧预载进 ResourceCache → 搭建场景（HouseScene.Start）。
--- 视觉：严格按 1280×720 方案 B 原型图（image/loading/frame_b.jpg）同坐标系绘制动态层，
--- 包含三枚阶段标签、深蓝底槽横向渐变进度条与前端斜星芒、立体双描边百分比、单行状态文字与飘升火星。
+-- 视觉：严格按 1280×720 方案 B 底图（image/loading/frame_skjg.jpg）同坐标系绘制动态层，
+-- 包含「烧烤酒馆」立体双描边主标题、三枚阶段标签、深蓝底槽横向渐变进度条与前端斜星芒、立体双描边百分比、单行状态文字与飘升火星。
 local UI = require("urhox-libs/UI")
 local Widget = require("urhox-libs/UI/Core/Widget")
 
@@ -11,7 +11,7 @@ local DESIGN_W = 1280.0
 local DESIGN_H = 720.0
 
 -- 加载页美术资源（在 resources.json 的 loading 预下载组中，启动即可用）
-local FRAME_IMAGE = "image/loading/frame_b.jpg"
+local FRAME_IMAGE = "image/loading/frame_skjg.jpg"
 
 -- 进度权重与节奏
 local DOWNLOAD_WEIGHT = 0.50
@@ -283,6 +283,69 @@ local function DrawProgressBar(nvg, x, y, w, h, progress, t)
 end
 
 ---@param nvg NVGContextWrapper
+local function DrawTitleBanner(nvg)
+    -- 严格对齐木牌「炭火烧烤 · 铁锅炒饭」正上方（DESIGN_W=1280, DESIGN_H=720）
+    -- 分层绘制 4 字：先整体白贴纸外框 → 再整体午夜深靛立体框 → 最后胖润亮朱红字芯与果冻高光，
+    -- 保证相邻字的外白边无缝融合，不互相遮挡红字主体。
+    local chars = {
+        { ch = "烧", x = 582.0, y = 165.0, rot = math.rad(-3.6) },
+        { ch = "烤", x = 704.0, y = 155.0, rot = math.rad(-1.2) },
+        { ch = "酒", x = 826.0, y = 155.0, rot = math.rad(1.2)  },
+        { ch = "馆", x = 948.0, y = 165.0, rot = math.rad(3.6)  },
+    }
+
+    nvgFontFace(nvg, "sans")
+    nvgFontSize(nvg, 114)
+    nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
+
+    ---@param drawFn fun(ch: string)
+    local function forEachChar(drawFn)
+        for _, item in ipairs(chars) do
+            nvgSave(nvg)
+            nvgTranslate(nvg, item.x, item.y)
+            nvgRotate(nvg, item.rot)
+            drawFn(item.ch)
+            nvgRestore(nvg)
+        end
+    end
+
+    -- 1) 柔和底影
+    forEachChar(function(ch)
+        StrokeRingText(nvg, 1.5, 8.5, ch, 17.5, 18, nvgRGBA(16, 14, 52, 95))
+    end)
+
+    -- 2) 最外层圆润纯白贴纸大外圈（双圈实心填充，零缝隙）
+    local pureWhite = nvgRGBA(255, 255, 255, 255)
+    forEachChar(function(ch)
+        StrokeRingText(nvg, 0, 1.5, ch, 17.0, 24, pureWhite)
+        StrokeRingText(nvg, 0, 1.0, ch, 12.2, 18, pureWhite)
+    end)
+
+    -- 3) 内层厚实午夜深靛立体框（向下偏移形成漫画厚底 + 周边粗描边）
+    local deepNavy = nvgRGBA(18, 22, 72, 255)
+    forEachChar(function(ch)
+        StrokeRingText(nvg, 0, 4.2, ch, 9.6, 20, deepNavy)
+        StrokeRingText(nvg, 0, 0.5, ch, 9.4, 20, deepNavy)
+        StrokeRingText(nvg, 0, 0.0, ch, 5.2, 14, deepNavy)
+    end)
+
+    -- 4) 胖润高饱和亮朱红字芯（小半径环形撑胖笔画，还原卡通大标题体）
+    local vividRed = nvgRGBA(252, 42, 24, 255)
+    local deepRed = nvgRGBA(228, 28, 16, 255)
+    forEachChar(function(ch)
+        -- 下半微深朱红做立体底色
+        StrokeRingText(nvg, 0, 1.6, ch, 3.0, 14, deepRed)
+        -- 亮朱红主填充
+        StrokeRingText(nvg, 0, 0.0, ch, 2.8, 14, vividRed)
+        nvgFillColor(nvg, vividRed)
+        nvgText(nvg, 0, 0, ch, nil)
+        -- 顶部柔和亮橘粉果冻反光高光
+        nvgFillColor(nvg, nvgRGBA(255, 138, 96, 120))
+        nvgText(nvg, 0, -2.2, ch, nil)
+    end)
+end
+
+---@param nvg NVGContextWrapper
 ---@param rightX number
 ---@param cy number
 ---@param pctText string
@@ -420,6 +483,9 @@ function LoadingCanvas:Render(nvg)
             nvgFill(nvg)
         end
     end
+
+    -- 1.5) 「烧烤酒馆」拱形立体双描边贴纸大标题
+    DrawTitleBanner(nvg)
 
     -- 2) 三枚阶段标签（精确对齐原型坐标 y = 313..365）
     local curIdx = 1
@@ -587,7 +653,6 @@ local function BuildPreloadList()
     add("image/renovation/tex_cream_white_floor.png")
     add("image/renovation/tex_sakura_wood_floor.png")
     add("image/front_bbq/tray_return_sign_flipv.png")
-    add("image/front_bbq/bbq_tray_paper.png")
 
     -- 取餐号码旗（A/B/C × 01-08，玩家侧与顾客侧两套）
     for _, L in ipairs({ "A", "B", "C" }) do

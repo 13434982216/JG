@@ -330,7 +330,7 @@ function ShopSignage.DrawBrandLogo(vg, cx, cy, R, withText, fontBold, styleOrPin
         nvgFontSize(vg, 44)
         nvgTextLetterSpacing(vg, 5)
         nvgFillColor(vg, pinkMode and nvgRGBA(255, 248, 252, 255) or nvgRGBA(255, 244, 212, 255))
-        nvgText(vg, 0, ribY + 32, pinkMode and "樱夜 · 炭火" or (xmasMode and "圣诞 · 炭火" or "雨夜 · 炭火"), nil)
+        nvgText(vg, 0, ribY + 32, pinkMode and "樱夜 · 酒馆" or (xmasMode and "圣诞 · 酒馆" or "烧烤 · 酒馆"), nil)
 
         nvgFontSize(vg, 22)
         nvgTextLetterSpacing(vg, 4)
@@ -434,16 +434,16 @@ local function DrawMainSignStyled(vg, rawW, rawH, style)
     -- 中央主店名
     local titleCX = w * 0.49
     local titleY = 88
-    DecalAtlas.Text(vg, "雨 夜 烧 烤 酒 吧", titleCX + 5, titleY + 6, {
-        size = 98, spacing = 14, color = pinkMode and nvgRGBA(68, 12, 42, 215)
+    DecalAtlas.Text(vg, "烧 烤 酒 馆", titleCX + 5, titleY + 6, {
+        size = 108, spacing = 26, color = pinkMode and nvgRGBA(68, 12, 42, 215)
             or (xmasMode and nvgRGBA(6, 26, 14, 225) or nvgRGBA(36, 6, 10, 220)),
     })
-    DecalAtlas.Text(vg, "雨 夜 烧 烤 酒 吧", titleCX, titleY, {
-        size = 102, spacing = 14, color = pinkMode and nvgRGBA(255, 134, 196, 130)
+    DecalAtlas.Text(vg, "烧 烤 酒 馆", titleCX, titleY, {
+        size = 112, spacing = 26, color = pinkMode and nvgRGBA(255, 134, 196, 130)
             or (xmasMode and nvgRGBA(255, 210, 88, 135) or nvgRGBA(255, 166, 54, 110)),
     })
-    DecalAtlas.Text(vg, "雨 夜 烧 烤 酒 吧", titleCX, titleY, {
-        size = 98, spacing = 14, color = pinkMode and nvgRGBA(255, 248, 252, 255)
+    DecalAtlas.Text(vg, "烧 烤 酒 馆", titleCX, titleY, {
+        size = 108, spacing = 26, color = pinkMode and nvgRGBA(255, 248, 252, 255)
             or (xmasMode and nvgRGBA(255, 250, 232, 255) or nvgRGBA(255, 246, 218, 255)),
     })
 
@@ -585,13 +585,13 @@ local function DrawRoofSignStyled(vg, rawW, rawH, style)
     nvgFill(vg)
 
     local cx = w * 0.5
-    DecalAtlas.Text(vg, "雨 夜 烧 烤 酒 吧", cx + 4, h * 0.50 + 5, {
-        size = 86, spacing = 18,
+    DecalAtlas.Text(vg, "烧 烤 酒 馆", cx + 4, h * 0.50 + 5, {
+        size = 96, spacing = 32,
         color = pinkMode and nvgRGBA(68, 14, 44, 215)
             or (xmasMode and nvgRGBA(6, 26, 14, 225) or nvgRGBA(32, 6, 10, 220)),
     })
-    DecalAtlas.Text(vg, "雨 夜 烧 烤 酒 吧", cx, h * 0.50, {
-        size = 86, spacing = 18,
+    DecalAtlas.Text(vg, "烧 烤 酒 馆", cx, h * 0.50, {
+        size = 96, spacing = 32,
         color = pinkMode and nvgRGBA(255, 248, 252, 255)
             or (xmasMode and nvgRGBA(255, 250, 232, 255) or nvgRGBA(255, 246, 218, 255)),
     })

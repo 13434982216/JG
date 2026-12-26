@@ -2,6 +2,7 @@
 -- 所有食物与顾客都使用带贴图的 PBR 材质；静态结构走 PropBuilder 合批。
 local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
+local DecalAtlas = require("urhox-libs/Rendering/DecalAtlas")
 local BBQSkewerModels = require("Game.BBQSkewerModels")
 
 local FrontBBQProps = {}
@@ -655,7 +656,55 @@ function FrontBBQProps.Build(scene, root, opts)
     end
     mats["trayReturnSign"] = SignMat("image/front_bbq/tray_return_sign_flipv.png", 0.55,
         Color(0.07, 0.09, 0.08, 1.0))
-    st.trayPaperMat = TexturedMat("image/front_bbq/bbq_tray_paper.png", 0.82, Color(0.06, 0.05, 0.04, 1.0))
+    -- 烧烤托盘垫纸：实时绘制复古牛皮纸纹理 + 双层焦糖红框 + 「烧烤酒馆」品牌字样
+    do
+        local paperAtlas = DecalAtlas.new({ size = 512 })
+        paperAtlas:Add("tray_paper", 480, 480, function(vg, w, h)
+            -- 温暖复古羊皮纸底 + 轻微边角陈旧晕染
+            nvgBeginPath(vg)
+            nvgRect(vg, 0, 0, w, h)
+            nvgFillPaint(vg, nvgRadialGradient(vg, w * 0.5, h * 0.5, w * 0.15, w * 0.72,
+                nvgRGBA(229, 217, 194, 255), nvgRGBA(205, 191, 166, 255)))
+            nvgFill(vg)
+            -- 柔和复古纸纹斑点
+            local spots = {
+                { 0.28, 0.22, 80, 22 }, { 0.74, 0.34, 90, 18 },
+                { 0.62, 0.76, 100, 20 }, { 0.24, 0.72, 72, 18 },
+            }
+            for _, sp in ipairs(spots) do
+                nvgBeginPath(vg)
+                nvgCircle(vg, w * sp[1], h * sp[2], sp[3])
+                nvgFillPaint(vg, nvgRadialGradient(vg, w * sp[1], h * sp[2], 0, sp[3],
+                    nvgRGBA(176, 152, 118, sp[4]), nvgRGBA(176, 152, 118, 0)))
+                nvgFill(vg)
+            end
+            -- 外层焦糖红粗方框 + 内层细框
+            nvgBeginPath(vg)
+            nvgRect(vg, 26, 26, w - 52, h - 52)
+            nvgStrokeColor(vg, nvgRGBA(146, 70, 38, 255))
+            nvgStrokeWidth(vg, 6)
+            nvgStroke(vg)
+            nvgBeginPath(vg)
+            nvgRect(vg, 38, 38, w - 76, h - 76)
+            nvgStrokeColor(vg, nvgRGBA(162, 92, 56, 190))
+            nvgStrokeWidth(vg, 2)
+            nvgStroke(vg)
+            -- 品牌大字「烧烤酒馆」（4 向微偏移加粗，视觉浑厚清晰）
+            local titleCol = nvgRGBA(144, 62, 28, 255)
+            for _, o in ipairs({ { -1.2, 0 }, { 1.2, 0 }, { 0, -1.2 }, { 0, 1.2 }, { 0, 0 } }) do
+                DecalAtlas.Text(vg, "烧烤酒馆", w * 0.5 + o[1], h * 0.44 + o[2], {
+                    size = 72, spacing = 6, color = titleCol,
+                })
+            end
+            -- 副标「炭火现烤 · 请取餐」
+            DecalAtlas.Text(vg, "炭火现烤 · 请取餐", w * 0.5, h * 0.58, {
+                size = 34, spacing = 3, color = nvgRGBA(126, 68, 36, 235),
+            })
+        end)
+        st.trayPaperAtlas = paperAtlas
+        st.trayPaperMat = paperAtlas:CreateMaterial("tray_paper", { roughness = 0.82 })
+        paperAtlas:Bake()
+    end
     st.trayWoodMat = mats["woodLight"]
 
     -- 每号每车道的取餐号码牌
@@ -1040,7 +1089,7 @@ function FrontBBQProps.Build(scene, root, opts)
     local function BuildTrayNode(name, lane)
         local node = root:CreateChild(name)
         local pb = PropBuilder.new()
-        -- 托盘：木边 + 内凹 + 444 托盘纸
+        -- 托盘：木边 + 内凹 + 烧烤酒馆托盘纸
         CBox(pb, "woodLight", 0, 0.011, 0, 0.30, 0.022, 0.42, 0.008)
         CBox(pb, "woodLight", -0.140, 0.026, 0, 0.022, 0.030, 0.42, 0.006)
         CBox(pb, "woodLight", 0.140, 0.026, 0, 0.022, 0.030, 0.42, 0.006)

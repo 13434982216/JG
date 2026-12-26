@@ -33,7 +33,7 @@ function Decals.Create()
                 })
             end
         end
-        neon("444", 620, 118, 150, 26)
+        neon("烧烤酒馆", 620, 118, 130, 18)
 
         -- 汉堡图标：面包 / 生菜 / 肉饼 / 芝士，用硬边色块画成像素插画感
         local bx, by, bw = 1120, 62, 150
@@ -72,15 +72,15 @@ function Decals.Create()
 
     -- 墙面 LOGO
     atlas:Add("logo", 512, 512, function(vg, w, h)
-        DecalAtlas.Text(vg, "清馨", w / 2, 232, {
-            size = 190, spacing = 18, color = nvgRGBA(246, 246, 244, 255),
+        DecalAtlas.Text(vg, "烧烤酒馆", w / 2, 232, {
+            size = 112, spacing = 10, color = nvgRGBA(246, 246, 244, 255),
         })
         nvgBeginPath(vg)
         nvgRect(vg, 96, 352, w - 192, 14)
         nvgFillColor(vg, nvgRGBA(214, 48, 36, 255))
         nvgFill(vg)
-        DecalAtlas.Text(vg, "FAST FOOD", w / 2, 412, {
-            size = 56, spacing = 14, color = nvgRGBA(228, 228, 224, 240),
+        DecalAtlas.Text(vg, "BBQ & TAVERN", w / 2, 412, {
+            size = 46, spacing = 10, color = nvgRGBA(228, 228, 224, 240),
         })
     end)
 
@@ -246,7 +246,7 @@ function Decals.Create()
         nvgRect(vg, 0, 0, w, 60)
         nvgFillColor(vg, nvgRGBA(196, 48, 40, 255))
         nvgFill(vg)
-        DecalAtlas.Text(vg, "清馨快餐 · 收银台", 24, 30, {
+        DecalAtlas.Text(vg, "烧烤酒馆 · 收银台", 24, 30, {
             size = 28, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(255, 255, 255, 255),
         })
         DecalAtlas.Text(vg, "12:30", w - 24, 30, {
@@ -503,18 +503,18 @@ function Decals.CreateExterior()
 
     -- 东墙彩绘 LOGO（透明底，贴在白墙上）
     atlas:Add("ext_logo", 720, 260, function(vg, w, h)
-        DecalAtlas.Text(vg, "清馨", w * 0.30, 108, {
+        DecalAtlas.Text(vg, "烧烤", w * 0.30, 108, {
             size = 150, spacing = 10, color = nvgRGBA(28, 32, 40, 255),
         })
         nvgBeginPath(vg)
         nvgRoundedRect(vg, w * 0.54, 44, 8, 128, 4)
         nvgFillColor(vg, nvgRGBA(232, 160, 36, 255))
         nvgFill(vg)
-        DecalAtlas.Text(vg, "快餐店", w * 0.60, 84, {
+        DecalAtlas.Text(vg, "酒馆", w * 0.60, 84, {
             size = 62, spacing = 8, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(232, 160, 36, 255),
         })
-        DecalAtlas.Text(vg, "FAST  FOOD  ·  SINCE  2026", w * 0.60, 146, {
-            size = 26, spacing = 5, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(44, 48, 56, 255),
+        DecalAtlas.Text(vg, "BBQ  TAVERN  ·  SINCE  2026", w * 0.60, 146, {
+            size = 24, spacing = 4, align = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, color = nvgRGBA(44, 48, 56, 255),
         })
         nvgBeginPath(vg)
         nvgRect(vg, w * 0.06, 216, w * 0.88, 8)
@@ -570,7 +570,7 @@ function Decals.CreateExterior()
             nvgFill(vg)
         end
 
-        DecalAtlas.Text(vg, "现点现做 · 清馨快餐店", w / 2, h - 38, {
+        DecalAtlas.Text(vg, "现点现做 · 烧烤酒馆", w / 2, h - 38, {
             size = 20, spacing = 2, color = nvgRGBA(170, 176, 188, 255),
         })
     end)

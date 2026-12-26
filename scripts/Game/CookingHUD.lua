@@ -541,7 +541,7 @@ function OrderReceiptWidget:Render(nvg)
     nvgFontSize(nvg, 8.2)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     nvgFillColor(nvg, nvgRGBA(134, 102, 74, 230))
-    local brandText = "— 雨夜小馆 · " .. (tk.headerTag or "堂食点单") .. " —"
+    local brandText = "— 烧烤酒馆 · " .. (tk.headerTag or "堂食点单") .. " —"
     nvgText(nvg, px + pw * 0.5, yTopBrand, brandText, nil)
 
     -- 4. 粗黑单号（#01） + 复古微斜印章
