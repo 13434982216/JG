@@ -1865,7 +1865,12 @@ local function ApplyHouseWholeStyle(styleKey)
     if signXmasNode_ ~= nil then
         signXmasNode_:SetDeepEnabled(isXmas)
     end
+    local hasWestUmb = RenovationState.HasOutdoor("umbrella_west")
+    local hasEastUmb = RenovationState.HasOutdoor("umbrella_east")
+    local hasStrings = RenovationState.HasOutdoor("light_strings")
+    Patio.SyncOutdoorDecor(hasWestUmb, hasEastUmb, hasStrings)
     Patio.ApplyWholeStyle(styleKey)
+    RainWeather.SetOutdoorUmbrellas(hasWestUmb, hasEastUmb)
     -- 切换至「圣诞冬日童话」整栋主题时自动开启漫天飘雪氛围（玩家仍可随时手动切回雨夜/晴夜）
     if isXmas and not RainWeather.IsSnowing() then
         RainWeather.SetMode("snow")
@@ -1886,7 +1891,13 @@ end
     })
     -- 天气切入/切出飘雪模式时，实时显隐全场景 3D 立体积雪覆盖
     RainWeather.OnModeChange(function(newMode)
-        WinterNightDecor.RebuildSnowCover(scene_, RenovationState.GetBuiltFloors(), newMode == "snow")
+        WinterNightDecor.RebuildSnowCover(
+            scene_,
+            RenovationState.GetBuiltFloors(),
+            newMode == "snow",
+            RenovationState.HasOutdoor("umbrella_west"),
+            RenovationState.HasOutdoor("umbrella_east")
+        )
     end)
 
     -- 挂载 3D 全景首页（底）与食材采购 / 店铺装修弹窗（顶），共享 CookingHUD 唯一 UI 根节点

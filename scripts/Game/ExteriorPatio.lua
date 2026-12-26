@@ -11,6 +11,16 @@ local Patio = {}
 local puddleMat_
 ---@type table<string, Material>|nil
 local patioMats_
+---@type Node|nil
+local umbrellaWestNode_
+---@type Node|nil
+local umbrellaEastNode_
+---@type Node|nil
+local umbrellaWestSlotNode_
+---@type Node|nil
+local umbrellaEastSlotNode_
+---@type Node|nil
+local awningStringsNode_
 
 -- 街面基准（HouseScene 的 bkAsphalt 顶面 = -0.02）
 local GY = -0.02
@@ -970,7 +980,6 @@ function Patio.Build(scene, extAtlas)
 
     local b = PropBuilder.new()
     WetPavement(b, extAtlas)
-    StringLights(b)
     AwningAndFacade(b)
 
     -- 外摆区围合：正面三段栏杆花箱（中间留 1.6 m 出入口）
@@ -979,23 +988,6 @@ function Patio.Build(scene, extAtlas)
     -- 两侧短边（沿 z）
     PlanterRailing(b, -6.25, 6.75, 2.9, false)
     PlanterRailing(b, 6.25, 6.75, 2.9, false)
-
-    -- 两张圆桌 + 八把木椅 + 两把穿桌式八角庭院雨伞（复古酒红 × 暖米白，略错相位更自然）
-    -- Chair 局部 +Z 为面向桌心，绕 Y 旋转 yaw 后 +Z 指向 (sin(yaw), cos(yaw))，故朝向 (-cos(a), -sin(a)) 的 yaw = atan2(-cos(a), -sin(a))
-    RoundTable(b, -3.20, 5.95, true)
-    PatioUmbrella(b, -3.20, 5.95, 12)
-    for i = 0, 3 do
-        local a = i * math.pi / 2 + math.pi / 4
-        Chair(b, -3.20 + math.cos(a) * 0.82, 5.95 + math.sin(a) * 0.82,
-            math.deg(math.atan2(-math.cos(a), -math.sin(a))))
-    end
-    RoundTable(b, 3.25, 6.05, true)
-    PatioUmbrella(b, 3.25, 6.05, -10)
-    for i = 0, 3 do
-        local a = i * math.pi / 2 + math.pi / 4
-        Chair(b, 3.25 + math.cos(a) * 0.82, 6.05 + math.sin(a) * 0.82,
-            math.deg(math.atan2(-math.cos(a), -math.sin(a))))
-    end
 
     -- 取暖炉（移至右侧外摆区花箱内角，清空正门通道并与左侧落地弯灯呼应）、落地弯灯、门口菜单牌（立在贯通台阶外侧迎客位人行道上）
     PatioHeater(b, 5.20, 7.20)
@@ -1054,13 +1046,14 @@ function Patio.Build(scene, extAtlas)
     BuildPuddles(root)
 
     -- 少量叙事性点光源（不开阴影，避免视角切换闪烁）
+    ---@param parent Node
     ---@param name string
     ---@param pos Vector3
     ---@param color Color
     ---@param brightness number
     ---@param range number
-    local function Light(name, pos, color, brightness, range)
-        local n = root:CreateChild(name)
+    local function LightOn(parent, name, pos, color, brightness, range)
+        local n = parent:CreateChild(name)
         n.position = pos
         local l = n:CreateComponent("Light")
         l.lightType = LIGHT_POINT
@@ -1069,29 +1062,101 @@ function Patio.Build(scene, extAtlas)
         l.range = range
         l.castShadows = false
     end
-    Light("PatioHeaterGlow", Vector3(5.20, 1.90, 7.20),
+
+    -- ===== 可装修独立店外模块 1 & 2：西侧 / 东侧庭院雨伞雅座（圆桌 + 四椅 + 八角双层透气大伞 + 伞下暖光）=====
+    ---@param parent Node
+    ---@param nodeName string
+    ---@param slotName string
+    ---@param lightName string
+    ---@param ux number
+    ---@param uz number
+    ---@param yawDeg number
+    ---@return Node, Node
+    local function BuildUmbrellaSet(parent, nodeName, slotName, lightName, ux, uz, yawDeg)
+        local ub = PropBuilder.new()
+        RoundTable(ub, ux, uz, true)
+        PatioUmbrella(ub, ux, uz, yawDeg)
+        for i = 0, 3 do
+            local a = i * math.pi / 2 + math.pi / 4
+            Chair(ub, ux + math.cos(a) * 0.82, uz + math.sin(a) * 0.82,
+                math.deg(math.atan2(-math.cos(a), -math.sin(a))))
+        end
+        local uNode = parent:CreateChild(nodeName)
+        PropBuilder.Attach(uNode, ub:Build(), materials)
+        -- 伞下暖光挂在对应伞座子节点下，随装修显隐同步开关
+        LightOn(uNode, lightName, Vector3(ux, 1.68, uz), Color(1.0, 0.64, 0.28, 1.0), 7.5, 5.8)
+
+        -- 未装修时的地面精致古铜八角预留位嵌环（贴人行道石板 y=0.054，装上雨伞后自动隐藏）
+        local sb = PropBuilder.new()
+        Geo(sb, "brass", TorusGeometry(0.62, 0.014, 8, 8)
+            :ApplyQuaternion(Quaternion(90, Vector3.RIGHT))
+            :Translate(ux, 0.058, uz), false)
+        Geo(sb, "iron", CylinderGeometry(0.085, 0.095, 0.014, 16)
+            :Translate(ux, 0.055, uz), false)
+        Geo(sb, "brass", TorusGeometry(0.092, 0.008, 8, 16)
+            :ApplyQuaternion(Quaternion(90, Vector3.RIGHT))
+            :Translate(ux, 0.062, uz), false)
+        local sNode = parent:CreateChild(slotName)
+        PropBuilder.Attach(sNode, sb:Build(), materials)
+        return uNode, sNode
+    end
+
+    umbrellaWestNode_, umbrellaWestSlotNode_ = BuildUmbrellaSet(
+        root, "PatioUmbrellaWest", "PatioUmbrellaWestSlot", "PatioTableWarm", -3.20, 5.95, 12)
+    umbrellaEastNode_, umbrellaEastSlotNode_ = BuildUmbrellaSet(
+        root, "PatioUmbrellaEast", "PatioUmbrellaEastSlot", "PatioTableWarm2", 3.25, 6.05, -10)
+
+    -- ===== 可装修独立店外模块 3：1F 雨棚檐下 5 道暖光串灯（与跨街星空灯绳同步解锁显隐）=====
+    do
+        local lb = PropBuilder.new()
+        StringLights(lb)
+        awningStringsNode_ = root:CreateChild("PatioAwningStrings")
+        PropBuilder.Attach(awningStringsNode_, lb:Build(), materials)
+    end
+
+    LightOn(root, "PatioHeaterGlow", Vector3(5.20, 1.90, 7.20),
         Color(1.0, 0.46, 0.16, 1.0), 10.5, 7.5)
-    Light("PatioFloorLamp", Vector3(-4.80, 2.00, 6.05),
+    LightOn(root, "PatioFloorLamp", Vector3(-4.80, 2.00, 6.05),
         Color(1.0, 0.64, 0.30, 1.0), 8.5, 7.2)
     -- 四盏复古路灯大幅提亮：在漆黑黑夜与积雪街道上打出一片片迷人的电影级温暖圆形光池！
-    Light("PatioLampWest", Vector3(-8.65, 3.50, 12.9),
+    LightOn(root, "PatioLampWest", Vector3(-8.65, 3.50, 12.9),
         Color(1.0, 0.70, 0.34, 1.0), 17.5, 17.0)
-    Light("PatioLampEast", Vector3(8.85, 3.50, 12.9),
+    LightOn(root, "PatioLampEast", Vector3(8.85, 3.50, 12.9),
         Color(1.0, 0.74, 0.42, 1.0), 15.5, 17.0)
-    -- 伞下暖光：温柔照亮伞面内衬、木桌酒杯与周围积雪
-    Light("PatioTableWarm", Vector3(-3.20, 1.68, 5.95),
-        Color(1.0, 0.64, 0.28, 1.0), 7.5, 5.8)
-    Light("PatioTableWarm2", Vector3(3.25, 1.68, 6.05),
-        Color(1.0, 0.64, 0.28, 1.0), 7.5, 5.8)
-    Light("StreetLampFarW", Vector3(-12.45, 3.50, 16.35),
+    LightOn(root, "StreetLampFarW", Vector3(-12.45, 3.50, 16.35),
         Color(1.0, 0.70, 0.34, 1.0), 16.0, 16.0)
-    Light("StreetLampFarE", Vector3(12.65, 3.50, 16.35),
+    LightOn(root, "StreetLampFarE", Vector3(12.65, 3.50, 16.35),
         Color(1.0, 0.74, 0.42, 1.0), 15.0, 16.0)
-    Light("VendingGlow", Vector3(-10.15, 1.45, 12.15),
+    LightOn(root, "VendingGlow", Vector3(-10.15, 1.45, 12.15),
         Color(0.72, 0.85, 1.0, 1.0), 5.2, 6.2)
 
-    print("[Patio] 店外 C 方案高精度外摆区已搭建")
+    print("[Patio] 店外 C 方案高精度外摆区已搭建（双伞位与雨棚灯绳支持独立装修落成）")
     return root
+end
+
+--- 同步店外庭院可装修位置的 3D 显隐（西侧雨伞雅座 / 东侧雨伞雅座 / 雨棚下串灯）
+---@param hasWestUmbrella boolean
+---@param hasEastUmbrella boolean
+---@param hasLightStrings boolean
+function Patio.SyncOutdoorDecor(hasWestUmbrella, hasEastUmbrella, hasLightStrings)
+    local wOn = (hasWestUmbrella == true)
+    local eOn = (hasEastUmbrella == true)
+    local lOn = (hasLightStrings == true)
+    if umbrellaWestNode_ ~= nil then
+        umbrellaWestNode_:SetDeepEnabled(wOn)
+    end
+    if umbrellaWestSlotNode_ ~= nil then
+        umbrellaWestSlotNode_:SetDeepEnabled(not wOn)
+    end
+    if umbrellaEastNode_ ~= nil then
+        umbrellaEastNode_:SetDeepEnabled(eOn)
+    end
+    if umbrellaEastSlotNode_ ~= nil then
+        umbrellaEastSlotNode_:SetDeepEnabled(not eOn)
+    end
+    if awningStringsNode_ ~= nil then
+        awningStringsNode_:SetDeepEnabled(lOn)
+    end
 end
 
 --- 返回路面积水材质供天气系统实时驱动雨滴涟漪强度

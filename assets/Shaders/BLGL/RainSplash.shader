@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode shading_model_particle_unlit, blend_add, depth_draw_never, cull_disabled;
 
 uniform float rain_level : hint_range(0.0, 2.0, 0.02) = 0.85;
+uniform vec2 umbrella_mask = vec2(0.0, 0.0);
 
 float inside_box_xz(vec2 p, vec2 bmin, vec2 bmax) {
     vec2 a = step(bmin, p);
@@ -18,8 +19,8 @@ void fragment() {
     occ = max(occ, inside_box_xz(wp.xz, vec2(-6.55, -10.25), vec2(6.55, 4.86)));   // 主店 + 正门雨棚
     occ = max(occ, inside_box_xz(wp.xz, vec2(-9.05, -10.95), vec2(-6.45, -4.02))); // 西侧全景玻璃楼梯塔
     occ = max(occ, inside_box_xz(wp.xz, vec2( 6.20, -10.25), vec2(12.25, -4.05))); // 后厨附楼
-    if (length(wp.xz - vec2(-3.20, 5.95)) < 1.18) { occ = 1.0; }                   // 左伞下
-    if (length(wp.xz - vec2( 3.25, 6.05)) < 1.18) { occ = 1.0; }                   // 右伞下
+    if (umbrella_mask.x > 0.5 && length(wp.xz - vec2(-3.20, 5.95)) < 1.18) { occ = 1.0; }          // 左伞下
+    if (umbrella_mask.y > 0.5 && length(wp.xz - vec2( 3.25, 6.05)) < 1.18) { occ = 1.0; }          // 右伞下
     if (occ > 0.5) {
         discard;
     }

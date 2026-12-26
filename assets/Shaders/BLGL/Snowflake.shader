@@ -5,6 +5,7 @@ render_mode shading_model_particle_unlit, blend_add, depth_draw_never, cull_disa
 uniform float snow_level : hint_range(0.0, 2.0, 0.02) = 0.0;
 uniform float main_roof_y : hint_range(4.0, 24.0, 0.05) = 6.08;
 uniform float stair_roof_y : hint_range(0.0, 24.0, 0.05) = 0.0;
+uniform vec2 umbrella_mask = vec2(0.0, 0.0);
 
 // 盒体平滑遮挡（在 [bmin, bmax] 内部返回 1.0，外部返回 0.0）
 float inside_box(vec3 p, vec3 bmin, vec3 bmax, float feather) {
@@ -35,8 +36,8 @@ void fragment() {
     }
     occ = max(occ, inside_box(wp, vec3( 6.20, -1.0, -10.24), vec3(12.22, 5.65, -4.08), 0.12));
     occ = max(occ, inside_box(wp, vec3(-6.88, -1.0,  3.65),  vec3(6.88, 3.76, 4.84), 0.08));
-    occ = max(occ, inside_umbrella(wp, vec2(-3.20, 5.95), 1.15, 2.28, 0.08));
-    occ = max(occ, inside_umbrella(wp, vec2( 3.25, 6.05), 1.15, 2.28, 0.08));
+    occ = max(occ, inside_umbrella(wp, vec2(-3.20, 5.95), 1.15, 2.28, 0.08) * umbrella_mask.x);
+    occ = max(occ, inside_umbrella(wp, vec2( 3.25, 6.05), 1.15, 2.28, 0.08) * umbrella_mask.y);
 
     float aboveGround = smoothstep(-0.02, 0.22, wp.y);
     float exposed = (1.0 - occ) * aboveGround;

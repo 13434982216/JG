@@ -50,7 +50,7 @@ local MUTED_BADGE = { 118, 112, 132, 255 }
 
 local built_ = false
 local isOpen_ = false
----@type "floors"|"whole"|"themes"|"furniture"
+---@type "floors"|"whole"|"outdoor"|"themes"|"furniture"
 local activeTab_ = "floors"
 local targetFloor_ = 2          -- 硬装/软装当前选中的目标楼层
 local selectedIndex_ = 3        -- 当前在右侧大画框聚焦预览的卡片序号（1..4）
@@ -90,6 +90,12 @@ local floorSelectorBtns_ = {}
 local galleryCards_ = {}
 ---@type Panel|nil
 local wholeScopeCard_
+---@type Panel|nil
+local outdoorScopeCard_
+---@type Label|nil
+local outdoorProgressBadgeLbl_
+---@type Label[]
+local outdoorChecklistLbls_ = {}
 ---@type Label|nil
 local swatchFloorLbl_
 ---@type Label|nil
@@ -219,6 +225,54 @@ local function ResolveItemData(idx)
             canShowHome = true,
             swatchLabels = { "外墙砖", "条纹雨棚", "霓虹光" },
             swatch = { floor = def.swatchBrick, wall = def.swatchAwning, glow = def.swatchNeon },
+        }
+    elseif activeTab_ == "outdoor" then
+        local def = (RenovationState.OUTDOOR_SETS[idx] or RenovationState.OUTDOOR_SETS[1]) --[[@as OutdoorDef]]
+        local installed = RenovationState.HasOutdoor(def.key)
+        local unlocked, doneNights, remainNights = RenovationState.IsUnlockedByNight(def.unlockNights)
+        local bonusPct = math.floor(def.bonus * 100 + 0.5)
+        local okMoney = coins >= def.cost
+
+        local stText, stCol, prText, actText, actBg, actFg, actEn
+        if installed then
+            stText, stCol = "已布置", GREEN_DEEP
+            prText = "门前庭院已落成"
+            actText, actBg, actFg, actEn = "店外已完成此项装修", PAPER3, INK3, false
+        elseif not unlocked then
+            stText, stCol = string.format("满%d晚锁", def.unlockNights), LOCK_COL
+            prText = string.format("营业满 %d 晚解锁（已营%d晚）", def.unlockNights, doneNights)
+            actText = string.format("还差 %d 晚营业解锁（%d/%d 晚）", remainNights, doneNights, def.unlockNights)
+            actBg, actFg, actEn = PAPER3, INK3, false
+        else
+            stText, stCol = "可添置", CORAL_DEEP
+            prText = string.format("¥%d · +%d%% 收益", def.cost, bonusPct)
+            actText = string.format("立即装修「%s」  (¥%d)", def.tag, def.cost)
+            actBg = okMoney and CORAL or PAPER3
+            actFg = okMoney and WHITE or INK3
+            actEn = okMoney
+        end
+        return {
+            key = def.key,
+            title = def.name,
+            shortTitle = def.name,
+            desc = def.desc,
+            meta = (not installed and not unlocked)
+                and string.format("需营业满 %d 晚解锁（当前 %d/%d 晚）· 造价 ¥%d", def.unlockNights, doneNights, def.unlockNights, def.cost)
+                or def.scope,
+            image = def.image,
+            tag = def.tag,
+            tagColor = { def.badgeColor[1], def.badgeColor[2], def.badgeColor[3], 255 },
+            statusText = stText,
+            statusColor = stCol,
+            priceText = prText,
+            bonusPct = bonusPct,
+            charm = def.charm,
+            actionText = actText,
+            actionBg = actBg,
+            actionFg = actFg,
+            actionEnabled = actEn,
+            canVisitFloor = nil,
+            canShowHome = true,
         }
     elseif activeTab_ == "floors" then
         local f = math.max(1, math.min(4, idx))
@@ -459,11 +513,12 @@ local function RefreshUI()
     end
 
     -- 主分类 Tab 样式
-    for _, key in ipairs({ "floors", "whole", "themes", "furniture" }) do
+    for _, key in ipairs({ "floors", "whole", "outdoor", "themes", "furniture" }) do
         local btn = tabBtns_[key]
         if btn ~= nil then
             local active = (activeTab_ == key)
-            local activeBg = (key == "whole") and { 236, 98, 152, 255 } or CORAL
+            local activeBg = (key == "whole") and { 236, 98, 152, 255 }
+                or ((key == "outdoor") and { 230, 122, 38, 255 } or CORAL)
             btn:SetStyle({
                 backgroundColor = active and activeBg or WHITE,
                 textColor = active and WHITE or INK,
@@ -471,7 +526,7 @@ local function RefreshUI()
         end
     end
 
-    -- 目标楼层选择条（单层硬装支持 1F~built，软装支持 2F~built，叠楼/整栋隐藏）
+    -- 目标楼层选择条（单层硬装支持 1F~built，软装支持 2F~built，叠楼/整栋/庭院外摆隐藏）
     if floorSelectorBar_ ~= nil then
         floorSelectorBar_:SetVisible(activeTab_ == "themes" or activeTab_ == "furniture")
     end
@@ -488,13 +543,35 @@ local function RefreshUI()
         end
     end
 
-    -- 左侧画册卡片刷新（整栋模式显示前 2 张大卡 + 下方整栋换装覆盖说明卡；其余模式显示 2×2 四卡）
-    local count = (activeTab_ == "whole") and #RenovationState.WHOLE_STYLES or 4
+    -- 左侧画册卡片刷新（整栋/庭院外摆页显示 3 张大卡 + 右下角第 4 格说明卡；其余模式显示 2×2 四卡）
+    local count = (activeTab_ == "whole") and #RenovationState.WHOLE_STYLES
+        or ((activeTab_ == "outdoor") and #RenovationState.OUTDOOR_SETS or 4)
     if selectedIndex_ > count then
         selectedIndex_ = count
     end
     if wholeScopeCard_ ~= nil then
         wholeScopeCard_:SetVisible(activeTab_ == "whole")
+    end
+    if outdoorScopeCard_ ~= nil then
+        outdoorScopeCard_:SetVisible(activeTab_ == "outdoor")
+        if activeTab_ == "outdoor" then
+            local doneCnt = RenovationState.CountOutdoorInstalled()
+            local totalCnt = #RenovationState.OUTDOOR_SETS
+            if outdoorProgressBadgeLbl_ ~= nil then
+                outdoorProgressBadgeLbl_:SetText(string.format("已布置 %d/%d", doneCnt, totalCnt))
+            end
+            for oi, od in ipairs(RenovationState.OUTDOOR_SETS) do
+                local lbl = outdoorChecklistLbls_[oi]
+                if lbl ~= nil then
+                    local okDone = RenovationState.HasOutdoor(od.key)
+                    lbl:SetText(string.format("%s %s（+%d%% 收益）",
+                        okDone and "✓" or "○", od.name, math.floor(od.bonus * 100 + 0.5)))
+                    lbl:SetStyle({
+                        fontColor = okDone and GREEN_DEEP or INK,
+                    })
+                end
+            end
+        end
     end
     for i = 1, 4 do
         local card = galleryCards_[i]
@@ -529,9 +606,11 @@ local function RefreshUI()
     if previewCaption_ ~= nil then
         previewCaption_:SetText(activeTab_ == "whole"
             and "整栋 3D 实景参考 · 内外招牌庭院全同步"
-            or (activeTab_ == "floors"
-                and "3D 建筑外观实景参考 · 叠楼后自动生效"
-                or "3D 实景装修参考图 · 装后所见即所得"))
+            or (activeTab_ == "outdoor"
+                and "门前庭院 3D 实景参考 · 装后立即室外落成"
+                or (activeTab_ == "floors"
+                    and "3D 建筑外观实景参考 · 叠楼后自动生效"
+                    or "3D 实景装修参考图 · 装后所见即所得")))
     end
     if previewStatusBadge_ ~= nil and previewStatusText_ ~= nil then
         previewStatusText_:SetText(cur.statusText)
@@ -549,6 +628,8 @@ local function RefreshUI()
             extraCust = RenovationState.CUSTOMERS_PER_EXTRA_FLOOR
         elseif activeTab_ == "whole" and cur.key ~= "classic_red" then
             extraCust = RenovationState.CUSTOMERS_PER_WHOLE_STYLE
+        elseif activeTab_ == "outdoor" then
+            extraCust = RenovationState.CUSTOMERS_PER_OUTDOOR
         elseif activeTab_ == "themes" and cur.key ~= "warm_wood" then
             extraCust = RenovationState.CUSTOMERS_PER_THEME
         elseif activeTab_ == "furniture" and not (targetFloor_ == 2 and cur.key == "booths") then
@@ -611,7 +692,9 @@ local function RefreshUI()
     if visitActionBtn_ ~= nil then
         if cur.canShowHome then
             visitActionBtn_:SetVisible(true)
-            visitActionBtn_:SetText("回到全景首页欣赏整栋大楼")
+            visitActionBtn_:SetText(activeTab_ == "outdoor"
+                and "回到全景首页欣赏门前庭院"
+                or "回到全景首页欣赏整栋大楼")
         elseif cur.canVisitFloor ~= nil then
             visitActionBtn_:SetVisible(true)
             visitActionBtn_:SetText(string.format("前往 %dF 看实景", cur.canVisitFloor))
@@ -621,7 +704,7 @@ local function RefreshUI()
     end
 end
 
---- 执行右侧主行动按钮（加盖楼层 / 整栋换装 / 前往参观 / 购买并切换硬装 / 布置软装）
+--- 执行右侧主行动按钮（加盖楼层 / 整栋换装 / 店外庭院装修 / 前往参观 / 购买并切换硬装 / 布置软装）
 local function ExecutePrimaryAction()
     local builtFloors = RenovationState.GetBuiltFloors()
     if activeTab_ == "whole" then
@@ -630,6 +713,17 @@ local function ExecutePrimaryAction()
             return
         end
         local ok, msg = RenovationState.ApplyWholeStyle(def.key)
+        if ok then
+            PlayDing()
+        end
+        ShowToast(msg, ok)
+        RefreshUI()
+    elseif activeTab_ == "outdoor" then
+        local def = RenovationState.OUTDOOR_SETS[selectedIndex_]
+        if def == nil then
+            return
+        end
+        local ok, msg = RenovationState.InstallOutdoor(def.key)
         if ok then
             PlayDing()
         end
@@ -680,13 +774,13 @@ local function ExecutePrimaryAction()
     end
 end
 
----@param tab? "floors"|"whole"|"themes"|"furniture"
+---@param tab? "floors"|"whole"|"outdoor"|"themes"|"furniture"
 function RenovationUI.Open(tab)
     if not built_ then
         return
     end
-    if tab == "floors" or tab == "whole" or tab == "themes" or tab == "furniture" then
-        activeTab_ = tab --[[@as "floors"|"whole"|"themes"|"furniture"]]
+    if tab == "floors" or tab == "whole" or tab == "outdoor" or tab == "themes" or tab == "furniture" then
+        activeTab_ = tab --[[@as "floors"|"whole"|"outdoor"|"themes"|"furniture"]]
     end
     local curF = BuildingManager.GetFloorAtY(Player.GetFeetY())
     local builtFloors = RenovationState.GetBuiltFloors()
@@ -903,17 +997,18 @@ function RenovationUI.Build(scene, parentRoot, opts)
         },
     }
 
-    -- ===== 2. 二级导航行（左侧 4 大分类 Tab + 右侧目标楼层胶囊选择器） =====
+    -- ===== 2. 二级导航行（左侧 5 大分类 Tab + 右侧目标楼层胶囊选择器） =====
     local tabDefs = {
         { key = "floors", label = "叠建楼层" },
         { key = "whole", label = "整栋风格" },
+        { key = "outdoor", label = "庭院外摆" },
         { key = "themes", label = "单层硬装" },
         { key = "furniture", label = "楼层软装" },
     }
     local tabRow = {} ---@type any[]
     for _, td in ipairs(tabDefs) do
         local btn = UI.Button {
-            text = td.label, height = 34, paddingHorizontal = 14,
+            text = td.label, height = 34, paddingHorizontal = 12,
             fontSize = 13, borderRadius = 11,
             backgroundColor = WHITE, hoverBackgroundColor = CORAL,
             pressedBackgroundColor = CORAL_DEEP, textColor = INK,
@@ -964,7 +1059,7 @@ function RenovationUI.Build(scene, parentRoot, opts)
         width = "100%", flexDirection = "row", alignItems = "center",
         justifyContent = "space-between",
         children = {
-            UI.Panel { flexDirection = "row", alignItems = "center", gap = 8, children = tabRow },
+            UI.Panel { flexDirection = "row", alignItems = "center", gap = 6, children = tabRow },
             floorSelectorBar_,
         },
     }
@@ -1022,6 +1117,60 @@ function RenovationUI.Build(scene, parentRoot, opts)
         },
     }
 
+    -- 庭院外摆页右下角第 4 格「店外庭院新增位置进度卡」
+    outdoorProgressBadgeLbl_ = UI.Label {
+        text = "已布置 0/3", fontSize = 9.5, fontWeight = "bold", fontColor = WHITE,
+    }
+    outdoorChecklistLbls_ = {}
+    local outdoorCheckRows = {} ---@type any[]
+    for oi, od in ipairs(RenovationState.OUTDOOR_SETS) do
+        local rowLbl = UI.Label {
+            text = "○ " .. od.name,
+            fontSize = 11, fontWeight = "bold", fontColor = INK,
+            width = "100%",
+        }
+        outdoorChecklistLbls_[oi] = rowLbl
+        outdoorCheckRows[#outdoorCheckRows + 1] = UI.Panel {
+            width = "100%", paddingHorizontal = 8, paddingVertical = 4, borderRadius = 8,
+            backgroundColor = WHITE, borderWidth = 1.4, borderColor = { 214, 148, 66, 200 },
+            children = { rowLbl },
+        }
+    end
+    outdoorScopeCard_ = UI.Panel {
+        width = 274, height = 204,
+        flexDirection = "column", justifyContent = "space-between",
+        padding = 9, gap = 5,
+        backgroundColor = { 255, 248, 232, 255 }, borderRadius = 14,
+        borderWidth = 2.2, borderColor = { 222, 132, 46, 255 },
+        boxShadow = AnimeUI.hardShadow(2, 3, 95),
+        overflow = "hidden",
+        visible = false,
+        children = {
+            UI.Panel {
+                width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
+                children = {
+                    UI.Label {
+                        text = "店外庭院新增装修位",
+                        fontSize = 12, fontWeight = "bold", fontColor = { 168, 76, 18, 255 },
+                    },
+                    UI.Panel {
+                        paddingHorizontal = 7, paddingVertical = 1.5, borderRadius = 7,
+                        backgroundColor = { 230, 122, 38, 255 },
+                        children = { outdoorProgressBadgeLbl_ },
+                    },
+                },
+            },
+            UI.Panel {
+                width = "100%", flexDirection = "column", gap = 4,
+                children = outdoorCheckRows,
+            },
+            UI.Label {
+                text = "双伞与灯绳安装后立即在门前落成，且随整栋红砖/粉白/圣诞风格自动换色。",
+                fontSize = 9.5, fontColor = INK2, width = "100%", whiteSpace = "normal",
+            },
+        },
+    }
+
     local leftGrid = UI.Panel {
         width = 562, height = 420,
         flexDirection = "row", flexWrap = "wrap", gap = 12,
@@ -1031,6 +1180,7 @@ function RenovationUI.Build(scene, parentRoot, opts)
             CreateGalleryCard(3),
             CreateGalleryCard(4),
             wholeScopeCard_,
+            outdoorScopeCard_,
         },
     }
 
@@ -1230,7 +1380,7 @@ function RenovationUI.Build(scene, parentRoot, opts)
         RefreshUI()
     end)
     RefreshUI()
-    print("[RenovationUI] 双栏画册风「店铺装修设计馆」已挂载（12 张实景参考图）")
+    print("[RenovationUI] 双栏画册风「店铺装修设计馆」已挂载（18 张实景参考图 · 含店外双伞位与星空灯绳）")
 end
 
 return RenovationUI

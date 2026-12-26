@@ -75,6 +75,8 @@ local smoothOutdoor_ = 0.06
 local smoothIndoor_ = 0.94
 local mainRoofY_ = 6.08
 local stairRoofY_ = 0.0
+local hasWestUmbrella_ = false
+local hasEastUmbrella_ = false
 
 -- 远空微闪与声速延迟滚雷
 local lightningTimer_ = 22.0
@@ -365,11 +367,11 @@ local function EvalAcoustics(px, pz, doorOpen, py)
         return 0.86, 0.32
     end
 
-    -- 室外：雨棚或两把红白庭院伞下，略带遮蔽温润感
+    -- 室外：雨棚或已安装的庭院雨伞下，略带遮蔽温润感
     local underAwning = (px > -6.85 and px < 6.85 and pz > 3.65 and pz < 4.86)
     local dLeftUmb = math.sqrt((px + 3.20) * (px + 3.20) + (pz - 5.95) * (pz - 5.95))
     local dRightUmb = math.sqrt((px - 3.25) * (px - 3.25) + (pz - 6.05) * (pz - 6.05))
-    if underAwning or dLeftUmb < 1.18 or dRightUmb < 1.18 then
+    if underAwning or (hasWestUmbrella_ and dLeftUmb < 1.18) or (hasEastUmbrella_ and dRightUmb < 1.18) then
         return 0.78, 0.42
     end
 
@@ -592,6 +594,24 @@ function RainWeather.SetBuildingBounds(mainRoofY, stairRoofY)
     if snowMaterial_ ~= nil then
         snowMaterial_:SetShaderParameter("main_roof_y", Variant(mainRoofY_))
         snowMaterial_:SetShaderParameter("stair_roof_y", Variant(stairRoofY_))
+    end
+end
+
+--- 同步店外东西两把庭院雨伞的安装状态，实时更新雨丝/雨溅花/飘雪遮挡与伞下声学
+---@param hasWest boolean
+---@param hasEast boolean
+function RainWeather.SetOutdoorUmbrellas(hasWest, hasEast)
+    hasWestUmbrella_ = (hasWest == true)
+    hasEastUmbrella_ = (hasEast == true)
+    local mask = Vector2(hasWestUmbrella_ and 1.0 or 0.0, hasEastUmbrella_ and 1.0 or 0.0)
+    if rainMaterial_ ~= nil then
+        rainMaterial_:SetShaderParameter("umbrella_mask", Variant(mask))
+    end
+    if splashMaterial_ ~= nil then
+        splashMaterial_:SetShaderParameter("umbrella_mask", Variant(mask))
+    end
+    if snowMaterial_ ~= nil then
+        snowMaterial_:SetShaderParameter("umbrella_mask", Variant(mask))
     end
 end
 

@@ -232,8 +232,8 @@ local function RefreshUI()
             unlockHint = string.format("  |  再营 %d 晚解锁：%s", math.max(1, nextN - doneN), preview)
         end
         forecastDetail_:SetText(string.format(
-            "基础 %d 位 + 叠楼 +%d · 整栋 +%d · 主题 +%d · 家具 +%d（装修 +%d 客）%s",
-            bd.base, bd.floors, bd.wholeStyles, bd.themes, bd.furniture, bd.bonus, unlockHint
+            "基础 %d 位 + 叠楼 +%d · 整栋 +%d · 庭院 +%d · 主题 +%d · 家具 +%d（装修 +%d 客）%s",
+            bd.base, bd.floors, bd.wholeStyles, bd.outdoor, bd.themes, bd.furniture, bd.bonus, unlockHint
         ))
     end
 

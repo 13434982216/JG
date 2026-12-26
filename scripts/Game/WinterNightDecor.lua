@@ -432,12 +432,13 @@ end
 ---@param scene Scene
 ---@param builtFloors integer
 ---@param styleKey string
-function WinterNightDecor.RebuildLightStrings(scene, builtFloors, styleKey)
+---@param enabled? boolean 是否已装修店外星空灯绳（缺省 true；传 false 时清空隐藏）
+function WinterNightDecor.RebuildLightStrings(scene, builtFloors, styleKey, enabled)
     if stringsRoot_ ~= nil then
         stringsRoot_:Remove()
         stringsRoot_ = nil
     end
-    if scene == nil then
+    if scene == nil or enabled == false then
         return
     end
 
@@ -514,7 +515,9 @@ end
 ---@param scene Scene
 ---@param builtFloors integer
 ---@param enabled boolean
-function WinterNightDecor.RebuildSnowCover(scene, builtFloors, enabled)
+---@param hasWestUmbrella? boolean
+---@param hasEastUmbrella? boolean
+function WinterNightDecor.RebuildSnowCover(scene, builtFloors, enabled, hasWestUmbrella, hasEastUmbrella)
     if snowRoot_ ~= nil then
         snowRoot_:Remove()
         snowRoot_ = nil
@@ -592,8 +595,15 @@ function WinterNightDecor.RebuildSnowCover(scene, builtFloors, enabled)
         end
     end
 
-    -- 4. 庭院两把八角大伞顶雪帽与伞坡柔雪圈
-    for _, umb in ipairs({ { -3.20, 5.95 }, { 3.25, 6.05 } }) do
+    -- 4. 庭院已安装八角大伞的伞顶雪帽与伞坡柔雪圈（未安装的空伞位不悬空生成积雪）
+    local activeUmbrellas = {}
+    if hasWestUmbrella ~= false then
+        activeUmbrellas[#activeUmbrellas + 1] = { -3.20, 5.95 }
+    end
+    if hasEastUmbrella ~= false then
+        activeUmbrellas[#activeUmbrellas + 1] = { 3.25, 6.05 }
+    end
+    for _, umb in ipairs(activeUmbrellas) do
         local ux, uz = umb[1], umb[2]
         -- 顶帽柔雪盖
         Geo(b, "snow", ConeGeometry(0.43, 0.16, 8):Translate(ux, 2.71, uz), false)

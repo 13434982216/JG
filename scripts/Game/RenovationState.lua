@@ -18,6 +18,7 @@ RenovationState.CUSTOMERS_PER_EXTRA_FLOOR = 3
 RenovationState.CUSTOMERS_PER_WHOLE_STYLE = 2
 RenovationState.CUSTOMERS_PER_THEME = 1
 RenovationState.CUSTOMERS_PER_FURNITURE = 1
+RenovationState.CUSTOMERS_PER_OUTDOOR = 1
 
 ---@class FloorDef
 ---@field floor integer
@@ -163,6 +164,50 @@ RenovationState.FURNITURE_SETS = {
     },
 }
 
+---@class OutdoorDef
+---@field key string
+---@field name string
+---@field desc string
+---@field scope string
+---@field cost integer
+---@field bonus number
+---@field charm integer
+---@field unlockNights integer
+---@field tag string
+---@field image string
+---@field badgeColor integer[]
+
+---@type OutdoorDef[]
+RenovationState.OUTDOOR_SETS = {
+    {
+        key = "umbrella_west",
+        name = "西侧庭院雨伞雅座",
+        desc = "门前西侧落成穿桌式八角双层透气大伞与圆桌四椅，配桌上风灯与伞骨暖灯。",
+        scope = "门前西伞位 · 双层大伞 · 圆桌四椅 · 伞下挡雨",
+        cost = 45, bonus = 0.04, charm = 18, unlockNights = 0,
+        tag = "西伞位", badgeColor = { 196, 62, 68 },
+        image = "image/renovation/outdoor_umbrella_west.png",
+    },
+    {
+        key = "umbrella_east",
+        name = "东侧庭院雨伞雅座",
+        desc = "门前东侧对称撑起复古八角透气大伞与圆桌四椅，配风灯酒杯与伞下暖金光池。",
+        scope = "门前东伞位 · 双层大伞 · 圆桌四椅 · 伞下挡雨",
+        cost = 45, bonus = 0.04, charm = 18, unlockNights = 0,
+        tag = "东伞位", badgeColor = { 218, 96, 54 },
+        image = "image/renovation/outdoor_umbrella_east.png",
+    },
+    {
+        key = "light_strings",
+        name = "店外星空灯绳网",
+        desc = "拉起雨棚下 5 道暖光串灯、跨街高空悬垂灯绳网、立面冰柱灯与花箱微灯！",
+        scope = "跨街灯绳 · 雨棚串灯 · 立面冰柱灯 · 花箱微灯",
+        cost = 55, bonus = 0.05, charm = 24, unlockNights = 0,
+        tag = "灯绳", badgeColor = { 236, 152, 34 },
+        image = "image/renovation/outdoor_light_strings.png",
+    },
+}
+
 ---@class WholeStyleDef
 ---@field key string
 ---@field name string
@@ -266,6 +311,12 @@ for _, f in ipairs(RenovationState.FURNITURE_SETS) do
     furnByKey_[f.key] = f
 end
 
+---@type table<string, OutdoorDef>
+local outdoorByKey_ = {}
+for _, o in ipairs(RenovationState.OUTDOOR_SETS) do
+    outdoorByKey_[o.key] = o
+end
+
 local initialized_ = false
 local builtFloors_ = RenovationState.DEFAULT_FLOORS
 local wholeStyle_ = "classic_red"
@@ -277,6 +328,8 @@ local ownedThemes_ = {}
 local floorThemes_ = {}
 ---@type table<integer, table<string, boolean>>
 local floorFurniture_ = {}
+---@type table<string, boolean>
+local ownedOutdoor_ = {}
 ---@type (fun(reason: string))[]
 local listeners_ = {}
 
@@ -307,6 +360,8 @@ local function ResetDefaults()
         [3] = {},
         [4] = {},
     }
+    -- 店外两个雨伞位置与星空灯绳均为新增装修位置，开局默认待装修
+    ownedOutdoor_ = {}
 end
 
 function RenovationState.Save()
@@ -322,13 +377,14 @@ function RenovationState.Save()
         furnOut[tostring(f)] = floorFurniture_[f] or {}
     end
     local payload = {
-        v = 2,
+        v = 3,
         builtFloors = builtFloors_,
         wholeStyle = wholeStyle_,
         ownedWholeStyles = ownedWholeStyles_,
         ownedThemes = ownedThemes_,
         floorThemes = themesOut,
         floorFurniture = furnOut,
+        ownedOutdoor = ownedOutdoor_,
     }
     local okEnc, text = pcall(cjson.encode, payload)
     if not okEnc or type(text) ~= "string" then
@@ -402,6 +458,13 @@ function RenovationState.Init()
                                 end
                             end
                             floorFurniture_[f] = dst
+                        end
+                    end
+                end
+                if type(data.ownedOutdoor) == "table" then
+                    for okKey, v in pairs(data.ownedOutdoor) do
+                        if v == true and outdoorByKey_[okKey] ~= nil then
+                            ownedOutdoor_[okKey] = true
                         end
                     end
                 end
@@ -484,6 +547,11 @@ function RenovationState.GetNextUnlockMilestone()
     for _, fu in ipairs(RenovationState.FURNITURE_SETS) do
         if fu.unlockNights > done then
             entries[#entries + 1] = { night = fu.unlockNights, name = fu.name }
+        end
+    end
+    for _, od in ipairs(RenovationState.OUTDOOR_SETS) do
+        if od.unlockNights > done then
+            entries[#entries + 1] = { night = od.unlockNights, name = od.name }
         end
     end
     for _, e in ipairs(entries) do
@@ -590,6 +658,29 @@ function RenovationState.CountFloorFurniture(floor)
     return n
 end
 
+---@param key string
+---@return OutdoorDef|nil
+function RenovationState.GetOutdoorDef(key)
+    return outdoorByKey_[key]
+end
+
+---@param key string
+---@return boolean
+function RenovationState.HasOutdoor(key)
+    return ownedOutdoor_[key] == true
+end
+
+---@return integer
+function RenovationState.CountOutdoorInstalled()
+    local n = 0
+    for _, od in ipairs(RenovationState.OUTDOOR_SETS) do
+        if ownedOutdoor_[od.key] then
+            n = n + 1
+        end
+    end
+    return n
+end
+
 --- 计算总装修魅力分
 ---@return integer
 function RenovationState.GetCharmScore()
@@ -618,6 +709,11 @@ function RenovationState.GetCharmScore()
     for _, wdef in ipairs(RenovationState.WHOLE_STYLES) do
         if ownedWholeStyles_[wdef.key] then
             charm = charm + wdef.charm
+        end
+    end
+    for _, odef in ipairs(RenovationState.OUTDOOR_SETS) do
+        if ownedOutdoor_[odef.key] then
+            charm = charm + odef.charm
         end
     end
     return charm
@@ -653,6 +749,11 @@ function RenovationState.GetBonusRate()
             rate = rate + wdef.bonus
         end
     end
+    for _, odef in ipairs(RenovationState.OUTDOOR_SETS) do
+        if ownedOutdoor_[odef.key] then
+            rate = rate + odef.bonus
+        end
+    end
     return math.min(0.95, rate)
 end
 
@@ -662,6 +763,7 @@ end
 ---@field wholeStyles integer 解锁整栋风格增客（每套 +2）
 ---@field themes integer      解锁单层主题增客（每套 +1）
 ---@field furniture integer   购置特色家具增客（除 2F 默认卡座外每组 +1）
+---@field outdoor integer     店外庭院外摆装修增客（每项 +1）
 ---@field bonus integer       装修总增客数
 ---@field total integer       每晚固定进店总顾客数
 
@@ -704,13 +806,16 @@ function RenovationState.GetCustomerBreakdown()
     end
     local furnBonus = furnCount * RenovationState.CUSTOMERS_PER_FURNITURE
 
-    local bonus = floorsBonus + wholeBonus + themesBonus + furnBonus
+    local outdoorBonus = RenovationState.CountOutdoorInstalled() * RenovationState.CUSTOMERS_PER_OUTDOOR
+
+    local bonus = floorsBonus + wholeBonus + themesBonus + furnBonus + outdoorBonus
     return {
         base = base,
         floors = floorsBonus,
         wholeStyles = wholeBonus,
         themes = themesBonus,
         furniture = furnBonus,
+        outdoor = outdoorBonus,
         bonus = bonus,
         total = base + bonus,
     }
@@ -833,6 +938,34 @@ function RenovationState.InstallFurniture(floor, furnKey)
     Notify("furn:" .. tostring(floor) .. ":" .. furnKey)
     print(string.format("[RenovationState] %dF 已安装软装「%s」（¥%d）", floor, def.name, def.cost))
     return true, string.format("%dF 已安装「%s」！", floor, def.name)
+end
+
+--- 购买并安装店外庭院新增装修位置（西伞位 / 东伞位 / 星空灯绳）
+---@param outdoorKey string
+---@return boolean ok
+---@return string msg
+function RenovationState.InstallOutdoor(outdoorKey)
+    local def = outdoorByKey_[outdoorKey]
+    if def == nil then
+        return false, "未知的庭院外摆装修项"
+    end
+    if ownedOutdoor_[outdoorKey] then
+        return false, string.format("店外已布置「%s」", def.name)
+    end
+    local unlocked, done, remain = RenovationState.IsUnlockedByNight(def.unlockNights)
+    if not unlocked then
+        return false, string.format("需营业满 %d 晚解锁「%s」（已营 %d 晚，还差 %d 晚）",
+            def.unlockNights, def.name, done, remain)
+    end
+    local ok, err = ShopEconomy.SpendCoins(def.cost)
+    if not ok then
+        return false, err
+    end
+    ownedOutdoor_[outdoorKey] = true
+    RenovationState.Save()
+    Notify("outdoor:" .. outdoorKey)
+    print(string.format("[RenovationState] 店外已落成「%s」（¥%d）", def.name, def.cost))
+    return true, string.format("门前已焕新落成「%s」！快回全景欣赏吧！", def.name)
 end
 
 ---@param fn fun(reason: string)

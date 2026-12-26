@@ -1361,11 +1361,14 @@ function BuildingManager.Rebuild()
     end
     BuildDynamicRoof(rootNode_, topFloor)
     local wholeStyle = RenovationState.GetWholeStyle()
+    local hasWestUmb = RenovationState.HasOutdoor("umbrella_west")
+    local hasEastUmb = RenovationState.HasOutdoor("umbrella_east")
+    local hasStrings = RenovationState.HasOutdoor("light_strings")
     -- 同步重建/显隐整栋圣诞节专属 3D 实体装饰（双迎宾发光圣诞树、花环、逐层彩灯、屋顶波浪雪檐）
     ChristmasDecor.Rebuild(scene_, topFloor, wholeStyle == "christmas_wonder")
-    -- 同步重建全场 3D 梦幻灯线装饰（黑夜常驻点亮）与全场景 3D 立体积雪（飘雪天气显现）
-    WinterNightDecor.RebuildLightStrings(scene_, topFloor, wholeStyle)
-    WinterNightDecor.RebuildSnowCover(scene_, topFloor, RainWeather.IsSnowing())
+    -- 同步重建全场 3D 梦幻灯线装饰（仅在店外装修安装「店外星空灯绳网」后点亮）与全场景 3D 立体积雪
+    WinterNightDecor.RebuildLightStrings(scene_, topFloor, wholeStyle, hasStrings)
+    WinterNightDecor.RebuildSnowCover(scene_, topFloor, RainWeather.IsSnowing(), hasWestUmb, hasEastUmb)
 
     local mainRoofY = BuildingManager.GetMainRoofY(topFloor)
     local stairRoofY = BuildingManager.GetStairRoofY(topFloor)
