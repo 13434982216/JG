@@ -35,10 +35,12 @@ local RICE_BOWL_POS = Vector3(7.60, BOARD_TOP, -9.74)
 local SCALLION_DISH_POS = Vector3(7.30, BOARD_TOP, -9.58)
 local EGG_A_REST = Vector3(7.79, 1.530, -9.47)
 local EGG_B_REST = Vector3(7.81, 1.530, -9.57)
+-- 岛台右侧 3 个严格按胡桃木餐盘物理尺寸（0.47×0.32m）错落品字形排布的零重叠摆盘位：
+-- 彼此间隔 10~15 cm，与左侧 5 格冷鲜盆（x<=8.87）留空 >=11.5cm，与右后角瓷盘摞（10.04,-7.04）留空 >=16cm，完全零穿模！
 local PASS_SPOTS = {
-    Vector3(9.05, CT, -6.82),
-    Vector3(9.76, CT, -6.54),
-    Vector3(9.20, CT, -6.52),
+    Vector3(9.42, CT, -7.01),
+    Vector3(9.22, CT, -6.59),
+    Vector3(9.84, CT, -6.59),
 }
 
 -- 操作台：站位判定 + 相机聚焦点 + 地面光圈站位 + 悬浮箭头路标位置
@@ -65,7 +67,7 @@ local STATIONS = {
         x = 9.30, z = -6.60, radius = 1.60,
         focus = Vector3(9.30, 1.56, -6.75),
         stand = Vector3(9.30, FLOOR_Y + 0.015, -5.72),
-        way = Vector3(9.30, 1.92, -6.25),
+        way = Vector3(9.50, 2.20, -6.80),
     },
 }
 

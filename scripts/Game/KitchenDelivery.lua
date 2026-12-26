@@ -121,6 +121,7 @@ local RECIPE_IDS = { "friedRice", "stirClam", "beefBallSoup", "prawnPorridge" }
 ---@field drinkPos Vector3
 ---@field standPos Vector3
 ---@field wayPos Vector3
+---@field trayYaw number
 ---@field state "walking_in"|"ordering"|"eating"|"dirty"|"respawning"
 ---@field wantDishId string
 ---@field wantDrinkKey string|nil
@@ -440,7 +441,12 @@ end
 
 ---@param seatIdx integer
 ---@param seat CustomerSeat
----@return Vector3 platePos, Vector3 drinkPos, Vector3 standPos, Vector3 wayPos, string label
+---@return Vector3 platePos
+---@return Vector3 drinkPos
+---@return Vector3 standPos
+---@return Vector3 wayPos
+---@return string label
+---@return number trayYaw
 local function ComputeSeatGeometry(seatIdx, seat)
     if seat.isTable then
         local tx = (seat.x > 0) and 3.55 or -3.55
@@ -450,22 +456,23 @@ local function ComputeSeatGeometry(seatIdx, seat)
         local len = math.sqrt(dx * dx + dz * dz)
         local ux = (len > 1e-4) and (dx / len) or 0.0
         local uz = (len > 1e-4) and (dz / len) or 1.0
-        -- 切线方向用于热菜旁摆酒杯，绝不重叠
+        -- 餐盘长边 0.44m 沿圆桌切线、短边 0.32m 沿径向（距桌心 0.46m → 径向 [0.30, 0.62]），内离酒瓶 8cm，四角稳落 R=0.70m 内！
         local pxDir, pzDir = -uz, ux
-        local platePos = Vector3(tx + ux * 0.40, TABLE_TOP_Y, tz + uz * 0.40)
-        local drinkPos = Vector3(tx + ux * 0.44 + pxDir * 0.25, TABLE_TOP_Y, tz + uz * 0.44 + pzDir * 0.25)
+        local platePos = Vector3(tx + ux * 0.46, TABLE_TOP_Y, tz + uz * 0.46)
+        local drinkPos = Vector3(tx + ux * 0.44 + pxDir * 0.33, TABLE_TOP_Y, tz + uz * 0.44 + pzDir * 0.33)
+        local trayYaw = math.deg(math.atan(ux, uz))
         local standX = (tx > 0) and (tx - 1.58) or (tx + 1.58)
         local standPos = Vector3(standX, FLOOR_Y + 0.015, tz)
         local wayPos = Vector3(seat.x, FLOOR_Y + 2.02, seat.z)
         local side = (tx > 0) and "东" or "西"
         local row = (tz < -1.9) and "前" or "后"
-        return platePos, drinkPos, standPos, wayPos, string.format("%s%s圆桌", side, row)
+        return platePos, drinkPos, standPos, wayPos, string.format("%s%s圆桌", side, row), trayYaw
     else
         local platePos = Vector3(seat.x, BAR_TOP_Y, -6.58)
         local drinkPos = Vector3(seat.x + 0.24, BAR_TOP_Y, -6.58)
         local standPos = Vector3(seat.x, FLOOR_Y + 0.015, -4.85)
         local wayPos = Vector3(seat.x, FLOOR_Y + 2.12, seat.z)
-        return platePos, drinkPos, standPos, wayPos, string.format("吧台 %d 号客", seatIdx)
+        return platePos, drinkPos, standPos, wayPos, string.format("吧台 %d 号客", seatIdx), 0.0
     end
 end
 
@@ -608,7 +615,7 @@ local function SpawnSingleAmbientDiner(prevDishId, prevTableTag, occupiedSeats)
     local variant = NextRandomVariant()
     local leanChoices = { 0.0, 0.30, 0.65, 0.85 }
     local leanVal = leanChoices[math.random(1, #leanChoices)]
-    local platePos, drinkPos, standPos, wayPos, label = ComputeSeatGeometry(seatIdx, seat)
+    local platePos, drinkPos, standPos, wayPos, label, trayYaw = ComputeSeatGeometry(seatIdx, seat)
     local dynHandle = FrontBBQProps.CreateDynamicCustomer(
         root_, "KitchenAmbientDiner_" .. tostring(nextOrderNo_), variant, leanVal)
     if dynHandle == nil then
@@ -659,6 +666,7 @@ local function SpawnSingleAmbientDiner(prevDishId, prevTableTag, occupiedSeats)
         drinkPos = drinkPos,
         standPos = standPos,
         wayPos = wayPos,
+        trayYaw = trayYaw,
         state = "walking_in",
         wantDishId = wantDish,
         wantDrinkKey = wantDrink,
@@ -708,6 +716,11 @@ function KitchenDelivery.AddTableDirtyTray(pos, seatIdx, label, isBar, onCleaned
         local tz = (pos.z < -1.9) and -3.60 or -0.20
         local sx = (tx > 0) and (tx - 1.58) or (tx + 1.58)
         standPos = Vector3(sx, FLOOR_Y + 0.015, tz)
+        -- 脏餐盘沿圆桌切线正对顾客，绝不穿插桌心装饰酒瓶或探出桌沿
+        local rx, rz = pos.x - tx, pos.z - tz
+        if rx * rx + rz * rz > 1e-4 then
+            node.rotation = Quaternion(math.deg(math.atan(rx, rz)), Vector3.UP)
+        end
     end
     local wayPos = Vector3(pos.x, pos.y + 0.65, pos.z)
     dirtyTrays_[#dirtyTrays_ + 1] = {
@@ -1267,6 +1280,7 @@ function KitchenDelivery.DeliverToCustomer(px, pz)
         if ad ~= nil then
             local node, puffs = CreateTrayNode(root_, "TableServed_" .. info.recipeId .. "_" .. ad.key,
                 ad.platePos, info.recipeId, nil)
+            node.rotation = Quaternion(ad.trayYaw, Vector3.UP)
             ad.dishNode = node
             ad.dishPuffs = puffs
             ad.dishServed = true

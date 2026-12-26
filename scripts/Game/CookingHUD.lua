@@ -839,9 +839,9 @@ function CookingHUD.Init()
     SyncPlatesLabel(PlateStock.GetCleanCount(), PlateStock.GetTotal())
     PlateStock.OnChange(SyncPlatesLabel)
 
-    -- 右上角「长方形复古热敏纸质外卖小票」（带上下锯齿撕边、图钉、倾斜印章、穿孔虚线与条形码，一单一单来）
+    -- 右上角「长方形复古热敏纸质外卖小票」（top=74 彻底避让真机 TapTap 右上角悬浮胶囊，一单一单来）
     ticketPanel_ = OrderReceiptWidget {
-        position = "absolute", top = 58, right = 14, width = 218, height = 232,
+        position = "absolute", top = 74, right = 14, width = 216, height = 228,
         visible = false,
         onClick = function()
             if ticketDishId_ ~= nil and onOrderCardClick_ ~= nil then

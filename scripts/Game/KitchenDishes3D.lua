@@ -589,7 +589,7 @@ local function BuildKitchenStockPans()
     }
 
     -- (1) 鲜活花甲碎冰盆 (最多 16 只真纹双瓣花甲 1:1 显隐)
-    local clamPan = BuildColdPanShell(root_, "StockPanClam", Vector3(8.20, baseY, -6.62), 0.24, 0.24, "ice")
+    local clamPan = BuildColdPanShell(root_, "StockPanClam", Vector3(8.16, baseY, -6.62), 0.24, 0.24, "ice")
     for i = 1, 16 do
         local layer = (i <= 9) and 0 or 1
         local idx = (layer == 0) and (i - 1) or (i - 10)
@@ -607,7 +607,7 @@ local function BuildKitchenStockPans()
     end
 
     -- (2) 鲜嫩黄牛肉盘 (最多 12 块雪花大理石纹厚切黄牛肉 1:1 显隐)
-    local beefPan = BuildColdPanShell(root_, "StockPanBeef", Vector3(8.48, baseY, -6.62), 0.24, 0.24, "porcelain")
+    local beefPan = BuildColdPanShell(root_, "StockPanBeef", Vector3(8.44, baseY, -6.62), 0.24, 0.24, "porcelain")
     for i = 1, 12 do
         local layer = (i <= 6) and 0 or 1
         local idx = (layer == 0) and (i - 1) or (i - 7)
@@ -623,7 +623,7 @@ local function BuildKitchenStockPans()
     end
 
     -- (3) 鲜活基围虾碎冰盆 (最多 12 只多节带须大基围虾 1:1 显隐)
-    local prawnPan = BuildColdPanShell(root_, "StockPanPrawn", Vector3(8.76, baseY, -6.62), 0.24, 0.24, "ice")
+    local prawnPan = BuildColdPanShell(root_, "StockPanPrawn", Vector3(8.72, baseY, -6.62), 0.24, 0.24, "ice")
     for i = 1, 12 do
         local layer = (i <= 6) and 0 or 1
         local idx = (layer == 0) and (i - 1) or (i - 7)
@@ -640,7 +640,7 @@ local function BuildKitchenStockPans()
     end
 
     -- (4) 青红小米椒竹篮 (最多 16 根弯尖带绿蒂红绿小米椒 1:1 显隐)
-    local pepPan = BuildColdPanShell(root_, "StockPanPepper", Vector3(8.33, baseY, -6.96), 0.28, 0.24, "basket")
+    local pepPan = BuildColdPanShell(root_, "StockPanPepper", Vector3(8.29, baseY, -6.96), 0.28, 0.24, "basket")
     for i = 1, 16 do
         local layer = (i <= 10) and 0 or 1
         local idx = (layer == 0) and (i - 1) or (i - 11)
@@ -657,7 +657,7 @@ local function BuildKitchenStockPans()
     end
 
     -- (5) 嫩豆腐青菜保鲜盆 (最多 12 份水嫩压布纹豆腐砖 + 真实玉白梗上海青 1:1 显隐)
-    local tofuPan = BuildColdPanShell(root_, "StockPanTofu", Vector3(8.65, baseY, -6.96), 0.28, 0.24, "porcelain")
+    local tofuPan = BuildColdPanShell(root_, "StockPanTofu", Vector3(8.61, baseY, -6.96), 0.28, 0.24, "porcelain")
     for i = 1, 12 do
         local layer = (i <= 8) and 0 or 1
         local idx = (layer == 0) and (i - 1) or (i - 9)

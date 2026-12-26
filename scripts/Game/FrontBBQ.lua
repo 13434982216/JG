@@ -2120,7 +2120,7 @@ end
 ---@return number y
 ---@return number z
 local function DinerTrayPos(d)
-    local dist = d.seatIsTable and 0.52 or 0.85
+    local dist = d.seatIsTable and 0.64 or 0.85
     local fx = math.cos(d.seatYaw)
     local fz = -math.sin(d.seatYaw)
     local y = d.seatIsTable and (FLOOR_Y + 0.784) or (FrontBBQProps.BAR_TOP + 0.004)
@@ -2152,9 +2152,10 @@ local function UpdateDiners(dt)
                 d.state = "eating"
                 d.eatT = DINER_EAT_TIME
                 d.walkAmt = 0.0
-                -- 坐下：餐盘放到面前桌上/吧台上
+                -- 坐下：餐盘放到面前桌上/吧台上（圆桌按顾客朝向切向正摆，绝不悬空或撞桌心装饰酒瓶）
                 local tx, ty, tz = DinerTrayPos(d)
-                FrontBBQProps.PlaceDinerTray(d.trayIndex, tx, ty, tz, d.trayKinds, d.trayDrinks, 0.0)
+                FrontBBQProps.PlaceDinerTray(d.trayIndex, tx, ty, tz, d.trayKinds, d.trayDrinks,
+                    d.seatIsTable and d.seatYaw or 0.0)
             end
         elseif d.state == "eating" then
             -- 坐着慢慢吃：餐盘已经放在面前桌上/吧台上

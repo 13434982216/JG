@@ -925,11 +925,11 @@ local function AddRoundTableSetting(builder, x, z)
     AddRoundChair(builder, x + d, z, -1.0, 0.0)
     AddRoundChair(builder, x, z - d, 0.0, 1.0)
     AddRoundChair(builder, x, z + d, 0.0, -1.0)
-    -- 桌面只放一小盆绿植(按原型图)加啤酒:两瓶绿瓶啤酒 + 一杯扎啤,避开桌心绿植。
+    -- 桌面中心绿植 + 紧贴绿植聚拢的装饰酒瓶/酒杯（收在 r<=0.19m 核心圈，外圈完整留白给上菜餐盘，零穿模）
     AddPottedPlant(builder, x, FLOOR_Y + 0.785, z)
-    AddBeerBottle(builder, x + 0.30, FLOOR_Y + 0.78, z + 0.12)
-    AddBeerBottle(builder, x - 0.27, FLOOR_Y + 0.78, z + 0.20)
-    AddBeerGlass(builder, x + 0.10, FLOOR_Y + 0.78, z - 0.27)
+    AddBeerBottle(builder, x + 0.16, FLOOR_Y + 0.78, z + 0.08)
+    AddBeerBottle(builder, x - 0.15, FLOOR_Y + 0.78, z + 0.11)
+    AddBeerGlass(builder, x + 0.04, FLOOR_Y + 0.78, z - 0.17)
 end
 
 -- 酒吧式前台（按原型图）：外侧台面干净无烤炉；内侧矮台阶放空烧烤架；后部工作台带水池、杯架、绿植。

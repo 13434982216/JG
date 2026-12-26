@@ -659,22 +659,13 @@ local function BuildKitchenInterior(b, bGlass, atlas)
     -- 下层：木箱 + 汤锅
     CBox(b, "bkWoodLight", IX - 0.62, 1.05, IZ, 0.56, 0.34, 0.44, 0.01)
     Cyl(b, "ktSteel", 0.17, 0.16, 0.26, 20, IX + 0.45, 1.01, IZ)
-    -- 台面左：后厨鲜活配料保鲜托盘底槽（上面 5 格 1:1 实时食材盆由 Game/KitchenDishes3D.lua 动态挂载）
-    CBox(b, "ktSteel", IX - 0.62, CT + 0.010, IZ, 0.86, 0.020, 0.68, 0.006)
-    -- 台面右：番茄鸡蛋备料碗 + 一摞盘子
-    Cyl(b, "porcelainW", 0.18, 0.11, 0.11, 20, IX + 0.45, CT + 0.055, IZ + 0.08)
-    Geo(b, "ktTomato", SphereGeometry(0.05, 14, 10):Scale(1.0, 0.85, 1.0)
-        :Translate(IX + 0.40, CT + 0.13, IZ + 0.05))
-    Geo(b, "ktTomato", SphereGeometry(0.046, 14, 10):Scale(1.0, 0.85, 1.0)
-        :Translate(IX + 0.52, CT + 0.125, IZ + 0.12))
-    Geo(b, "ktEgg", SphereGeometry(0.036, 12, 10):Scale(1.0, 0.85, 1.0)
-        :Translate(IX + 0.46, CT + 0.13, IZ + 0.17))
-    Geo(b, "ktScallion", SphereGeometry(0.03, 10, 8):Scale(1.4, 0.5, 0.8)
-        :Translate(IX + 0.36, CT + 0.13, IZ + 0.15))
+    -- 台面左：后厨鲜活配料保鲜托盘底槽（微靠西留足右侧宽敞出餐摆盘空间；5 格 1:1 实时食材盆由 KitchenDishes3D 挂载）
+    CBox(b, "ktSteel", IX - 0.66, CT + 0.010, IZ, 0.86, 0.020, 0.68, 0.006)
+    -- 台面最右后角：备用餐盘摞（已彻底清除原中间番茄鸡蛋装饰碗，整块右半台面留作出餐餐盘区，零穿模）
     for i = 0, 4 do
-        Cyl(b, "porcelainW", 0.135, 0.135, 0.014, 22, IX + 0.92, CT + 0.008 + i * 0.016, IZ - 0.15)
+        Cyl(b, "porcelainW", 0.130, 0.130, 0.014, 22, IX + 0.94, CT + 0.008 + i * 0.016, IZ - 0.24)
     end
-    Cyl(b, "porcelainW", 0.10, 0.08, 0.07, 18, IX + 0.92, CT + 0.12, IZ - 0.15)
+    Cyl(b, "porcelainW", 0.096, 0.076, 0.07, 18, IX + 0.94, CT + 0.12, IZ - 0.24)
 
     -- 岛台上方吊顶挂锅架（高于视线，不挡第一人称视角）
     for _, sx in ipairs({ 8.30, 9.90 }) do
