@@ -311,8 +311,8 @@ function QHeaderWidget:Init(props)
     self.coinsText = "180"
     self.stockText = "库存148"
     self.stockAlert = false
-    self.floorNumText = "2"
-    self.floorsText = "2层+11%"
+    self.floorNumText = "1"
+    self.floorsText = "1层"
 end
 
 ---@param vg NVGContextWrapper
@@ -627,10 +627,10 @@ function QJellyStartCTA:Render(vg)
 end
 
 -- ===== 3D 全景镜头基准：随叠建楼层数自动调节构图中心、半径与俯瞰高度 =====
-local buildingFloors_ = 2
-local LOOK_TARGET = Vector3(0.15, 4.25, 1.8)
-local ORBIT_RADIUS = 19.6
-local BASE_HEIGHT = 7.45
+local buildingFloors_ = 1
+local LOOK_TARGET = Vector3(0.3, 2.35, 2.2)
+local ORBIT_RADIUS = 17.5
+local BASE_HEIGHT = 5.95
 local FLY_DURATION = 0.68
 
 local built_ = false

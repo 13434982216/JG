@@ -1984,7 +1984,7 @@ end
     SyncOverlayMode()
 
     SubscribeToEvent("Update", HandleUpdate)
-    print("[HouseScene] 场景已就绪：1F 炭火烧烤与后厨双槽洗碗 + 西侧全景玻璃双跑楼梯塔 + 叠楼扩建与全楼层装修系统（2F 默认开放，可加盖至 4F，按 V 打开装修叠楼，按 B 打开采购，按 H 切换全景首页）。")
+    print("[HouseScene] 场景已就绪：1F 炭火烧烤与后厨双槽洗碗 + 叠楼扩建与全楼层装修系统（默认 1F 起步，可逐层加盖至 4F 并连通西侧全景玻璃楼梯塔）。")
 end
 
 return HouseScene

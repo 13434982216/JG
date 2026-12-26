@@ -52,8 +52,8 @@ local built_ = false
 local isOpen_ = false
 ---@type "floors"|"whole"|"outdoor"|"themes"|"furniture"
 local activeTab_ = "floors"
-local targetFloor_ = 2          -- 硬装/软装当前选中的目标楼层
-local selectedIndex_ = 3        -- 当前在右侧大画框聚焦预览的卡片序号（1..4）
+local targetFloor_ = 1          -- 硬装/软装当前选中的目标楼层
+local selectedIndex_ = 2        -- 当前在右侧大画框聚焦预览的卡片序号（1..4）
 
 ---@type (fun(open: boolean))|nil
 local onOpenChange_
@@ -425,10 +425,32 @@ local function ResolveItemData(idx)
         }
     else
         local def = (RenovationState.FURNITURE_SETS[idx] or RenovationState.FURNITURE_SETS[1]) --[[@as FurnitureDef]]
+        local bonusPct = math.floor(def.bonus * 100 + 0.5)
+        if builtFloors < 2 then
+            return {
+                key = def.key,
+                title = def.name,
+                shortTitle = def.name,
+                desc = def.desc,
+                meta = string.format("适用于 2F~4F 楼层 · 请先在「叠建楼层」加盖 2F 后布置（造价 ¥%d）", def.cost),
+                image = def.image,
+                tag = def.tag,
+                tagColor = LOCK_COL,
+                statusText = "需先建2F",
+                statusColor = LOCK_COL,
+                priceText = string.format("¥%d · 建成 2F 后可布置", def.cost),
+                bonusPct = bonusPct,
+                charm = def.charm,
+                actionText = "请先在「叠建楼层」加盖 2F",
+                actionBg = PAPER3,
+                actionFg = INK3,
+                actionEnabled = false,
+                canVisitFloor = nil,
+            }
+        end
         local floor = math.max(2, math.min(builtFloors, targetFloor_ >= 2 and targetFloor_ or 2))
         local installed = RenovationState.HasFurniture(floor, def.key)
         local unlocked, doneNights, remainNights = RenovationState.IsUnlockedByNight(def.unlockNights)
-        local bonusPct = math.floor(def.bonus * 100 + 0.5)
         local okMoney = coins >= def.cost
 
         local stText, stCol, prText, actText, actBg, actFg, actEn
@@ -486,7 +508,7 @@ local function RefreshUI()
     if targetFloor_ > builtFloors then
         targetFloor_ = builtFloors
     end
-    if activeTab_ == "furniture" and targetFloor_ < 2 then
+    if activeTab_ == "furniture" and builtFloors >= 2 and targetFloor_ < 2 then
         targetFloor_ = 2
     end
 
@@ -520,9 +542,9 @@ local function RefreshUI()
         end
     end
 
-    -- 目标楼层选择条（单层硬装支持 1F~built，软装支持 2F~built，叠楼/整栋/庭院外摆隐藏）
+    -- 目标楼层选择条（单层硬装支持 1F~built，软装仅在已建 2F+ 时显示，叠楼/整栋/庭院外摆隐藏）
     if floorSelectorBar_ ~= nil then
-        floorSelectorBar_:SetVisible(activeTab_ == "themes" or activeTab_ == "furniture")
+        floorSelectorBar_:SetVisible(activeTab_ == "themes" or (activeTab_ == "furniture" and builtFloors >= 2))
     end
     for f = 1, RenovationState.MAX_FLOORS do
         local btn = floorSelectorBtns_[f]
@@ -605,7 +627,7 @@ local function RefreshUI()
             extraCust = RenovationState.CUSTOMERS_PER_OUTDOOR
         elseif activeTab_ == "themes" and cur.key ~= "warm_wood" then
             extraCust = RenovationState.CUSTOMERS_PER_THEME
-        elseif activeTab_ == "furniture" and not (targetFloor_ == 2 and cur.key == "booths") then
+        elseif activeTab_ == "furniture" then
             extraCust = RenovationState.CUSTOMERS_PER_FURNITURE
         end
         if extraCust > 0 then
@@ -903,7 +925,7 @@ function RenovationUI.Build(scene, parentRoot, opts)
     dingSrc_.soundType = SOUND_EFFECT
 
     -- ===== 1. 顶部复古酒红金边杂志招牌横幅 =====
-    statFloorsLabel_ = UI.Label { text = "2/4 层", fontSize = 11, fontWeight = "bold", fontColor = INK }
+    statFloorsLabel_ = UI.Label { text = "1/4 层", fontSize = 11, fontWeight = "bold", fontColor = INK }
     statCharmLabel_  = UI.Label { text = "魅力 95", fontSize = 11, fontWeight = "bold", fontColor = INK }
     statBonusLabel_  = UI.Label { text = "营业 +11%", fontSize = 11, fontWeight = "bold", fontColor = WHITE }
     coinsLabel_      = UI.Label { text = "¥180", fontSize = 14, fontWeight = "bold", fontColor = GOLD_ACCENT }

@@ -1335,6 +1335,40 @@ local function BuildDynamicRoof(parent, topFloor)
     PropBuilder.Attach(rNode, b:Build(), GetActiveBaseMats())
 end
 
+-- ===== 1F 单层状态西墙封堵（未加盖 2F / 楼梯塔时，无缝封平西墙预留楼梯洞与外砖，并封堵碰撞防穿墙） =====
+---@param parent Node
+local function BuildFloor1WestSeal(parent)
+    local dz0 = BuildingManager.STAIR_DOOR_Z0
+    local dz1 = BuildingManager.STAIR_DOOR_Z1
+    local dMidZ = (dz0 + dz1) * 0.5
+    local dW = dz1 - dz0
+    local dH = BuildingManager.STAIR_DOOR_H
+    local dMidY = BuildingManager.FLOOR_1_Y + dH * 0.5
+
+    -- 外侧厚砖墙填洞 + 补全原本给楼梯塔跳过的西侧外立面错缝砖饰条（自动同步整栋红砖/粉白/圣诞风格）
+    local extB = PropBuilder.new()
+    Box(extB, "mortar", -6.34, dMidY, dMidZ, 0.48, dH, dW)
+    AddBrickAccentRows(extB, -6.555, BuildingManager.FLOOR_1_Y + 0.10, BuildingManager.FLOOR_2_Y - 0.20,
+        math.max(MAIN_Z0 + 0.08, BuildingManager.STAIR_Z0), BuildingManager.STAIR_Z1, false)
+    local extNode = parent:CreateChild("Floor1WestSealExt")
+    PropBuilder.Attach(extNode, extB:Build(), GetActiveBaseMats())
+
+    -- 内侧护墙板填洞（自动吃 1F 当前硬装主题墙面材质，零色差零穿帮）
+    local tk1 = RenovationState.GetFloorTheme(1)
+    local tset1 = themeMats_[tk1] or themeMats_["warm_wood"]
+    local intB = PropBuilder.new()
+    Box(intB, "wall", -5.85, dMidY, dMidZ, 0.20, dH, dW)
+    local intNode = parent:CreateChild("Floor1WestSealInt")
+    PropBuilder.Attach(intNode, intB:Build(), { wall = tset1.wall })
+
+    -- 1F 西墙预留门洞实体碰撞封堵（建成 2F 后自动撤销，立即打通楼梯塔）
+    dynamicBlocks_[#dynamicBlocks_ + 1] = {
+        minX = -6.60, maxX = -5.75,
+        minZ = dz0 - 0.04, maxZ = dz1 + 0.04,
+        minY = -1.0, maxY = 4.2,
+    }
+end
+
 -- ===== 对外生命周期 =====
 
 --- 每次楼层或装修状态变动时，干净重建动态扩建建筑、楼梯塔、屋顶与碰撞数据
@@ -1358,6 +1392,8 @@ function BuildingManager.Rebuild()
         for f = 2, topFloor do
             BuildUpperFloor(rootNode_, f)
         end
+    else
+        BuildFloor1WestSeal(rootNode_)
     end
     BuildDynamicRoof(rootNode_, topFloor)
     local wholeStyle = RenovationState.GetWholeStyle()

@@ -8,10 +8,10 @@ local ShopEconomy = require("Game.ShopEconomy")
 
 local RenovationState = {}
 
-local SAVE_PATH = "shop_renovation_live_v1.json"
+local SAVE_PATH = "shop_renovation_live_v2.json"
 
 RenovationState.MAX_FLOORS = 4
-RenovationState.DEFAULT_FLOORS = 2
+RenovationState.DEFAULT_FLOORS = 1
 -- 每晚基础固定顾客人数，以及各项装修带来的每晚额外吸客数
 RenovationState.BASE_NIGHT_CUSTOMERS = 8
 RenovationState.CUSTOMERS_PER_EXTRA_FLOOR = 3
@@ -41,8 +41,8 @@ RenovationState.FLOOR_DEFS = {
     },
     {
         floor = 2, short = "2F", title = "二楼 · 雨夜观景雅座",
-        subtitle = "附带西侧全景玻璃双跑楼梯塔，通透大落地窗直面雨夜街道与霓虹。",
-        cost = 0, bonus = 0.06, charm = 35, unlockNights = 0,
+        subtitle = "向上加盖二层宽敞雅座，自动落成西侧全景玻璃双跑楼梯塔与屋顶地标大招牌！",
+        cost = 80, bonus = 0.06, charm = 35, unlockNights = 1,
         image = "image/renovation/floor_2f.png",
     },
     {
@@ -363,9 +363,9 @@ local function ResetDefaults()
         [3] = "warm_wood",
         [4] = "warm_wood",
     }
-    -- 2F 开局默认自带一组「观景卡座餐桌组」，玩家首次上楼就能看到温馨雅致的实景包厢
+    -- 默认从 1F 平层起家，2F~4F 软装在加盖对应楼层后自由添置
     floorFurniture_ = {
-        [2] = { booths = true },
+        [2] = {},
         [3] = {},
         [4] = {},
     }
@@ -805,10 +805,7 @@ function RenovationState.GetCustomerBreakdown()
         if ft ~= nil then
             for _, fdef in ipairs(RenovationState.FURNITURE_SETS) do
                 if ft[fdef.key] then
-                    -- 2F 开局默认自带的 booths 卡座计入基础开店配置，其余新购家具每组 +1 位顾客
-                    if not (f == 2 and fdef.key == "booths") then
-                        furnCount = furnCount + 1
-                    end
+                    furnCount = furnCount + 1
                 end
             end
         end
