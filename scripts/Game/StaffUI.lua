@@ -5,6 +5,7 @@
 local UI = require("urhox-libs/UI")
 local AnimeUI = require("Game.AnimeUI")
 local ShopEconomy = require("Game.ShopEconomy")
+local RenovationState = require("Game.RenovationState")
 local StaffState = require("Game.StaffState")
 local StaffManager = require("Game.StaffManager")
 
@@ -21,6 +22,9 @@ local MINT   = { 126, 228, 176, 255 }
 local MINT_DK = { 66, 186, 128, 255 }
 local CORAL  = { 246, 118, 102, 255 }
 local CORAL_DK = { 216, 78, 68, 255 }
+local LOCK_PILL = { 126, 96, 146, 255 }
+local LOCK_BTN  = { 226, 218, 228, 255 }
+local LOCK_TXT  = { 116, 82, 134, 255 }
 local WHITE  = { 255, 255, 255, 255 }
 
 ---@type Panel|nil
@@ -31,7 +35,7 @@ local coinsLabel_
 local summaryLabel_
 ---@type Label|nil
 local feedbackLabel_
----@type table<string, { badge: Label, status: Label, statLine: Label, doneLine: Label, mainBtn: Button, toggleBtn: Button, card: Panel }>
+---@type table<string, { badge: Label, badgePill: Panel, status: Label, statLine: Label, doneLine: Label, mainBtn: Button, toggleBtn: Button, card: Panel }>
 local cardRefs_ = {}
 local isOpen_ = false
 local built_ = false
@@ -54,13 +58,15 @@ local function RefreshUI()
     end
     local coins = ShopEconomy.GetCoins()
     local hired, working, total = StaffState.GetCounts()
+    local unlockedCnt = StaffState.GetUnlockedCount()
+    local doneNights = RenovationState.GetCompletedNights()
     local runWork = StaffState.GetWorkingCountByRole("runner")
     if coinsLabel_ ~= nil then
         coinsLabel_:SetText(string.format("店长金币 ¥%d", coins))
     end
     if summaryLabel_ ~= nil then
-        summaryLabel_:SetText(string.format("在岗 %d/%d · 传菜员 %d/3 · 累计协助 %d 次",
-            working, total, runWork, StaffState.GetTotalTasksDone()))
+        summaryLabel_:SetText(string.format("已营 %d 晚 · 已解锁 %d/%d · 在岗 %d/%d · 传菜员 %d/3 · 累计协助 %d 次",
+            doneNights, unlockedCnt, total, working, total, runWork, StaffState.GetTotalTasksDone()))
     end
     for _, d in ipairs(StaffState.DEFS) do
         local ref = cardRefs_[d.id]
@@ -68,8 +74,7 @@ local function RefreshUI()
             local e = StaffState.GetEntry(d.id)
             local speed, dur, tip = StaffState.GetStats(d.id)
             local live = StaffManager.GetLiveStatus(d.id)
-            ref.status:SetText("状态：" .. live)
-            ref.doneLine:SetText(string.format("已协助完成：%d 次", e.tasksDone or 0))
+            local bc = { d.badgeColor[1] or 240, d.badgeColor[2] or 140, d.badgeColor[3] or 56, 255 }
             if d.roleGroup == "runner" then
                 ref.statLine:SetText(string.format("步速 %.1fm/s · 传餐小费 +¥%d", speed, tip))
             elseif d.roleGroup == "chef" then
@@ -81,15 +86,44 @@ local function RefreshUI()
             end
 
             if not e.hired then
-                ref.badge:SetText("未招募")
-                ref.mainBtn:SetText(string.format("雇佣 ¥%d", d.hireCost))
-                ref.mainBtn:SetStyle({
-                    backgroundColor = (coins >= d.hireCost) and SUNNY or { 214, 206, 196, 255 },
-                    textColor = CHOC,
-                })
+                local unlocked, lockBadge, lockProg = StaffState.CheckUnlock(d.id)
                 ref.toggleBtn:SetVisible(false)
+                if not unlocked then
+                    ref.badge:SetText(lockBadge)
+                    ref.badgePill:SetStyle({ backgroundColor = LOCK_PILL })
+                    ref.status:SetText("解锁：" .. lockProg)
+                    ref.status:SetStyle({ fontColor = LOCK_TXT })
+                    ref.doneLine:SetText(string.format("解锁后雇佣费：¥%d", d.hireCost))
+                    ref.mainBtn:SetText("未解锁")
+                    ref.mainBtn:SetStyle({
+                        backgroundColor = LOCK_BTN,
+                        textColor = LOCK_TXT,
+                    })
+                    ref.card:SetStyle({
+                        backgroundColor = { 248, 243, 236, 255 },
+                    })
+                else
+                    ref.badge:SetText("可招募")
+                    ref.badgePill:SetStyle({ backgroundColor = bc })
+                    ref.status:SetText("状态：已解锁 · 待雇佣")
+                    ref.status:SetStyle({ fontColor = { 46, 134, 92, 255 } })
+                    ref.doneLine:SetText("已协助完成：0 次")
+                    ref.mainBtn:SetText(string.format("雇佣 ¥%d", d.hireCost))
+                    ref.mainBtn:SetStyle({
+                        backgroundColor = (coins >= d.hireCost) and SUNNY or { 214, 206, 196, 255 },
+                        textColor = CHOC,
+                    })
+                    ref.card:SetStyle({
+                        backgroundColor = CREAM,
+                    })
+                end
             else
                 ref.badge:SetText(string.format("Lv.%d", e.level))
+                ref.badgePill:SetStyle({ backgroundColor = bc })
+                ref.status:SetText("状态：" .. live)
+                ref.status:SetStyle({ fontColor = { 46, 134, 92, 255 } })
+                ref.doneLine:SetText(string.format("已协助完成：%d 次", e.tasksDone or 0))
+                ref.card:SetStyle({ backgroundColor = CREAM })
                 ref.toggleBtn:SetVisible(true)
                 if e.active then
                     ref.toggleBtn:SetText("休息")
@@ -243,7 +277,7 @@ local function BuildStaffCard(d)
     }
 
     cardRefs_[d.id] = {
-        badge = badgeLbl, status = statusLbl, statLine = statLine, doneLine = doneLine,
+        badge = badgeLbl, badgePill = badgePill, status = statusLbl, statLine = statLine, doneLine = doneLine,
         mainBtn = mainBtn, toggleBtn = toggleBtn, card = card,
     }
     return card
@@ -267,7 +301,7 @@ function StaffUI.Build(parentRoot, onToggle)
         text = "在岗 0/3", fontSize = 10.8, fontColor = INK2, pointerEvents = "none",
     }
     feedbackLabel_ = UI.Label {
-        text = "提示：最多可同时雇佣 3 名传菜员并肩出餐（预备楼上扩建），雇佣后厨主厨「老陈」自动炒菜熬汤上岛台！",
+        text = "提示：随营业晚数、客流口碑与叠楼成长逐级解锁员工！点击未解锁卡片可查看完整解锁条件。",
         fontSize = 9.6, fontWeight = "bold", fontColor = { 46, 134, 92, 255 },
         pointerEvents = "none",
     }
@@ -352,6 +386,9 @@ function StaffUI.Build(parentRoot, onToggle)
     parentRoot:AddChild(overlay_)
 
     ShopEconomy.OnChange(function()
+        if isOpen_ then RefreshUI() end
+    end)
+    RenovationState.OnChange(function()
         if isOpen_ then RefreshUI() end
     end)
     StaffState.OnChange(function()

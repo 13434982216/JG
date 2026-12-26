@@ -5,7 +5,7 @@
 --   · 支持 UrhoX 本地文件持久化存档（shop_economy_v1.json）。
 local ShopEconomy = {}
 
-local SAVE_PATH = "shop_economy_live_v1.json"
+local SAVE_PATH = "shop_economy_live_v2.json"
 local DEFAULT_COINS = 180
 -- 正式经营模式（关闭无限金币测试开关，恢复真实开店资金与消费营收）
 local UNLIMITED_TEST_COINS = false

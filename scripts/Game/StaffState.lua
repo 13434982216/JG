@@ -4,10 +4,11 @@
 --   2. busser    洗碗工「阿强」：全店自动收餐桌/吧台/门口脏餐盘 → 后厨水槽自动洗盘并收进消毒柜；
 --   3. bartender 调酒师「小柚」：自动给前台烧烤单完美接酒 + 给点酒的堂食圆桌顾客端酒上桌！
 local ShopEconomy = require("Game.ShopEconomy")
+local RenovationState = require("Game.RenovationState")
 
 local StaffState = {}
 
-local SAVE_PATH = "staff_save_live_v1.json"
+local SAVE_PATH = "staff_save_live_v2.json"
 
 ---@class StaffRoleDef
 ---@field id string
@@ -21,6 +22,11 @@ local SAVE_PATH = "staff_save_live_v1.json"
 ---@field hireCost integer
 ---@field upgradeCosts integer[]  Lv1->Lv2, Lv2->Lv3
 ---@field maxLevel integer
+---@field unlockNights? integer   需完成营业晚数
+---@field unlockServed? integer   需累计服务顾客数
+---@field unlockCharm? integer    需店铺装修魅力分
+---@field unlockFloor? integer    需已建成楼层数
+---@field requireStaff? string    需先雇佣的前置员工 id
 ---@field tagline string
 ---@field duties string[]
 ---@field walkSpeeds number[]     Lv1..Lv3 步速 (m/s)
@@ -40,8 +46,9 @@ StaffState.DEFS = {
         apronColor = { 188, 62, 48 },
         variant = 6,
         hireCost = 380,
-        upgradeCosts = { 600, 980 },
+        upgradeCosts = { 650, 1180 },
         maxLevel = 3,
+        unlockNights = 2,
         tagline = "全店自动出餐 · 前台/圆桌/后厨",
         duties = {
             "自动端走前台与圆桌烧烤 + 后厨岛台热菜",
@@ -62,9 +69,12 @@ StaffState.DEFS = {
         hatColor = { 196, 56, 68 },
         apronColor = { 164, 38, 48 },
         variant = 3,
-        hireCost = 450,
-        upgradeCosts = { 680, 1080 },
+        hireCost = 780,
+        upgradeCosts = { 1120, 1880 },
         maxLevel = 3,
+        unlockNights = 5,
+        unlockFloor = 2,
+        requireStaff = "runner",
         tagline = "高峰加急传餐 · 预备多楼层扩建",
         duties = {
             "多线并行出餐：烧烤与招牌热菜全支持",
@@ -85,9 +95,12 @@ StaffState.DEFS = {
         hatColor = { 214, 78, 72 },
         apronColor = { 184, 58, 52 },
         variant = 2,
-        hireCost = 520,
-        upgradeCosts = { 760, 1180 },
+        hireCost = 1380,
+        upgradeCosts = { 1880, 2980 },
         maxLevel = 3,
+        unlockNights = 9,
+        unlockFloor = 3,
+        requireStaff = "runner2",
         tagline = "大堂/楼上主力传餐 · 高额好评",
         duties = {
             "兼顾大门后排圆桌与后续楼上扩建客席",
@@ -108,9 +121,11 @@ StaffState.DEFS = {
         hatColor = { 206, 62, 42 },
         apronColor = { 56, 52, 60 },
         variant = 7,
-        hireCost = 680,
-        upgradeCosts = { 960, 1500 },
+        hireCost = 1180,
+        upgradeCosts = { 1650, 2680 },
         maxLevel = 3,
+        unlockNights = 7,
+        unlockServed = 55,
         tagline = "自动切配掌勺 · 4 大招牌菜全包",
         duties = {
             "按堂食订单自动切配开火炒菜/熬汤并装盘上岛台",
@@ -131,9 +146,11 @@ StaffState.DEFS = {
         hatColor = { 48, 138, 198 },
         apronColor = { 38, 114, 164 },
         variant = 4,
-        hireCost = 460,
-        upgradeCosts = { 720, 1150 },
+        hireCost = 520,
+        upgradeCosts = { 820, 1420 },
         maxLevel = 3,
+        unlockNights = 3,
+        unlockServed = 20,
         tagline = "全店自动收脏盘 · 水槽洗净保净盘",
         duties = {
             "自动巡店收走圆桌、吧台与门口回收台空脏盘",
@@ -154,9 +171,11 @@ StaffState.DEFS = {
         hatColor = { 126, 56, 178 },
         apronColor = { 92, 40, 128 },
         variant = 5,
-        hireCost = 580,
-        upgradeCosts = { 860, 1320 },
+        hireCost = 680,
+        upgradeCosts = { 980, 1680 },
         maxLevel = 3,
+        unlockNights = 4,
+        unlockCharm = 90,
         tagline = "烧烤单完美接酒 · 堂食自动上酒",
         duties = {
             "吧台花式摇酒，自动为烧烤单完美接酒入盘",
@@ -355,6 +374,115 @@ function StaffState.GetTotalTasksDone()
     return sum
 end
 
+--- 校验指定员工的雇佣解锁条件（营业晚数 / 累计接待客数 / 店铺魅力 / 已建楼层 / 前置员工）
+---@param id string
+---@return boolean unlocked
+---@return string shortBadge   -- 如 "满2晚锁" / "需2F·5晚"
+---@return string progressLine -- 卡片内简短进度提示
+---@return string fullReason   -- 点击时的完整提示语
+function StaffState.CheckUnlock(id)
+    if not initialized_ then
+        StaffState.Init()
+    end
+    local d = defById_[id]
+    if d == nil then
+        return false, "未知", "未知岗位", "未知岗位"
+    end
+    local e = staff_[id]
+    if e ~= nil and e.hired then
+        return true, "", "", ""
+    end
+
+    local doneN = RenovationState.GetCompletedNights()
+    local served = ShopEconomy.GetTotalServed()
+    local charm = RenovationState.GetCharmScore()
+    local floors = RenovationState.GetBuiltFloors()
+
+    local badges = {} ---@type string[]
+    local progs = {} ---@type string[]
+    local fulls = {} ---@type string[]
+
+    if d.unlockFloor ~= nil and floors < d.unlockFloor then
+        badges[#badges + 1] = string.format("需%dF", d.unlockFloor)
+        progs[#progs + 1] = string.format("建成%dF", d.unlockFloor)
+        fulls[#fulls + 1] = string.format("建成 %dF（当前 %dF）", d.unlockFloor, floors)
+    end
+    if d.unlockNights ~= nil and doneN < d.unlockNights then
+        badges[#badges + 1] = string.format("满%d晚", d.unlockNights)
+        progs[#progs + 1] = string.format("营业%d/%d晚", doneN, d.unlockNights)
+        fulls[#fulls + 1] = string.format("营业满 %d 晚（%d/%d）", d.unlockNights, doneN, d.unlockNights)
+    end
+    if d.unlockServed ~= nil and served < d.unlockServed then
+        badges[#badges + 1] = string.format("%d客", d.unlockServed)
+        progs[#progs + 1] = string.format("接待%d/%d客", served, d.unlockServed)
+        fulls[#fulls + 1] = string.format("累计接待 %d 客（%d/%d）", d.unlockServed, served, d.unlockServed)
+    end
+    if d.unlockCharm ~= nil and charm < d.unlockCharm then
+        badges[#badges + 1] = string.format("魅%d", d.unlockCharm)
+        progs[#progs + 1] = string.format("魅力%d/%d", charm, d.unlockCharm)
+        fulls[#fulls + 1] = string.format("店铺魅力达到 %d（%d/%d）", d.unlockCharm, charm, d.unlockCharm)
+    end
+    if d.requireStaff ~= nil then
+        local pre = staff_[d.requireStaff]
+        local preDef = defById_[d.requireStaff]
+        if pre == nil or not pre.hired then
+            local pname = preDef ~= nil and preDef.name or d.requireStaff
+            badges[#badges + 1] = "先雇" .. pname
+            progs[#progs + 1] = "先雇" .. pname
+            fulls[#fulls + 1] = "先雇佣「" .. pname .. "」"
+        end
+    end
+
+    if #fulls == 0 then
+        return true, "", "", ""
+    end
+    -- 角标最多展示前两个核心标签，保持精致不挤
+    local b1 = badges[1] or ""
+    local b2 = badges[2]
+    local shortBadge = (b2 ~= nil) and (b1 .. "·" .. b2) or (b1 .. "锁")
+    return false, shortBadge, table.concat(progs, " · "), "需 " .. table.concat(fulls, "、")
+end
+
+--- 当前已解锁可供雇佣（或已雇佣）的员工数量
+---@return integer
+function StaffState.GetUnlockedCount()
+    if not initialized_ then
+        StaffState.Init()
+    end
+    local n = 0
+    for _, d in ipairs(StaffState.DEFS) do
+        local ok = StaffState.CheckUnlock(d.id)
+        if ok then
+            n = n + 1
+        end
+    end
+    return n
+end
+
+--- 返回下一个按营业晚数即将解锁的员工名单（供店长账本里程碑预告）
+---@return integer|nil nextNight
+---@return string[] names
+function StaffState.GetNextUnlockMilestone()
+    local done = RenovationState.GetCompletedNights()
+    local best = nil ---@type integer|nil
+    for _, d in ipairs(StaffState.DEFS) do
+        local req = d.unlockNights or 0
+        if req > done and (best == nil or req < best) then
+            best = req
+        end
+    end
+    if best == nil then
+        return nil, {}
+    end
+    local names = {} ---@type string[]
+    for _, d in ipairs(StaffState.DEFS) do
+        if (d.unlockNights or 0) == best then
+            names[#names + 1] = d.name .. "(" .. d.roleTitle .. ")"
+        end
+    end
+    return best, names
+end
+
 ---@param id string
 ---@return boolean ok
 ---@return string msg
@@ -369,6 +497,10 @@ function StaffState.Hire(id)
     local e = staff_[id]
     if e.hired then
         return false, d.name .. "已经在店里啦"
+    end
+    local unlocked, _, _, reason = StaffState.CheckUnlock(id)
+    if not unlocked then
+        return false, string.format("尚未解锁%s（%s）", d.name, reason)
     end
     if not ShopEconomy.SpendCoins(d.hireCost) then
         return false, string.format("金币不足，雇佣%s需要 ¥%d", d.name, d.hireCost)

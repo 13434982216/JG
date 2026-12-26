@@ -7,6 +7,7 @@ local UI = require("urhox-libs/UI")
 local AnimeUI = require("Game.AnimeUI")
 local ShopEconomy = require("Game.ShopEconomy")
 local RenovationState = require("Game.RenovationState")
+local StaffState = require("Game.StaffState")
 local C = AnimeUI.C
 
 local LedgerUI = {}
@@ -225,11 +226,23 @@ local function RefreshUI()
     end
     if forecastDetail_ ~= nil then
         local nextN, nextNames = RenovationState.GetNextUnlockMilestone()
+        local staffN, staffNames = StaffState.GetNextUnlockMilestone()
+        local bestN = nextN
+        local mergedNames = {} ---@type string[]
+        if staffN ~= nil and (bestN == nil or staffN < bestN) then
+            bestN = staffN
+            for _, sn in ipairs(staffNames) do mergedNames[#mergedNames + 1] = sn end
+        else
+            for _, rn in ipairs(nextNames) do mergedNames[#mergedNames + 1] = rn end
+            if staffN ~= nil and staffN == bestN then
+                for _, sn in ipairs(staffNames) do mergedNames[#mergedNames + 1] = sn end
+            end
+        end
         local unlockHint = ""
-        if nextN ~= nil and #nextNames > 0 then
+        if bestN ~= nil and #mergedNames > 0 then
             local doneN = RenovationState.GetCompletedNights()
-            local preview = table.concat(nextNames, "、", 1, math.min(2, #nextNames))
-            unlockHint = string.format("  |  再营 %d 晚解锁：%s", math.max(1, nextN - doneN), preview)
+            local preview = table.concat(mergedNames, "、", 1, math.min(2, #mergedNames))
+            unlockHint = string.format("  |  再营 %d 晚解锁：%s", math.max(1, bestN - doneN), preview)
         end
         forecastDetail_:SetText(string.format(
             "基础 %d 位 + 叠楼 +%d · 整栋 +%d · 庭院 +%d · 主题 +%d · 家具 +%d（装修 +%d 客）%s",

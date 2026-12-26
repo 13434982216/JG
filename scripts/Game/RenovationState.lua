@@ -8,7 +8,7 @@ local ShopEconomy = require("Game.ShopEconomy")
 
 local RenovationState = {}
 
-local SAVE_PATH = "shop_renovation_live_v2.json"
+local SAVE_PATH = "shop_renovation_live_v3.json"
 
 RenovationState.MAX_FLOORS = 4
 RenovationState.DEFAULT_FLOORS = 1
@@ -29,6 +29,8 @@ RenovationState.CUSTOMERS_PER_OUTDOOR = 1
 ---@field bonus number      -- 该楼层带来的营业收益加成（如 0.12 = +12%）
 ---@field charm integer     -- 魅力值
 ---@field unlockNights integer -- 需要完成营业满多少晚才解锁（0 = 默认开放）
+---@field unlockCharm? integer -- 需要店铺魅力达到多少才解锁
+---@field unlockFloor? integer -- 需要已建楼层数
 ---@field image string      -- 3D 实景参考效果图
 
 ---@type FloorDef[]
@@ -42,19 +44,19 @@ RenovationState.FLOOR_DEFS = {
     {
         floor = 2, short = "2F", title = "二楼 · 雨夜观景雅座",
         subtitle = "向上加盖二层宽敞雅座，自动落成西侧全景玻璃双跑楼梯塔与屋顶地标大招牌！",
-        cost = 80, bonus = 0.06, charm = 35, unlockNights = 1,
+        cost = 480, bonus = 0.06, charm = 35, unlockNights = 3, unlockCharm = 60,
         image = "image/renovation/floor_2f.png",
     },
     {
         floor = 3, short = "3F", title = "三楼 · 空中霓虹阁楼",
         subtitle = "向上叠建第三层宽敞整层空间，观景楼梯塔与屋顶招牌自动同步长高！",
-        cost = 120, bonus = 0.12, charm = 55, unlockNights = 3,
+        cost = 1280, bonus = 0.12, charm = 55, unlockNights = 7, unlockCharm = 160,
         image = "image/renovation/floor_3f.png",
     },
     {
         floor = 4, short = "4F", title = "四楼 · 星空顶层会所",
         subtitle = "四层雨夜不夜城制高点！正对漫天烟花绽放与璀璨街景，气势拉满。",
-        cost = 240, bonus = 0.18, charm = 80, unlockNights = 6,
+        cost = 2680, bonus = 0.18, charm = 80, unlockNights = 12, unlockCharm = 300,
         image = "image/renovation/floor_4f.png",
     },
 }
@@ -67,6 +69,8 @@ RenovationState.FLOOR_DEFS = {
 ---@field bonus number
 ---@field charm integer
 ---@field unlockNights integer
+---@field unlockCharm? integer
+---@field unlockFloor? integer
 ---@field image string           -- 3D 实景参考效果图
 ---@field swatchFloor integer[]  -- UI 展示色块 {r,g,b}
 ---@field swatchWall integer[]   -- UI 展示色块 {r,g,b}
@@ -88,7 +92,7 @@ RenovationState.THEMES = {
         key = "kyoto_izakaya",
         name = "京都和风居酒屋",
         desc = "温润浅柏木地板 × 米白灰泥木格栅 × 暖杏和纸光，素雅清爽的日式夜食风。",
-        cost = 65, bonus = 0.05, charm = 25, unlockNights = 1,
+        cost = 220, bonus = 0.05, charm = 25, unlockNights = 2,
         image = "image/renovation/theme_kyoto_izakaya.png",
         swatchFloor = { 188, 146, 94 },
         swatchWall = { 226, 212, 186 },
@@ -98,7 +102,7 @@ RenovationState.THEMES = {
         key = "cyber_night",
         name = "霓虹赛博夜市",
         desc = "深岩灰工业磨砂地 × 暗靛蓝金属板墙 × 冰青霓虹灯带，冷暖对撞潮流酒廊。",
-        cost = 85, bonus = 0.07, charm = 32, unlockNights = 3,
+        cost = 560, bonus = 0.07, charm = 32, unlockNights = 6,
         image = "image/renovation/theme_cyber_night.png",
         swatchFloor = { 62, 68, 86 },
         swatchWall = { 46, 56, 92 },
@@ -108,7 +112,7 @@ RenovationState.THEMES = {
         key = "luxury_brick",
         name = "典雅轻奢红砖",
         desc = "深红棕实木鱼骨地 × 复古酒红暖砖墙 × 香槟金吊光，高级感满满的复古会所。",
-        cost = 110, bonus = 0.10, charm = 42, unlockNights = 5,
+        cost = 980, bonus = 0.10, charm = 42, unlockNights = 10,
         image = "image/renovation/theme_luxury_brick.png",
         swatchFloor = { 118, 56, 44 },
         swatchWall = { 142, 48, 52 },
@@ -124,6 +128,8 @@ RenovationState.THEMES = {
 ---@field bonus number
 ---@field charm integer
 ---@field unlockNights integer
+---@field unlockCharm? integer
+---@field unlockFloor? integer
 ---@field tag string
 ---@field image string
 ---@field badgeColor integer[]
@@ -134,7 +140,7 @@ RenovationState.FURNITURE_SETS = {
         key = "booths",
         name = "观景卡座餐桌组",
         desc = "临窗布置 4 组实木圆桌与 12 把软包餐椅，配暖光小台灯、酒杯与垂挂锥形吊灯。",
-        cost = 50, bonus = 0.05, charm = 20, unlockNights = 1,
+        cost = 240, bonus = 0.05, charm = 20, unlockNights = 3,
         tag = "雅座", badgeColor = { 232, 132, 58 },
         image = "image/renovation/furn_booths.png",
     },
@@ -142,7 +148,7 @@ RenovationState.FURNITURE_SETS = {
         key = "lounge_bar",
         name = "高空威士忌吧台",
         desc = "后墙定制大理石弧角休闲吧台、三层发光满排藏酒柜、4 把高脚凳与冰桶调酒器。",
-        cost = 70, bonus = 0.06, charm = 26, unlockNights = 1,
+        cost = 420, bonus = 0.06, charm = 26, unlockNights = 5,
         tag = "酒廊", badgeColor = { 166, 72, 118 },
         image = "image/renovation/furn_lounge_bar.png",
     },
@@ -150,7 +156,7 @@ RenovationState.FURNITURE_SETS = {
         key = "lantern_wall",
         name = "和风灯笼打卡墙",
         desc = "天花垂挂两列共 10 盏红白发光日式灯笼，配实墙艺术画框、氛围灯条与落地绿植。",
-        cost = 45, bonus = 0.04, charm = 18, unlockNights = 2,
+        cost = 280, bonus = 0.04, charm = 18, unlockNights = 4,
         tag = "氛围", badgeColor = { 226, 72, 68 },
         image = "image/renovation/furn_lantern_wall.png",
     },
@@ -158,7 +164,7 @@ RenovationState.FURNITURE_SETS = {
         key = "balcony",
         name = "雨夜观景露台",
         desc = "推开正立面落地门即可步出！悬挑木露台、玻璃木护栏、红钢防雨檐串灯与高脚桌。",
-        cost = 65, bonus = 0.06, charm = 28, unlockNights = 4,
+        cost = 620, bonus = 0.06, charm = 28, unlockNights = 8,
         tag = "可走出", badgeColor = { 76, 166, 224 },
         image = "image/renovation/furn_balcony.png",
     },
@@ -173,6 +179,8 @@ RenovationState.FURNITURE_SETS = {
 ---@field bonus number
 ---@field charm integer
 ---@field unlockNights integer
+---@field unlockCharm? integer
+---@field unlockFloor? integer
 ---@field tag string
 ---@field image string
 ---@field badgeColor integer[]
@@ -180,11 +188,20 @@ RenovationState.FURNITURE_SETS = {
 ---@type OutdoorDef[]
 RenovationState.OUTDOOR_SETS = {
     {
+        key = "menu_board",
+        name = "门前发光菜单立牌",
+        desc = "在店门迎客位摆上复古实木 A 字黑板发光广告牌，亮出今日推荐招牌价目招揽夜客。",
+        scope = "门前迎客位 · 实木 A 字立牌 · 发光今日推荐菜单",
+        cost = 80, bonus = 0.03, charm = 14, unlockNights = 0,
+        tag = "广告牌", badgeColor = { 212, 148, 32 },
+        image = "image/renovation/outdoor_menu_board.png",
+    },
+    {
         key = "umbrella_west",
         name = "西侧庭院雨伞雅座",
         desc = "门前西侧落成穿桌式八角双层透气大伞与圆桌四椅，配桌上风灯与伞骨暖灯。",
         scope = "门前西伞位 · 双层大伞 · 圆桌四椅 · 伞下挡雨",
-        cost = 45, bonus = 0.04, charm = 18, unlockNights = 0,
+        cost = 160, bonus = 0.04, charm = 18, unlockNights = 1,
         tag = "西伞位", badgeColor = { 196, 62, 68 },
         image = "image/renovation/outdoor_umbrella_west.png",
     },
@@ -193,7 +210,7 @@ RenovationState.OUTDOOR_SETS = {
         name = "东侧庭院雨伞雅座",
         desc = "门前东侧对称撑起复古八角透气大伞与圆桌四椅，配风灯酒杯与伞下暖金光池。",
         scope = "门前东伞位 · 双层大伞 · 圆桌四椅 · 伞下挡雨",
-        cost = 45, bonus = 0.04, charm = 18, unlockNights = 0,
+        cost = 200, bonus = 0.04, charm = 18, unlockNights = 2,
         tag = "东伞位", badgeColor = { 218, 96, 54 },
         image = "image/renovation/outdoor_umbrella_east.png",
     },
@@ -202,18 +219,9 @@ RenovationState.OUTDOOR_SETS = {
         name = "店外星空灯绳网",
         desc = "拉起雨棚下 5 道暖光串灯、跨街高空悬垂灯绳网、立面冰柱灯与花箱微灯！",
         scope = "跨街灯绳 · 雨棚串灯 · 立面冰柱灯 · 花箱微灯",
-        cost = 55, bonus = 0.05, charm = 24, unlockNights = 0,
+        cost = 320, bonus = 0.05, charm = 24, unlockNights = 3,
         tag = "灯绳", badgeColor = { 236, 152, 34 },
         image = "image/renovation/outdoor_light_strings.png",
-    },
-    {
-        key = "menu_board",
-        name = "门前发光菜单立牌",
-        desc = "在店门迎客位摆上复古实木 A 字黑板发光广告牌，亮出今日推荐招牌价目招揽夜客。",
-        scope = "门前迎客位 · 实木 A 字立牌 · 发光今日推荐菜单",
-        cost = 35, bonus = 0.03, charm = 14, unlockNights = 0,
-        tag = "广告牌", badgeColor = { 212, 148, 32 },
-        image = "image/renovation/outdoor_menu_board.png",
     },
 }
 
@@ -227,6 +235,8 @@ RenovationState.OUTDOOR_SETS = {
 ---@field bonus number
 ---@field charm integer
 ---@field unlockNights integer
+---@field unlockCharm? integer
+---@field unlockFloor? integer
 ---@field image string
 ---@field badgeColor integer[]
 ---@field defaultInteriorTheme string
@@ -256,7 +266,7 @@ RenovationState.WHOLE_STYLES = {
         short = "粉白",
         desc = "樱花粉红主墙 × 纯雪白窗框线脚与雨棚双伞 × 温润浅实木室内。",
         scope = "1F~4F 粉红外墙 · 附楼 · 招牌/Logo · 双伞 · 室内",
-        cost = 160, bonus = 0.15, charm = 65, unlockNights = 2,
+        cost = 1180, bonus = 0.15, charm = 65, unlockNights = 6, unlockFloor = 2, unlockCharm = 130,
         image = "image/renovation/whole_sakura_pink.png",
         badgeColor = { 255, 108, 168 },
         defaultInteriorTheme = "sakura_pink",
@@ -270,7 +280,7 @@ RenovationState.WHOLE_STYLES = {
         short = "圣诞",
         desc = "圣诞绯红砖墙 × 初雪纯白窗檐屋顶 × 红白糖果雨棚双伞 × 发光圣诞树、冬青花环与全楼彩灯。",
         scope = "整栋圣诞红白外墙 · 双圣诞树与彩灯花环 · 圣诞招牌 · 松绿暖木室内",
-        cost = 180, bonus = 0.18, charm = 75, unlockNights = 4,
+        cost = 2200, bonus = 0.18, charm = 75, unlockNights = 10, unlockFloor = 3, unlockCharm = 240,
         image = "image/renovation/whole_christmas.png",
         badgeColor = { 206, 36, 44 },
         defaultInteriorTheme = "christmas_wonder",
@@ -531,6 +541,51 @@ function RenovationState.IsUnlockedByNight(needNights)
     return false, done, req - done
 end
 
+--- 多维度校验任意装修项的解锁门槛（营业晚数 / 店铺魅力 / 已建楼层）
+---@param def { unlockNights?: integer, unlockCharm?: integer, unlockFloor?: integer }
+---@return boolean unlocked
+---@return string shortBadge   -- 如 "满3晚·魅60" / "需2F·满6晚"
+---@return string shortLine    -- 卡片小字（简洁清晰）
+---@return string fullReason   -- 右侧详情/错误提示完整进度
+function RenovationState.CheckRequirements(def)
+    local reqN = math.max(0, math.floor(def.unlockNights or 0))
+    local reqC = math.max(0, math.floor(def.unlockCharm or 0))
+    local reqF = math.max(0, math.floor(def.unlockFloor or 0))
+
+    local doneN = RenovationState.GetCompletedNights()
+    local curC = RenovationState.GetCharmScore()
+    local curF = builtFloors_
+
+    local badges = {} ---@type string[]
+    local shorts = {} ---@type string[]
+    local details = {} ---@type string[]
+
+    if reqF > 0 and curF < reqF then
+        badges[#badges + 1] = string.format("需%dF", reqF)
+        shorts[#shorts + 1] = string.format("需建成%dF", reqF)
+        details[#details + 1] = string.format("建成 %dF（当前 %dF）", reqF, curF)
+    end
+    if reqN > 0 and doneN < reqN then
+        badges[#badges + 1] = string.format("满%d晚", reqN)
+        shorts[#shorts + 1] = string.format("营业%d/%d晚", doneN, reqN)
+        details[#details + 1] = string.format("营业满 %d 晚（%d/%d）", reqN, doneN, reqN)
+    end
+    if reqC > 0 and curC < reqC then
+        badges[#badges + 1] = string.format("魅%d", reqC)
+        shorts[#shorts + 1] = string.format("魅力%d/%d", curC, reqC)
+        details[#details + 1] = string.format("魅力达到 %d（%d/%d）", reqC, curC, reqC)
+    end
+
+    if #details == 0 then
+        return true, "", "", ""
+    end
+    local shortBadge = table.concat(badges, "·")
+    if #badges == 1 then
+        shortBadge = shortBadge .. "锁"
+    end
+    return false, shortBadge, table.concat(shorts, " · "), "需 " .. table.concat(details, "、")
+end
+
 --- 返回下一个尚未达成的晚数解锁里程碑（供账本与装修引导展示）
 ---@return integer|nil nextNight
 ---@return string[] names
@@ -590,10 +645,9 @@ function RenovationState.ApplyWholeStyle(styleKey)
         return false, "未知的整栋建筑风格"
     end
     if not ownedWholeStyles_[styleKey] then
-        local unlocked, done, remain = RenovationState.IsUnlockedByNight(def.unlockNights)
+        local unlocked, _, _, reason = RenovationState.CheckRequirements(def)
         if not unlocked then
-            return false, string.format("需营业满 %d 晚解锁（已营 %d 晚，还差 %d 晚）",
-                def.unlockNights, done, remain)
+            return false, string.format("解锁「%s」%s", def.name, reason)
         end
         local ok, err = ShopEconomy.SpendCoins(def.cost)
         if not ok then
@@ -858,10 +912,9 @@ function RenovationState.BuildNextFloor(targetFloor)
     if def == nil then
         return false, "已达当前最高楼层上限"
     end
-    local unlocked, done, remain = RenovationState.IsUnlockedByNight(def.unlockNights)
+    local unlocked, _, _, reason = RenovationState.CheckRequirements(def)
     if not unlocked then
-        return false, string.format("需营业满 %d 晚解锁 %dF 叠楼（已营 %d 晚，还差 %d 晚）",
-            def.unlockNights, targetFloor, done, remain)
+        return false, string.format("加盖 %dF %s", targetFloor, reason)
     end
     local ok, err = ShopEconomy.SpendCoins(def.cost)
     if not ok then
@@ -893,10 +946,9 @@ function RenovationState.ApplyTheme(floor, themeKey)
         return false, "未知的装修风格"
     end
     if not ownedThemes_[themeKey] then
-        local unlocked, done, remain = RenovationState.IsUnlockedByNight(def.unlockNights)
+        local unlocked, _, _, reason = RenovationState.CheckRequirements(def)
         if not unlocked then
-            return false, string.format("需营业满 %d 晚解锁「%s」（已营 %d 晚，还差 %d 晚）",
-                def.unlockNights, def.name, done, remain)
+            return false, string.format("解锁「%s」%s", def.name, reason)
         end
         local ok, err = ShopEconomy.SpendCoins(def.cost)
         if not ok then
@@ -930,10 +982,9 @@ function RenovationState.InstallFurniture(floor, furnKey)
     if floorFurniture_[floor][furnKey] then
         return false, string.format("%dF 已安装「%s」", floor, def.name)
     end
-    local unlocked, done, remain = RenovationState.IsUnlockedByNight(def.unlockNights)
+    local unlocked, _, _, reason = RenovationState.CheckRequirements(def)
     if not unlocked then
-        return false, string.format("需营业满 %d 晚解锁「%s」（已营 %d 晚，还差 %d 晚）",
-            def.unlockNights, def.name, done, remain)
+        return false, string.format("布置「%s」%s", def.name, reason)
     end
     local ok, err = ShopEconomy.SpendCoins(def.cost)
     if not ok then
@@ -958,10 +1009,9 @@ function RenovationState.InstallOutdoor(outdoorKey)
     if ownedOutdoor_[outdoorKey] then
         return false, string.format("店外已布置「%s」", def.name)
     end
-    local unlocked, done, remain = RenovationState.IsUnlockedByNight(def.unlockNights)
+    local unlocked, _, _, reason = RenovationState.CheckRequirements(def)
     if not unlocked then
-        return false, string.format("需营业满 %d 晚解锁「%s」（已营 %d 晚，还差 %d 晚）",
-            def.unlockNights, def.name, done, remain)
+        return false, string.format("装修「%s」%s", def.name, reason)
     end
     local ok, err = ShopEconomy.SpendCoins(def.cost)
     if not ok then
