@@ -430,6 +430,18 @@ local function IsKitchenSpotReserved(spotIdx, selfId)
     return false
 end
 
+---@param readyId integer
+---@param selfId string
+---@return boolean
+local function IsReadyDrinkReserved(readyId, selfId)
+    for id, other in pairs(agents_) do
+        if id ~= selfId and other.task ~= nil and other.task.kind == "bar_drink" and other.task.readyId == readyId then
+            return true
+        end
+    end
+    return false
+end
+
 -- ===== 岗位 1：传菜员团队（小满 / 阿宁 / 小晴，支持 1~3 人同时在岗并发出餐！）=====
 ---@param ag StaffAgent
 ---@param dt number
@@ -505,6 +517,30 @@ local function UpdateRunner(ag, dt)
                     ag.animMode = "walk"
                     ag.statusText = myName .. "·去岛台端" .. dishTask.recipeName
                     StartWalk(ag, 9.30, -5.85)
+                    return
+                end
+            end
+            -- 3) 认领老板刚打好摆上吧台酒水台的堂食酒水（传菜员自动端去顾客圆桌！）
+            local drinkList = kd.FindAllStaffReadyDrinks()
+            for _, dr in ipairs(drinkList) do
+                if not IsReadyDrinkReserved(dr.readyId, ag.id) then
+                    ag.task = {
+                        kind = "bar_drink",
+                        readyId = dr.readyId,
+                        drinkKey = dr.drinkKey,
+                        drinkName = dr.drinkName,
+                        stationX = dr.stationX,
+                        targetKey = dr.targetKey,
+                        label = dr.label,
+                        standPos = dr.standPos,
+                        seatX = dr.seatX,
+                        seatZ = dr.seatZ,
+                        claimed = false,
+                    }
+                    ag.state = "to_bar_ready_drink"
+                    ag.animMode = "walk"
+                    ag.statusText = myName .. "·去吧台端" .. dr.drinkName
+                    StartWalk(ag, dr.stationX, BAR_STAFF_WORK_Z)
                     return
                 end
             end
@@ -600,6 +636,49 @@ local function UpdateRunner(ag, dt)
                 if tk ~= nil and tk.dishInfo ~= nil and kd ~= nil then
                     local ok = kd.CompleteStaffDishDelivery(tk.targetKey, tk.dishInfo, bonusTip)
                     if ok then
+                        StaffState.RecordTaskDone(ag.id)
+                    end
+                end
+                ag.task = nil
+                ag.state = "idle"
+            end
+        end
+
+    elseif ag.state == "to_bar_ready_drink" then
+        ag.animMode = "walk"
+        if StepWalk(ag, speed, dt) then
+            local tk = ag.task
+            local claimed = (tk ~= nil and kd ~= nil) and kd.ClaimReadyDrinkForStaff(tk.readyId, myName) or nil
+            if claimed == nil or tk == nil then
+                ag.task = nil
+                ag.state = "idle"
+                return
+            end
+            tk.claimed = true
+            ag.carryKind = "drink"
+            ag.animMode = "carry"
+            ag.state = "deliver_bar_drink"
+            ag.workT = 0.0
+            ag.statusText = myName .. "·端酒→" .. tk.label
+            StartWalk(ag, tk.standPos.x, tk.standPos.z)
+        end
+
+    elseif ag.state == "deliver_bar_drink" then
+        local arrived = StepWalk(ag, speed, dt)
+        if not arrived then
+            ag.animMode = "carry"
+        else
+            local tk = ag.task
+            if tk ~= nil then
+                ag.yawDeg = TurnDegToward(ag.yawDeg, YawDegFor(tk.seatX - ag.x, tk.seatZ - ag.z), 440.0 * dt)
+            end
+            ag.animMode = "place"
+            ag.workT = ag.workT + dt
+            if ag.workT >= workDur then
+                ag.workT = 0.0
+                ag.carryKind = "none"
+                if tk ~= nil and kd ~= nil then
+                    if kd.CompleteStaffReadyDrinkDelivery(tk.targetKey, tk.drinkKey, bonusTip, myName) then
                         StaffState.RecordTaskDone(ag.id)
                     end
                 end
@@ -1139,6 +1218,8 @@ function StaffManager.Update(dt, px, pz)
                                     kd.ReturnStaffDishToIsland(ag.task.spotIdx, ag.task.spotPos, ag.task.dishInfo)
                                 end
                             end
+                        elseif ag.task.kind == "bar_drink" and ag.task.claimed and kd ~= nil then
+                            kd.ReturnReadyDrinkToBar(ag.task.targetKey, ag.task.drinkKey)
                         elseif ag.task.kind == "chef_cook" and kd ~= nil then
                             kd.SetStaffCooking(ag.task.targetKey, false)
                         elseif ag.task.kind == "kd_drink" and kd ~= nil then

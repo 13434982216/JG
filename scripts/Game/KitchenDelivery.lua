@@ -138,6 +138,8 @@ local RECIPE_IDS = { "friedRice", "stirClam", "beefBallSoup", "prawnPorridge" }
 ---@field staffDeliveringDrink boolean
 ---@field staffCooking boolean
 ---@field staffRunnerName string|nil
+---@field staffDrinkRunnerName string|nil
+---@field drinkReadyOnBar boolean
 ---@field dishNode Node|nil
 ---@field dishPuffs table[]
 ---@field drinkNode Node|nil
@@ -180,8 +182,24 @@ local trayProp_
 local drinkProps_ = {}
 ---@type PropBuilderProp|nil
 local dirtyTrayProp_
+---@class BarReadyDrinkItem
+---@field id integer
+---@field drinkKey string
+---@field stationIdx integer
+---@field stationX number
+---@field pos Vector3
+---@field node Node
+---@field targetKey string
+---@field label string
+---@field standPos Vector3
+---@field seatX number
+---@field seatZ number
+
 ---@type IslandTrayItem[]
 local islandTrays_ = {}
+---@type BarReadyDrinkItem[]
+local barReadyDrinks_ = {}
+local nextReadyDrinkId_ = 1
 
 -- 第一人称手持餐盘（支持单独端热菜、单独端酒、或「热菜 + 酒水」一盘同端！）
 ---@type Node|nil
@@ -690,6 +708,8 @@ local function SpawnSingleAmbientDiner(prevDishId, prevTableTag, occupiedSeats)
         staffDeliveringDrink = false,
         staffCooking = false,
         staffRunnerName = nil,
+        staffDrinkRunnerName = nil,
+        drinkReadyOnBar = false,
         dishNode = nil,
         dishPuffs = {},
         drinkNode = nil,
@@ -854,7 +874,8 @@ end
 ---@return { drinkKey: string, def: KitchenDrinkDef, standPos: Vector3, wayPos: Vector3, tableLabel: string }|nil
 function KitchenDelivery.GetNeededDrinkStation()
     for _, ad in ipairs(ambientDiners_) do
-        if not ad.hiddenByBBQ and ad.state == "ordering" and ad.wantDrinkKey ~= nil and not ad.drinkServed then
+        if not ad.hiddenByBBQ and ad.state == "ordering" and ad.wantDrinkKey ~= nil
+            and (not ad.drinkServed) and (not ad.drinkReadyOnBar) and (not ad.staffDeliveringDrink) then
             local dk = ad.wantDrinkKey
             for i, dd in ipairs(DRINK_DEFS) do
                 if dd.key == dk then
@@ -874,26 +895,109 @@ function KitchenDelivery.GetNeededDrinkStation()
     return nil
 end
 
---- 检查当前是否有活跃堂食顾客点了指定酒水且尚未上酒（允许进店途中提前备酒）
+--- 查找对应酒水 key 所属的吧台酒水台序号 (1..4)
+---@param drinkKey string
+---@return integer
+local function DrinkStationIndexOf(drinkKey)
+    for i, dd in ipairs(DRINK_DEFS) do
+        if dd.key == drinkKey then
+            return i
+        end
+    end
+    return 1
+end
+
+--- 检查当前是否有活跃堂食顾客点了指定酒水且尚未上酒/尚未摆上吧台待传/尚未配送中
 ---@param drinkKey string
 ---@return boolean needed
 ---@return string|nil otherWantName 若当前顾客点了别的酒，返回该酒名；没点酒返回 nil
+---@return AmbientDiner|nil matchedDiner
 local function CheckDrinkOrderMatch(drinkKey)
     local otherWant = nil ---@type string|nil
     for _, ad in ipairs(ambientDiners_) do
         if not ad.hiddenByBBQ and (ad.state == "walking_in" or ad.state == "ordering") then
-            if ad.wantDrinkKey ~= nil and not ad.drinkServed then
+            if ad.wantDrinkKey ~= nil and (not ad.drinkServed)
+                and (not ad.drinkReadyOnBar) and (not ad.staffDeliveringDrink) then
                 if ad.wantDrinkKey == drinkKey then
-                    return true, nil
+                    return true, nil, ad
                 end
-                otherWant = KitchenDelivery.GetDrinkDef(ad.wantDrinkKey).name
+                if otherWant == nil then
+                    otherWant = KitchenDelivery.GetDrinkDef(ad.wantDrinkKey).name
+                end
             end
         end
     end
-    return false, otherWant
+    return false, otherWant, nil
 end
 
---- 从吧台酒水台端起 1 杯指定酒水（必须按顾客点单端酒；消耗真实库存；若已端热菜则直接加到同一个木餐盘一趟端走！）
+--- 内部辅助：在吧台西侧对应酒水台出杯位生成 3D 已打酒杯并挂入待传队列（不重复扣库存）
+---@param ad AmbientDiner
+---@param drinkKey string
+---@return BarReadyDrinkItem
+local function SpawnBarReadyDrink(ad, drinkKey)
+    local stIdx = DrinkStationIndexOf(drinkKey)
+    local sx = (FrontBBQProps.DRINK_X[stIdx] --[[@as number|nil]]) or -3.86
+    -- 同一酒水台若已有未端走酒杯则微错开 9cm 防重叠
+    local offsetZ = 0.0
+    for _, b in ipairs(barReadyDrinks_) do
+        if b.stationIdx == stIdx then
+            offsetZ = offsetZ + 0.09
+        end
+    end
+    local pos = Vector3(sx, BAR_TOP_Y + 0.012, FrontBBQProps.DRINK_Z + 0.16 + offsetZ)
+    local id = nextReadyDrinkId_
+    nextReadyDrinkId_ = nextReadyDrinkId_ + 1
+    local dn = root_:CreateChild("BarReadyDrink_" .. drinkKey .. "_" .. tostring(id))
+    dn.position = pos
+    if drinkProps_[drinkKey] ~= nil then
+        PropBuilder.Attach(dn, drinkProps_[drinkKey], materials_)
+    end
+    ad.drinkReadyOnBar = true
+    local item = {
+        id = id,
+        drinkKey = drinkKey,
+        stationIdx = stIdx,
+        stationX = sx,
+        pos = pos,
+        node = dn,
+        targetKey = ad.key,
+        label = ad.label,
+        standPos = ad.standPos,
+        seatX = ad.custX,
+        seatZ = ad.custZ,
+    }
+    barReadyDrinks_[#barReadyDrinks_ + 1] = item
+    return item
+end
+
+--- 有传菜员在岗时，老板在吧台打完酒直接摆上吧台出杯位（不占老板双手），由传菜员自动端去给顾客！
+---@param drinkKey string
+---@return boolean ok
+---@return string msg
+function KitchenDelivery.PourDrinkForStaff(drinkKey)
+    local dd = KitchenDelivery.GetDrinkDef(drinkKey)
+    local needed, otherWant, ad = CheckDrinkOrderMatch(drinkKey)
+    if not needed or ad == nil then
+        -- 若吧台上已经打好了这杯酒且传菜员正在来端，温和提醒无需重打
+        for _, b in ipairs(barReadyDrinks_) do
+            if b.drinkKey == drinkKey then
+                return false, string.format("【%s】已打好放在吧台，传菜员马上端过去！", dd.name)
+            end
+        end
+        if otherWant ~= nil then
+            return false, string.format("顾客没点【%s】！TA 点的是【%s】，请按小票打酒", dd.name, otherWant)
+        end
+        return false, string.format("当前没有顾客需要【%s】啦！", dd.name)
+    end
+    if not ShopEconomy.CanConsume(drinkKey, 1) then
+        return false, dd.name .. "缺货啦！按 B 打开【食材采购 → 吧台酒水】补货"
+    end
+    ShopEconomy.Consume(drinkKey, 1)
+    SpawnBarReadyDrink(ad, drinkKey)
+    return true, string.format("已打好【%s】摆上吧台 · 传菜员马上端给 %s！", dd.name, ad.label)
+end
+
+--- 传菜员全部休息兜底：若吧台已有老板打好的同款酒杯，直接免费端起送给顾客（绝不二次扣库存！）
 ---@param drinkKey string
 ---@return boolean ok
 ---@return string msg
@@ -902,6 +1006,20 @@ function KitchenDelivery.TakeDrinkFromStation(drinkKey)
         return false, "餐盘上已经端着一杯酒啦，先送给顾客吧"
     end
     local dd = KitchenDelivery.GetDrinkDef(drinkKey)
+    for i, b in ipairs(barReadyDrinks_) do
+        if b.drinkKey == drinkKey then
+            local ad = FindAmbientByKey(b.targetKey)
+            if ad ~= nil then
+                ad.drinkReadyOnBar = false
+            end
+            b.node:Remove()
+            table.remove(barReadyDrinks_, i)
+            carryingDrink_ = drinkKey
+            handBobT_ = 0.0
+            RebuildHandTrayVisual()
+            return true, string.format("已端起吧台备好的【%s】！送到 %s", dd.name, b.label)
+        end
+    end
     local needed, otherWant = CheckDrinkOrderMatch(drinkKey)
     if not needed then
         if otherWant ~= nil then
@@ -1453,11 +1571,18 @@ function KitchenDelivery.BuildSingleOrderTicket(activeRecipeId)
                 progress = 0.52
                 barCol = { 226, 94, 58, 255 }
             elseif ad.staffDeliveringDrink and drinkDef ~= nil and not ad.drinkServed then
-                status = "小柚上酒中"
+                local drName = ad.staffDrinkRunnerName or "小柚"
+                status = drName .. "端酒中"
                 statusBg = { 56, 158, 232, 255 }
-                actionText = "调酒师「小柚」正送 " .. drinkDef.short .. " → " .. ad.label
-                progress = 0.82
+                actionText = "员工「" .. drName .. "」正端 " .. drinkDef.short .. " → " .. ad.label
+                progress = 0.84
                 barCol = { 56, 158, 232, 255 }
+            elseif ad.drinkReadyOnBar and drinkDef ~= nil and not ad.drinkServed then
+                status = "酒已打好"
+                statusBg = { 56, 178, 128, 255 }
+                actionText = drinkDef.short .. "已摆上吧台 · 传菜员马上端往 " .. ad.label
+                progress = 0.72
+                barCol = { 56, 178, 128, 255 }
             elseif isCarryingMatch then
                 status = "配送中"
                 statusBg = { 246, 152, 36, 255 }
@@ -1623,7 +1748,120 @@ function KitchenDelivery.SetStaffDelivering(targetKey, kind, active, staffName)
         ad.staffRunnerName = active and (staffName or "传菜员") or nil
     else
         ad.staffDeliveringDrink = active == true
+        ad.staffDrinkRunnerName = active and (staffName or "小柚") or nil
     end
+end
+
+--- 传菜员专用 A：查询吧台出杯位上所有老板已打好等待传菜员端走的酒水清单（多传菜员并发认领！）
+---@return { readyId: integer, drinkKey: string, drinkName: string, stationIdx: integer, stationX: number, targetKey: string, label: string, standPos: Vector3, seatX: number, seatZ: number }[]
+function KitchenDelivery.FindAllStaffReadyDrinks()
+    local list = {}
+    for _, b in ipairs(barReadyDrinks_) do
+        local ad = FindAmbientByKey(b.targetKey)
+        if ad ~= nil and (not ad.hiddenByBBQ) and (ad.state == "ordering" or ad.state == "walking_in")
+            and (not ad.drinkServed) and (not ad.staffDeliveringDrink) then
+            list[#list + 1] = {
+                readyId = b.id,
+                drinkKey = b.drinkKey,
+                drinkName = KitchenDelivery.GetDrinkDef(b.drinkKey).name,
+                stationIdx = b.stationIdx,
+                stationX = b.stationX,
+                targetKey = b.targetKey,
+                label = ad.label,
+                standPos = ad.standPos,
+                seatX = ad.custX,
+                seatZ = ad.custZ,
+            }
+        end
+    end
+    return list
+end
+
+--- 传菜员专用 B：传菜员走到酒水台真实端走老板打好的 3D 酒杯（吧台酒杯移除，标记配送中）
+---@param readyId integer
+---@param runnerName? string
+---@return { drinkKey: string, targetKey: string, label: string, standPos: Vector3, seatX: number, seatZ: number }|nil
+function KitchenDelivery.ClaimReadyDrinkForStaff(readyId, runnerName)
+    for i, b in ipairs(barReadyDrinks_) do
+        if b.id == readyId then
+            table.remove(barReadyDrinks_, i)
+            b.node:Remove()
+            local ad = FindAmbientByKey(b.targetKey)
+            if ad ~= nil then
+                ad.drinkReadyOnBar = false
+                ad.staffDeliveringDrink = true
+                ad.staffDrinkRunnerName = runnerName or "传菜员"
+            end
+            return {
+                drinkKey = b.drinkKey,
+                targetKey = b.targetKey,
+                label = b.label,
+                standPos = b.standPos,
+                seatX = b.seatX,
+                seatZ = b.seatZ,
+            }
+        end
+    end
+    return nil
+end
+
+--- 传菜员专用 C：传菜员端酒半路下岗/休息时，把已扣库存的酒杯原样放回吧台出杯位（零损耗零卡单）
+---@param targetKey string
+---@param drinkKey string
+function KitchenDelivery.ReturnReadyDrinkToBar(targetKey, drinkKey)
+    local ad = FindAmbientByKey(targetKey)
+    if ad == nil then return end
+    ad.staffDeliveringDrink = false
+    ad.staffDrinkRunnerName = nil
+    if (not ad.drinkServed) and (ad.state == "ordering" or ad.state == "walking_in") then
+        SpawnBarReadyDrink(ad, drinkKey)
+    end
+end
+
+--- 传菜员专用 D：传菜员将老板已打好的酒端上堂食顾客圆桌并结账（库存打酒时已扣，不二次扣库存！）
+---@param targetKey string
+---@param drinkKey string
+---@param staffBonus? integer
+---@param runnerName? string
+---@return boolean ok
+function KitchenDelivery.CompleteStaffReadyDrinkDelivery(targetKey, drinkKey, staffBonus, runnerName)
+    local ad = FindAmbientByKey(targetKey)
+    if ad ~= nil then
+        ad.staffDeliveringDrink = false
+        ad.staffDrinkRunnerName = nil
+        ad.drinkReadyOnBar = false
+    end
+    if ad == nil or (ad.state ~= "ordering" and ad.state ~= "walking_in") or ad.drinkServed or ad.wantDrinkKey ~= drinkKey then
+        return false
+    end
+    local dd = KitchenDelivery.GetDrinkDef(drinkKey)
+    local dn = root_:CreateChild("TableDrink_" .. drinkKey .. "_" .. ad.key)
+    dn.position = ad.drinkPos
+    if drinkProps_[drinkKey] ~= nil then
+        PropBuilder.Attach(dn, drinkProps_[drinkKey], materials_)
+    end
+    ad.drinkNode = dn
+    ad.drinkServed = true
+
+    local totalPay = dd.price + DRINK_TIP + 3 + math.max(0, math.floor(staffBonus or 0))
+    local comboNote = ""
+    if ad.dishServed then
+        totalPay = totalPay + COMBO_BONUS
+        comboNote = string.format(" · 菜酒齐活+¥%d", COMBO_BONUS)
+        if ad.state == "ordering" then
+            ad.state = "eating"
+            ad.timer = EAT_DURATION
+        end
+    end
+    if onDeliveredCb_ ~= nil then
+        onDeliveredCb_({
+            text = string.format("%s已送酒（%s）：%s +¥%d%s",
+                runnerName or "传菜员", ad.label, dd.name, totalPay, comboNote),
+            totalReward = totalPay,
+            countServed = false,
+        })
+    end
+    return true
 end
 
 --- 员工系统专用（大厨老陈）：同步某堂食订单当前是否正由后厨大厨掌勺制作中
@@ -1812,7 +2050,8 @@ end
 function KitchenDelivery.FindStaffDrinkTask()
     local DX = FrontBBQProps.DRINK_X
     for _, ad in ipairs(ambientDiners_) do
-        if not ad.hiddenByBBQ and ad.state == "ordering" and ad.wantDrinkKey ~= nil and not ad.drinkServed then
+        if not ad.hiddenByBBQ and ad.state == "ordering" and ad.wantDrinkKey ~= nil
+            and (not ad.drinkServed) and (not ad.drinkReadyOnBar) and (not ad.staffDeliveringDrink) then
             if ShopEconomy.CanConsume(ad.wantDrinkKey, 1) then
                 local stIdx = 1
                 for i, dd in ipairs(DRINK_DEFS) do
@@ -1978,7 +2217,7 @@ function KitchenDelivery.EvaluateAction(px, pz, inPassStation, allowBarDrink)
         return "pickupTray", "端起餐盘", nil
     end
 
-    -- 4. 空手站在吧台 4 座酒水台前 → 按顾客点单端酒（命中堂食点单返回 "pickupDrink"，未点单返回 "wrongDrink"）
+    -- 4. 空手站在吧台 4 座酒水台前 → 若吧台已有备好酒杯（且无传菜员）可直接端起，或按顾客点单打酒/端酒
     if allowBarDrink then
         local dk = FindNearestDrinkStation(px, pz)
         if dk ~= nil then
@@ -1986,6 +2225,11 @@ function KitchenDelivery.EvaluateAction(px, pz, inPassStation, allowBarDrink)
             local needed = CheckDrinkOrderMatch(dk)
             if needed then
                 return "pickupDrink", "端" .. dd.short, dk
+            end
+            for _, b in ipairs(barReadyDrinks_) do
+                if b.drinkKey == dk then
+                    return "pickupReadyDrink", "代端" .. dd.short, dk
+                end
             end
             return "wrongDrink", "未点" .. dd.short, dk
         end
@@ -2296,6 +2540,8 @@ function KitchenDelivery.Build(scene, materials, buildSteamFn, setSteamFn, attac
     setSteamFn_ = setSteamFn
     attachDishFn_ = attachDishFn
     islandTrays_ = {}
+    barReadyDrinks_ = {}
+    nextReadyDrinkId_ = 1
     bbqServed_ = {}
     dirtyTrays_ = {}
     activeTargets_ = {}

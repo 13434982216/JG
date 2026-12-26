@@ -1071,10 +1071,14 @@ local function Evaluate(px, pz)
     end
     local def = ActiveRecipeDef()
     if recipe_ == "idle" then
-        -- 2. 空闲状态：支持桌前亲手「收餐盘」、岛台「端起餐盘」、吧台「端酒」以及案板开做新菜
+        -- 2. 空闲状态：支持桌前亲手「收餐盘」、岛台「端起餐盘」、吧台「打酒(有传菜员自动端)/端酒」以及案板开做新菜
         local dAct, dLabel, extra = KitchenDelivery.EvaluateAction(px, pz, inPass, multi_.allowBarDrink)
         if dAct ~= nil then
             multi_.actionExtra = extra
+            if dAct == "pickupDrink" and StaffState.HasWorkingRole("runner") and extra ~= nil then
+                local dd = KitchenDelivery.GetDrinkDef(extra)
+                dLabel = "打" .. dd.short
+            end
             return dAct, dLabel, (dAct == "pickupTray") and STATIONS.pass or nil
         end
         if InStation(px, pz, STATIONS.prep) then
@@ -1434,18 +1438,24 @@ local function Press()
             CookingHUD.Toast(msg, 1.8)
         end
         return
-    elseif act == "pickupDrink" or act == "addDrink" or act == "wrongDrink" then
+    elseif act == "pickupDrink" or act == "addDrink" or act == "pickupReadyDrink" or act == "wrongDrink" then
         focusActive_ = false
         focusHoldT_ = 0.0
         focusHoldStation_ = nil
         Player.ClearFocus()
         local dk = multi_.actionExtra
         if dk ~= nil then
-            local ok, msg = KitchenDelivery.TakeDrinkFromStation(dk)
+            local ok, msg
+            if act == "pickupDrink" and StaffState.HasWorkingRole("runner") and (not KitchenDelivery.IsCarrying()) then
+                -- 有传菜员在岗：老板打完酒直接摆上吧台出杯位，传菜员立刻来端给顾客（不占老板双手！）
+                ok, msg = KitchenDelivery.PourDrinkForStaff(dk)
+            else
+                ok, msg = KitchenDelivery.TakeDrinkFromStation(dk)
+            end
             if ok then
                 PlayMultiSfx(multi_.waterSound, 1.18, 0.72)
             end
-            CookingHUD.Toast(msg, 2.0)
+            CookingHUD.Toast(msg, 2.2)
         end
         return
     elseif act == "clearDirtyTray" then
@@ -2590,10 +2600,16 @@ function FriedRice.WantsTableAction(px, pz, allowBarDrink, inBarBehind)
     end
     local act = KitchenDelivery.EvaluateAction(px, pz, InStation(px, pz, STATIONS.pass), allowBarDrink)
     if inBarBehind then
-        -- 吧台内侧只有「真正命中堂食点单的酒水」才接管动作按钮，不误挡日常烤串！
-        return act == "pickupDrink"
+        -- 吧台内侧仅当「命中堂食点单需要打酒」或「无传菜员需代端已备好酒」时接管动作按钮，不误挡日常烤串！
+        if act == "pickupDrink" then
+            return true
+        end
+        if act == "pickupReadyDrink" and (not StaffState.HasWorkingRole("runner")) then
+            return true
+        end
+        return false
     end
-    return act == "clearDirtyTray" or act == "pickupDrink" or act == "wrongDrink"
+    return act == "clearDirtyTray" or act == "pickupDrink" or act == "pickupReadyDrink" or act == "wrongDrink"
 end
 
 --- 切换当前预选的后厨菜品（仅在空闲态生效）
