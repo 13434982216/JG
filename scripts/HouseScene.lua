@@ -1642,9 +1642,9 @@ local function HandleUpdate(eventType, eventData)
             KitchenMenu.SetLayoutBounds(menuTop, safeLeft, reserveRight)
         end
     end
-    -- 员工系统全天候自主巡店、传餐、收脏盘洗碗、吧台调酒！
+    -- 员工系统全天候自主巡店、传餐、收脏盘洗碗、吧台调酒（传入玩家坐标，支持智能侧身礼让不挡路！）
     if not blocked then
-        StaffManager.Update(dt)
+        StaffManager.Update(dt, onGround and px or nil, onGround and pz or nil)
     end
     StaffUI.RefreshLive()
     -- 顾客进出店经过自动门时也感应开门（楼上/首页待机不误触 1F 自动门；营业态开门清脆响起「叮当」风铃！）

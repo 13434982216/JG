@@ -12,8 +12,16 @@ local StaffManager = {}
 local FLOOR_Y = 0.57
 local BAR_Y_ZONE_MIN_Z = -9.45
 local BAR_Y_ZONE_MAX_Z = -7.75
-local BAR_X_MIN = -4.65
+local BAR_X_MIN = -4.85
 local BAR_X_MAX = 4.65
+-- 吧台内员工穿行走廊靠北（贴近酒架侧），把烤炉前 z=-8.35 黄金操作通道让给玩家！
+local BAR_STAFF_LANE_Z = -9.02
+local BAR_STAFF_WORK_Z = -8.72
+
+---@type number|nil
+local playerX_ = nil
+---@type number|nil
+local playerZ_ = nil
 
 ---@class StaffWaypoint
 ---@field x number
@@ -95,6 +103,12 @@ local function BuildSafePath(fx, fz, tx, tz)
                 PushWP(pts, sideX, fz)
                 PushWP(pts, sideX, tz)
             end
+        elseif zFrom == "bar_behind" then
+            -- 吧台内横向穿行贴靠北侧酒架走廊，绝不挡在烤炉前玩家操作线上！
+            if math.abs(fx - tx) > 0.70 then
+                PushWP(pts, fx, BAR_STAFF_LANE_Z)
+                PushWP(pts, tx, BAR_STAFF_LANE_Z)
+            end
         elseif zFrom == "hall" then
             if math.abs(fx) > 2.0 and math.abs(tx) > 2.0 and (fx * tx < 0 or math.abs(fz - tz) > 1.8) then
                 PushWP(pts, (fx > 0) and 1.35 or -1.35, fz)
@@ -120,12 +134,13 @@ local function BuildSafePath(fx, fz, tx, tz)
         curX, curZ = 5.25, -8.30
     elseif zFrom == "bar_behind" then
         local exitEast = (zTo == "kitchen") or (tx >= 0.0)
+        PushWP(pts, fx, BAR_STAFF_LANE_Z)
         if exitEast then
-            PushWP(pts, 5.25, -8.35)
-            curX, curZ = 5.25, -8.35
+            PushWP(pts, 5.25, BAR_STAFF_LANE_Z)
+            curX, curZ = 5.25, BAR_STAFF_LANE_Z
         else
-            PushWP(pts, -5.25, -8.35)
-            curX, curZ = -5.25, -8.35
+            PushWP(pts, -5.25, BAR_STAFF_LANE_Z)
+            curX, curZ = -5.25, BAR_STAFF_LANE_Z
         end
     else
         if math.abs(curX) > 2.1 and curZ > -4.6 then
@@ -150,12 +165,14 @@ local function BuildSafePath(fx, fz, tx, tz)
             if curZ > -6.0 then
                 PushWP(pts, 5.25, -5.20)
             end
-            PushWP(pts, 5.25, -8.35)
+            PushWP(pts, 5.25, BAR_STAFF_LANE_Z)
+            PushWP(pts, tx, BAR_STAFF_LANE_Z)
         else
             if curZ > -6.0 then
                 PushWP(pts, -5.25, -5.20)
             end
-            PushWP(pts, -5.25, -8.35)
+            PushWP(pts, -5.25, BAR_STAFF_LANE_Z)
+            PushWP(pts, tx, BAR_STAFF_LANE_Z)
         end
     else
         if curZ < -6.2 then
@@ -205,7 +222,32 @@ local function YawDegFor(dx, dz)
     return math.deg(math.atan(dx, dz))
 end
 
---- 推进寻路移动；到达终点返回 true
+--- 将侧身避让后的坐标限制在所属区域的安全合法范围内（绝不穿墙、不穿吧台、不穿岛台）
+---@param zName "kitchen"|"bar_behind"|"hall"
+---@param x number
+---@param z number
+---@return number sx, number sz
+local function ClampSafeZone(zName, x, z)
+    if zName == "bar_behind" then
+        return math.max(-4.95, math.min(4.85, x)), math.max(-9.35, math.min(-8.05, z))
+    elseif zName == "kitchen" then
+        local cx = math.max(7.10, math.min(10.85, x))
+        local cz = math.max(-8.95, math.min(-4.60, z))
+        -- 避开中央岛台 (x 7.98..10.22, z -7.22..-6.38)
+        if cx > 7.70 and cx < 10.48 and cz > -7.50 and cz < -6.10 then
+            if math.abs(cz - (-7.50)) < math.abs(cz - (-6.10)) then
+                cz = -7.52
+            else
+                cz = -6.08
+            end
+        end
+        return cx, cz
+    else
+        return math.max(-5.25, math.min(5.32, x)), math.max(-6.20, math.min(1.20, z))
+    end
+end
+
+--- 推进寻路移动（带动态擦肩礼让玩家，迎面不挡路）；到达终点返回 true
 ---@param ag StaffAgent
 ---@param speed number
 ---@param dt number
@@ -233,14 +275,118 @@ local function StepWalk(ag, speed, dt)
         end
     else
         local inv = 1.0 / dist
-        ag.x = ag.x + dx * inv * step
-        ag.z = ag.z + dz * inv * step
+        local vx, vz = dx * inv, dz * inv
+        -- 迎面遇到玩家 (<1.05m，且不在窄门洞内) 时优雅侧身避让，不贴脸挡路！
+        if playerX_ ~= nil and playerZ_ ~= nil and not (ag.x > 5.45 and ag.x < 6.85) then
+            local awayX = ag.x - playerX_
+            local awayZ = ag.z - playerZ_
+            local pDist = math.sqrt(awayX * awayX + awayZ * awayZ)
+            if pDist > 0.05 and pDist < 1.05 then
+                local push = (1.05 - pDist) / 1.05 * 0.72
+                vx = vx + (awayX / pDist) * push
+                vz = vz + (awayZ / pDist) * push
+                local vn = math.sqrt(vx * vx + vz * vz)
+                if vn > 1e-4 then
+                    vx, vz = vx / vn, vz / vn
+                end
+            end
+        end
+        local nx, nz = ag.x + vx * step, ag.z + vz * step
+        if not (ag.x > 5.45 and ag.x < 6.85) then
+            local zn = ZoneOf(ag.x, ag.z)
+            if zn == ZoneOf(nx, nz) then
+                nx, nz = ClampSafeZone(zn, nx, nz)
+            end
+        end
+        ag.x, ag.z = nx, nz
         local wantYaw = YawDegFor(dx, dz)
         ag.yawDeg = TurnDegToward(ag.yawDeg, wantYaw, 480.0 * dt)
     end
     ag.walkPhase = ag.walkPhase + dt * (5.4 * speed)
     ag.walkAmt = math.min(1.0, ag.walkAmt + dt * 9.0)
     return false
+end
+
+--- 通用待命站姿控制：
+---   1. 玩家走近 <1.18m 时主动侧移半步让出通道（绝不挡路）；
+---   2. 玩家离开后回到各自靠边黄金待命角；
+---   3. 绝不面壁：玩家靠近 <2.8m 时微笑转向面对老板，平时面向开阔大厅/客席/后厨中心！
+---@param ag StaffAgent
+---@param speed number
+---@param dt number
+local function UpdateIdleStand(ag, speed, dt)
+    local ix, iz = ag.def.idlePos.x, ag.def.idlePos.z
+    local myZone = ZoneOf(ag.x, ag.z)
+
+    -- 如果玩家正好走到身边，轻快向远离玩家的合法安全位置礼让半步！
+    if playerX_ ~= nil and playerZ_ ~= nil then
+        local awayX = ag.x - playerX_
+        local awayZ = ag.z - playerZ_
+        local pDist = math.sqrt(awayX * awayX + awayZ * awayZ)
+        if pDist < 1.18 and myZone == ZoneOf(playerX_, playerZ_) then
+            local ux, uz
+            if pDist > 0.05 then
+                ux, uz = awayX / pDist, awayZ / pDist
+            else
+                ux, uz = 0.0, 1.0
+            end
+            local step = speed * 0.78 * dt
+            local nx, nz = ClampSafeZone(myZone, ag.x + ux * step, ag.z + uz * step)
+            local moved = math.sqrt((nx - ag.x) * (nx - ag.x) + (nz - ag.z) * (nz - ag.z))
+            -- 若径向退让贴到墙壁/边界，机灵改沿切向（垂直方向）侧身滑开，绝不顶墙僵住挡路！
+            if moved < step * 0.45 then
+                local tx1, tz1 = ClampSafeZone(myZone, ag.x - uz * step, ag.z + ux * step)
+                local tx2, tz2 = ClampSafeZone(myZone, ag.x + uz * step, ag.z - ux * step)
+                local d1 = (tx1 - playerX_) * (tx1 - playerX_) + (tz1 - playerZ_) * (tz1 - playerZ_)
+                local d2 = (tx2 - playerX_) * (tx2 - playerX_) + (tz2 - playerZ_) * (tz2 - playerZ_)
+                if d1 >= d2 then
+                    nx, nz = tx1, tz1
+                else
+                    nx, nz = tx2, tz2
+                end
+                moved = math.sqrt((nx - ag.x) * (nx - ag.x) + (nz - ag.z) * (nz - ag.z))
+            end
+            ag.x, ag.z = nx, nz
+            ag.path = {}
+            ag.pathIdx = 1
+            if moved > 0.002 then
+                ag.walkPhase = ag.walkPhase + dt * (4.8 * speed)
+                ag.walkAmt = math.min(0.85, ag.walkAmt + dt * 8.0)
+                ag.animMode = "walk"
+            else
+                ag.walkAmt = math.max(0.0, ag.walkAmt - dt * 10.0)
+                ag.animMode = "idle"
+            end
+            ag.yawDeg = TurnDegToward(ag.yawDeg, YawDegFor(playerX_ - ag.x, playerZ_ - ag.z), 360.0 * dt)
+            return
+        end
+    end
+
+    -- 玩家不在待命点紧邻处时，稳步回到自己的靠边候命位
+    local playerBlocksIdle = false
+    if playerX_ ~= nil and playerZ_ ~= nil then
+        local pdx, pdz = playerX_ - ix, playerZ_ - iz
+        playerBlocksIdle = (pdx * pdx + pdz * pdz) < (1.45 * 1.45)
+    end
+    if (not playerBlocksIdle) and (math.abs(ag.x - ix) + math.abs(ag.z - iz) > 0.25) then
+        if #ag.path == 0 or ag.pathIdx > #ag.path then
+            StartWalk(ag, ix, iz)
+        end
+        ag.animMode = "walk"
+        StepWalk(ag, speed * 0.85, dt)
+    else
+        ag.walkAmt = math.max(0.0, ag.walkAmt - dt * 10.0)
+        ag.animMode = "idle"
+        -- 玩家在 2.8m 内时礼貌转身面对老板，否则面向开阔大厅/客席/后厨中心（永不面壁！）
+        local targetYaw = ag.def.idlePos.yaw
+        if playerX_ ~= nil and playerZ_ ~= nil then
+            local dx, dz = playerX_ - ag.x, playerZ_ - ag.z
+            if dx * dx + dz * dz < (2.8 * 2.8) then
+                targetYaw = YawDegFor(dx, dz)
+            end
+        end
+        ag.yawDeg = TurnDegToward(ag.yawDeg, targetYaw, 280.0 * dt)
+    end
 end
 
 -- ===== 岗位 1：传菜员「小满」(runner) 状态机 =====
@@ -280,7 +426,7 @@ local function UpdateRunner(ag, dt)
             ag.state = "to_bbq_pass"
             ag.animMode = "walk"
             ag.statusText = string.format("小满·出餐 %02d号", ord.ticketId)
-            StartWalk(ag, pickX, -8.35)
+            StartWalk(ag, pickX, BAR_STAFF_WORK_Z)
             return
         end
         -- 2) 其次认领后厨中央岛台已装盘好的堂食热菜！
@@ -305,19 +451,8 @@ local function UpdateRunner(ag, dt)
                 return
             end
         end
-        -- 空闲回吧台东侧出餐候命位（离装盘位和后厨门洞都近，出餐秒响应！）
-        local ix, iz = ag.def.idlePos.x, ag.def.idlePos.z
-        if math.abs(ag.x - ix) + math.abs(ag.z - iz) > 0.25 then
-            if #ag.path == 0 or ag.pathIdx > #ag.path then
-                StartWalk(ag, ix, iz)
-            end
-            ag.animMode = "walk"
-            StepWalk(ag, speed * 0.85, dt)
-        else
-            ag.walkAmt = math.max(0.0, ag.walkAmt - dt * 10.0)
-            ag.yawDeg = TurnDegToward(ag.yawDeg, ag.def.idlePos.yaw, 280.0 * dt)
-            ag.animMode = "idle"
-        end
+        -- 空闲回 1F 东墙迎宾位（面向大厅绝不面壁，玩家靠近自动礼让）
+        UpdateIdleStand(ag, speed, dt)
 
     elseif ag.state == "to_bbq_pass" then
         ag.animMode = "walk"
@@ -341,9 +476,9 @@ local function UpdateRunner(ag, dt)
                 local tz = (tk.seatZ < -1.9) and -3.60 or -0.20
                 StartWalk(ag, standX, tz)
             else
-                -- 前台吧台座：沿吧台内通道直接端到该顾客正对面隔台递餐！
+                -- 前台吧台座：沿靠北走廊端到该顾客正对面隔台递餐（不挡烤炉！）
                 local barX = math.max(-4.25, math.min(4.25, tk.seatX))
-                StartWalk(ag, barX, -8.35)
+                StartWalk(ag, barX, BAR_STAFF_WORK_Z)
             end
         end
 
@@ -463,18 +598,7 @@ local function UpdateBusser(ag, dt)
             StartWalk(ag, 1.85, -3.55)
             return
         end
-        local ix, iz = ag.def.idlePos.x, ag.def.idlePos.z
-        if math.abs(ag.x - ix) + math.abs(ag.z - iz) > 0.25 then
-            if #ag.path == 0 or ag.pathIdx > #ag.path then
-                StartWalk(ag, ix, iz)
-            end
-            ag.animMode = "walk"
-            StepWalk(ag, speed * 0.85, dt)
-        else
-            ag.walkAmt = math.max(0.0, ag.walkAmt - dt * 10.0)
-            ag.yawDeg = TurnDegToward(ag.yawDeg, ag.def.idlePos.yaw, 280.0 * dt)
-            ag.animMode = "idle"
-        end
+        UpdateIdleStand(ag, speed, dt)
 
     elseif ag.state == "to_dirty_table" then
         ag.animMode = "walk"
@@ -577,7 +701,7 @@ local function UpdateBartender(ag, dt)
             ag.state = "to_drink_station"
             ag.animMode = "walk"
             ag.statusText = "小柚·调" .. bbqDrink.drinkName
-            StartWalk(ag, bbqDrink.stationX, -8.38)
+            StartWalk(ag, bbqDrink.stationX, BAR_STAFF_WORK_Z)
             return
         end
         if kd ~= nil then
@@ -590,22 +714,11 @@ local function UpdateBartender(ag, dt)
                 ag.state = "to_drink_station"
                 ag.animMode = "walk"
                 ag.statusText = "小柚·打" .. kdDrink.drinkName
-                StartWalk(ag, kdDrink.stationX, -8.38)
+                StartWalk(ag, kdDrink.stationX, BAR_STAFF_WORK_Z)
                 return
             end
         end
-        local ix, iz = ag.def.idlePos.x, ag.def.idlePos.z
-        if math.abs(ag.x - ix) + math.abs(ag.z - iz) > 0.25 then
-            if #ag.path == 0 or ag.pathIdx > #ag.path then
-                StartWalk(ag, ix, iz)
-            end
-            ag.animMode = "walk"
-            StepWalk(ag, speed * 0.85, dt)
-        else
-            ag.walkAmt = math.max(0.0, ag.walkAmt - dt * 10.0)
-            ag.yawDeg = TurnDegToward(ag.yawDeg, ag.def.idlePos.yaw, 280.0 * dt)
-            ag.animMode = "idle"
-        end
+        UpdateIdleStand(ag, speed, dt)
 
     elseif ag.state == "to_drink_station" then
         ag.animMode = "walk"
@@ -809,10 +922,14 @@ function StaffManager.DebugPreviewPose(id, x, z, yawDeg, mode, carryKind)
 end
 
 ---@param dt number
-function StaffManager.Update(dt)
+---@param px? number 玩家当前 1F 世界坐标 X（用于员工动态侧身礼让不挡路 & 微笑面向老板）
+---@param pz? number 玩家当前 1F 世界坐标 Z
+function StaffManager.Update(dt, px, pz)
     if not built_ then
         return
     end
+    playerX_ = px
+    playerZ_ = pz
     scanTimer_ = scanTimer_ + dt
     for _, d in ipairs(StaffState.DEFS) do
         local ag = agents_[d.id]

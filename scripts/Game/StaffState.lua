@@ -49,7 +49,8 @@ StaffState.DEFS = {
         walkSpeeds = { 2.05, 2.55, 3.15 },
         workDurs = { 0.65, 0.48, 0.34 },
         bonusTips = { 0, 2, 5 },
-        idlePos = { x = 4.90, z = -7.90, yaw = 180.0 },
+        -- 靠 1F 东墙迎宾位（避开吧台出口与厨房门洞），面向西南开阔大厅，绝不面壁不挡路
+        idlePos = { x = 5.20, z = -5.55, yaw = -55.0 },
     },
     {
         id = "busser",
@@ -71,7 +72,8 @@ StaffState.DEFS = {
         walkSpeeds = { 1.80, 2.28, 2.80 },
         workDurs = { 4.20, 2.80, 1.70 },
         bonusTips = { 1, 2, 4 },
-        idlePos = { x = 9.95, z = -8.20, yaw = 180.0 },
+        -- 退至后厨东南角空地（避开案板/灶台/门洞/水槽主通道），面向西北开阔后厨中心，绝不面壁
+        idlePos = { x = 10.42, z = -4.95, yaw = -132.0 },
     },
     {
         id = "bartender",
@@ -93,7 +95,8 @@ StaffState.DEFS = {
         walkSpeeds = { 1.85, 2.35, 2.85 },
         workDurs = { 2.70, 1.85, 1.15 },
         bonusTips = { 0, 2, 5 },
-        idlePos = { x = -3.68, z = -8.38, yaw = 0.0 },
+        -- 靠吧台西端北后角酒架旁（把宽敞吧台操作通道完全留给玩家），面向东南方大厅，绝不面壁
+        idlePos = { x = -4.75, z = -9.05, yaw = 36.0 },
     },
 }
 
