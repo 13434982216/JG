@@ -127,6 +127,8 @@ local RECIPE_IDS = { "friedRice", "stirClam", "beefBallSoup", "prawnPorridge" }
 ---@field wantDrinkKey string|nil
 ---@field dishServed boolean
 ---@field drinkServed boolean
+---@field staffDeliveringDish boolean
+---@field staffDeliveringDrink boolean
 ---@field dishNode Node|nil
 ---@field dishPuffs table[]
 ---@field drinkNode Node|nil
@@ -626,6 +628,9 @@ local function SpawnSingleAmbientDiner(prevDishId, prevTableTag, occupiedSeats)
     local path = FrontBBQProps.BuildEntryPath(seat.x, seat.z, via)
     local pathLen = CalcPathLen(path)
     local startP = path[1]
+    if startP == nil then
+        return nil
+    end
     local startYaw = math.pi * 0.5
     if #path >= 2 then
         startYaw = FrontBBQProps.FaceDir(path[2].x - startP.x, path[2].z - startP.z)
@@ -672,6 +677,8 @@ local function SpawnSingleAmbientDiner(prevDishId, prevTableTag, occupiedSeats)
         wantDrinkKey = wantDrink,
         dishServed = false,
         drinkServed = false,
+        staffDeliveringDish = false,
+        staffDeliveringDrink = false,
         dishNode = nil,
         dishPuffs = {},
         drinkNode = nil,
@@ -1412,6 +1419,18 @@ function KitchenDelivery.BuildSingleOrderTicket(activeRecipeId)
                 actionText = "顾客正走向 " .. ad.label .. "，可提前备菜"
                 progress = math.max(0.08, math.min(0.95, ad.walkT / math.max(0.1, ad.walkDur)))
                 barCol = { 74, 166, 232, 255 }
+            elseif ad.staffDeliveringDish and not ad.dishServed then
+                status = "小满出餐中"
+                statusBg = { 54, 178, 108, 255 }
+                actionText = "传菜员「小满」正端往 " .. ad.label
+                progress = 0.78
+                barCol = { 54, 178, 108, 255 }
+            elseif ad.staffDeliveringDrink and drinkDef ~= nil and not ad.drinkServed then
+                status = "小柚上酒中"
+                statusBg = { 56, 158, 232, 255 }
+                actionText = "调酒师「小柚」正送 " .. drinkDef.short .. " → " .. ad.label
+                progress = 0.82
+                barCol = { 56, 158, 232, 255 }
             elseif isCarryingMatch then
                 status = "配送中"
                 statusBg = { 246, 152, 36, 255 }
@@ -1421,7 +1440,7 @@ function KitchenDelivery.BuildSingleOrderTicket(activeRecipeId)
             elseif isMakingThis then
                 status = "制作中"
                 statusBg = { 246, 152, 36, 255 }
-                actionText = "制作中 · 做好放餐盘端出"
+                actionText = "制作中 · 做好放餐盘由员工/老板出餐"
                 progress = 0.45
                 barCol = { 246, 152, 36, 255 }
             elseif ad.dishServed and drinkDef ~= nil and not ad.drinkServed then
@@ -1536,7 +1555,7 @@ function KitchenDelivery.FindStaffDishTask()
     for _, tr in ipairs(islandTrays_) do
         for _, ad in ipairs(ambientDiners_) do
             if not ad.hiddenByBBQ and ad.state == "ordering" and (not ad.dishServed)
-                and ad.wantDishId == tr.info.recipeId then
+                and (not ad.staffDeliveringDish) and ad.wantDishId == tr.info.recipeId then
                 return {
                     spotIdx = tr.spotIdx,
                     spotPos = tr.spotPos,
@@ -1553,6 +1572,20 @@ function KitchenDelivery.FindStaffDishTask()
     return nil
 end
 
+--- 员工系统专用 1.5：同步某堂食订单当前是否正由员工端餐/上酒中（实时驱动纸质小票状态）
+---@param targetKey string
+---@param kind "dish"|"drink"
+---@param active boolean
+function KitchenDelivery.SetStaffDelivering(targetKey, kind, active)
+    local ad = FindAmbientByKey(targetKey)
+    if ad == nil then return end
+    if kind == "dish" then
+        ad.staffDeliveringDish = active == true
+    else
+        ad.staffDeliveringDrink = active == true
+    end
+end
+
 --- 员工系统专用 2：传菜员从岛台端起指定槽位的热菜（防与玩家重复抢同一盘）
 ---@param spotIdx integer
 ---@return KitchenDishInfo|nil
@@ -1567,6 +1600,15 @@ function KitchenDelivery.ClaimIslandTrayForStaff(spotIdx)
     return nil
 end
 
+--- 员工系统专用 2.5：员工传菜途中被店长设为休息时，安全将热菜原样放回岛台（零丢菜零丢盘）
+---@param spotIdx integer
+---@param spotPos Vector3
+---@param info KitchenDishInfo
+function KitchenDelivery.ReturnStaffDishToIsland(spotIdx, spotPos, info)
+    if info == nil or spotPos == nil then return end
+    KitchenDelivery.PlaceOnIslandTray(spotIdx or 1, spotPos, info)
+end
+
 --- 员工系统专用 3：传菜员将热菜端到堂食圆桌顾客面前完成上桌结账
 ---@param targetKey string
 ---@param info KitchenDishInfo
@@ -1575,6 +1617,9 @@ end
 ---@return integer pay
 function KitchenDelivery.CompleteStaffDishDelivery(targetKey, info, staffBonus)
     local ad = FindAmbientByKey(targetKey)
+    if ad ~= nil then
+        ad.staffDeliveringDish = false
+    end
     if ad == nil or ad.state ~= "ordering" or ad.dishServed then
         -- 目标已变化或被玩家抢先上菜：安全把盘子算作脏盘回收守恒，不丢盘
         if onDiscardDirtyPlateCb_ ~= nil then
@@ -1648,6 +1693,9 @@ end
 ---@return boolean ok
 function KitchenDelivery.CompleteStaffDrinkDelivery(targetKey, drinkKey, staffBonus)
     local ad = FindAmbientByKey(targetKey)
+    if ad ~= nil then
+        ad.staffDeliveringDrink = false
+    end
     if ad == nil or ad.state ~= "ordering" or ad.drinkServed or ad.wantDrinkKey ~= drinkKey then
         return false
     end

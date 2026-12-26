@@ -256,33 +256,56 @@ local function UpdateRunner(ag, dt)
         ag.carryKind = "none"
         ag.animMode = "idle"
         ag.statusText = ""
-        -- 1) 优先认领下方大厅圆桌的齐单烧烤餐盘！
+        -- 1) 优先认领前台烧烤齐单（前台吧台座 + 下方大厅圆桌全由小满出餐！）
         local bbqList = frontBBQ.GetPendingStaffDeliveries()
         if bbqList ~= nil and #bbqList > 0 then
             local ord = bbqList[1]
-            ag.task = { kind = "bbq", ticketId = ord.ticketId, lane = ord.lane, seatLabel = ord.seatLabel,
-                seatX = ord.seatX, seatZ = ord.seatZ }
+            local pickX = (FrontBBQProps.PASS_X[ord.lane] --[[@as number|nil]]) or 2.14
+            if ord.trayLoc == "bay" and ord.trayBay ~= nil then
+                local bx = FrontBBQProps.BAY_X[ord.trayBay] --[[@as number|nil]]
+                if bx ~= nil then
+                    pickX = bx
+                end
+            end
+            ag.task = {
+                kind = "bbq",
+                ticketId = ord.ticketId,
+                lane = ord.lane,
+                seatIsTable = ord.seatIsTable == true,
+                seatLabel = ord.seatLabel,
+                seatX = ord.seatX,
+                seatZ = ord.seatZ,
+                claimed = false,
+            }
             ag.state = "to_bbq_pass"
             ag.animMode = "walk"
-            ag.statusText = string.format("小满·去端 %02d号烧烤", ord.ticketId)
-            StartWalk(ag, FrontBBQProps.PASS_X[ord.lane] or 2.14, -8.35)
+            ag.statusText = string.format("小满·出餐 %02d号", ord.ticketId)
+            StartWalk(ag, pickX, -8.35)
             return
         end
-        -- 2) 其次认领后厨中央岛台已做好的堂食热菜！
+        -- 2) 其次认领后厨中央岛台已装盘好的堂食热菜！
         if kd ~= nil then
             local dishTask = kd.FindStaffDishTask()
             if dishTask ~= nil then
-                ag.task = { kind = "kitchen", spotIdx = dishTask.spotIdx, targetKey = dishTask.targetKey,
-                    label = dishTask.label, standPos = dishTask.standPos,
-                    seatX = dishTask.seatX, seatZ = dishTask.seatZ, recipeName = dishTask.recipeName }
+                ag.task = {
+                    kind = "kitchen",
+                    spotIdx = dishTask.spotIdx,
+                    spotPos = dishTask.spotPos,
+                    targetKey = dishTask.targetKey,
+                    label = dishTask.label,
+                    standPos = dishTask.standPos,
+                    seatX = dishTask.seatX,
+                    seatZ = dishTask.seatZ,
+                    recipeName = dishTask.recipeName,
+                }
                 ag.state = "to_kitchen_pass"
                 ag.animMode = "walk"
-                ag.statusText = "小满·去后厨端" .. dishTask.recipeName
+                ag.statusText = "小满·去岛台端" .. dishTask.recipeName
                 StartWalk(ag, 9.30, -5.85)
                 return
             end
         end
-        -- 空闲回大厅迎宾位待命
+        -- 空闲回吧台东侧出餐候命位（离装盘位和后厨门洞都近，出餐秒响应！）
         local ix, iz = ag.def.idlePos.x, ag.def.idlePos.z
         if math.abs(ag.x - ix) + math.abs(ag.z - iz) > 0.25 then
             if #ag.path == 0 or ag.pathIdx > #ag.path then
@@ -300,27 +323,28 @@ local function UpdateRunner(ag, dt)
         ag.animMode = "walk"
         if StepWalk(ag, speed, dt) then
             local tk = ag.task
-            local stillPending = false
-            local list = frontBBQ.GetPendingStaffDeliveries()
-            for _, o in ipairs(list) do
-                if tk ~= nil and o.ticketId == tk.ticketId then
-                    stillPending = true
-                    break
-                end
-            end
-            if not stillPending or tk == nil then
+            -- 真实从装盘位/自取窗端走 3D 烧烤盘（原台面餐盘同步消失，杜绝与玩家抢盘）
+            if tk == nil or (not frontBBQ.ClaimTrayForStaff(tk.ticketId)) then
                 ag.task = nil
                 ag.state = "idle"
                 return
             end
+            tk.claimed = true
             ag.carryKind = "food"
             ag.animMode = "carry"
             ag.state = "deliver_bbq"
             ag.workT = 0.0
-            ag.statusText = "小满·传菜→" .. tk.seatLabel
-            local standX = (tk.seatX > 0) and 2.00 or -2.00
-            local tz = (tk.seatZ < -1.9) and -3.60 or -0.20
-            StartWalk(ag, standX, tz)
+            ag.statusText = "小满·端往 " .. tk.seatLabel
+            if tk.seatIsTable then
+                -- 下方大厅圆桌：安全绕出吧台送到对应圆桌旁
+                local standX = (tk.seatX > 0) and 2.00 or -2.00
+                local tz = (tk.seatZ < -1.9) and -3.60 or -0.20
+                StartWalk(ag, standX, tz)
+            else
+                -- 前台吧台座：沿吧台内通道直接端到该顾客正对面隔台递餐！
+                local barX = math.max(-4.25, math.min(4.25, tk.seatX))
+                StartWalk(ag, barX, -8.35)
+            end
         end
 
     elseif ag.state == "deliver_bbq" then
@@ -328,10 +352,10 @@ local function UpdateRunner(ag, dt)
         if not arrived then
             ag.animMode = "carry"
         else
-            -- 走到桌前转身正对圆桌，执行优雅前倾双臂平送托盘动画！
+            -- 走到顾客面前转身正对顾客（圆桌或前台吧台座），执行优雅鞠躬前送递餐动画！
             local tk = ag.task
             if tk ~= nil then
-                ag.yawDeg = TurnDegToward(ag.yawDeg, YawDegFor(tk.seatX - ag.x, tk.seatZ - ag.z), 420.0 * dt)
+                ag.yawDeg = TurnDegToward(ag.yawDeg, YawDegFor(tk.seatX - ag.x, tk.seatZ - ag.z), 440.0 * dt)
             end
             ag.animMode = "place"
             ag.workT = ag.workT + dt
@@ -359,6 +383,9 @@ local function UpdateRunner(ag, dt)
                 return
             end
             tk.dishInfo = info
+            if kd ~= nil then
+                kd.SetStaffDelivering(tk.targetKey, "dish", true)
+            end
             ag.carryKind = "food"
             ag.animMode = "carry"
             ag.state = "deliver_kitchen"
@@ -609,6 +636,9 @@ local function UpdateBartender(ag, dt)
                 ag.task = nil
                 ag.state = "idle"
             else
+                if kd ~= nil then
+                    kd.SetStaffDelivering(tk.targetKey, "drink", true)
+                end
                 ag.carryKind = "drink"
                 ag.animMode = "carry"
                 ag.state = "deliver_kd_drink"
@@ -797,8 +827,25 @@ function StaffManager.Update(dt)
                     UpdateBartender(ag, dt)
                 end
             else
-                if ag.carryKind == "dirty" and hooks_ ~= nil then
-                    hooks_.dishwash.AddDirtyPlateToSink()
+                -- 下岗/休息时安全归还手上正在端送的烧烤盘、热菜盘或脏盘，严守全店 6 盘守恒与零卡单！
+                if hooks_ ~= nil then
+                    local kd = hooks_.getDelivery()
+                    if ag.carryKind == "dirty" then
+                        hooks_.dishwash.AddDirtyPlateToSink()
+                    elseif ag.task ~= nil then
+                        if ag.task.kind == "bbq" and ag.task.claimed then
+                            hooks_.frontBBQ.ReleaseStaffTray(ag.task.ticketId)
+                        elseif ag.task.kind == "kitchen" then
+                            if kd ~= nil then
+                                kd.SetStaffDelivering(ag.task.targetKey, "dish", false)
+                                if ag.task.dishInfo ~= nil then
+                                    kd.ReturnStaffDishToIsland(ag.task.spotIdx, ag.task.spotPos, ag.task.dishInfo)
+                                end
+                            end
+                        elseif ag.task.kind == "kd_drink" and kd ~= nil then
+                            kd.SetStaffDelivering(ag.task.targetKey, "drink", false)
+                        end
+                    end
                 end
                 ag.carryKind = "none"
                 ag.animMode = "idle"

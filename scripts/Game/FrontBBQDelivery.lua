@@ -220,47 +220,53 @@ function FrontBBQDelivery.EvaluateCarryTarget(px, pz, t, passX, passY, passZ)
     end
 end
 
--- ===== 未来「员工传餐系统」标准接口 =====
+-- ===== 「员工传餐系统」标准接口（有传菜员在岗时，前台吧台座 + 下方圆桌烧烤全由员工出餐！）=====
 
---- 注册传菜员系统回调：当下方圆桌的烧烤餐盘在装盘位准备就绪时自动通知员工认领传餐
----@param fn (fun(order: { ticketId: integer, lane: integer, seatIdx: integer|nil, seatLabel: string, seatX: number, seatZ: number }))|nil
+--- 注册传菜员系统回调：当烧烤餐盘在装盘位齐单就绪时自动通知员工认领传餐
+---@param fn (fun(order: { ticketId: integer, lane: integer, seatIdx: integer|nil, seatIsTable: boolean, seatLabel: string, seatX: number, seatZ: number, trayLoc: string, trayBay: integer|nil }))|nil
 function FrontBBQDelivery.RegisterStaffHook(fn)
     staffReadyHook_ = fn
 end
 
---- 通知已注册的员工系统有新的下方圆桌烤串订单待传餐
+--- 通知已注册的员工系统有新的烧烤订单待出餐（前台吧台座 + 下方圆桌全支持）
 ---@param t table BBQTicket
 function FrontBBQDelivery.NotifyOrderReady(t)
-    if staffReadyHook_ == nil or t == nil or not t.seatIsTable then
+    if staffReadyHook_ == nil or t == nil then
         return
     end
-    local fullLbl = FrontBBQDelivery.SeatLabels(true, t.seatX, t.seatZ, t.seat)
+    local fullLbl = FrontBBQDelivery.SeatLabels(t.seatIsTable, t.seatX, t.seatZ, t.seat)
     staffReadyHook_({
         ticketId = t.id,
         lane = t.lane,
         seatIdx = t.seat,
+        seatIsTable = t.seatIsTable == true,
         seatLabel = fullLbl,
         seatX = t.seatX,
         seatZ = t.seatZ,
+        trayLoc = t.trayLoc,
+        trayBay = t.trayBay,
     })
 end
 
---- 查询当前所有停在装盘位、已齐单且属于下方圆桌的待传餐订单（供未来传菜员轮询接单）
+--- 查询当前所有已齐单、停在装盘位或自取窗等待员工出餐的烧烤订单（前台吧台 + 下方圆桌全接管）
 ---@param laneTickets table<integer, any>
----@return { ticketId: integer, lane: integer, seatIdx: integer|nil, seatLabel: string, seatX: number, seatZ: number }[]
+---@return { ticketId: integer, lane: integer, seatIdx: integer|nil, seatIsTable: boolean, seatLabel: string, seatX: number, seatZ: number, trayLoc: string, trayBay: integer|nil }[]
 function FrontBBQDelivery.ListPendingStaffOrders(laneTickets)
     local out = {}
     for l = 1, 3 do
         local t = laneTickets[l]
-        if t ~= nil and t.complete and t.seatIsTable and t.trayLoc == "pass" then
-            local fullLbl = FrontBBQDelivery.SeatLabels(true, t.seatX, t.seatZ, t.seat)
+        if t ~= nil and t.complete and (t.trayLoc == "pass" or (t.trayLoc == "bay" and not t.called)) then
+            local fullLbl = FrontBBQDelivery.SeatLabels(t.seatIsTable, t.seatX, t.seatZ, t.seat)
             out[#out + 1] = {
                 ticketId = t.id,
                 lane = l,
                 seatIdx = t.seat,
+                seatIsTable = t.seatIsTable == true,
                 seatLabel = fullLbl,
                 seatX = t.seatX,
                 seatZ = t.seatZ,
+                trayLoc = t.trayLoc,
+                trayBay = t.trayBay,
             }
         end
     end

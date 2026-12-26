@@ -16,6 +16,7 @@ local KitchenDelivery = require("Game.KitchenDelivery")
 local Player = require("Game.Player")
 local ShopEconomy = require("Game.ShopEconomy")
 local PlateStock = require("Game.PlateStock")
+local StaffState = require("Game.StaffState")
 require "urhox-libs.UI.VirtualControls"
 
 local FriedRice = {}
@@ -1366,8 +1367,13 @@ local function ServeDish()
         reward = reward,
     })
     PlayMultiSfx(multi_.bellSound, 1.0, 0.90)
-    CookingHUD.Toast(string.format("已装盘：%s（%s，余净盘 %d/%d）· 点【端起餐盘】送给顾客！",
-        def.name, rating, PlateStock.GetCleanCount(), PlateStock.GetTotal()), 2.2)
+    if StaffState.IsWorking("runner") then
+        CookingHUD.Toast(string.format("已装盘：%s（%s，余净盘 %d/%d）· 传菜员「小满」马上出餐！",
+            def.name, rating, PlateStock.GetCleanCount(), PlateStock.GetTotal()), 2.2)
+    else
+        CookingHUD.Toast(string.format("已装盘：%s（%s，余净盘 %d/%d）· 点【端起餐盘】送给顾客！",
+            def.name, rating, PlateStock.GetCleanCount(), PlateStock.GetTotal()), 2.2)
+    end
     ResetToIdle()
     focusHoldStation_ = STATIONS.pass
     focusHoldT_ = 0.85
@@ -2302,10 +2308,10 @@ local function UpdateMarkers(inKitchen, px, pz, dt)
             target = st.stand
             way = st.way
         end
-    elseif KitchenDelivery.HasPendingTray() then
+    elseif KitchenDelivery.HasPendingTray() and (not StaffState.IsWorking("runner")) then
         target = STATIONS.pass.stand
         way = STATIONS.pass.way
-    elseif not inKitchen and KitchenDelivery.GetDirtyTrayCount() > 0 then
+    elseif not inKitchen and KitchenDelivery.GetDirtyTrayCount() > 0 and (not StaffState.IsWorking("busser")) then
         local dirtyT = KitchenDelivery.GetNearestDirtyTray(px, pz)
         if dirtyT ~= nil then
             target = dirtyT.standPos
