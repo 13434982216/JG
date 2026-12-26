@@ -47,9 +47,9 @@ StaffState.DEFS = {
             "升级大幅提升步速并额外赚取好评送餐小费",
         },
         walkSpeeds = { 1.90, 2.40, 3.00 },
-        workDurs = { 0.70, 0.45, 0.25 },
+        workDurs = { 0.75, 0.55, 0.38 },
         bonusTips = { 0, 2, 5 },
-        idlePos = { x = 1.65, z = -4.95, yaw = math.pi * 0.5 },
+        idlePos = { x = 1.65, z = -4.95, yaw = 0.0 },
     },
     {
         id = "busser",
@@ -71,7 +71,7 @@ StaffState.DEFS = {
         walkSpeeds = { 1.80, 2.28, 2.80 },
         workDurs = { 4.20, 2.80, 1.70 },
         bonusTips = { 1, 2, 4 },
-        idlePos = { x = 9.95, z = -8.20, yaw = -math.pi * 0.5 },
+        idlePos = { x = 9.95, z = -8.20, yaw = 180.0 },
     },
     {
         id = "bartender",
@@ -93,7 +93,7 @@ StaffState.DEFS = {
         walkSpeeds = { 1.85, 2.35, 2.85 },
         workDurs = { 2.70, 1.85, 1.15 },
         bonusTips = { 0, 2, 5 },
-        idlePos = { x = -3.68, z = -8.38, yaw = math.pi * 0.5 },
+        idlePos = { x = -3.68, z = -8.38, yaw = 0.0 },
     },
 }
 
