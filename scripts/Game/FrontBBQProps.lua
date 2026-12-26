@@ -2,6 +2,7 @@
 -- 所有食物与顾客都使用带贴图的 PBR 材质；静态结构走 PropBuilder 合批。
 local PropBuilder = require("urhox-libs/Geometry/PropBuilder")
 local TextureBaker = require("urhox-libs/Rendering/TextureBaker")
+local BBQSkewerModels = require("Game.BBQSkewerModels")
 
 local FrontBBQProps = {}
 
@@ -347,76 +348,28 @@ local function SolidMat(name, color, rough, metallic, emissive, transparent)
 end
 
 -- ===== 烤串贴图（局部：签子沿 Z 轴，签柄在 -Z，签尖在 +Z）=====
--- 生串 / 熟串两张写实照片贴图，由 BBQSkewer.shader 按 cook 参数混合，平面镂空显示
-local SKEWER_RAW_TEX = {
-    lamb     = "image/front_bbq/edited_bbq_skewer_lamb_raw_20261224104959.png",
-    wing     = "image/front_bbq/edited_bbq_skewer_wing_raw_20261224105024.png",
-    bun      = "image/front_bbq/edited_bbq_skewer_bun_raw_20261224105048.png",
-    gluten   = "image/front_bbq/edited_bbq_skewer_gluten_raw_20261225020150.png",
-    sausage  = "image/front_bbq/edited_bbq_skewer_sausage_raw_20261225020214.png",
-    eggplant = "image/front_bbq/edited_bbq_skewer_eggplant_raw_20261225020238.png",
-    squid    = "image/front_bbq/edited_bbq_skewer_squid_raw_20261225020305.png",
-    shrimp   = "image/front_bbq/edited_bbq_skewer_shrimp_raw_20261225020335.png",
-    chive    = "image/front_bbq/edited_bbq_skewer_chive_raw_20261225020403.png",
-}
-local SKEWER_COOKED_TEX = {
-    lamb     = "image/front_bbq/bbq_skewer_lamb_cooked_20261224104911.png",
-    wing     = "image/front_bbq/bbq_skewer_wing_cooked_20261224104911.png",
-    bun      = "image/front_bbq/bbq_skewer_bun_cooked_20261224104912.png",
-    gluten   = "image/front_bbq/bbq_skewer_gluten_cooked_v2_20261225020049.png",
-    sausage  = "image/front_bbq/bbq_skewer_sausage_cooked_v2_20261225020048.png",
-    eggplant = "image/front_bbq/bbq_skewer_eggplant_cooked_20261225015956.png",
-    squid    = "image/front_bbq/bbq_skewer_squid_cooked_20261225015954.png",
-    shrimp   = "image/front_bbq/bbq_skewer_shrimp_cooked_v2_20261225020051.png",
-    chive    = "image/front_bbq/bbq_skewer_chive_cooked_20261225015956.png",
-}
+-- 9 大烧烤食材全部升级为真 3D 立体低模烤串（Game/BBQSkewerModels.lua + BBQSkewer3D.shader），
+-- 顶点色自带鲜嫩饱和本色，cook 0→1 平滑焦香变色，彻底告别苍白平面纸片！
 local KINDS = { "lamb", "wing", "bun", "gluten", "sausage", "eggplant", "squid", "shrimp", "chive" }
-local SKEWER_RAW_ROUGH = {
-    lamb = 0.62, wing = 0.58, bun = 0.78,
-    gluten = 0.66, sausage = 0.52, eggplant = 0.58,
-    squid = 0.45, shrimp = 0.42, chive = 0.64,
-}
-local SKEWER_PLANE_W = 0.326
-local SKEWER_PLANE_H = 0.58
 
---- 烤串贴图材质：生/熟两张贴图 + 镂空，支持烤制进度与烤焦染色
----@param rawPath string
----@param cookedPath string
----@param rough number
+--- 3D 立体低模烤串材质：支持 cook（0 生 ~ 1 熟）、tint（烤焦压深）与自身色相微柔提亮
+---@param kind string
+---@param rough? number
 ---@param emissive? Color
 ---@param cook? number 0 生 ~ 1 熟
 ---@return Material
-local function SkewerMat(rawPath, cookedPath, rough, emissive, cook)
-    local m = Material:new()
-    if not m:SetSurfaceShader("Shaders/BLGL/BBQSkewer.shader") then
-        -- 兜底：shader 加载失败时退回普通贴图材质
-        return TexturedMat(cookedPath, rough, emissive)
-    end
-    local rawTex = cache:GetResource("Texture2D", rawPath)
-    local cookedTex = cache:GetResource("Texture2D", cookedPath)
-    m:SetSurfaceTexture("raw_map", rawTex or cookedTex)
-    m:SetSurfaceTexture("cooked_map", cookedTex or rawTex)
-    m:SetShaderParameter("cook", Variant(cook or 0.0))
-    m:SetShaderParameter("tint", Variant(Color(1, 1, 1, 1)))
-    local e = emissive or Color(0, 0, 0, 1)
-    m:SetShaderParameter("emission", Variant(Vector3(e.r, e.g, e.b)))
-    m:SetShaderParameter("roughness_value", Variant(rough or 0.55))
-    m:SetShaderParameter("alpha_threshold", Variant(0.35))
-    return m
+local function SkewerMat(kind, rough, emissive, cook)
+    return BBQSkewerModels.CreateMaterial(kind, cook or 0.0, emissive, rough)
 end
 
--- ===== 每类烤串的共享平面模型（供炉位 / 托盘 / 生串盒重复使用）=====
+-- ===== 每类烤串的共享 3D 低模（供炉位 / 托盘 / 生串盒重复使用）=====
 ---@type table<string, Model>
 local skewerModels_ = {}
 
 ---@param root Node
 local function BuildSkewerProps(root)
     local _ = root
-    for _, kind in ipairs(KINDS) do
-        -- PlaneGeometry 默认朝 -Z：绕 X 转 +90° 平躺朝上，图片顶端（签尖）朝 +Z
-        skewerModels_[kind] = PlaneGeometry(SKEWER_PLANE_W, SKEWER_PLANE_H)
-            :ApplyQuaternion(QX(90)):ToModel()
-    end
+    skewerModels_ = BBQSkewerModels.BuildModels()
 end
 
 --- 给节点挂一根指定种类的烤串（贴图材质）
@@ -674,13 +627,10 @@ function FrontBBQProps.Build(scene, root, opts)
     end
     BuildDrinkProps(mats)
 
-    -- 生串贴图材质（生串盒用，cook=0 显示生串贴图，使用中性柔和补光保持羊肉鲜红、大虾青透、韭菜翠绿、馒头雪白不发灰）与餐盘共享熟串材质（cook=1）
+    -- 3D 低模生串材质（生串盒用，cook=0 显示鲜嫩饱满生食材本色）与餐盘共享熟串材质（cook=1 显示焦香油亮烤色）
     for _, kind in ipairs(KINDS) do
-        local rough = SKEWER_RAW_ROUGH[kind] or 0.60
-        mats["raw_" .. kind] = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], rough,
-            Color(0.11, 0.10, 0.09, 1.0), 0.0)
-        st.cookedTrayMats[kind] = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], 0.46,
-            Color(0.10, 0.04, 0.015, 1.0), 1.0)
+        mats["raw_" .. kind] = SkewerMat(kind, nil, Color(0.0, 0.0, 0.0, 1.0), 0.0)
+        st.cookedTrayMats[kind] = SkewerMat(kind, nil, Color(0.05, 0.025, 0.01, 1.0), 1.0)
     end
 
     -- 标牌 / 标签 / 托盘纸（带贴图 + 轻微自发光保证在暗处能看清）
@@ -863,12 +813,8 @@ function FrontBBQProps.Build(scene, root, opts)
     local rawStockRoot = root:CreateChild("RawSkewerStockVisuals")
     local emptyPadModel = BoxGeometry(0.096, 0.006, 0.37):ToModel()
     local emptyPadMat = SolidMat("rawEmptyWarn", Color(0.58, 0.10, 0.10, 1.0), 0.55, 0.0, Color(0.32, 0.03, 0.03, 1.0))
-    -- 100% 原始宽高比等比缩放，竖插立在各自独立木分格内，饱满肥美且绝不越格遮挡空槽
-    local rawUniformScale = {
-        lamb = 0.78, sausage = 0.76, gluten = 0.76,
-        wing = 0.74, eggplant = 0.74, shrimp = 0.66,
-        squid = 0.76, chive = 0.76, bun = 0.72,
-    }
+    -- 100% 真 3D 低模烤串等比缩放，竖插立在各自独立木分格内，360° 立体肥美不穿模
+    local rawUniformScale = BBQSkewerModels.RAW_BOX_SCALE
     for i = 1, 3 do
         local bx = FrontBBQProps.RAW_X[i]
         local bz = FrontBBQProps.RAW_Z
@@ -888,22 +834,22 @@ function FrontBBQProps.Build(scene, root, opts)
             local list = {} ---@type Node[]
             local mdl = skewerModels_[kind] ---@type Model
             local mat = mats["raw_" .. kind]
-            local sc = rawUniformScale[kind] or 0.75
-            -- 每格最多 12 根分 3 排（前/中/后）× 4 根竖插立放：全部落在玩家侧露天区（z <= -7.48），远离高吧台木板（-7.40）零穿模！
+            local sc = rawUniformScale[kind] or 0.90
+            -- 每格最多 12 根分 3 排（前/中/后）× 4 根竖插立放：立体错开不互穿、远离高吧台木板（-7.40）！
             for idx = 1, 12 do
                 local row = math.floor((idx - 1) / 4) -- 0=前排, 1=中排, 2=后排
                 local slot = (idx - 1) % 4            -- 0..3（该排横向 4 根小扇形立插）
                 local side = (slot % 2 == 0) and -1 or 1
                 local span = (slot - 1.5) / 1.5       -- -1 .. +1
-                local ox = span * 0.015 + (row - 1) * 0.003
-                local oz = -0.145 + row * 0.044 + (slot % 2) * 0.010
-                local oy = TIER_TOP + 0.252 + row * 0.022 + (slot % 2) * 0.008
+                local ox = span * 0.022 + (row - 1) * 0.004
+                local oz = -0.148 + row * 0.044 + (slot % 2) * 0.012
+                local oy = TIER_TOP + 0.260 + row * 0.020 + (slot % 2) * 0.009
                 local sn = rawStockRoot:CreateChild(string.format("RawStock_%s_%d", kind, idx))
                 sn.position = Vector3(colX + ox, oy, bz + oz)
-                -- 绕 X 轴负向高挺竖插（78°~70°），正面直迎吧台后玩家视线，微带自然扇形散落角
-                sn.rotation = QY(span * 10.0 + (row - 1) * 4.0)
+                -- 绕 X 轴负向高挺竖插（78°~70°），3D 立体肉串正面直迎吧台后玩家视线
+                sn.rotation = QY(span * 14.0 + (row - 1) * 6.0)
                     * QX(-78.0 + row * 4.0 + side * 1.5)
-                    * QZ(span * 3.5)
+                    * QZ(span * 4.0)
                 sn.scale = Vector3(sc, sc, sc)
                 local sm = sn:CreateComponent("StaticModel")
                 if mdl ~= nil then
@@ -1060,12 +1006,11 @@ function FrontBBQProps.Build(scene, root, opts)
         AddSignPlane(holder, "Front", mats["trayReturnSign"], 0.52, 0.26, 0, 0, 0, false)
     end
 
-    -- ===== 动态：8 个炉位（每格 1 组 4 支复用节点，上炉时按食材切换材质，支持全部 9 种烤串）=====
+    -- ===== 动态：8 个炉位（每格 1 组 4 支复用节点，上炉时按食材切换材质，支持全部 9 种 3D 低模烤串）=====
     for si = 1, #FrontBBQProps.SLOT_X do
         st.slotMeatMats[si] = {}
         for _, kind in ipairs(KINDS) do
-            st.slotMeatMats[si][kind] = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], 0.62,
-                Color(0.05, 0.02, 0.01, 1.0), 0.0)
+            st.slotMeatMats[si][kind] = SkewerMat(kind, nil, Color(0.0, 0.0, 0.0, 1.0), 0.0)
         end
         local container = root:CreateChild(string.format("Slot%d", si))
         container.position = Vector3(FrontBBQProps.SLOT_X[si], GRILL_Y, TIER_Z)

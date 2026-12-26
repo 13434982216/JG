@@ -1059,6 +1059,14 @@ function CookingHUD.GetOrderTicketWidth()
     return TICKET_WIDTH
 end
 
+--- 将右侧纸质订单小票置于共享根节点最顶层，防止前台 3D 浮标（如「餐盘回收台」）漂过时遮盖小票文字
+function CookingHUD.BringTicketToFront()
+    if root_ ~= nil and ticketPanel_ ~= nil then
+        root_:RemoveChild(ticketPanel_)
+        root_:AddChild(ticketPanel_)
+    end
+end
+
 ---@return boolean
 function CookingHUD.IsOrderTicketVisible()
     return ticketOverlayAllowed_ and ticketHasData_

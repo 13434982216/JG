@@ -1057,6 +1057,7 @@ function FrontBBQHUD.Init()
         },
     }
     baseRoot:AddChild(root_)
+    CookingHUD.BringTicketToFront()
     ApplySafeLayout(true)
     print("[FrontBBQHUD] 前台烧烤 HUD 已挂载")
 end
