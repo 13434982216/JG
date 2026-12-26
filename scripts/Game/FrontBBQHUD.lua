@@ -540,6 +540,10 @@ local closeHandler_ = nil ---@type function|nil
 local built_ = false
 local last_ = {}
 local GUIDE_ROW_COUNT = 7
+local safeRight_ = 12.0
+local safeRightTop_ = 12.0
+local visibleRailCount_ = 0
+local gaugeVisible_ = false
 
 local function SetText(label, text)
     if label ~= nil and label:GetText() ~= text then
@@ -602,11 +606,39 @@ local function ApplySafeLayout(force)
         return
     end
     lastLayoutKey_ = key
+    safeRight_ = right
+    safeRightTop_ = rightTop
     leftColumn_:SetStyle({ left = left, top = top })
     rightColumn_:SetStyle({ right = right, top = rightTop })
     if toastPanel_ ~= nil then
         toastPanel_:SetStyle({ top = toastTop })
     end
+end
+
+--- 返回右侧「长方形纸质外卖小票」不会与右上倒计时胶囊、手机原生胶囊、前台烧烤卡或右下角动作按钮重叠的推荐 (top, right)
+---@return number topPx
+---@return number rightPx
+function FrontBBQHUD.GetRightOrderSlot()
+    local timerBottom = safeRightTop_ + 44
+    local baseTop = math.max(60, timerBottom + 8)
+    local baseRight = math.max(14, safeRight_)
+    local railShown = (root_ ~= nil and root_:IsVisible()) and (railPanel_ ~= nil and railPanel_:IsVisible())
+    if not railShown or visibleRailCount_ <= 0 then
+        return baseTop, baseRight
+    end
+    -- 前台烧烤晚班正在右上角显示 A/B/C 烧烤单时，优先把堂食纸质小票放在烧烤卡下方；高度紧张时优雅错到烧烤卡左侧并排！
+    local screenH = UI.GetHeight() or 540
+    local screenW = UI.GetWidth() or 960
+    local stackBottom = baseTop + 112 + (gaugeVisible_ and 80 or 0) + 8
+    if stackBottom + 228 <= screenH - 165 then
+        return stackBottom, baseRight
+    end
+    local railW = visibleRailCount_ * 240 + math.max(0, visibleRailCount_ - 1) * 8
+    local sideRight = baseRight + railW + 10
+    if screenW - sideRight - 216 >= 250 then
+        return baseTop, sideRight
+    end
+    return math.max(baseTop, math.min(stackBottom, screenH - 388)), baseRight
 end
 
 -- =====================================================================
@@ -1043,6 +1075,8 @@ function FrontBBQHUD.SetVisible(visible)
         SetVisible(toastPanel_, false)
         SetVisible(summaryOverlay_, false)
         SetVisible(guidePanel_, false)
+        visibleRailCount_ = 0
+        gaugeVisible_ = false
         toastTimer_ = 0.0
     end
 end
@@ -1177,10 +1211,11 @@ function FrontBBQHUD.SetStats(served, target, revenue, reputation, targetRevenue
     end
 end
 
----@param card table 单张票的数据；nil 表示隐藏该卡
+---@param cards table[] 每条车道单张票的数据；nil 表示隐藏该卡
 function FrontBBQHUD.SetTickets(cards)
     if railPanel_ == nil then return end
     local anyVisible = false
+    local count = 0
     for i = 1, 3 do
         local data = cards[i]
         local card = cards_[i]
@@ -1188,6 +1223,7 @@ function FrontBBQHUD.SetTickets(cards)
             SetVisible(card.root, false)
         else
             anyVisible = true
+            count = count + 1
             SetVisible(card.root, true)
             local lane = data.lane or i
             local lc = LANE_COL[lane]
@@ -1219,6 +1255,7 @@ function FrontBBQHUD.SetTickets(cards)
             })
         end
     end
+    visibleRailCount_ = count
     SetVisible(railPanel_, anyVisible)
 end
 
@@ -1249,6 +1286,7 @@ end
 ---@param tagColor table|nil
 function FrontBBQHUD.SetGauge(visible, title, hint, tag, pointer, z0, z1, stage, grace, late, tagColor)
     if gaugePanel_ == nil then return end
+    gaugeVisible_ = visible and true or false
     SetVisible(gaugePanel_, visible)
     if not visible then return end
     SetText(gaugeTitle_, title or "")

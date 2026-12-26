@@ -2378,6 +2378,8 @@ function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink)
     KitchenDishes3D.Update(dt, flameTime_)
     local bbqDiners = multi_.getBbqDinersFn ~= nil and multi_.getBbqDinersFn() or nil
     KitchenDelivery.Update(dt, px, pz, steamTime_, UpdateSteamList, bbqDiners)
+    -- 无论玩家此刻在吧台烤串、大厅走动、水槽洗碗还是后厨炒菜，只要店里有顾客，右侧长方形纸质外卖小票始终实时显示并同步状态！
+    CookingHUD.SetSingleOrderTicket(KitchenDelivery.BuildSingleOrderTicket(recipe_))
     UpdateServed(dt)
 
     -- 火舌随火候抖动，锅铲闲置时轻微摆动
@@ -2410,7 +2412,6 @@ function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink)
     if suppressUI then
         action_, actionLabel_, actionStation_ = nil, nil, nil
         KitchenMenu.SetBarVisible(false)
-        CookingHUD.SetSingleOrderTicket(nil)
         if button_ ~= nil then
             button_:setEnabled(false)
             button_:setVisible(false)
@@ -2466,8 +2467,6 @@ function FriedRice.Update(dt, px, pz, suppressUI, allowBarDrink)
     wasInKitchen_ = inKitchen
     UpdateMarkers(inKitchen, px, pz, dt)
     CookingHUD.SetStats(servedCount_, TARGET_SERVED, ShopEconomy.GetCoins(), "出餐")
-    -- 右上角单张外卖订单小票（一单一单来，清爽直观！）
-    CookingHUD.SetSingleOrderTicket(KitchenDelivery.BuildSingleOrderTicket(recipe_))
     UpdateHud(inKitchen)
     CookingHUD.Update(dt)
 end

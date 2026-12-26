@@ -1558,6 +1558,8 @@ local function HandleUpdate(eventType, eventData)
     end
 
     local blocked = MainHomeUI.IsHomeActive() or MarketUI.IsOpen() or RenovationUI.IsOpen() or LedgerUI.IsOpen()
+    -- 只要不是首页或弹窗遮挡，右侧纸质订单小票随时保持可显示状态，且动态避让右上倒计时/烧烤卡/手机胶囊
+    CookingHUD.SetOrderTicketOverlayVisible(not blocked)
     if blocked then
         -- 首页全景或采购/装修弹窗打开时：隐藏游戏内 HUD、浮标与动作按钮，保持 3D 雨夜/烟花/木炭实时运转
         CookingHUD.SetGroupVisible(false)
@@ -1600,6 +1602,10 @@ local function HandleUpdate(eventType, eventData)
         Cooking.Update(dt, px, pz, suppressCooking, allowBarDrink)
     end
 
+    if not blocked then
+        local ticketTop, ticketRight = FrontBBQHUD.GetRightOrderSlot()
+        CookingHUD.SetOrderTicketLayout(ticketTop, ticketRight)
+    end
     -- 顾客进出店经过自动门时也感应开门（楼上/首页待机不误触 1F 自动门；营业态开门清脆响起「叮当」风铃！）
     local doorX, doorZ = AutoDoor.GetDoorPos()
     local allowDoor = onGround and not blocked

@@ -17,7 +17,7 @@ local FLOOR_Y = 0.57
 local TABLE_TOP_Y = FLOOR_Y + 0.78          -- 1F 圆桌顶面 1.35 m
 local BAR_TOP_Y = FLOOR_Y + 0.955 + 0.05    -- 1F 吧台外侧木台面 1.575 m
 local EAT_DURATION = 14.0                   -- 顾客享用热菜/酒水时长（秒）
-local RESPAWN_DELAY = 2.6                   -- 收盘翻台后下一位随机点餐顾客入座间隔（秒）
+local RESPAWN_DELAY = 0.6                   -- 收盘翻台后下一位随机点餐顾客迅速推门入座（减少空窗期）
 local DELIVER_TIP = 4                       -- 亲手端菜送达小费
 local DRINK_TIP = 3                         -- 亲手端酒送达小费
 local MATCH_BONUS = 6                       -- 精准命中顾客随机点单奖励
@@ -965,6 +965,37 @@ local function RebuildActiveTargets(bbqDiners)
     end
 
     for _, ad in ipairs(ambientDiners_) do
+        -- 若堂食顾客所选座位碰巧与前台烧烤顾客撞座，立即无缝改选另一把圆桌空椅子，绝不把活跃顾客和右侧小票隐藏！
+        if occupiedSeats[ad.seatIdx] == true and (ad.state == "walking_in" or ad.state == "ordering") then
+            local altIdx = PickRandomTableSeat(occupiedSeats, ad.shortTag)
+            local altSeat = altIdx ~= nil and FrontBBQProps.SEATS[altIdx] or nil
+            if altIdx ~= nil and altSeat ~= nil then
+                local pPos, dPos, sPos, wPos, lbl, tYaw = ComputeSeatGeometry(altIdx, altSeat)
+                ad.seatIdx = altIdx
+                ad.key = "ambient:" .. tostring(altIdx)
+                ad.label = lbl
+                ad.shortTag = TableTagOf(altSeat)
+                ad.custX = altSeat.x
+                ad.custZ = altSeat.z
+                ad.seatYaw = altSeat.yaw
+                ad.seatTop = altSeat.seatTop
+                ad.platePos = pPos
+                ad.drinkPos = dPos
+                ad.standPos = sPos
+                ad.wayPos = wPos
+                ad.trayYaw = tYaw
+                if ad.state == "ordering" then
+                    ad.curX, ad.curY, ad.curZ = altSeat.x, FLOOR_Y, altSeat.z
+                else
+                    local via = { { x = 0.60, z = altSeat.z, y = FLOOR_Y } }
+                    local newPath = FrontBBQProps.BuildEntryPath(altSeat.x, altSeat.z, via)
+                    ad.path = newPath
+                    ad.pathLen = CalcPathLen(newPath)
+                    ad.walkDur = math.max(1.2, ad.pathLen / AMBIENT_WALK_SPEED)
+                    ad.walkT = math.min(ad.walkT, ad.walkDur * 0.6)
+                end
+            end
+        end
         local hide = (occupiedSeats[ad.seatIdx] == true) or (ad.state == "dirty") or (ad.state == "respawning")
         if ad.hiddenByBBQ ~= hide then
             ad.hiddenByBBQ = hide

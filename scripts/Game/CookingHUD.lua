@@ -711,6 +711,9 @@ local ticketPanel_
 ---@type string|nil
 local ticketDishId_
 local ticketHasData_ = false
+local ticketOverlayAllowed_ = true
+local lastTicketTop_ = -1.0
+local lastTicketRight_ = -1.0
 local groupVisible_ = true
 ---@type (fun(dishId: string))|nil
 local onOrderCardClick_
@@ -964,6 +967,7 @@ function CookingHUD.SetOnOrderCardClick(cb)
 end
 
 --- 设置右上角「长方形纸质外卖小票」单张订单卡（传入 nil 表示暂无订单，自动隐藏）
+--- 小票与后厨步骤栏独立：只要店里有顾客（且未打开首页/采购/装修等全屏遮罩），无论玩家身在前台、大厅、洗碗池还是后厨，始终清晰展示！
 ---@param ticket DeliveryOrderTicketData|nil
 function CookingHUD.SetSingleOrderTicket(ticket)
     if ticketPanel_ == nil then
@@ -983,12 +987,42 @@ function CookingHUD.SetSingleOrderTicket(ticket)
     if guidePanel_ ~= nil then
         guidePanel_:SetVisible(false)
     end
-    ticketPanel_:SetVisible(groupVisible_)
+    ticketPanel_:SetVisible(ticketOverlayAllowed_)
+end
+
+--- 独立控制右侧外卖纸质订单小票的全局显示权限（仅在首页全景或全屏弹窗打开时传 false）
+---@param allowed boolean
+function CookingHUD.SetOrderTicketOverlayVisible(allowed)
+    local a = allowed and true or false
+    if ticketOverlayAllowed_ == a then
+        return
+    end
+    ticketOverlayAllowed_ = a
+    if ticketPanel_ ~= nil then
+        ticketPanel_:SetVisible(ticketOverlayAllowed_ and ticketHasData_)
+    end
+end
+
+--- 动态调整右侧纸质订单小票的 top / right（避开右上倒计时胶囊、手机原生胶囊与前台烧烤卡，绝不遮挡右下角动作按钮）
+---@param topPx number
+---@param rightPx number
+function CookingHUD.SetOrderTicketLayout(topPx, rightPx)
+    if ticketPanel_ == nil then
+        return
+    end
+    local t = math.floor(topPx + 0.5)
+    local r = math.floor(rightPx + 0.5)
+    if t == lastTicketTop_ and r == lastTicketRight_ then
+        return
+    end
+    lastTicketTop_ = t
+    lastTicketRight_ = r
+    ticketPanel_:SetStyle({ top = t, right = r })
 end
 
 ---@return boolean
 function CookingHUD.IsOrderTicketVisible()
-    return groupVisible_ and ticketHasData_
+    return ticketOverlayAllowed_ and ticketHasData_
 end
 
 ---@param cb fun()|nil
@@ -1026,8 +1060,8 @@ function CookingHUD.GetRoot()
     return root_
 end
 
---- 一次控制后厨 HUD 的全部面板（统计 / 指引 / 顶部步骤卡 / 箭头），
---- 前台烧烤接管画面时用它整组隐藏，离开后再整组恢复。
+--- 一次控制后厨 HUD 的操作面板（统计 / 指引 / 顶部步骤卡 / 箭头），
+--- 前台烧烤接管操作条时用它整组隐藏，离开后再恢复；右侧纸质外卖订单小票由 SetOrderTicketOverlayVisible 独立常驻控制。
 ---@param visible boolean
 function CookingHUD.SetGroupVisible(visible)
     groupVisible_ = visible and true or false
@@ -1036,9 +1070,6 @@ function CookingHUD.SetGroupVisible(visible)
     end
     if statsPanel_ ~= nil then
         statsPanel_:SetVisible(groupVisible_)
-    end
-    if ticketPanel_ ~= nil then
-        ticketPanel_:SetVisible(groupVisible_ and ticketHasData_)
     end
     if guidePanel_ ~= nil then
         guidePanel_:SetVisible(groupVisible_ and (not ticketHasData_))
