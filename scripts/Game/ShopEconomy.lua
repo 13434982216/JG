@@ -5,10 +5,10 @@
 --   · 支持 UrhoX 本地文件持久化存档（shop_economy_v1.json）。
 local ShopEconomy = {}
 
-local SAVE_PATH = "shop_economy_v1.json"
+local SAVE_PATH = "shop_economy_live_v1.json"
 local DEFAULT_COINS = 180
--- 测试模式开关：置 true 开启无限金额（采购/装修/叠楼均不扣光，随时可置 false 恢复正常经济）
-local UNLIMITED_TEST_COINS = true
+-- 正式经营模式（关闭无限金币测试开关，恢复真实开店资金与消费营收）
+local UNLIMITED_TEST_COINS = false
 local UNLIMITED_COINS_AMOUNT = 999999
 
 ---@class ShopItemDef

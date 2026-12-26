@@ -652,6 +652,7 @@ local function BuildPreloadList()
     add("image/renovation/outdoor_umbrella_west.png")
     add("image/renovation/outdoor_umbrella_east.png")
     add("image/renovation/outdoor_light_strings.png")
+    add("image/renovation/outdoor_menu_board.png")
     add("image/renovation/tex_white_stucco_wall.png")
     add("image/renovation/tex_cream_white_floor.png")
     add("image/renovation/tex_sakura_wood_floor.png")
@@ -729,6 +730,10 @@ local function EnsureUI()
             } } },
             scale = UI.Scale.DEFAULT,
         })
+        -- 正式游玩模式：关闭 F9 UI Inspector 调试器
+        if UI.Inspector ~= nil and UI.Inspector.Shutdown ~= nil then
+            UI.Inspector.Shutdown()
+        end
     end
 end
 

@@ -308,7 +308,7 @@ local QHeaderWidget = UI.Widget:Extend("QHeaderWidget")
 function QHeaderWidget:Init(props)
     UI.Widget.Init(self, props)
     self.dayText = "第 1 天"
-    self.coinsText = "999999"
+    self.coinsText = "180"
     self.stockText = "库存148"
     self.stockAlert = false
     self.floorNumText = "2"
@@ -1105,7 +1105,7 @@ function MainHomeUI.Build(parentRoot, opts)
         pointerEvents = "none",
     }
     hudCoinsLabel_ = UI.Label {
-        text = "¥999999", fontSize = 11.2, fontWeight = "bold", fontColor = GOLD_TEXT,
+        text = "¥180", fontSize = 11.2, fontWeight = "bold", fontColor = GOLD_TEXT,
         pointerEvents = "none",
     }
     hudMarketBtn_ = UI.Button {

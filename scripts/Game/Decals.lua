@@ -550,11 +550,11 @@ function Decals.CreateExterior()
         })
 
         local items = {
-            { "招牌牛肉饭", "22" },
-            { "番茄滑蛋饭", "18" },
-            { "手打牛肉丸", "20" },
-            { "老卤猪脚饭", "24" },
-            { "例汤 / 饮品", "6" },
+            { "炭烤羊肉串", "6" },
+            { "秘制烤鸡翅", "9" },
+            { "铁锅蛋炒饭", "14" },
+            { "爆炒鲜花甲", "18" },
+            { "冰镇鲜扎啤", "8" },
         }
         for i, item in ipairs(items) do
             local y = 160 + (i - 1) * 62
@@ -570,7 +570,7 @@ function Decals.CreateExterior()
             nvgFill(vg)
         end
 
-        DecalAtlas.Text(vg, "现点现做 · 烧烤酒馆", w / 2, h - 38, {
+        DecalAtlas.Text(vg, "现烤现炒 · 烧烤酒馆", w / 2, h - 38, {
             size = 20, spacing = 2, color = nvgRGBA(170, 176, 188, 255),
         })
     end)

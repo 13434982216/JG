@@ -38,17 +38,6 @@ local targetYaw_ = 0.0
 local targetPitch_ = 0.0
 local LOOK_SMOOTH = 18.0
 
---- 安全读环境变量:真机 WASM 沙箱里 os.getenv 不存在,不能直接调用。
-local function HasEnv(name)
-    if os == nil or os.getenv == nil then
-        return false
-    end
-    local ok, value = pcall(os.getenv, name)
-    return ok and value ~= nil
-end
-
--- 碰撞块调试显示:置 true 在游戏里显示红色碰撞盒(家具禁入区)与青绿色圆柱
--- (玩家碰撞体);平时保持 false。
 local debugBlocks_ = false
 
 -- 可活动范围:店内 + 外摆区 + 环绕房屋的日式马路(外沿留玩家半径)
@@ -400,15 +389,6 @@ function Player.Start(camNode)
     AddBlock(5.92, 5.28, 6.58, 8.20)
     AddBlock(4.86, 6.86, 5.54, 7.54)
     feetY_ = FLOOR_Y
-    -- 临时验证:站走道朝南低头看烤炉炭床(验证后删除)
-    if HasEnv("VALIDATE_GRILL") then
-        playerX_ = 0.3
-        playerZ_ = REAR_Z + 1.60
-        targetYaw_ = math.pi
-        camYaw_ = targetYaw_
-        targetPitch_ = -1.05
-        camPitch_ = targetPitch_
-    end
 
     -- 调试:碰撞块调试模式画红色半透明盒(家具禁入区)+ 青绿色圆柱(玩家碰撞体)。
     if debugBlocks_ then

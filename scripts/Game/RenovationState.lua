@@ -8,7 +8,7 @@ local ShopEconomy = require("Game.ShopEconomy")
 
 local RenovationState = {}
 
-local SAVE_PATH = "shop_renovation_v1.json"
+local SAVE_PATH = "shop_renovation_live_v1.json"
 
 RenovationState.MAX_FLOORS = 4
 RenovationState.DEFAULT_FLOORS = 2
@@ -205,6 +205,15 @@ RenovationState.OUTDOOR_SETS = {
         cost = 55, bonus = 0.05, charm = 24, unlockNights = 0,
         tag = "灯绳", badgeColor = { 236, 152, 34 },
         image = "image/renovation/outdoor_light_strings.png",
+    },
+    {
+        key = "menu_board",
+        name = "门前发光菜单立牌",
+        desc = "在店门迎客位摆上复古实木 A 字黑板发光广告牌，亮出今日推荐招牌价目招揽夜客。",
+        scope = "门前迎客位 · 实木 A 字立牌 · 发光今日推荐菜单",
+        cost = 35, bonus = 0.03, charm = 14, unlockNights = 0,
+        tag = "广告牌", badgeColor = { 212, 148, 32 },
+        image = "image/renovation/outdoor_menu_board.png",
     },
 }
 

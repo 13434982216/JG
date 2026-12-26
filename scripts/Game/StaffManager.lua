@@ -1155,29 +1155,6 @@ function StaffManager.GetLiveStatus(id)
     return "在岗待命"
 end
 
---- 供演示/验收测试强制预览指定员工的动作姿态（如 carry / wash / shake / cook）
----@param id string
----@param x number
----@param z number
----@param yawDeg number
----@param mode "idle"|"walk"|"carry"|"place"|"wash"|"shake"|"cook"
----@param carryKind "none"|"food"|"dirty"|"drink"
-function StaffManager.DebugPreviewPose(id, x, z, yawDeg, mode, carryKind)
-    local ag = agents_[id]
-    if ag == nil or ag.rig == nil then return end
-    ag.x, ag.z, ag.yawDeg = x, z, yawDeg
-    ag.animMode = mode
-    ag.carryKind = carryKind
-    ag.walkAmt = (mode == "carry" or mode == "walk") and 0.9 or 0.0
-    StaffModels.UpdatePose(ag.rig, {
-        visible = true,
-        x = ag.x, y = FLOOR_Y, z = ag.z, yawDeg = ag.yawDeg,
-        walkPhase = 0.8, walkAmt = ag.walkAmt,
-        mode = mode, carryKind = carryKind,
-        clock = scanTimer_, dt = 0.05,
-    })
-end
-
 ---@param dt number
 ---@param px? number 玩家当前 1F 世界坐标 X（用于员工动态侧身礼让不挡路 & 微笑面向老板）
 ---@param pz? number 玩家当前 1F 世界坐标 Z

@@ -7,7 +7,7 @@ local ShopEconomy = require("Game.ShopEconomy")
 
 local StaffState = {}
 
-local SAVE_PATH = "staff_save.json"
+local SAVE_PATH = "staff_save_live_v1.json"
 
 ---@class StaffRoleDef
 ---@field id string

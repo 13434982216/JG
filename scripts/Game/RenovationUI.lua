@@ -90,12 +90,6 @@ local floorSelectorBtns_ = {}
 local galleryCards_ = {}
 ---@type Panel|nil
 local wholeScopeCard_
----@type Panel|nil
-local outdoorScopeCard_
----@type Label|nil
-local outdoorProgressBadgeLbl_
----@type Label[]
-local outdoorChecklistLbls_ = {}
 ---@type Label|nil
 local swatchFloorLbl_
 ---@type Label|nil
@@ -543,7 +537,7 @@ local function RefreshUI()
         end
     end
 
-    -- 左侧画册卡片刷新（整栋/庭院外摆页显示 3 张大卡 + 右下角第 4 格说明卡；其余模式显示 2×2 四卡）
+    -- 左侧画册卡片刷新（整栋页显示 3 张大卡 + 右下角第 4 格说明卡；其余模式含庭院外摆均满格显示 2×2 四卡）
     local count = (activeTab_ == "whole") and #RenovationState.WHOLE_STYLES
         or ((activeTab_ == "outdoor") and #RenovationState.OUTDOOR_SETS or 4)
     if selectedIndex_ > count then
@@ -551,27 +545,6 @@ local function RefreshUI()
     end
     if wholeScopeCard_ ~= nil then
         wholeScopeCard_:SetVisible(activeTab_ == "whole")
-    end
-    if outdoorScopeCard_ ~= nil then
-        outdoorScopeCard_:SetVisible(activeTab_ == "outdoor")
-        if activeTab_ == "outdoor" then
-            local doneCnt = RenovationState.CountOutdoorInstalled()
-            local totalCnt = #RenovationState.OUTDOOR_SETS
-            if outdoorProgressBadgeLbl_ ~= nil then
-                outdoorProgressBadgeLbl_:SetText(string.format("已布置 %d/%d", doneCnt, totalCnt))
-            end
-            for oi, od in ipairs(RenovationState.OUTDOOR_SETS) do
-                local lbl = outdoorChecklistLbls_[oi]
-                if lbl ~= nil then
-                    local okDone = RenovationState.HasOutdoor(od.key)
-                    lbl:SetText(string.format("%s %s（+%d%% 收益）",
-                        okDone and "✓" or "○", od.name, math.floor(od.bonus * 100 + 0.5)))
-                    lbl:SetStyle({
-                        fontColor = okDone and GREEN_DEEP or INK,
-                    })
-                end
-            end
-        end
     end
     for i = 1, 4 do
         local card = galleryCards_[i]
@@ -933,7 +906,7 @@ function RenovationUI.Build(scene, parentRoot, opts)
     statFloorsLabel_ = UI.Label { text = "2/4 层", fontSize = 11, fontWeight = "bold", fontColor = INK }
     statCharmLabel_  = UI.Label { text = "魅力 95", fontSize = 11, fontWeight = "bold", fontColor = INK }
     statBonusLabel_  = UI.Label { text = "营业 +11%", fontSize = 11, fontWeight = "bold", fontColor = WHITE }
-    coinsLabel_      = UI.Label { text = "¥999999", fontSize = 14, fontWeight = "bold", fontColor = GOLD_ACCENT }
+    coinsLabel_      = UI.Label { text = "¥180", fontSize = 14, fontWeight = "bold", fontColor = GOLD_ACCENT }
 
     local headerBar = UI.Panel {
         width = "100%", flexDirection = "row", alignItems = "center",
@@ -1117,60 +1090,6 @@ function RenovationUI.Build(scene, parentRoot, opts)
         },
     }
 
-    -- 庭院外摆页右下角第 4 格「店外庭院新增位置进度卡」
-    outdoorProgressBadgeLbl_ = UI.Label {
-        text = "已布置 0/3", fontSize = 9.5, fontWeight = "bold", fontColor = WHITE,
-    }
-    outdoorChecklistLbls_ = {}
-    local outdoorCheckRows = {} ---@type any[]
-    for oi, od in ipairs(RenovationState.OUTDOOR_SETS) do
-        local rowLbl = UI.Label {
-            text = "○ " .. od.name,
-            fontSize = 11, fontWeight = "bold", fontColor = INK,
-            width = "100%",
-        }
-        outdoorChecklistLbls_[oi] = rowLbl
-        outdoorCheckRows[#outdoorCheckRows + 1] = UI.Panel {
-            width = "100%", paddingHorizontal = 8, paddingVertical = 4, borderRadius = 8,
-            backgroundColor = WHITE, borderWidth = 1.4, borderColor = { 214, 148, 66, 200 },
-            children = { rowLbl },
-        }
-    end
-    outdoorScopeCard_ = UI.Panel {
-        width = 274, height = 204,
-        flexDirection = "column", justifyContent = "space-between",
-        padding = 9, gap = 5,
-        backgroundColor = { 255, 248, 232, 255 }, borderRadius = 14,
-        borderWidth = 2.2, borderColor = { 222, 132, 46, 255 },
-        boxShadow = AnimeUI.hardShadow(2, 3, 95),
-        overflow = "hidden",
-        visible = false,
-        children = {
-            UI.Panel {
-                width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
-                children = {
-                    UI.Label {
-                        text = "店外庭院新增装修位",
-                        fontSize = 12, fontWeight = "bold", fontColor = { 168, 76, 18, 255 },
-                    },
-                    UI.Panel {
-                        paddingHorizontal = 7, paddingVertical = 1.5, borderRadius = 7,
-                        backgroundColor = { 230, 122, 38, 255 },
-                        children = { outdoorProgressBadgeLbl_ },
-                    },
-                },
-            },
-            UI.Panel {
-                width = "100%", flexDirection = "column", gap = 4,
-                children = outdoorCheckRows,
-            },
-            UI.Label {
-                text = "双伞与灯绳安装后立即在门前落成，且随整栋红砖/粉白/圣诞风格自动换色。",
-                fontSize = 9.5, fontColor = INK2, width = "100%", whiteSpace = "normal",
-            },
-        },
-    }
-
     local leftGrid = UI.Panel {
         width = 562, height = 420,
         flexDirection = "row", flexWrap = "wrap", gap = 12,
@@ -1180,7 +1099,6 @@ function RenovationUI.Build(scene, parentRoot, opts)
             CreateGalleryCard(3),
             CreateGalleryCard(4),
             wholeScopeCard_,
-            outdoorScopeCard_,
         },
     }
 

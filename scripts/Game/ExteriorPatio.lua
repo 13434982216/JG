@@ -21,6 +21,8 @@ local umbrellaWestSlotNode_
 local umbrellaEastSlotNode_
 ---@type Node|nil
 local awningStringsNode_
+---@type Node|nil
+local menuBoardNode_
 
 -- 街面基准（HouseScene 的 bkAsphalt 顶面 = -0.02）
 local GY = -0.02
@@ -989,10 +991,9 @@ function Patio.Build(scene, extAtlas)
     PlanterRailing(b, -6.25, 6.75, 2.9, false)
     PlanterRailing(b, 6.25, 6.75, 2.9, false)
 
-    -- 取暖炉（移至右侧外摆区花箱内角，清空正门通道并与左侧落地弯灯呼应）、落地弯灯、门口菜单牌（立在贯通台阶外侧迎客位人行道上）
+    -- 取暖炉（移至右侧外摆区花箱内角，清空正门通道并与左侧落地弯灯呼应）、落地弯灯
     PatioHeater(b, 5.20, 7.20)
     FloorLamp(b, -5.25, 6.05)
-    MenuBoard(b, 1.88, 6.58, -18, extAtlas, materials["neonBoard"])
     -- 白色管式护栏：正面路缘（留出人行横道口与店门口视线）、左右支路外侧
     GuardPipe(b, -8.4, 10.70, -3.0, 10.70, 4)
     GuardPipe(b, 3.0, 10.70, 8.4, 10.70, 4)
@@ -1114,6 +1115,14 @@ function Patio.Build(scene, extAtlas)
         PropBuilder.Attach(awningStringsNode_, lb:Build(), materials)
     end
 
+    -- ===== 可装修独立店外模块 4：门前 A 字发光菜单广告牌（立在贯通台阶外侧迎客位人行道上）=====
+    do
+        local mb = PropBuilder.new()
+        MenuBoard(mb, 1.88, 6.58, -18, extAtlas, materials["neonBoard"])
+        menuBoardNode_ = root:CreateChild("PatioMenuBoard")
+        PropBuilder.Attach(menuBoardNode_, mb:Build(), materials)
+    end
+
     LightOn(root, "PatioHeaterGlow", Vector3(5.20, 1.90, 7.20),
         Color(1.0, 0.46, 0.16, 1.0), 10.5, 7.5)
     LightOn(root, "PatioFloorLamp", Vector3(-4.80, 2.00, 6.05),
@@ -1134,14 +1143,16 @@ function Patio.Build(scene, extAtlas)
     return root
 end
 
---- 同步店外庭院可装修位置的 3D 显隐（西侧雨伞雅座 / 东侧雨伞雅座 / 雨棚下串灯）
+--- 同步店外庭院可装修位置的 3D 显隐（西侧雨伞雅座 / 东侧雨伞雅座 / 雨棚下串灯 / 门前菜单立牌）
 ---@param hasWestUmbrella boolean
 ---@param hasEastUmbrella boolean
 ---@param hasLightStrings boolean
-function Patio.SyncOutdoorDecor(hasWestUmbrella, hasEastUmbrella, hasLightStrings)
+---@param hasMenuBoard? boolean
+function Patio.SyncOutdoorDecor(hasWestUmbrella, hasEastUmbrella, hasLightStrings, hasMenuBoard)
     local wOn = (hasWestUmbrella == true)
     local eOn = (hasEastUmbrella == true)
     local lOn = (hasLightStrings == true)
+    local mOn = (hasMenuBoard == true)
     if umbrellaWestNode_ ~= nil then
         umbrellaWestNode_:SetDeepEnabled(wOn)
     end
@@ -1156,6 +1167,9 @@ function Patio.SyncOutdoorDecor(hasWestUmbrella, hasEastUmbrella, hasLightString
     end
     if awningStringsNode_ ~= nil then
         awningStringsNode_:SetDeepEnabled(lOn)
+    end
+    if menuBoardNode_ ~= nil then
+        menuBoardNode_:SetDeepEnabled(mOn)
     end
 end
 

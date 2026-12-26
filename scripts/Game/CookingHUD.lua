@@ -759,6 +759,9 @@ function CookingHUD.Init()
             } } },
             scale = UI.Scale.DEFAULT,
         })
+        if UI.Inspector ~= nil and UI.Inspector.Shutdown ~= nil then
+            UI.Inspector.Shutdown()
+        end
     end
 
     titleLabel_ = UI.Label {
