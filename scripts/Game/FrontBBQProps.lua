@@ -859,15 +859,15 @@ function FrontBBQProps.Build(scene, root, opts)
     PropBuilder.Attach(staticNode, sb:Build(), mats)
     st.staticNode = staticNode
 
-    -- ===== 动态食材库存实体 1：三个生串盒内 9 种生串（100% 原始宽高比等比缩放零拉扁 + 阶梯斜靠面向玩家，严格留在各自分格内！）=====
+    -- ===== 动态食材库存实体 1：三个生串盒内 9 种生串（还原经典烧烤摊「竖插立放」饱满串束！严格等比零压扁、前低后高分格簇插、绝不穿前方高吧台！）=====
     local rawStockRoot = root:CreateChild("RawSkewerStockVisuals")
     local emptyPadModel = BoxGeometry(0.096, 0.006, 0.37):ToModel()
     local emptyPadMat = SolidMat("rawEmptyWarn", Color(0.58, 0.10, 0.10, 1.0), 0.55, 0.0, Color(0.32, 0.03, 0.03, 1.0))
-    -- 严格等比例缩放（X == Z 绝不压扁变形），总长 0.30~0.33m 完整落入盒内且不越格、不捅穿前方高吧台木板！
+    -- 100% 原始宽高比等比缩放，竖插立在各自独立木分格内，饱满肥美且绝不越格遮挡空槽
     local rawUniformScale = {
-        lamb = 0.57, sausage = 0.56, gluten = 0.56,
-        wing = 0.55, eggplant = 0.55, shrimp = 0.51,
-        squid = 0.56, chive = 0.56, bun = 0.54,
+        lamb = 0.78, sausage = 0.76, gluten = 0.76,
+        wing = 0.74, eggplant = 0.74, shrimp = 0.66,
+        squid = 0.76, chive = 0.76, bun = 0.72,
     }
     for i = 1, 3 do
         local bx = FrontBBQProps.RAW_X[i]
@@ -888,19 +888,22 @@ function FrontBBQProps.Build(scene, root, opts)
             local list = {} ---@type Node[]
             local mdl = skewerModels_[kind] ---@type Model
             local mat = mats["raw_" .. kind]
-            local sc = rawUniformScale[kind] or 0.56
-            -- 每格最多 12 根分 3 层 × 4 排自然错落叠放：100% 原始宽高比肥美饱满，最高点 <= 1.44m 严避上方吧台板底面（1.475m）！
+            local sc = rawUniformScale[kind] or 0.75
+            -- 每格最多 12 根分 3 排（前/中/后）× 4 根竖插立放：全部落在玩家侧露天区（z <= -7.48），远离高吧台木板（-7.40）零穿模！
             for idx = 1, 12 do
-                local layer = math.floor((idx - 1) / 4) -- 0, 1, 2 三层
-                local row = (idx - 1) % 4               -- 0..3
-                local side = (row % 2 == 0) and -1 or 1
-                local ox = side * (0.011 - layer * 0.002) + (layer - 1) * 0.003
-                local oz = -0.056 + row * 0.015 + layer * 0.006
-                local pitchDeg = 3.0 + layer * 1.4
-                local oy = TIER_TOP + 0.215 + layer * 0.011 + (row % 2) * 0.0025
+                local row = math.floor((idx - 1) / 4) -- 0=前排, 1=中排, 2=后排
+                local slot = (idx - 1) % 4            -- 0..3（该排横向 4 根小扇形立插）
+                local side = (slot % 2 == 0) and -1 or 1
+                local span = (slot - 1.5) / 1.5       -- -1 .. +1
+                local ox = span * 0.015 + (row - 1) * 0.003
+                local oz = -0.145 + row * 0.044 + (slot % 2) * 0.010
+                local oy = TIER_TOP + 0.252 + row * 0.022 + (slot % 2) * 0.008
                 local sn = rawStockRoot:CreateChild(string.format("RawStock_%s_%d", kind, idx))
                 sn.position = Vector3(colX + ox, oy, bz + oz)
-                sn.rotation = QY(side * 2.8 + (layer - 1) * 1.4) * QX(-pitchDeg)
+                -- 绕 X 轴负向高挺竖插（78°~70°），正面直迎吧台后玩家视线，微带自然扇形散落角
+                sn.rotation = QY(span * 10.0 + (row - 1) * 4.0)
+                    * QX(-78.0 + row * 4.0 + side * 1.5)
+                    * QZ(span * 3.5)
                 sn.scale = Vector3(sc, sc, sc)
                 local sm = sn:CreateComponent("StaticModel")
                 if mdl ~= nil then
