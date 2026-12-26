@@ -1869,9 +1869,11 @@ local function ApplyHouseWholeStyle(styleKey)
     local hasEastUmb = RenovationState.HasOutdoor("umbrella_east")
     local hasStrings = RenovationState.HasOutdoor("light_strings")
     local hasMenuBoard = RenovationState.HasOutdoor("menu_board")
+    local hasFireworks = RenovationState.HasOutdoor("fireworks")
     Patio.SyncOutdoorDecor(hasWestUmb, hasEastUmb, hasStrings, hasMenuBoard)
     Patio.ApplyWholeStyle(styleKey)
     RainWeather.SetOutdoorUmbrellas(hasWestUmb, hasEastUmb)
+    Fireworks.SetEnabled(hasFireworks, hasFireworks and not Fireworks.IsEnabled())
     -- 切换至「圣诞冬日童话」整栋主题时自动开启漫天飘雪氛围（玩家仍可随时手动切回雨夜/晴夜）
     if isXmas and not RainWeather.IsSnowing() then
         RainWeather.SetMode("snow")

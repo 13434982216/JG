@@ -993,6 +993,7 @@ local function UpdateAnimations(dt)
             local reward = 4 + bonus
             totalCoins_ = totalCoins_ + reward
             ShopEconomy.AddCoins(reward)
+            ShopEconomy.AddDishesWashed(1)
             lastRackSlot_ = math.max(1, math.min(RACK_SLOTS, cleanCount_))
             popRackSlot_ = cleanCount_
             popRackT_ = 0.0

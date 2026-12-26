@@ -253,26 +253,15 @@ local function RefreshUI()
         forecastBreakdownLbl_:SetText(table.concat(parts, " · "))
     end
     if milestoneLbl_ ~= nil then
-        local nextN, nextNames = RenovationState.GetNextUnlockMilestone()
-        local staffN, staffNames = StaffState.GetNextUnlockMilestone()
-        local bestN = nextN
-        local mergedNames = {} ---@type string[]
-        if staffN ~= nil and (bestN == nil or staffN < bestN) then
-            bestN = staffN
-            for _, sn in ipairs(staffNames) do mergedNames[#mergedNames + 1] = sn end
+        local rHint, rProg = RenovationState.GetNextGoalHint()
+        local sHint, sProg = StaffState.GetNextGoalHint()
+        local pick = nil ---@type string|nil
+        if rHint ~= nil and sHint ~= nil then
+            pick = (sProg > rProg) and sHint or rHint
         else
-            for _, rn in ipairs(nextNames) do mergedNames[#mergedNames + 1] = rn end
-            if staffN ~= nil and staffN == bestN then
-                for _, sn in ipairs(staffNames) do mergedNames[#mergedNames + 1] = sn end
-            end
+            pick = rHint or sHint
         end
-        if bestN ~= nil and #mergedNames > 0 then
-            local doneN = RenovationState.GetCompletedNights()
-            local preview = table.concat(mergedNames, "、", 1, math.min(2, #mergedNames))
-            milestoneLbl_:SetText(string.format("再营 %d 晚解锁：%s", math.max(1, bestN - doneN), preview))
-        else
-            milestoneLbl_:SetText("全部晚数里程碑均已达成！")
-        end
+        milestoneLbl_:SetText(pick or "全部经营与员工里程碑均已解锁！")
     end
 
     -- 右栏主视图：每晚营业流水明细（占 69% 宽阔核心账页）

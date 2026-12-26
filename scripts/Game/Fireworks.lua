@@ -46,6 +46,7 @@ local Fireworks = {}
 
 ---@type FireworkShow|nil
 local show_ = nil
+local enabled_ = false
 
 -- 8 套高级节日撞色组合（外层主色 outer × 花芯/碎星撞色 core）
 ---@type FireworkPalette[]
@@ -441,7 +442,43 @@ function Fireworks.Build(scene)
         flashTimer = 0.0,
         pending = {},
     }
-    print(string.format("[Fireworks] 路平台 7 座 3D 烟花实体模型 + %d 大多样烟花特效已就绪！", loaded))
+    -- 烟花列入「庭院外摆」装修：开局默认隐藏并暂停燃放，待玩家购买后立即落成齐射
+    rootNode:SetDeepEnabled(enabled_)
+    print(string.format("[Fireworks] 路平台 7 座 3D 烟花实体模型 + %d 大多样烟花特效已就绪（随庭院装修开关）！", loaded))
+end
+
+--- 同步烟花庆典阵的装修安装状态（true 时显现 7 座发射装置并开始演出；newlyUnlocked 可触发开张大齐射）
+---@param enabled boolean
+---@param celebrate? boolean
+function Fireworks.SetEnabled(enabled, celebrate)
+    local nextOn = (enabled == true)
+    local wasOn = enabled_
+    enabled_ = nextOn
+    local show = show_
+    if show == nil then
+        return
+    end
+    if show.rootNode ~= nil then
+        show.rootNode:SetDeepEnabled(enabled_)
+    end
+    if not enabled_ then
+        show.pending = {}
+        show.flashTimer = 0.0
+        show.flashLight.brightness = 0.0
+        show.timer = 0.0
+        show.next = 0.35
+    elseif not wasOn then
+        show.timer = 0.0
+        show.next = celebrate and 2.10 or 0.45
+        if celebrate then
+            Fireworks.TriggerShowcaseSalvo()
+        end
+    end
+end
+
+---@return boolean
+function Fireworks.IsEnabled()
+    return enabled_
 end
 
 --- 立即齐射一轮绚丽展示烟花（可用于实机验收或节日庆典瞬间点燃全套品种）
@@ -472,7 +509,7 @@ end
 ---@param dt number
 function Fireworks.Update(dt)
     local show = show_
-    if show == nil then
+    if show == nil or not enabled_ then
         return
     end
     show.timer = show.timer + dt

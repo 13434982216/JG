@@ -301,7 +301,7 @@ function StaffUI.Build(parentRoot, onToggle)
         text = "在岗 0/3", fontSize = 10.8, fontColor = INK2, pointerEvents = "none",
     }
     feedbackLabel_ = UI.Label {
-        text = "提示：随营业晚数、客流口碑与叠楼成长逐级解锁员工！点击未解锁卡片可查看完整解锁条件。",
+        text = "提示：接待顾客、亲手洗盘、吧台打酒、后厨炒菜、提升魅力与加盖楼层均可解锁对应岗位员工！",
         fontSize = 9.6, fontWeight = "bold", fontColor = { 46, 134, 92, 255 },
         pointerEvents = "none",
     }

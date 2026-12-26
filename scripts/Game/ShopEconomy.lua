@@ -168,6 +168,7 @@ local day_ = 1
 local totalEarned_ = 0
 local totalSpent_ = 0
 local totalServed_ = 0
+local dishesWashed_ = 0
 local revenueBonusRate_ = 0.0
 ---@class NightLedgerRecord
 ---@field night integer          第几晚
@@ -232,6 +233,7 @@ local function ResetDefaults()
     totalEarned_ = 0
     totalSpent_ = 0
     totalServed_ = 0
+    dishesWashed_ = 0
     stock_ = {}
     bought_ = {}
     used_ = {}
@@ -255,6 +257,7 @@ function ShopEconomy.Save()
         totalEarned = totalEarned_,
         totalSpent = totalSpent_,
         totalServed = totalServed_,
+        dishesWashed = dishesWashed_,
         stock = stock_,
         bought = bought_,
         used = used_,
@@ -300,6 +303,9 @@ function ShopEconomy.Init()
                 end
                 if type(data.totalServed) == "number" and data.totalServed >= 0 then
                     totalServed_ = math.floor(data.totalServed)
+                end
+                if type(data.dishesWashed) == "number" and data.dishesWashed >= 0 then
+                    dishesWashed_ = math.floor(data.dishesWashed)
                 end
                 if type(data.stock) == "table" then
                     for _, def in ipairs(ShopEconomy.ITEMS) do
@@ -403,6 +409,47 @@ end
 ---@return integer
 function ShopEconomy.GetTotalServed()
     return totalServed_
+end
+
+---@param count? integer
+function ShopEconomy.AddDishesWashed(count)
+    local n = math.max(0, math.floor(count or 1))
+    if n <= 0 then
+        return
+    end
+    dishesWashed_ = dishesWashed_ + n
+    ShopEconomy.Save()
+    Notify()
+end
+
+---@return integer
+function ShopEconomy.GetDishesWashed()
+    return dishesWashed_
+end
+
+--- 返回某分类商品的累计消耗总数（"bbq"=烧烤串数 / "drink"=出酒杯数 / "kitchen"=后厨耗材份数）
+---@param category "bbq"|"drink"|"kitchen"
+---@return integer
+function ShopEconomy.GetCategoryUsed(category)
+    local sum = 0
+    for _, def in ipairs(ShopEconomy.ITEMS) do
+        if def.category == category then
+            sum = sum + (used_[def.key] or 0)
+        end
+    end
+    return sum
+end
+
+--- 累计获得 S 级好评的营业晚数
+---@return integer
+function ShopEconomy.GetSGradeCount()
+    local n = 0
+    for i = 1, #nightRecords_ do
+        if nightRecords_[i].rating == "S" then
+            n = n + 1
+        end
+    end
+    return n
 end
 
 ---@param rate number 装修魅力带来的营业收益额外加成比例（如 0.15 表示 +15%）

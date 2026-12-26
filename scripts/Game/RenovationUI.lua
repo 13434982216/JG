@@ -90,6 +90,10 @@ local floorSelectorBtns_ = {}
 local galleryCards_ = {}
 ---@type Panel|nil
 local wholeScopeCard_
+---@type Panel|nil
+local outdoorScopeCard_
+---@type Label|nil
+local outdoorProgressLbl_
 ---@type Label|nil
 local swatchFloorLbl_
 ---@type Label|nil
@@ -558,7 +562,7 @@ local function RefreshUI()
         end
     end
 
-    -- 左侧画册卡片刷新（整栋页显示 3 张大卡 + 右下角第 4 格说明卡；其余模式含庭院外摆均满格显示 2×2 四卡）
+    -- 左侧画册卡片刷新（整栋 3 卡 + 说明卡；庭院外摆 5 卡 + 进度总览卡共 6 格可轻滑浏览；其余 2×2 四卡）
     local count = (activeTab_ == "whole") and #RenovationState.WHOLE_STYLES
         or ((activeTab_ == "outdoor") and #RenovationState.OUTDOOR_SETS or 4)
     if selectedIndex_ > count then
@@ -567,7 +571,14 @@ local function RefreshUI()
     if wholeScopeCard_ ~= nil then
         wholeScopeCard_:SetVisible(activeTab_ == "whole")
     end
-    for i = 1, 4 do
+    if outdoorScopeCard_ ~= nil then
+        outdoorScopeCard_:SetVisible(activeTab_ == "outdoor")
+        if activeTab_ == "outdoor" and outdoorProgressLbl_ ~= nil then
+            outdoorProgressLbl_:SetText(string.format("已装 %d/%d",
+                RenovationState.CountOutdoorInstalled(), #RenovationState.OUTDOOR_SETS))
+        end
+    end
+    for i = 1, 5 do
         local card = galleryCards_[i]
         if card ~= nil then
             if i <= count then
@@ -623,7 +634,8 @@ local function RefreshUI()
         elseif activeTab_ == "whole" and cur.key ~= "classic_red" then
             extraCust = RenovationState.CUSTOMERS_PER_WHOLE_STYLE
         elseif activeTab_ == "outdoor" then
-            extraCust = RenovationState.CUSTOMERS_PER_OUTDOOR
+            local od = RenovationState.GetOutdoorDef(cur.key or "")
+            extraCust = (od ~= nil and od.extraCustomers) or RenovationState.CUSTOMERS_PER_OUTDOOR
         elseif activeTab_ == "themes" and cur.key ~= "warm_wood" then
             extraCust = RenovationState.CUSTOMERS_PER_THEME
         elseif activeTab_ == "furniture" then
@@ -873,7 +885,7 @@ local function CreateGalleryCard(idx)
     }
 
     local root = UI.Panel {
-        width = 274, height = 204,
+        width = 270, height = 204,
         flexDirection = "column", justifyContent = "space-between",
         padding = 7, gap = 5,
         backgroundColor = WHITE, borderRadius = 14,
@@ -1075,7 +1087,7 @@ function RenovationUI.Build(scene, parentRoot, opts)
         }
     end
     wholeScopeCard_ = UI.Panel {
-        width = 274, height = 204,
+        width = 270, height = 204,
         flexDirection = "column", justifyContent = "space-between",
         padding = 9, gap = 4,
         backgroundColor = { 255, 242, 246, 255 }, borderRadius = 14,
@@ -1111,16 +1123,63 @@ function RenovationUI.Build(scene, parentRoot, opts)
         },
     }
 
-    local leftGrid = UI.Panel {
-        width = 562, height = 420,
+    -- 庭院外摆页第 6 格凑齐 2×3 对称总览卡（展示 5 项全含双伞、灯绳、广告牌与夜空烟花阵）
+    outdoorProgressLbl_ = UI.Label {
+        text = "已装 0/5", fontSize = 9.5, fontWeight = "bold", fontColor = WHITE,
+    }
+    outdoorScopeCard_ = UI.Panel {
+        width = 270, height = 204,
+        flexDirection = "column", justifyContent = "space-between",
+        padding = 10, gap = 6,
+        backgroundColor = { 255, 247, 232, 255 }, borderRadius = 14,
+        borderWidth = 2.2, borderColor = { 218, 128, 44, 255 },
+        boxShadow = AnimeUI.hardShadow(2, 3, 95),
+        overflow = "hidden",
+        visible = false,
+        children = {
+            UI.Panel {
+                width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
+                children = {
+                    UI.Label {
+                        text = "庭院外摆 · 5 处地标",
+                        fontSize = 12.2, fontWeight = "bold", fontColor = { 164, 74, 18, 255 },
+                    },
+                    UI.Panel {
+                        paddingHorizontal = 7, paddingVertical = 1.5, borderRadius = 7,
+                        backgroundColor = { 230, 122, 38, 255 },
+                        children = { outdoorProgressLbl_ },
+                    },
+                },
+            },
+            UI.Label {
+                text = "· 发光菜单立牌：开店立即可买\n· 东西双雨伞雅座：接待客流与烤串解锁\n· 跨街星空灯绳：营收与魅力达标点亮\n· 夜空烟花庆典阵：首获 S 级好评齐射！",
+                fontSize = 10.0, fontColor = INK, width = "100%", whiteSpace = "normal", lineHeight = 1.48,
+            },
+            UI.Label {
+                text = "全部 5 项装齐可额外增客 +6 位、总收益 +24%！",
+                fontSize = 9.8, fontWeight = "bold", fontColor = CORAL_DEEP, width = "100%", whiteSpace = "normal",
+            },
+        },
+    }
+
+    local leftGridInner = UI.Panel {
+        width = 554,
         flexDirection = "row", flexWrap = "wrap", gap = 12,
+        paddingBottom = 4,
         children = {
             CreateGalleryCard(1),
             CreateGalleryCard(2),
             CreateGalleryCard(3),
             CreateGalleryCard(4),
+            CreateGalleryCard(5),
             wholeScopeCard_,
+            outdoorScopeCard_,
         },
+    }
+    local leftGrid = UI.ScrollView {
+        width = 564, height = 420,
+        scrollY = true, showScrollbar = true, bounces = true,
+        children = { leftGridInner },
     }
 
     -- ===== 4. 右栏：沉浸式「实景效果图 · 详情与施工」大画框面板 =====
