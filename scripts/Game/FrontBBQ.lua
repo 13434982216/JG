@@ -15,6 +15,7 @@ FrontBBQ._ext = {
     getReturnedCount = nil, ---@type (fun(): integer)|nil
     plateStock = require("Game.PlateStock"),
     onRecoverDirtyPlate = nil, ---@type (fun(): boolean)|nil
+    onStashDirtyCarry = nil, ---@type (fun(): integer, string)|nil
     getDirtySummary = nil, ---@type (fun(): { tableDirty: integer, returnDirty: integer, carryDirty: integer, sinkDirty: integer, washing: integer })|nil
     plateVisualBound = false,
     externalCarry = false,
@@ -1846,14 +1847,22 @@ local function CarryTray(lane)
         Say("手里已经端着餐盘了", 1.1, C_MUTED)
         return
     end
+    -- 若玩家刚收完桌面脏盘跑回吧台端烤串，自动帮玩家将手里脏盘暂放门口回收台腾出双手，绝不卡死也不穿模！
+    local stashPrefix = ""
+    if FrontBBQ._ext.onStashDirtyCarry ~= nil then
+        local moved, dest = FrontBBQ._ext.onStashDirtyCarry()
+        if moved > 0 then
+            stashPrefix = string.format("脏盘已放%s · ", dest ~= "" and dest or "回收台")
+        end
+    end
     t.trayLoc = "carried"
     carriedTicket_ = t.id
     SyncTray(t)
     if t.seatIsTable then
         local fullLbl = FrontBBQ._ext.delivery.SeatLabels(true, t.seatX, t.seatZ, t.seat)
-        Say(string.format("端盘：%02d 号 → 走出吧台送到 %s", t.id, fullLbl), 1.8, C_CREAM)
+        Say(string.format("%s端盘：%02d 号 → 走出吧台送到 %s", stashPrefix, t.id, fullLbl), 2.0, C_CREAM)
     else
-        Say(string.format("端盘：%02d 号 → 走到前台直接递给顾客", t.id), 1.6, C_CREAM)
+        Say(string.format("%s端盘：%02d 号 → 走到前台直接递给顾客", stashPrefix, t.id), 1.8, C_CREAM)
     end
 end
 
@@ -3969,8 +3978,9 @@ function FrontBBQ.Update(dt, px, pz)
     end
     FrameUpdate(dt)
     target_ = Evaluate(px, pz)
-    if target_ ~= nil and (target_.kind == "box" or target_.kind == "slot" or target_.kind == "pass"
-        or target_.kind == "bay" or target_.kind == "drink") then
+    if (not FrontBBQ._ext.externalCarry) and target_ ~= nil
+        and (target_.kind == "box" or target_.kind == "slot" or target_.kind == "pass"
+            or target_.kind == "bay" or target_.kind == "drink") then
         FrontBBQProps.SetSelector(target_.x, target_.y, target_.z, target_.w, target_.d, true)
     else
         FrontBBQProps.SetSelector(0, 0, 0, 1, 1, false)
@@ -4117,9 +4127,11 @@ end
 --- 注册有限餐盘的脏盘回收与分布查询回调（防丢盘守恒 + 精准缺盘引导）
 ---@param onRecoverDirty (fun(): boolean)|nil
 ---@param getDirtySummary (fun(): { tableDirty: integer, returnDirty: integer, carryDirty: integer, sinkDirty: integer, washing: integer })|nil
-function FrontBBQ.SetPlateHooks(onRecoverDirty, getDirtySummary)
+---@param onStashDirtyCarry? (fun(): integer, string)|nil
+function FrontBBQ.SetPlateHooks(onRecoverDirty, getDirtySummary, onStashDirtyCarry)
     FrontBBQ._ext.onRecoverDirtyPlate = onRecoverDirty
     FrontBBQ._ext.getDirtySummary = getDirtySummary
+    FrontBBQ._ext.onStashDirtyCarry = onStashDirtyCarry
 end
 
 --- 注册顾客吃完把脏餐盘留在桌面由玩家亲手收走的回调

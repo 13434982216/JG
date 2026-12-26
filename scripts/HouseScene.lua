@@ -1579,13 +1579,16 @@ local function HandleUpdate(eventType, eventData)
     else
         FrontBBQHUD.SetOverlayVisible(true)
         local inKitchen = px > 6.2 and px < 12.3 and pz > -10.1 and pz < -4.1
+        local inBarBehind = px > -4.85 and px < 5.9 and pz < -7.78 and pz > -9.45
         local bbqActiveNow = FrontBBQ.IsShiftActive()
         local bbqCarrying = FrontBBQ.IsCarryingTray()
         local allowBarDrink = (not bbqActiveNow) or ((not bbqCarrying) and pz > -6.6)
         local cookingCarrying = Cooking.IsCarrying()
-        local wantsTableAct = (not bbqCarrying) and Cooking.WantsTableAction(px, pz, allowBarDrink)
-        -- 端着烧烤餐盘外出送下方圆桌时，优先保证烧烤送餐畅通；否则端脏盘/端后厨菜/桌边收空盘时前台吧台礼貌避让
-        FrontBBQ.SetExternalCarry((not bbqCarrying) and (Dishwash.IsCarrying() or cookingCarrying or wantsTableAct))
+        local wantsTableAct = (not bbqCarrying) and (not inBarBehind) and Cooking.WantsTableAction(px, pz, allowBarDrink)
+        -- 回到吧台内侧操作烧烤（取串/烤串/端盘/递餐）时，即使手里刚收了脏餐盘也绝不藏掉前台烧烤按钮与订单卡！
+        -- 只有站在吧台外端着脏盘去洗碗、端着后厨热菜、或在桌边收空盘/端堂食酒时才让前台礼貌避让。
+        local dirtyBlocksBBQ = Dishwash.IsCarrying() and (not inBarBehind)
+        FrontBBQ.SetExternalCarry((not bbqCarrying) and (dirtyBlocksBBQ or cookingCarrying or wantsTableAct))
         FrontBBQ.Update(dt, px, pz)
         local bbqActive = FrontBBQ.IsShiftActive()
         local bbqHudShown = FrontBBQ.IsHudVisible()
@@ -1600,9 +1603,10 @@ local function HandleUpdate(eventType, eventData)
             riceBusy = riceBusy or bbqCarrying,
             paused = false,
         })
-        -- 端着烧烤餐盘送下方圆桌时暂压后厨按钮免误触；其余场景端热菜/收空盘或身在后厨畅通
+        -- 端着烧烤餐盘送下方圆桌时暂压后厨按钮免误触；站在岛台旁有待端热菜时也不被脏盘锁死
         local suppressCooking = bbqCarrying or ((not cookingCarrying) and (not wantsTableAct)
-            and (Dishwash.WantsCookingHUD() or (bbqHudShown and not inKitchen and not Cooking.IsBusy())))
+            and ((Dishwash.WantsCookingHUD() and not (inKitchen and Cooking.HasPendingTray() and not Dishwash.IsCarrying()))
+                or (bbqHudShown and not inKitchen and not Cooking.IsBusy())))
         Cooking.Update(dt, px, pz, suppressCooking, allowBarDrink)
     end
 
@@ -1695,9 +1699,13 @@ function HouseScene.Start()
     Dishwash.Build(scene_)
     Dishwash.SetTableDirtyCountProvider(Cooking.GetDirtyTrayCount)
     FrontBBQ.SetDishwashHooks(Dishwash.AddReturnedTray, Dishwash.GetReturnedCount)
-    FrontBBQ.SetPlateHooks(Dishwash.AddDirtyPlateToSink, Dishwash.GetDirtySummary)
+    FrontBBQ.SetPlateHooks(Dishwash.AddDirtyPlateToSink, Dishwash.GetDirtySummary, function()
+        return Dishwash.StashCarriedToSinkOrReturn(false)
+    end)
     FrontBBQ.SetTableDirtyHook(Cooking.AddTableDirtyTray)
-    Cooking.SetDeliveryHooks(FrontBBQ.GetSeatedDiners, Dishwash.CanCarryMore, Dishwash.AddCarriedPlate)
+    Cooking.SetDeliveryHooks(FrontBBQ.GetSeatedDiners, Dishwash.CanCarryMore, Dishwash.AddCarriedPlate, function()
+        return Dishwash.StashCarriedToSinkOrReturn(true)
+    end)
     Cooking.SetDiscardDirtyPlateHook(Dishwash.AddDirtyPlateToSink)
     local function RingEnterBell()
         if not MainHomeUI.IsHomeActive() then

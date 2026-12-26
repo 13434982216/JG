@@ -1474,6 +1474,51 @@ function Dishwash.IsCarrying()
     return carryCount_ > 0
 end
 
+--- 当玩家手端脏盘却在吧台/岛台需要立刻腾手端热菜或烤串盘时，将手里脏盘安全暂放到门口回收台或水槽脏盘台（100% 盘数守恒，绝不丢盘不卡死！）
+---@param preferSink? boolean 后厨岛台端菜时优先放水槽脏盘台，前台吧台端烤串时优先放门口回收台
+---@return integer moved 实际暂放的脏盘数
+---@return string destName 暂放去向名称
+function Dishwash.StashCarriedToSinkOrReturn(preferSink)
+    if carryCount_ <= 0 then
+        return 0, ""
+    end
+    local totalMoved = 0
+    local toSink = 0
+    local toReturn = 0
+    if preferSink then
+        local spaceSink = math.max(0, MAX_STACK - dirtyCount_)
+        toSink = math.min(carryCount_, spaceSink)
+        dirtyCount_ = dirtyCount_ + toSink
+        carryCount_ = carryCount_ - toSink
+        local spaceRet = math.max(0, MAX_STACK - returnCount_)
+        toReturn = math.min(carryCount_, spaceRet)
+        returnCount_ = returnCount_ + toReturn
+        carryCount_ = carryCount_ - toReturn
+    else
+        local spaceRet = math.max(0, MAX_STACK - returnCount_)
+        toReturn = math.min(carryCount_, spaceRet)
+        returnCount_ = returnCount_ + toReturn
+        carryCount_ = carryCount_ - toReturn
+        local spaceSink = math.max(0, MAX_STACK - dirtyCount_)
+        toSink = math.min(carryCount_, spaceSink)
+        dirtyCount_ = dirtyCount_ + toSink
+        carryCount_ = carryCount_ - toSink
+    end
+    -- 极端情况两处暂存架都满 4/4 时兜底并入水槽脏盘计数，确保全店 6 只盘绝不丢失
+    if carryCount_ > 0 then
+        dirtyCount_ = dirtyCount_ + carryCount_
+        toSink = toSink + carryCount_
+        carryCount_ = 0
+    end
+    totalMoved = toSink + toReturn
+    RefreshAllStacks()
+    local dest = (toSink > 0 and toReturn == 0) and "后厨水槽旁"
+        or ((toReturn > 0 and toSink == 0) and "门口回收台" or "回收台与水槽")
+    print(string.format("[Dishwash] 玩家腾手端餐：自动将 %d 只手持脏盘暂放至%s（水槽=%d 回收台=%d）",
+        totalMoved, dest, dirtyCount_, returnCount_))
+    return totalMoved, dest
+end
+
 --- 洗碗玩法当前是否需要占用后厨 CookingHUD（供 HouseScene 协调 FriedRice 避让）
 ---@return boolean
 function Dishwash.WantsCookingHUD()
@@ -1539,7 +1584,7 @@ function Dishwash.Update(dt, px, pz, opts)
     actionEnabled_ = enabled
 
     -- 何时占用后厨 CookingHUD：不在前台营业 HUD 接管态、不在炒饭态，且处于洗碗交互/端盘/洗碗区/回收台
-    wantsHud_ = (not opts.riceBusy) and (
+    wantsHud_ = (not opts.bbqHudShown) and (not opts.riceBusy) and (
         step_ ~= "idle"
         or carryCount_ > 0
         or InSinkZone(px, pz)

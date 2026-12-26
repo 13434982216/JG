@@ -1383,10 +1383,17 @@ local function Press()
         focusHoldT_ = 0.0
         focusHoldStation_ = nil
         Player.ClearFocus()
+        local stashNote = ""
+        if multi_.stashDirtyCarryFn ~= nil then
+            local moved, dest = multi_.stashDirtyCarryFn()
+            if moved > 0 then
+                stashNote = string.format("脏盘已放%s · ", dest ~= "" and dest or "水槽旁")
+            end
+        end
         local picked = KitchenDelivery.PickupTray(lastPx_, lastPz_)
         if picked ~= nil then
             PlayChop(1.35, 0.55)
-            CookingHUD.Toast(string.format("已端起 %s！走出厨房送到顾客桌前", picked.recipeName), 2.2)
+            CookingHUD.Toast(string.format("%s已端起 %s！走出厨房送到顾客桌前", stashNote, picked.recipeName), 2.3)
         end
         return
     elseif act == "deliverDish" or act == "wrongDeliver" then
@@ -2490,10 +2497,14 @@ end
 ---@param getBbqDinersFn (fun(): table[])|nil
 ---@param canCarryDirtyFn (fun(): boolean)|nil
 ---@param addCarryDirtyFn (fun(): boolean)|nil
-function FriedRice.SetDeliveryHooks(getBbqDinersFn, canCarryDirtyFn, addCarryDirtyFn)
+---@param stashDirtyCarryFn? (fun(): integer, string)|nil
+function FriedRice.SetDeliveryHooks(getBbqDinersFn, canCarryDirtyFn, addCarryDirtyFn, stashDirtyCarryFn)
     multi_.getBbqDinersFn = getBbqDinersFn
     multi_.canCarryDirtyFn = canCarryDirtyFn
     multi_.addCarryDirtyFn = addCarryDirtyFn
+    if stashDirtyCarryFn ~= nil then
+        multi_.stashDirtyCarryFn = stashDirtyCarryFn
+    end
     KitchenDelivery.SetDirtyClearHooks(canCarryDirtyFn, addCarryDirtyFn, function(label, tip)
         coins_ = coins_ + tip
         ShopEconomy.AddCoins(tip, false)
@@ -2501,6 +2512,11 @@ function FriedRice.SetDeliveryHooks(getBbqDinersFn, canCarryDirtyFn, addCarryDir
         CookingHUD.SetStats(servedCount_, TARGET_SERVED, ShopEconomy.GetCoins())
         CookingHUD.Toast(string.format("已收起 %s 空餐盘（+¥%d）· 端去后厨水槽洗碗", label, tip), 2.1)
     end)
+end
+
+---@return boolean
+function FriedRice.HasPendingTray()
+    return KitchenDelivery.HasPendingTray()
 end
 
 --- 在指定桌面/吧台留下一只待玩家亲手收走的油污脏餐盘（供 FrontBBQ 顾客吃完调用）
@@ -2691,7 +2707,8 @@ function FriedRice.Build(scene, materials)
         end
     end)
     if multi_.canCarryDirtyFn ~= nil or multi_.addCarryDirtyFn ~= nil then
-        FriedRice.SetDeliveryHooks(multi_.getBbqDinersFn, multi_.canCarryDirtyFn, multi_.addCarryDirtyFn)
+        FriedRice.SetDeliveryHooks(multi_.getBbqDinersFn, multi_.canCarryDirtyFn,
+            multi_.addCarryDirtyFn, multi_.stashDirtyCarryFn)
     end
     BuildMarkers()
     BuildWaypoints()
