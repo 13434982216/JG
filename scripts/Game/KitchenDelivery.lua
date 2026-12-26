@@ -1374,12 +1374,13 @@ function KitchenDelivery.DeliverToCustomer(px, pz)
 end
 
 --- 构建右上角「外卖订单小票风格」当前唯一 1 张订单（一单一单来，绝不堆满屏幕！）
+--- 注意：一旦顾客上齐菜酒开始吃饭（eating），立刻不再显示他的订单 UI，改由顾客头顶圆形吃饭进度环展示！
 ---@param activeRecipeId string
 ---@return DeliveryOrderTicketData|nil
 function KitchenDelivery.BuildSingleOrderTicket(activeRecipeId)
-    -- 1. 优先展示当前唯一活跃的堂食点餐单（进店中 / 点餐中 / 制作中 / 配送中 / 享用中）
+    -- 1. 仅展示尚未上齐菜酒的活跃堂食点餐单（进店中 / 点餐中 / 制作中 / 配送中）
     for _, ad in ipairs(ambientDiners_) do
-        if not ad.hiddenByBBQ and (ad.state == "walking_in" or ad.state == "ordering" or ad.state == "eating") then
+        if not ad.hiddenByBBQ and (ad.state == "walking_in" or ad.state == "ordering") then
             local rec = KitchenMenu.GetRecipe(ad.wantDishId)
             local drinkDef = ad.wantDrinkKey ~= nil and KitchenDelivery.GetDrinkDef(ad.wantDrinkKey) or nil
             local items = {
@@ -1411,13 +1412,6 @@ function KitchenDelivery.BuildSingleOrderTicket(activeRecipeId)
                 actionText = "顾客正走向 " .. ad.label .. "，可提前备菜"
                 progress = math.max(0.08, math.min(0.95, ad.walkT / math.max(0.1, ad.walkDur)))
                 barCol = { 74, 166, 232, 255 }
-            elseif ad.state == "eating" then
-                status = "享用中"
-                statusBg = { 66, 188, 120, 255 }
-                headerBg = { 174, 240, 198, 255 }
-                actionText = string.format("享用中 · %ds 后待收盘", math.max(1, math.ceil(ad.timer)))
-                progress = math.max(0.0, math.min(1.0, ad.timer / EAT_DURATION))
-                barCol = { 66, 188, 120, 255 }
             elseif isCarryingMatch then
                 status = "配送中"
                 statusBg = { 246, 152, 36, 255 }
@@ -1504,11 +1498,6 @@ function KitchenDelivery.GetOrderSummaryLines()
                 text = string.format("%s点单：%s%s", ad.label, dishPart, drinkPart),
                 state = "current",
             }
-        elseif ad.state == "eating" then
-            lines[#lines + 1] = {
-                text = string.format("%s正在享用热菜（%ds）", ad.label, math.max(1, math.ceil(ad.timer))),
-                state = "info",
-            }
         end
     end
     if #dirtyTrays_ > 0 then
@@ -1518,6 +1507,27 @@ function KitchenDelivery.GetOrderSummaryLines()
         }
     end
     return lines
+end
+
+--- 返回当前所有正在座位上吃饭的堂食顾客头顶 3D 锚点与进度（供头顶圆形吃饭进度环渲染）
+---@return { x: number, y: number, z: number, progress: number, remainSec: integer }[]
+function KitchenDelivery.GetEatingMarkers()
+    local list = {} ---@type { x: number, y: number, z: number, progress: number, remainSec: integer }[]
+    for _, ad in ipairs(ambientDiners_) do
+        if not ad.hiddenByBBQ and ad.state == "eating" then
+            local h = FrontBBQProps.CustomerHeight(ad.variant)
+            local headH = h * (1.0 - 0.18 * (ad.sitAmt or 0.0))
+            local prog = math.max(0.0, math.min(1.0, 1.0 - ad.timer / EAT_DURATION))
+            list[#list + 1] = {
+                x = ad.curX,
+                y = ad.curY + headH + 0.28,
+                z = ad.curZ,
+                progress = prog,
+                remainSec = math.max(1, math.ceil(ad.timer)),
+            }
+        end
+    end
+    return list
 end
 
 --- 判定玩家当前位置可执行的端盘 / 吧台端酒 / 上菜 / 倒掉错餐 / 放回错酒 / 收空餐盘动作

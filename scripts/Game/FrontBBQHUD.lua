@@ -447,6 +447,72 @@ function FrontMarkers:Render(nvg)
             nvgFill(nvg)
             AnimeUI.text(nvg, 0, -bh * 0.5 - 0.5, text, 13.5, C.ink)
             nvgRestore(nvg)
+        elseif it.kind == "eatRing" then
+            -- 顾客头顶「圆形吃饭进度环」：Q 版奶白圆贴纸 + 12 点顺时针圆弧进度条 + 清晰倒计秒数
+            local prog = math.max(0.0, math.min(1.0, it.progress or 0.0))
+            local remain = math.max(1, math.floor((it.remainSec or 1) + 0.5))
+            local rOuter = 23.0
+            local rTrack = 16.5
+            local rk = math.max(0.82, k)
+            local cx = math.max(rOuter * rk + 8, math.min(l.w - rOuter * rk - 8, ux))
+            local cy = math.max(70.0 + rOuter * rk, math.min(l.h - rOuter * rk - 48.0, uy - rOuter * rk))
+            -- 进度色随用餐阶段自然过渡：前半段翠绿 → 55% 暖琥珀 → 最后 3 秒珊瑚红并轻柔脉冲提醒即将收盘
+            local ringCol = C.green
+            local pulse = 1.0
+            if remain <= 3 or prog >= 0.85 then
+                ringCol = C.coral
+                pulse = 1.0 + 0.055 * math.sin(time * 8.0)
+            elseif prog >= 0.55 then
+                ringCol = C.amber
+            end
+            nvgSave(nvg)
+            nvgTranslate(nvg, cx, cy)
+            nvgScale(nvg, rk * pulse, rk * pulse)
+            -- 漫画硬投影
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, 2.5, 3.5, rOuter)
+            nvgFillColor(nvg, AnimeUI.rgba(C.ink, 70))
+            nvgFill(nvg)
+            -- 底部指向顾客头顶的小三角尾巴
+            nvgBeginPath(nvg)
+            nvgMoveTo(nvg, -6.0, rOuter - 3.0)
+            nvgLineTo(nvg, 6.0, rOuter - 3.0)
+            nvgLineTo(nvg, 0.0, rOuter + 7.5)
+            nvgClosePath(nvg)
+            nvgFillColor(nvg, AnimeUI.rgba(C.paper))
+            nvgFill(nvg)
+            nvgStrokeColor(nvg, AnimeUI.rgba(C.ink))
+            nvgStrokeWidth(nvg, 2.2)
+            nvgStroke(nvg)
+            -- 奶白圆形贴纸底盘 + 深靛粗描边
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, 0, 0, rOuter)
+            nvgFillColor(nvg, AnimeUI.rgba(C.paper))
+            nvgFill(nvg)
+            nvgStrokeColor(nvg, AnimeUI.rgba(C.ink))
+            nvgStrokeWidth(nvg, 2.6)
+            nvgStroke(nvg)
+            -- 浅灰圆环底轨
+            nvgBeginPath(nvg)
+            nvgCircle(nvg, 0, 0, rTrack)
+            nvgStrokeColor(nvg, AnimeUI.rgba(C.ink, 36))
+            nvgStrokeWidth(nvg, 5.0)
+            nvgStroke(nvg)
+            -- 从正上方 12 点顺时针填满的吃饭进度圆弧
+            if prog > 0.005 then
+                local a0 = -math.pi * 0.5
+                local a1 = a0 + math.pi * 2.0 * prog
+                nvgBeginPath(nvg)
+                nvgArc(nvg, 0, 0, rTrack, a0, a1, NVG_CW)
+                nvgStrokeColor(nvg, AnimeUI.rgba(ringCol))
+                nvgStrokeWidth(nvg, 5.0)
+                nvgLineCap(nvg, NVG_ROUND)
+                nvgStroke(nvg)
+            end
+            -- 圆心可爱迷你小碗筷图标 + 清晰剩余秒数
+            local secText = string.format("%ds", remain)
+            AnimeUI.text(nvg, 0, 0.8, secText, 12.0, C.ink)
+            nvgRestore(nvg)
         end
     end
 end

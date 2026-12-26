@@ -16,6 +16,7 @@ FrontBBQ._ext = {
     plateStock = require("Game.PlateStock"),
     onRecoverDirtyPlate = nil, ---@type (fun(): boolean)|nil
     onStashDirtyCarry = nil, ---@type (fun(): integer, string)|nil
+    getExtraEatingMarkers = nil, ---@type (fun(): { x: number, y: number, z: number, progress: number, remainSec: integer }[])|nil
     getDirtySummary = nil, ---@type (fun(): { tableDirty: integer, returnDirty: integer, carryDirty: integer, sinkDirty: integer, washing: integer })|nil
     plateVisualBound = false,
     externalCarry = false,
@@ -3354,7 +3355,7 @@ local function BuildMarkers()
                 end
             end
         end
-        -- 端回座位吃饭 / 吃完端盘回收的顾客气泡
+        -- 端回座位 / 吃完起身收盘的顾客气泡（正在吃饭的顾客改为头顶精致圆形进度环，见 appendEatingRings）
         for _, d in ipairs(diners_) do
             local text = nil
             if d.state == "toSeat" then
@@ -3363,12 +3364,6 @@ local function BuildMarkers()
                 text = string.format("%02d号 · 端盘去回收台", d.id)
             elseif d.state == "standup" then
                 text = "吃完了，收餐盘"
-            elseif d.state == "eating" then
-                if d.eatT > DINER_EAT_TIME - 3.0 then
-                    text = "开吃啦～"
-                elseif d.eatT <= 3.0 then
-                    text = "吃完了，走咯"
-                end
             end
             if text ~= nil then
                 local h = FrontBBQProps.CustomerHeight(d.gender)
@@ -3431,7 +3426,46 @@ local function BuildMarkers()
     if not arrowShown then
         CookingHUD.SetArrow(false, 0.5, 0.5, 0.0, false, "", 0.0)
     end
+    FrontBBQ._ext.appendEatingRings(items)
     FrontBBQHUD.SetMarkers(items)
+end
+
+--- 将全店所有正在吃饭的顾客（前台烧烤在座吃饭 + 堂食热菜在座吃饭）的头顶圆形吃饭进度环投影并追加到 markers 列表
+---@param items table[]
+function FrontBBQ._ext.appendEatingRings(items)
+    for _, d in ipairs(diners_) do
+        if d.state == "eating" then
+            local h = FrontBBQProps.CustomerHeight(d.gender)
+            local headH = h * (1.0 - 0.18 * (d.sitAmt or 0.0))
+            local u, v = ProjectPoint(d.x, d.y + headH + 0.28, d.z)
+            if u ~= nil and v ~= nil then
+                items[#items + 1] = {
+                    kind = "eatRing",
+                    u = u,
+                    v = v,
+                    progress = Clamp(1.0 - (d.eatT / DINER_EAT_TIME), 0.0, 1.0),
+                    remainSec = math.max(1, math.ceil(d.eatT)),
+                }
+            end
+        end
+    end
+    if FrontBBQ._ext.getExtraEatingMarkers ~= nil then
+        local extra = FrontBBQ._ext.getExtraEatingMarkers()
+        if extra ~= nil then
+            for _, em in ipairs(extra) do
+                local u, v = ProjectPoint(em.x, em.y, em.z)
+                if u ~= nil and v ~= nil then
+                    items[#items + 1] = {
+                        kind = "eatRing",
+                        u = u,
+                        v = v,
+                        progress = Clamp(em.progress or 0.0, 0.0, 1.0),
+                        remainSec = math.max(1, math.ceil(em.remainSec or 1)),
+                    }
+                end
+            end
+        end
+    end
 end
 
 local function UpdateHUD(dt)
@@ -3538,8 +3572,10 @@ local function UpdateHUD(dt)
         else
             FrontBBQHUD.SetTickets({})
             FrontBBQHUD.SetGauge(false, "", "", "", 0, 0, 0, 1, false, false)
-            FrontBBQHUD.SetMarkers(FrontBBQ.StationLabels())
             if mode_ == "ending" or mode_ == "summary" then
+                local stItems = FrontBBQ.StationLabels()
+                FrontBBQ._ext.appendEatingRings(stItems)
+                FrontBBQHUD.SetMarkers(stItems)
                 UpdateGuide()
             else
                 UpdateGuide()
@@ -3547,8 +3583,10 @@ local function UpdateHUD(dt)
             end
         end
     else
-        -- 远离吧台时 HUD 面板收起，但摆位总体标签始终显示
-        FrontBBQHUD.SetMarkers(FrontBBQ.StationLabels())
+        -- 远离吧台时 HUD 面板收起，但摆位总体标签与全店吃饭顾客头顶圆形进度环始终显示
+        local stItems = FrontBBQ.StationLabels()
+        FrontBBQ._ext.appendEatingRings(stItems)
+        FrontBBQHUD.SetMarkers(stItems)
     end
     -- 营业中 HouseScene 会跳过 Cooking.Update，这里补一次让屏幕中央方向箭头保持脉动
     if mode_ ~= "idle" then
@@ -4132,6 +4170,12 @@ function FrontBBQ.SetPlateHooks(onRecoverDirty, getDirtySummary, onStashDirtyCar
     FrontBBQ._ext.onRecoverDirtyPlate = onRecoverDirty
     FrontBBQ._ext.getDirtySummary = getDirtySummary
     FrontBBQ._ext.onStashDirtyCarry = onStashDirtyCarry
+end
+
+--- 注册额外正在吃饭顾客（如后厨堂食热菜顾客）头顶进度数据源，统一渲染圆形吃饭进度环
+---@param fn (fun(): { x: number, y: number, z: number, progress: number, remainSec: integer }[])|nil
+function FrontBBQ.SetExtraEatingMarkersProvider(fn)
+    FrontBBQ._ext.getExtraEatingMarkers = fn
 end
 
 --- 注册顾客吃完把脏餐盘留在桌面由玩家亲手收走的回调

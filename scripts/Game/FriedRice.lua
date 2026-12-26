@@ -2519,6 +2519,12 @@ function FriedRice.HasPendingTray()
     return KitchenDelivery.HasPendingTray()
 end
 
+--- 返回当前所有正在吃饭的堂食顾客头顶进度锚点（供全店头顶圆形吃饭进度环统一渲染）
+---@return { x: number, y: number, z: number, progress: number, remainSec: integer }[]
+function FriedRice.GetEatingMarkers()
+    return KitchenDelivery.GetEatingMarkers()
+end
+
 --- 在指定桌面/吧台留下一只待玩家亲手收走的油污脏餐盘（供 FrontBBQ 顾客吃完调用）
 ---@param pos Vector3
 ---@param seatIdx integer
