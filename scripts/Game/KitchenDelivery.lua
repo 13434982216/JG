@@ -1530,6 +1530,193 @@ function KitchenDelivery.GetEatingMarkers()
     return list
 end
 
+--- 员工系统专用 1：查找与当前堂食顾客点单匹配的岛台待端热菜（供传菜员小满认领端送）
+---@return { spotIdx: integer, spotPos: Vector3, targetKey: string, label: string, seatX: number, seatZ: number, standPos: Vector3, recipeName: string }|nil
+function KitchenDelivery.FindStaffDishTask()
+    for _, tr in ipairs(islandTrays_) do
+        for _, ad in ipairs(ambientDiners_) do
+            if not ad.hiddenByBBQ and ad.state == "ordering" and (not ad.dishServed)
+                and ad.wantDishId == tr.info.recipeId then
+                return {
+                    spotIdx = tr.spotIdx,
+                    spotPos = tr.spotPos,
+                    targetKey = ad.key,
+                    label = ad.label,
+                    seatX = ad.custX,
+                    seatZ = ad.custZ,
+                    standPos = ad.standPos,
+                    recipeName = tr.info.recipeName,
+                }
+            end
+        end
+    end
+    return nil
+end
+
+--- 员工系统专用 2：传菜员从岛台端起指定槽位的热菜（防与玩家重复抢同一盘）
+---@param spotIdx integer
+---@return KitchenDishInfo|nil
+function KitchenDelivery.ClaimIslandTrayForStaff(spotIdx)
+    for i, tr in ipairs(islandTrays_) do
+        if tr.spotIdx == spotIdx then
+            table.remove(islandTrays_, i)
+            tr.node:Remove()
+            return tr.info
+        end
+    end
+    return nil
+end
+
+--- 员工系统专用 3：传菜员将热菜端到堂食圆桌顾客面前完成上桌结账
+---@param targetKey string
+---@param info KitchenDishInfo
+---@param staffBonus? integer
+---@return boolean ok
+---@return integer pay
+function KitchenDelivery.CompleteStaffDishDelivery(targetKey, info, staffBonus)
+    local ad = FindAmbientByKey(targetKey)
+    if ad == nil or ad.state ~= "ordering" or ad.dishServed then
+        -- 目标已变化或被玩家抢先上菜：安全把盘子算作脏盘回收守恒，不丢盘
+        if onDiscardDirtyPlateCb_ ~= nil then
+            onDiscardDirtyPlateCb_()
+        end
+        return false, 0
+    end
+    local node, puffs = CreateTrayNode(root_, "TableServed_" .. info.recipeId .. "_" .. ad.key,
+        ad.platePos, info.recipeId, nil)
+    node.rotation = Quaternion(ad.trayYaw, Vector3.UP)
+    ad.dishNode = node
+    ad.dishPuffs = puffs
+    ad.dishServed = true
+
+    local totalPay = info.reward + DELIVER_TIP + MATCH_BONUS + math.max(0, math.floor(staffBonus or 0))
+    local comboNote = ""
+    local drinkDone = (ad.wantDrinkKey == nil) or ad.drinkServed
+    if ad.dishServed and drinkDone then
+        if ad.wantDrinkKey ~= nil then
+            totalPay = totalPay + COMBO_BONUS
+            comboNote = string.format(" · 菜酒齐活+¥%d", COMBO_BONUS)
+        end
+        ad.state = "eating"
+        ad.timer = EAT_DURATION
+    end
+    if onDeliveredCb_ ~= nil then
+        onDeliveredCb_({
+            text = string.format("传菜员已上桌（%s）：%s +¥%d%s", ad.label, info.recipeName, totalPay, comboNote),
+            totalReward = totalPay,
+            countServed = true,
+        })
+    end
+    return true, totalPay
+end
+
+--- 员工系统专用 4：查找点酒但尚未上酒且库存充足的堂食顾客（供调酒师小柚自动端酒上桌）
+---@return { targetKey: string, drinkKey: string, drinkName: string, stationIdx: integer, stationX: number, label: string, standPos: Vector3, seatX: number, seatZ: number }|nil
+function KitchenDelivery.FindStaffDrinkTask()
+    local DX = FrontBBQProps.DRINK_X
+    for _, ad in ipairs(ambientDiners_) do
+        if not ad.hiddenByBBQ and ad.state == "ordering" and ad.wantDrinkKey ~= nil and not ad.drinkServed then
+            if ShopEconomy.CanConsume(ad.wantDrinkKey, 1) then
+                local stIdx = 1
+                for i, dd in ipairs(DRINK_DEFS) do
+                    if dd.key == ad.wantDrinkKey then
+                        stIdx = i
+                        break
+                    end
+                end
+                return {
+                    targetKey = ad.key,
+                    drinkKey = ad.wantDrinkKey,
+                    drinkName = KitchenDelivery.GetDrinkDef(ad.wantDrinkKey).name,
+                    stationIdx = stIdx,
+                    stationX = DX[stIdx] or -3.68,
+                    label = ad.label,
+                    standPos = ad.standPos,
+                    seatX = ad.custX,
+                    seatZ = ad.custZ,
+                }
+            end
+        end
+    end
+    return nil
+end
+
+--- 员工系统专用 5：调酒师扣除 1 份真实酒水库存并送到堂食顾客桌上结账
+---@param targetKey string
+---@param drinkKey string
+---@param staffBonus? integer
+---@return boolean ok
+function KitchenDelivery.CompleteStaffDrinkDelivery(targetKey, drinkKey, staffBonus)
+    local ad = FindAmbientByKey(targetKey)
+    if ad == nil or ad.state ~= "ordering" or ad.drinkServed or ad.wantDrinkKey ~= drinkKey then
+        return false
+    end
+    if not ShopEconomy.CanConsume(drinkKey, 1) then
+        return false
+    end
+    ShopEconomy.Consume(drinkKey, 1)
+    local dd = KitchenDelivery.GetDrinkDef(drinkKey)
+    local dn = root_:CreateChild("TableDrink_" .. drinkKey .. "_" .. ad.key)
+    dn.position = ad.drinkPos
+    if drinkProps_[drinkKey] ~= nil then
+        PropBuilder.Attach(dn, drinkProps_[drinkKey], materials_)
+    end
+    ad.drinkNode = dn
+    ad.drinkServed = true
+
+    local totalPay = dd.price + DRINK_TIP + 3 + math.max(0, math.floor(staffBonus or 0))
+    local comboNote = ""
+    if ad.dishServed then
+        totalPay = totalPay + COMBO_BONUS
+        comboNote = string.format(" · 菜酒齐活+¥%d", COMBO_BONUS)
+        ad.state = "eating"
+        ad.timer = EAT_DURATION
+    end
+    if onDeliveredCb_ ~= nil then
+        onDeliveredCb_({
+            text = string.format("调酒师已上酒（%s）：%s +¥%d%s", ad.label, dd.name, totalPay, comboNote),
+            totalReward = totalPay,
+            countServed = false,
+        })
+    end
+    return true
+end
+
+--- 员工系统专用 6：查询桌面上待收的油污脏餐盘（供洗碗工阿强自动巡店收盘）
+---@return { id: integer, label: string, pos: Vector3, standPos: Vector3, isBar: boolean }|nil
+function KitchenDelivery.FindStaffDirtyTray()
+    local dt = dirtyTrays_[1]
+    if dt == nil then
+        return nil
+    end
+    return {
+        id = dt.id,
+        label = dt.label,
+        pos = dt.pos,
+        standPos = dt.standPos,
+        isBar = dt.isBar,
+    }
+end
+
+--- 员工系统专用 7：洗碗工从桌面收走指定编号的油污脏餐盘并触发翻台释放座位
+---@param dirtyId integer
+---@return boolean ok
+---@return string label
+function KitchenDelivery.ClaimDirtyTrayForStaff(dirtyId)
+    for i, dt in ipairs(dirtyTrays_) do
+        if dt.id == dirtyId then
+            local lbl = dt.label
+            dt.node:Remove()
+            table.remove(dirtyTrays_, i)
+            if dt.onCleaned ~= nil then
+                dt.onCleaned()
+            end
+            return true, lbl
+        end
+    end
+    return false, ""
+end
+
 --- 判定玩家当前位置可执行的端盘 / 吧台端酒 / 上菜 / 倒掉错餐 / 放回错酒 / 收空餐盘动作
 ---@param px number
 ---@param pz number

@@ -31,6 +31,9 @@ local WinterNightDecor = require("Game.WinterNightDecor")
 local MarketUI = require("Game.MarketUI")
 local RenovationUI = require("Game.RenovationUI")
 local LedgerUI = require("Game.LedgerUI")
+local StaffState = require("Game.StaffState")
+local StaffManager = require("Game.StaffManager")
+local StaffUI = require("Game.StaffUI")
 local MainHomeUI = require("Game.MainHomeUI")
 
 ---@type Scene
@@ -1474,7 +1477,7 @@ end
 --- 同步首页全景 / 采购弹窗 / 装修弹窗状态到玩家控制、HUD 与各玩法模块（彻底零重叠、零误触）
 local function SyncOverlayMode()
     local homeActive = MainHomeUI.IsHomeActive()
-    local modalOpen = MarketUI.IsOpen() or RenovationUI.IsOpen() or LedgerUI.IsOpen()
+    local modalOpen = MarketUI.IsOpen() or RenovationUI.IsOpen() or LedgerUI.IsOpen() or StaffUI.IsOpen()
     local blocked = homeActive or modalOpen
 
     MainHomeUI.SetModalOpen(modalOpen)
@@ -1512,7 +1515,9 @@ local function HandleUpdate(eventType, eventData)
         MainHomeUI.RefreshStatus()
     end
     if input:GetKeyPress(KEY_ESCAPE) then
-        if LedgerUI.IsOpen() then
+        if StaffUI.IsOpen() then
+            StaffUI.Close()
+        elseif LedgerUI.IsOpen() then
             LedgerUI.Close()
         elseif RenovationUI.IsOpen() then
             RenovationUI.Close()
@@ -1523,7 +1528,7 @@ local function HandleUpdate(eventType, eventData)
             CookingHUD.Toast("已解除视角锁定，可自由转动视角", 1.2)
         end
     elseif input:GetKeyPress(KEY_Q) and not MainHomeUI.IsHomeActive()
-        and not MarketUI.IsOpen() and not RenovationUI.IsOpen() and not LedgerUI.IsOpen()
+        and not MarketUI.IsOpen() and not RenovationUI.IsOpen() and not LedgerUI.IsOpen() and not StaffUI.IsOpen()
         and Player.HasFocus() then
         Player.ClearFocus()
         CookingHUD.Toast("已解除视角锁定，可自由转动视角", 1.2)
@@ -1533,6 +1538,7 @@ local function HandleUpdate(eventType, eventData)
         else
             if RenovationUI.IsOpen() then RenovationUI.Close() end
             if LedgerUI.IsOpen() then LedgerUI.Close() end
+            if StaffUI.IsOpen() then StaffUI.Close() end
             MarketUI.Open()
         end
     elseif input:GetKeyPress(KEY_V) then
@@ -1541,6 +1547,7 @@ local function HandleUpdate(eventType, eventData)
         else
             if MarketUI.IsOpen() then MarketUI.Close() end
             if LedgerUI.IsOpen() then LedgerUI.Close() end
+            if StaffUI.IsOpen() then StaffUI.Close() end
             RenovationUI.Open()
         end
     elseif input:GetKeyPress(KEY_L) then
@@ -1549,9 +1556,19 @@ local function HandleUpdate(eventType, eventData)
         else
             if MarketUI.IsOpen() then MarketUI.Close() end
             if RenovationUI.IsOpen() then RenovationUI.Close() end
+            if StaffUI.IsOpen() then StaffUI.Close() end
             LedgerUI.Open()
         end
-    elseif input:GetKeyPress(KEY_H) and not MarketUI.IsOpen() and not RenovationUI.IsOpen() and not LedgerUI.IsOpen() then
+    elseif input:GetKeyPress(KEY_G) then
+        if StaffUI.IsOpen() then
+            StaffUI.Close()
+        else
+            if MarketUI.IsOpen() then MarketUI.Close() end
+            if RenovationUI.IsOpen() then RenovationUI.Close() end
+            if LedgerUI.IsOpen() then LedgerUI.Close() end
+            StaffUI.Open()
+        end
+    elseif input:GetKeyPress(KEY_H) and not MarketUI.IsOpen() and not RenovationUI.IsOpen() and not LedgerUI.IsOpen() and not StaffUI.IsOpen() then
         if MainHomeUI.IsHomeActive() then
             MainHomeUI.EnterGameplay()
         else
@@ -1559,7 +1576,7 @@ local function HandleUpdate(eventType, eventData)
         end
     end
 
-    local blocked = MainHomeUI.IsHomeActive() or MarketUI.IsOpen() or RenovationUI.IsOpen() or LedgerUI.IsOpen()
+    local blocked = MainHomeUI.IsHomeActive() or MarketUI.IsOpen() or RenovationUI.IsOpen() or LedgerUI.IsOpen() or StaffUI.IsOpen()
     -- 只要不是首页或弹窗遮挡，右侧纸质订单小票随时保持可显示状态，且动态避让右上倒计时/烧烤卡/手机胶囊
     CookingHUD.SetOrderTicketOverlayVisible(not blocked)
     if blocked then
@@ -1625,6 +1642,11 @@ local function HandleUpdate(eventType, eventData)
             KitchenMenu.SetLayoutBounds(menuTop, safeLeft, reserveRight)
         end
     end
+    -- 员工系统全天候自主巡店、传餐、收脏盘洗碗、吧台调酒！
+    if not blocked then
+        StaffManager.Update(dt)
+    end
+    StaffUI.RefreshLive()
     -- 顾客进出店经过自动门时也感应开门（楼上/首页待机不误触 1F 自动门；营业态开门清脆响起「叮当」风铃！）
     local doorX, doorZ = AutoDoor.GetDoorPos()
     local allowDoor = onGround and not blocked
@@ -1632,6 +1654,7 @@ local function HandleUpdate(eventType, eventData)
     local doorPz = allowDoor and pz or 50.0
     local custNearDoor = FrontBBQ.IsCustomerNearPoint(doorX, doorZ, 2.3)
         or Cooking.IsAmbientCustomerNearPoint(doorX, doorZ, 2.3)
+        or StaffManager.IsAnyNearPoint(doorX, doorZ, 1.8)
     AutoDoor.Update(dt, doorPx, doorPz, custNearDoor, not MainHomeUI.IsHomeActive())
     MainHomeUI.Update(dt)
     MarketUI.Update(dt)
@@ -1663,6 +1686,7 @@ function HouseScene.Start()
     ShopEconomy.Init()
     PlateStock.Reset()
     RenovationState.Init()
+    StaffState.Init()
 
     CreateMaterials()
     CreateLabelAtlas()
@@ -1704,6 +1728,13 @@ function HouseScene.Start()
     end)
     FrontBBQ.SetTableDirtyHook(Cooking.AddTableDirtyTray)
     FrontBBQ.SetExtraEatingMarkersProvider(Cooking.GetEatingMarkers)
+    FrontBBQ.SetStaffMarkersProvider(StaffManager.GetMarkers)
+    StaffManager.Build(scene_, {
+        frontBBQ = FrontBBQ,
+        dishwash = Dishwash,
+        getDelivery = Cooking.GetDeliveryModule,
+        toastFn = CookingHUD.Toast,
+    })
     Cooking.SetDeliveryHooks(FrontBBQ.GetSeatedDiners, Dishwash.CanCarryMore, Dishwash.AddCarriedPlate, function()
         return Dishwash.StashCarriedToSinkOrReturn(true)
     end)
@@ -1868,17 +1899,26 @@ end
             onOpenMarket = function()
                 if RenovationUI.IsOpen() then RenovationUI.Close() end
                 if LedgerUI.IsOpen() then LedgerUI.Close() end
+                if StaffUI.IsOpen() then StaffUI.Close() end
                 MarketUI.Open()
             end,
             onOpenRenovation = function()
                 if MarketUI.IsOpen() then MarketUI.Close() end
                 if LedgerUI.IsOpen() then LedgerUI.Close() end
+                if StaffUI.IsOpen() then StaffUI.Close() end
                 RenovationUI.Open()
             end,
             onOpenLedger = function()
                 if MarketUI.IsOpen() then MarketUI.Close() end
                 if RenovationUI.IsOpen() then RenovationUI.Close() end
+                if StaffUI.IsOpen() then StaffUI.Close() end
                 LedgerUI.Open()
+            end,
+            onOpenStaff = function()
+                if MarketUI.IsOpen() then MarketUI.Close() end
+                if RenovationUI.IsOpen() then RenovationUI.Close() end
+                if LedgerUI.IsOpen() then LedgerUI.Close() end
+                StaffUI.Open()
             end,
             onHomeActiveChange = function()
                 SyncOverlayMode()
@@ -1920,6 +1960,9 @@ end
                 MainHomeUI.EnterGameplay()
             end,
         })
+        StaffUI.Build(baseRoot, function()
+            SyncOverlayMode()
+        end)
     end
     -- 开局默认展示 3D 雨夜烧烤店全景首页
     SyncOverlayMode()

@@ -17,6 +17,7 @@ FrontBBQ._ext = {
     onRecoverDirtyPlate = nil, ---@type (fun(): boolean)|nil
     onStashDirtyCarry = nil, ---@type (fun(): integer, string)|nil
     getExtraEatingMarkers = nil, ---@type (fun(): { x: number, y: number, z: number, progress: number, remainSec: integer }[])|nil
+    getStaffMarkers = nil, ---@type (fun(): { kind: "bubble"|"eatRing", x: number, y: number, z: number, text?: string, lane?: integer, style?: string, progress?: number, remainSec?: integer }[])|nil
     getDirtySummary = nil, ---@type (fun(): { tableDirty: integer, returnDirty: integer, carryDirty: integer, sinkDirty: integer, washing: integer })|nil
     plateVisualBound = false,
     externalCarry = false,
@@ -3466,6 +3467,34 @@ function FrontBBQ._ext.appendEatingRings(items)
             end
         end
     end
+    if FrontBBQ._ext.getStaffMarkers ~= nil then
+        local smList = FrontBBQ._ext.getStaffMarkers()
+        if smList ~= nil then
+            for _, sm in ipairs(smList) do
+                local u, v = ProjectPoint(sm.x, sm.y, sm.z)
+                if u ~= nil and v ~= nil then
+                    if sm.kind == "eatRing" then
+                        items[#items + 1] = {
+                            kind = "eatRing",
+                            u = u,
+                            v = v,
+                            progress = Clamp(sm.progress or 0.0, 0.0, 1.0),
+                            remainSec = math.max(1, math.ceil(sm.remainSec or 1)),
+                        }
+                    else
+                        items[#items + 1] = {
+                            kind = "bubble",
+                            u = u,
+                            v = v,
+                            text = sm.text or "",
+                            lane = sm.lane or 2,
+                            style = sm.style or "cream",
+                        }
+                    end
+                end
+            end
+        end
+    end
 end
 
 local function UpdateHUD(dt)
@@ -4133,8 +4162,9 @@ end
 
 --- 预留员工传餐接口 3：由员工（传菜员）将指定编号的下方圆桌烤串订单送到顾客桌上并完成结账
 ---@param ticketId integer
+---@param bonusTip? integer 员工升级额外好评小费
 ---@return boolean ok
-function FrontBBQ.DeliverTicketByStaff(ticketId)
+function FrontBBQ.DeliverTicketByStaff(ticketId, bonusTip)
     if mode_ ~= "playing" then
         return false
     end
@@ -4145,8 +4175,102 @@ function FrontBBQ.DeliverTicketByStaff(ticketId)
     if t.trayLoc ~= "pass" and t.trayLoc ~= "bay" then
         return false
     end
+    local extra = math.max(0, math.floor(bonusTip or 0))
+    if extra > 0 then
+        coins_ = coins_ + extra
+        if FrontBBQ._ext.economy ~= nil then
+            FrontBBQ._ext.economy.AddCoins(extra, false)
+        end
+    end
     FrontBBQ._ext.completeDirectDelivery(t, true)
     return true
+end
+
+--- 员工调酒师接口 1：查找当前前台烧烤活跃单中需要倒酒且库存充足的工位与单号
+---@return { ticketId: integer, lane: integer, drinkKey: string, drinkName: string, stationIdx: integer, stationX: number }|nil
+function FrontBBQ.PeekStaffDrinkTask()
+    if mode_ ~= "playing" then
+        return nil
+    end
+    local econ = FrontBBQ._ext.economy
+    for i = 1, #drinkStations_ do
+        local st = drinkStations_[i]
+        if st ~= nil and st.state == "idle" then
+            local t = PeekDrinkTicket(i)
+            if t ~= nil then
+                local hasPlateOk = t.hasPlate or FrontBBQ._ext.plateStock.HasClean()
+                local stockOk = (econ == nil) or econ.CanConsume(st.kind, 1)
+                if hasPlateOk and stockOk then
+                    return {
+                        ticketId = t.id,
+                        lane = t.lane,
+                        drinkKey = st.kind,
+                        drinkName = DRINK_DEFS[st.kind].name,
+                        stationIdx = i,
+                        stationX = DRINK_X[i],
+                    }
+                end
+            end
+        end
+    end
+    return nil
+end
+
+--- 员工调酒师接口 2：调酒师为指定烧烤单完成 1 杯完美接酒（消耗真实库存并自动入盘，若齐单立即触发传菜通知！）
+---@param ticketId integer
+---@param drinkKey string
+---@param bonusTip? integer
+---@return boolean ok
+function FrontBBQ.CompleteStaffDrinkPour(ticketId, drinkKey, bonusTip)
+    if mode_ ~= "playing" then
+        return false
+    end
+    local t = ticketById_[ticketId]
+    if t == nil then
+        return false
+    end
+    local need = t.needDrinks[drinkKey] or 0
+    local done = t.doneDrinks[drinkKey] or 0
+    if done >= need then
+        return false
+    end
+    if not FrontBBQ._ext.ensureTicketPlate(t) then
+        return false
+    end
+    local econ = FrontBBQ._ext.economy
+    if econ ~= nil then
+        if not econ.CanConsume(drinkKey, 1) then
+            return false
+        end
+        econ.Consume(drinkKey, 1)
+    end
+    t.doneDrinks[drinkKey] = done + 1
+    t.drinkDone = t.drinkDone + 1
+    t.drinkKinds[#t.drinkKinds + 1] = drinkKey
+    t.perfectDrinks = t.perfectDrinks + 1
+    if t.trayLoc == "none" then
+        t.trayLoc = "pass"
+    end
+    local extra = math.max(0, math.floor(bonusTip or 0))
+    if extra > 0 then
+        coins_ = coins_ + extra
+        if econ ~= nil then
+            econ.AddCoins(extra, false)
+        end
+    end
+    SyncTray(t)
+    RefreshComplete(t, true)
+    PlayBell()
+    if not t.complete then
+        Say(string.format("调酒师已配好：%02d 号 %s！", t.id, DRINK_DEFS[drinkKey].name), 1.4, { 178, 138, 255, 255 })
+    end
+    return true
+end
+
+--- 注册员工头顶状态气泡/工作进度环数据源（复用 FrontMarkers 渲染，零额外 UI 开销）
+---@param fn (fun(): table[])|nil
+function FrontBBQ.SetStaffMarkersProvider(fn)
+    FrontBBQ._ext.getStaffMarkers = fn
 end
 
 ---@return boolean

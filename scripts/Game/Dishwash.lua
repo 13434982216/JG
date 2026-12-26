@@ -1525,6 +1525,55 @@ function Dishwash.WantsCookingHUD()
     return wantsHud_
 end
 
+--- 员工洗碗工专用 1：从门口餐盘回收台抱走 1 只脏餐盘（严格守恒）
+---@return boolean ok
+function Dishwash.TakeOneReturnPlateForStaff()
+    if returnCount_ <= 0 then
+        return false
+    end
+    returnCount_ = returnCount_ - 1
+    RefreshAllStacks()
+    return true
+end
+
+--- 员工洗碗工专用 2：在后厨水槽自动洗净 1 只脏盘并直接上架沥水架（顺便收进消毒柜恢复全店净盘，100% 守恒！）
+---@param bonusTip? integer 员工等级额外洗盘奖励
+---@return boolean ok
+---@return integer cleanCount
+function Dishwash.WashOnePlateByStaff(bonusTip)
+    if dirtyCount_ <= 0 then
+        return false, PlateStock.GetCleanCount()
+    end
+    dirtyCount_ = dirtyCount_ - 1
+    PlateStock.OnPlateWashed()
+    -- 员工洗完直接擦干入消毒柜，保证前台烤串与后厨炒菜即时可用净盘！
+    PlateStock.StoreRackToCabinet()
+    cleanCount_ = PlateStock.GetRackCount()
+    totalWashed_ = totalWashed_ + 1
+    local tip = math.max(0, math.floor(bonusTip or 0))
+    if tip > 0 then
+        ShopEconomy.AddCoins(tip, false)
+        totalCoins_ = totalCoins_ + tip
+    end
+    RefreshAllStacks()
+    PlayRinse(1.08, 0.45)
+    print(string.format("[Dishwash] 员工洗净并入柜 1 只餐盘（可用净盘 %d/%d，水槽余待洗 %d）",
+        PlateStock.GetCleanCount(), PlateStock.GetTotal(), dirtyCount_))
+    return true, PlateStock.GetCleanCount()
+end
+
+--- 员工洗碗工专用 3：若沥水架上有玩家刚洗好未入柜的干净盘，顺手整理收进消毒柜
+---@return integer stored
+function Dishwash.StoreRackByStaff()
+    if cleanCount_ <= 0 then
+        return 0
+    end
+    local stored = PlateStock.StoreRackToCabinet()
+    cleanCount_ = PlateStock.GetRackCount()
+    RefreshAllStacks()
+    return stored
+end
+
 --- 供按键或自动化验证调用（与右下角水蓝按钮等价）
 ---@return boolean
 function Dishwash.Press()

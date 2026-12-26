@@ -2525,6 +2525,11 @@ function FriedRice.GetEatingMarkers()
     return KitchenDelivery.GetEatingMarkers()
 end
 
+--- 暴露堂食配送模块引用（供员工系统安全读写待传热菜、堂食酒水与餐桌脏盘）
+function FriedRice.GetDeliveryModule()
+    return KitchenDelivery
+end
+
 --- 在指定桌面/吧台留下一只待玩家亲手收走的油污脏餐盘（供 FrontBBQ 顾客吃完调用）
 ---@param pos Vector3
 ---@param seatIdx integer

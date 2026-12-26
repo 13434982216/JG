@@ -522,6 +522,29 @@ function QJellyBubble:Render(vg)
         IconRenovationHouse(vg, cx, cy - 1, isize)
     elseif self.iconKind == "ledger" then
         IconLedgerBook(vg, cx, cy - 1, isize)
+    elseif self.iconKind == "staff" then
+        -- 萌系 Q 版小厨师帽/服务生头像图标
+        nvgBeginPath(vg)
+        nvgCircle(vg, cx, cy - isize * 0.24, isize * 0.28)
+        nvgFillColor(vg, CREAM_NVG)
+        nvgFill(vg)
+        nvgStrokeColor(vg, CHOC_NVG)
+        nvgStrokeWidth(vg, 1.8)
+        nvgStroke(vg)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, cx - isize * 0.36, cy + isize * 0.08, isize * 0.72, isize * 0.38, isize * 0.18)
+        nvgFillColor(vg, CREAM_NVG)
+        nvgFill(vg)
+        nvgStrokeColor(vg, CHOC_NVG)
+        nvgStrokeWidth(vg, 1.8)
+        nvgStroke(vg)
+        nvgBeginPath(vg)
+        nvgRoundedRect(vg, cx - isize * 0.30, cy - isize * 0.56, isize * 0.60, isize * 0.16, 3)
+        nvgFillColor(vg, nvgRGBA(255, 214, 88, 255))
+        nvgFill(vg)
+        nvgStrokeColor(vg, CHOC_NVG)
+        nvgStrokeWidth(vg, 1.5)
+        nvgStroke(vg)
     end
 
     -- 泡泡下沿叠压的奶油标签小药丸
@@ -637,6 +660,8 @@ local onOpenMarket_
 local onOpenRenovation_
 ---@type (fun())|nil
 local onOpenLedger_
+---@type (fun())|nil
+local onOpenStaff_
 ---@type (fun(active: boolean))|nil
 local onHomeActiveChange_
 
@@ -910,7 +935,7 @@ function MainHomeUI.IsHomeActive()
 end
 
 ---@param parentRoot Panel
----@param opts { cameraNode: Node, onOpenMarket?: fun(), onOpenRenovation?: fun(), onOpenLedger?: fun(), onHomeActiveChange?: fun(active: boolean) }
+---@param opts { cameraNode: Node, onOpenMarket?: fun(), onOpenRenovation?: fun(), onOpenLedger?: fun(), onOpenStaff?: fun(), onHomeActiveChange?: fun(active: boolean) }
 function MainHomeUI.Build(parentRoot, opts)
     if built_ then
         return
@@ -920,6 +945,7 @@ function MainHomeUI.Build(parentRoot, opts)
     onOpenMarket_ = opts.onOpenMarket
     onOpenRenovation_ = opts.onOpenRenovation
     onOpenLedger_ = opts.onOpenLedger
+    onOpenStaff_ = opts.onOpenStaff
     onHomeActiveChange_ = opts.onHomeActiveChange
     MainHomeUI.SetBuildingFloors(RenovationState.GetBuiltFloors())
 
@@ -1013,7 +1039,20 @@ function MainHomeUI.Build(parentRoot, opts)
         children = { weatherBubble_, resetBubble, marketBubble_, renoBubble },
     }
 
-    -- ===== 3. 右下角高仪式感 Q 弹草莓红大果冻主按钮「开始营业」 + 紧邻左侧薄荷青果冻「店长账本」 =====
+    -- ===== 3. 右下角高仪式感 Q 弹草莓红大果冻主按钮「开始营业」 + 左侧薄荷青「店长账本」 + 薰衣草紫「员工」 =====
+    local staffBubble = QJellyBubble:new({
+        position = "absolute", bottom = 14, right = 334,
+        width = 82, height = 84, radius = 30,
+        label = "招聘员工", iconKind = "staff",
+        topRGB = { 196, 168, 255 },
+        botRGB = { 134, 96, 224 },
+        lipRGB = { 84, 52, 166 },
+        onTap = function()
+            if onOpenStaff_ ~= nil then
+                onOpenStaff_()
+            end
+        end,
+    })
     ledgerBubble_ = QJellyBubble:new({
         position = "absolute", bottom = 14, right = 244,
         width = 82, height = 84, radius = 30,
@@ -1056,7 +1095,7 @@ function MainHomeUI.Build(parentRoot, opts)
     homeRoot_ = UI.Panel {
         position = "absolute", top = 0, left = 0, width = "100%", height = "100%",
         pointerEvents = "box-none",
-        children = { dragLayer, headerWidget_, rightBubbleDock, ledgerBubble_, startCTA_, bottomHint },
+        children = { dragLayer, headerWidget_, rightBubbleDock, staffBubble, ledgerBubble_, startCTA_, bottomHint },
     }
     parentRoot:AddChild(homeRoot_)
 
@@ -1078,6 +1117,18 @@ function MainHomeUI.Build(parentRoot, opts)
         onClick = function()
             if onOpenMarket_ ~= nil then
                 onOpenMarket_()
+            end
+        end,
+    }
+    local hudStaffBtn = UI.Button {
+        text = "员工", height = 24, paddingHorizontal = 8,
+        fontSize = 10.5, borderRadius = 9,
+        backgroundColor = { 188, 236, 206, 255 }, hoverBackgroundColor = { 134, 214, 168, 255 },
+        pressedBackgroundColor = { 134, 214, 168, 255 }, textColor = CHOC_ARR,
+        borderWidth = 1.8, borderColor = CHOC_ARR,
+        onClick = function()
+            if onOpenStaff_ ~= nil then
+                onOpenStaff_()
             end
         end,
     }
@@ -1136,6 +1187,7 @@ function MainHomeUI.Build(parentRoot, opts)
                     hudCoinsLabel_,
                     UI.Panel { width = 1.5, height = 12, backgroundColor = { 74, 40, 22, 55 } },
                     hudMarketBtn_,
+                    hudStaffBtn,
                     hudRenoBtn,
                     hudWeatherBtn_,
                     hudHomeBtn,
