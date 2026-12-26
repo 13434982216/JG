@@ -716,6 +716,7 @@ local ticketHasData_ = false
 local ticketOverlayAllowed_ = true
 local lastTicketTop_ = -1.0
 local lastTicketRight_ = -1.0
+local lastTicketCompact_ = false
 local lastSafeLeft_ = -1.0
 local lastSafeTop_ = -1.0
 local TICKET_WIDTH = 198
@@ -1010,21 +1011,24 @@ function CookingHUD.SetOrderTicketOverlayVisible(allowed)
     end
 end
 
---- 动态调整右侧纸质订单小票的 top / right（避开右上倒计时胶囊、手机原生胶囊与前台烧烤卡，绝不遮挡右下角动作按钮）
+--- 动态调整右侧纸质订单小票的 top / right 与紧凑缩放（手机横屏烧烤晚班时自动缩小让开右下动作按钮，绝不重叠）
 ---@param topPx number
 ---@param rightPx number
-function CookingHUD.SetOrderTicketLayout(topPx, rightPx)
+---@param compact? boolean
+function CookingHUD.SetOrderTicketLayout(topPx, rightPx, compact)
     if ticketPanel_ == nil then
         return
     end
     local t = math.floor(topPx + 0.5)
     local r = math.floor(rightPx + 0.5)
-    if t == lastTicketTop_ and r == lastTicketRight_ then
+    local c = compact and true or false
+    if t == lastTicketTop_ and r == lastTicketRight_ and c == lastTicketCompact_ then
         return
     end
     lastTicketTop_ = t
     lastTicketRight_ = r
-    ticketPanel_:SetStyle({ top = t, right = r })
+    lastTicketCompact_ = c
+    ticketPanel_:SetStyle({ top = t, right = r, scale = c and 0.78 or 1.0 })
 end
 
 --- 同步顶部安全区边距（让左上统计胶囊与顶部步骤卡避开手机刘海/圆角，与右上倒计时齐平）

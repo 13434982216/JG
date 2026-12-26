@@ -674,11 +674,11 @@ function FrontBBQProps.Build(scene, root, opts)
     end
     BuildDrinkProps(mats)
 
-    -- 生串贴图材质（生串盒用，cook=0 显示生串贴图）与餐盘共享熟串材质（cook=1）
+    -- 生串贴图材质（生串盒用，cook=0 显示生串贴图，使用中性柔和补光保持羊肉鲜红、大虾青透、韭菜翠绿、馒头雪白不发灰）与餐盘共享熟串材质（cook=1）
     for _, kind in ipairs(KINDS) do
         local rough = SKEWER_RAW_ROUGH[kind] or 0.60
         mats["raw_" .. kind] = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], rough,
-            Color(0.05, 0.02, 0.01, 1.0), 0.0)
+            Color(0.11, 0.10, 0.09, 1.0), 0.0)
         st.cookedTrayMats[kind] = SkewerMat(SKEWER_RAW_TEX[kind], SKEWER_COOKED_TEX[kind], 0.46,
             Color(0.10, 0.04, 0.015, 1.0), 1.0)
     end
@@ -763,9 +763,9 @@ function FrontBBQProps.Build(scene, root, opts)
         Box(sb, laneMat, x, TIER_TOP + 0.205, z + 0.232, 0.40, 0.016, 0.024)
         Box(sb, laneMat, x - 0.194, TIER_TOP + 0.205, z, 0.024, 0.016, 0.48)
         Box(sb, laneMat, x + 0.194, TIER_TOP + 0.205, z, 0.024, 0.016, 0.48)
-        -- 盒内两根木分隔板（加高清晰隔开左/中/右 3 个独立分格，各食材绝不越界遮盖空槽）
-        Box(sb, "woodLight", x - 0.056, TIER_TOP + 0.222, z, 0.012, 0.044, 0.40)
-        Box(sb, "woodLight", x + 0.056, TIER_TOP + 0.222, z, 0.012, 0.044, 0.40)
+        -- 盒内两根精致木分隔条（清晰隔开左/中/右 3 个独立分格，又不遮挡饱满生串侧面）
+        Box(sb, "woodLight", x - 0.056, TIER_TOP + 0.214, z, 0.008, 0.028, 0.40)
+        Box(sb, "woodLight", x + 0.056, TIER_TOP + 0.214, z, 0.008, 0.028, 0.40)
     end
 
     -- ---- 装盘台（矮台阶右侧）----
@@ -859,10 +859,16 @@ function FrontBBQProps.Build(scene, root, opts)
     PropBuilder.Attach(staticNode, sb:Build(), mats)
     st.staticNode = staticNode
 
-    -- ===== 动态食材库存实体 1：三个生串盒内 9 种生串（严格收进各自独立分格内，绝不跨格遮盖；库存 0 时彻底空槽并亮暗红缺货底！）=====
+    -- ===== 动态食材库存实体 1：三个生串盒内 9 种生串（100% 原始宽高比等比缩放零拉扁 + 阶梯斜靠面向玩家，严格留在各自分格内！）=====
     local rawStockRoot = root:CreateChild("RawSkewerStockVisuals")
     local emptyPadModel = BoxGeometry(0.096, 0.006, 0.37):ToModel()
     local emptyPadMat = SolidMat("rawEmptyWarn", Color(0.58, 0.10, 0.10, 1.0), 0.55, 0.0, Color(0.32, 0.03, 0.03, 1.0))
+    -- 严格等比例缩放（X == Z 绝不压扁变形），总长 0.30~0.33m 完整落入盒内且不越格、不捅穿前方高吧台木板！
+    local rawUniformScale = {
+        lamb = 0.57, sausage = 0.56, gluten = 0.56,
+        wing = 0.55, eggplant = 0.55, shrimp = 0.51,
+        squid = 0.56, chive = 0.56, bun = 0.54,
+    }
     for i = 1, 3 do
         local bx = FrontBBQProps.RAW_X[i]
         local bz = FrontBBQProps.RAW_Z
@@ -882,17 +888,20 @@ function FrontBBQProps.Build(scene, root, opts)
             local list = {} ---@type Node[]
             local mdl = skewerModels_[kind] ---@type Model
             local mat = mats["raw_" .. kind]
-            -- 每格最多 12 根紧凑阶梯叠放：宽缩放 0.31（0.101m < 格宽 0.112m）、长缩放 0.56（0.325m < 盒深 0.41m），绝不盖到隔壁格！
+            local sc = rawUniformScale[kind] or 0.56
+            -- 每格最多 12 根分 3 层 × 4 排自然错落叠放：100% 原始宽高比肥美饱满，最高点 <= 1.44m 严避上方吧台板底面（1.475m）！
             for idx = 1, 12 do
                 local layer = math.floor((idx - 1) / 4) -- 0, 1, 2 三层
-                local row = (idx - 1) % 4               -- 0..3（每层沿盒深排 4 根）
-                local ox = ((row % 2 == 0) and -0.006 or 0.006) + (layer - 1) * 0.003
-                local oz = -0.052 + row * 0.034 + layer * 0.006
-                local oy = TIER_TOP + 0.216 + layer * 0.015 + row * 0.0025
+                local row = (idx - 1) % 4               -- 0..3
+                local side = (row % 2 == 0) and -1 or 1
+                local ox = side * (0.011 - layer * 0.002) + (layer - 1) * 0.003
+                local oz = -0.056 + row * 0.015 + layer * 0.006
+                local pitchDeg = 3.0 + layer * 1.4
+                local oy = TIER_TOP + 0.215 + layer * 0.011 + (row % 2) * 0.0025
                 local sn = rawStockRoot:CreateChild(string.format("RawStock_%s_%d", kind, idx))
                 sn.position = Vector3(colX + ox, oy, bz + oz)
-                sn.rotation = QY(((row % 2 == 0) and -3.0 or 3.0)) * QX(-10.0 - layer * 2.0)
-                sn.scale = Vector3(0.31, 1.0, 0.56)
+                sn.rotation = QY(side * 2.8 + (layer - 1) * 1.4) * QX(-pitchDeg)
+                sn.scale = Vector3(sc, sc, sc)
                 local sm = sn:CreateComponent("StaticModel")
                 if mdl ~= nil then
                     sm:SetModel(mdl)

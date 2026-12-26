@@ -1605,9 +1605,9 @@ local function HandleUpdate(eventType, eventData)
     end
 
     if not blocked then
-        local ticketTop, ticketRight, safeLeft, safeTop = FrontBBQHUD.GetRightOrderSlot()
+        local ticketTop, ticketRight, safeLeft, safeTop, ticketCompact = FrontBBQHUD.GetRightOrderSlot()
         CookingHUD.ApplySafeInsets(safeLeft, safeTop)
-        CookingHUD.SetOrderTicketLayout(ticketTop, ticketRight)
+        CookingHUD.SetOrderTicketLayout(ticketTop, ticketRight, ticketCompact)
         local menuTop = math.max(76, safeTop + 66)
         local reserveRight = CookingHUD.IsOrderTicketVisible()
             and (ticketRight + CookingHUD.GetOrderTicketWidth() + 14) or 12

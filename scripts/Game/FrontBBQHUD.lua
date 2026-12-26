@@ -631,6 +631,7 @@ end
 ---@return number rightPx
 ---@return number safeLeftPx
 ---@return number safeTopPx
+---@return boolean compactMode
 function FrontBBQHUD.GetRightOrderSlot()
     local timerBottom = safeRightTop_ + 40
     local capClear = (safeCapsuleBottom_ > 0) and (safeCapsuleBottom_ + 8) or 0
@@ -638,21 +639,18 @@ function FrontBBQHUD.GetRightOrderSlot()
     local edgeRight = math.max(12, safeEdgeRight_)
     local railShown = (root_ ~= nil and root_:IsVisible()) and (railPanel_ ~= nil and railPanel_:IsVisible())
     if not railShown or visibleRailCount_ <= 0 then
-        return baseTop, edgeRight, safeLeft_, safeTop_
+        return baseTop, edgeRight, safeLeft_, safeTop_, false
     end
-    -- 前台烧烤晚班正在右上角显示 A/B/C 烧烤单时，优先把堂食纸质小票放在烧烤卡下方；高度紧张时优雅错到烧烤卡左侧并排！
+    -- 前台烧烤晚班正在右上角显示 A/B/C 烧烤单时：
+    -- 1) 屏高足够时全尺寸放烧烤卡下方；
+    -- 2) 手机横屏等较矮画面下自动切紧凑缩放并左让开右下角圆形【取串/烤串】按钮，四面零碰擦！
     local screenH = UI.GetHeight() or 540
-    local screenW = UI.GetWidth() or 960
-    local stackBottom = math.max(baseTop, timerBottom + 6) + 112 + (gaugeVisible_ and 80 or 0) + 8
-    if stackBottom + 204 <= screenH - 150 then
-        return stackBottom, edgeRight, safeLeft_, safeTop_
+    local stackBottom = math.max(baseTop, timerBottom + 6) + 112 + (gaugeVisible_ and 80 or 0) + 6
+    if stackBottom + 204 <= screenH - 215 then
+        return stackBottom, edgeRight, safeLeft_, safeTop_, false
     end
-    local railW = visibleRailCount_ * 240 + math.max(0, visibleRailCount_ - 1) * 8
-    local sideRight = math.max(safeRight_, edgeRight) + railW + 10
-    if screenW - sideRight - 198 >= 240 then
-        return baseTop, sideRight, safeLeft_, safeTop_
-    end
-    return math.max(baseTop, math.min(stackBottom, screenH - 355)), edgeRight, safeLeft_, safeTop_
+    -- 手机横屏等较矮画面开烧烤晚班时：保持在烧烤卡正下方并切紧凑缩放（高仅 158px），稳稳高悬于右下角【取串/烤串】大圆按钮上方，零重叠！
+    return stackBottom - 2, edgeRight, safeLeft_, safeTop_, true
 end
 
 -- =====================================================================
