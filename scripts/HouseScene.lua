@@ -1599,9 +1599,12 @@ local function HandleUpdate(eventType, eventData)
         local inBarBehind = px > -4.85 and px < 5.9 and pz < -7.78 and pz > -9.45
         local bbqActiveNow = FrontBBQ.IsShiftActive()
         local bbqCarrying = FrontBBQ.IsCarryingTray()
-        local allowBarDrink = (not bbqActiveNow) or ((not bbqCarrying) and pz > -6.6)
+        -- 只要手里没端烧烤盘，且当前酒水台不是正在给前台烧烤单倒酒，无论站在吧台内侧还是外侧都可以直接端堂食酒水！
+        local bbqNeedsDrinkHere = bbqActiveNow and inBarBehind and FrontBBQ.NeedsDrinkAtStation(px)
+        local allowBarDrink = (not bbqCarrying) and (not bbqNeedsDrinkHere)
         local cookingCarrying = Cooking.IsCarrying()
-        local wantsTableAct = (not bbqCarrying) and (not inBarBehind) and Cooking.WantsTableAction(px, pz, allowBarDrink)
+        -- 吧台内侧仅当有「堂食顾客真正点了该酒水」或「手里已端着堂食热菜/酒水」时接管按钮，绝不误挡日常烤串！
+        local wantsTableAct = (not bbqCarrying) and Cooking.WantsTableAction(px, pz, allowBarDrink, inBarBehind)
         -- 回到吧台内侧操作烧烤（取串/烤串/端盘/递餐）时，即使手里刚收了脏餐盘也绝不藏掉前台烧烤按钮与订单卡！
         -- 只有站在吧台外端着脏盘去洗碗、端着后厨热菜、或在桌边收空盘/端堂食酒时才让前台礼貌避让。
         local dirtyBlocksBBQ = Dishwash.IsCarrying() and (not inBarBehind)

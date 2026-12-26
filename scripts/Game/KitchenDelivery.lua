@@ -30,8 +30,8 @@ local DRINK_TIP = 3                         -- 亲手端酒送达小费
 local MATCH_BONUS = 6                       -- 精准命中顾客随机点单奖励
 local COMBO_BONUS = 6                       -- 菜+酒套餐齐活额外小费
 local CLEAN_TIP = 2                         -- 亲手收空餐盘翻台整理小费
-local DELIVER_RADIUS = 2.30                 -- 桌前上菜/上酒/收餐盘舒适半径（米）
-local DRINK_STATION_RADIUS = 1.65           -- 靠近吧台酒水台端酒的舒适半径（米）
+local DELIVER_RADIUS = 2.65                 -- 桌前上菜/上酒/收餐盘舒适半径（米，覆盖圆桌任意一侧）
+local DRINK_STATION_RADIUS = 2.35           -- 靠近吧台酒水台端酒的舒适半径（米，吧台内外两侧均轻松触发）
 local TRASH_X = 7.38                        -- 后厨前左角不锈钢垃圾桶（对齐 BarKitchen.lua）
 local TRASH_Z = -4.62
 local TRASH_RADIUS = 1.55                   -- 靠近垃圾桶倒掉错菜/错酒半径（米）
@@ -1021,7 +1021,7 @@ local function RebuildActiveTargets(bbqDiners)
                 ad.dynHandle.node:SetDeepEnabled(not hide)
             end
         end
-        if not hide and ad.state == "ordering" then
+        if not hide and (ad.state == "ordering" or ad.state == "walking_in") then
             activeTargets_[#activeTargets_ + 1] = {
                 key = ad.key,
                 label = ad.label,
@@ -1045,20 +1045,22 @@ end
 
 -- ===== 岛台餐盘管理 =====
 
---- 查找空闲的岛台出餐槽位（1..maxSpots），防止新装盘覆盖旧盘造成餐盘丢失
----@param maxSpots integer
----@return integer|nil
+--- 查找空闲的岛台出餐槽位（1..maxSpots，默认 3），同时返回槽位编号与精确摆盘世界坐标
+---@param maxSpots? integer
+---@return integer|nil spotIdx
+---@return Vector3|nil spotPos
 function KitchenDelivery.FindFreeIslandSpot(maxSpots)
+    local limit = math.min(#ISLAND_PASS_SPOTS, maxSpots or #ISLAND_PASS_SPOTS)
     local used = {} ---@type table<integer, boolean>
     for _, tr in ipairs(islandTrays_) do
         used[tr.spotIdx] = true
     end
-    for i = 1, maxSpots do
+    for i = 1, limit do
         if not used[i] then
-            return i
+            return i, ISLAND_PASS_SPOTS[i]
         end
     end
-    return nil
+    return nil, nil
 end
 
 ---@param spotIdx integer
@@ -1221,7 +1223,11 @@ function KitchenDelivery.FindNearestTarget(px, pz)
     for _, tg in ipairs(activeTargets_) do
         local d1 = math.sqrt((tg.custX - px) * (tg.custX - px) + (tg.custZ - pz) * (tg.custZ - pz))
         local d2 = math.sqrt((tg.standPos.x - px) * (tg.standPos.x - px) + (tg.standPos.z - pz) * (tg.standPos.z - pz))
-        local d = math.min(d1, d2)
+        -- 同步计入到所在圆桌中心的距离：无论从圆桌哪一侧靠近，都不会错过上菜/端酒上桌按钮！
+        local tx = (tg.custX > 0) and 3.55 or -3.55
+        local tz = (tg.custZ < -1.9) and -3.60 or -0.20
+        local d3 = math.sqrt((tx - px) * (tx - px) + (tz - pz) * (tz - pz))
+        local d = math.min(d1, d2, d3)
         if d < bestD then
             bestD = d
             best = tg
@@ -1371,8 +1377,11 @@ function KitchenDelivery.DeliverToCustomer(px, pz)
                 totalReward = totalReward + COMBO_BONUS
                 comboNote = string.format(" · 菜酒齐活+¥%d", COMBO_BONUS)
             end
-            ad.state = "eating"
-            ad.timer = EAT_DURATION
+            -- 若顾客已落座立即开吃；若仍在进店路上，待其落座瞬间立即开吃
+            if ad.state == "ordering" then
+                ad.state = "eating"
+                ad.timer = EAT_DURATION
+            end
         end
     end
 
@@ -1624,22 +1633,6 @@ function KitchenDelivery.SetStaffCooking(targetKey, active)
     local ad = FindAmbientByKey(targetKey)
     if ad == nil then return end
     ad.staffCooking = active == true
-end
-
---- 员工系统专用（大厨老陈）：查找中央岛台 3 个品字形出餐位中的空闲摆盘位
----@return integer|nil spotIdx
----@return Vector3|nil spotPos
-function KitchenDelivery.FindFreeIslandSpot()
-    local occ = {}
-    for _, tr in ipairs(islandTrays_) do
-        occ[tr.spotIdx] = true
-    end
-    for i = 1, #ISLAND_PASS_SPOTS do
-        if not occ[i] then
-            return i, ISLAND_PASS_SPOTS[i]
-        end
-    end
-    return nil, nil
 end
 
 --- 员工系统专用（大厨老陈）：根据堂食点单派发下一道待炒/待熬的招牌菜
@@ -1985,7 +1978,7 @@ function KitchenDelivery.EvaluateAction(px, pz, inPassStation, allowBarDrink)
         return "pickupTray", "端起餐盘", nil
     end
 
-    -- 4. 空手站在吧台 4 座酒水台前 → 按顾客点单端酒（非点单酒显示提醒，禁止乱端）
+    -- 4. 空手站在吧台 4 座酒水台前 → 按顾客点单端酒（命中堂食点单返回 "pickupDrink"，未点单返回 "wrongDrink"）
     if allowBarDrink then
         local dk = FindNearestDrinkStation(px, pz)
         if dk ~= nil then
@@ -1994,7 +1987,7 @@ function KitchenDelivery.EvaluateAction(px, pz, inPassStation, allowBarDrink)
             if needed then
                 return "pickupDrink", "端" .. dd.short, dk
             end
-            return "pickupDrink", "未点" .. dd.short, dk
+            return "wrongDrink", "未点" .. dd.short, dk
         end
     end
 
@@ -2129,7 +2122,13 @@ function KitchenDelivery.Update(dt, px, pz, steamTime, updateSteamFn, bbqDiners)
             end
             if u >= 1.0 then
                 ad.curX, ad.curY, ad.curZ = ad.custX, FLOOR_Y, ad.custZ
-                ad.state = "ordering"
+                local drinkDone = (ad.wantDrinkKey == nil) or ad.drinkServed
+                if ad.dishServed and drinkDone then
+                    ad.state = "eating"
+                    ad.timer = EAT_DURATION
+                else
+                    ad.state = "ordering"
+                end
                 RebuildActiveTargets(bbqDiners)
             end
         elseif ad.state == "ordering" or ad.state == "eating" then

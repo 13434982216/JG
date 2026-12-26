@@ -4239,6 +4239,24 @@ function FrontBBQ.DeliverTicketByStaff(ticketId, bonusTip)
     return true
 end
 
+--- 查询玩家当前站在吧台酒水台附近时，前台烧烤档口是否正需要该酒水台（倒酒中或有烧烤单点该酒）
+---@param px number
+---@return boolean
+function FrontBBQ.NeedsDrinkAtStation(px)
+    if mode_ ~= "playing" or px < -4.70 or px > -2.85 then
+        return false
+    end
+    local idx = NearestIndex(px, DRINK_X)
+    local st = drinkStations_[idx]
+    if st == nil then
+        return false
+    end
+    if st.state == "pouring" or st.state == "spilled" then
+        return true
+    end
+    return PeekDrinkTicket(idx) ~= nil
+end
+
 --- 员工调酒师接口 1：查找当前前台烧烤活跃单中需要倒酒且库存充足的工位与单号
 ---@return { ticketId: integer, lane: integer, drinkKey: string, drinkName: string, stationIdx: integer, stationX: number }|nil
 function FrontBBQ.PeekStaffDrinkTask()

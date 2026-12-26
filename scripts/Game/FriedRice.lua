@@ -1434,7 +1434,7 @@ local function Press()
             CookingHUD.Toast(msg, 1.8)
         end
         return
-    elseif act == "pickupDrink" or act == "addDrink" then
+    elseif act == "pickupDrink" or act == "addDrink" or act == "wrongDrink" then
         focusActive_ = false
         focusHoldT_ = 0.0
         focusHoldStation_ = nil
@@ -2311,6 +2311,12 @@ local function UpdateMarkers(inKitchen, px, pz, dt)
     elseif KitchenDelivery.HasPendingTray() and (not StaffState.HasWorkingRole("runner")) then
         target = STATIONS.pass.stand
         way = STATIONS.pass.way
+    elseif (not StaffState.HasWorkingRole("bartender")) and KitchenDelivery.GetNeededDrinkStation() ~= nil then
+        local ds = KitchenDelivery.GetNeededDrinkStation()
+        if ds ~= nil then
+            target = ds.standPos
+            way = ds.wayPos
+        end
     elseif not inKitchen and KitchenDelivery.GetDirtyTrayCount() > 0 and (not StaffState.HasWorkingRole("busser")) then
         local dirtyT = KitchenDelivery.GetNearestDirtyTray(px, pz)
         if dirtyT ~= nil then
@@ -2573,8 +2579,9 @@ end
 ---@param px number
 ---@param pz number
 ---@param allowBarDrink boolean
+---@param inBarBehind? boolean
 ---@return boolean
-function FriedRice.WantsTableAction(px, pz, allowBarDrink)
+function FriedRice.WantsTableAction(px, pz, allowBarDrink, inBarBehind)
     if KitchenDelivery.IsCarrying() then
         return true
     end
@@ -2582,7 +2589,11 @@ function FriedRice.WantsTableAction(px, pz, allowBarDrink)
         return false
     end
     local act = KitchenDelivery.EvaluateAction(px, pz, InStation(px, pz, STATIONS.pass), allowBarDrink)
-    return act == "clearDirtyTray" or act == "pickupDrink"
+    if inBarBehind then
+        -- 吧台内侧只有「真正命中堂食点单的酒水」才接管动作按钮，不误挡日常烤串！
+        return act == "pickupDrink"
+    end
+    return act == "clearDirtyTray" or act == "pickupDrink" or act == "wrongDrink"
 end
 
 --- 切换当前预选的后厨菜品（仅在空闲态生效）
