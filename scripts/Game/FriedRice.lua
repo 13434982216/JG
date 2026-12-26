@@ -2251,17 +2251,20 @@ local function ProjectGuideArrow(tx, ty, tz, px, pz)
     local angle = math.atan2(rightComp, fwdComp)
     local dirX = math.sin(angle)
     local dirY = -math.cos(angle)
-    local marginX, marginY = 0.09, 0.14
+    local marginL = 0.09
+    local marginR = CookingHUD.IsOrderTicketVisible() and 0.27 or 0.09
+    local marginT = 0.20
+    local marginB = 0.27
     local txEdge, tyEdge = math.huge, math.huge
     if dirX > 1e-4 then
-        txEdge = (1.0 - marginX - 0.5) / dirX
+        txEdge = (1.0 - marginR - 0.5) / dirX
     elseif dirX < -1e-4 then
-        txEdge = (marginX - 0.5) / dirX
+        txEdge = (marginL - 0.5) / dirX
     end
     if dirY > 1e-4 then
-        tyEdge = (1.0 - marginY - 0.5) / dirY
+        tyEdge = (1.0 - marginB - 0.5) / dirY
     elseif dirY < -1e-4 then
-        tyEdge = (marginY - 0.5) / dirY
+        tyEdge = (marginT - 0.5) / dirY
     end
     local tEdge = math.min(txEdge, tyEdge)
     if tEdge == math.huge then

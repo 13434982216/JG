@@ -366,8 +366,8 @@ local BARCODE_WEIGHTS = {
 
 function OrderReceiptWidget:Init(props)
     props = props or {}
-    props.width = props.width or 218
-    props.height = props.height or 232
+    props.width = props.width or 198
+    props.height = props.height or 202
     Widget.Init(self, props)
     self.ticket_ = nil
     self.hovered_ = false
@@ -526,23 +526,23 @@ function OrderReceiptWidget:Render(nvg)
     nvgFillColor(nvg, nvgRGBA(255, 232, 220, 220))
     nvgFill(nvg)
 
-    local padX = 12
+    local padX = 11
     local leftX = px + padX
     local rightX = px + pw - padX
     local innerW = pw - padX * 2
     nvgFontFace(nvg, "sans")
 
     -- 3. 顶头店名小票横标
-    local yTopBrand = py + 18.5
-    nvgFontSize(nvg, 9.8)
+    local yTopBrand = py + 16.5
+    nvgFontSize(nvg, 9.2)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     nvgFillColor(nvg, nvgRGBA(134, 102, 74, 230))
     local brandText = "— 雨夜小馆 · " .. (tk.headerTag or "堂食点单") .. " —"
     nvgText(nvg, px + pw * 0.5, yTopBrand, brandText, nil)
 
     -- 4. 超大热敏粗黑单号（#01） + 复古微斜印章（新订单 / 制作中 / 配送中 / 待收盘）
-    local yNo = py + 39.5
-    nvgFontSize(nvg, 22)
+    local yNo = py + 34.5
+    nvgFontSize(nvg, 19.5)
     nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
     nvgFillColor(nvg, nvgRGBA(44, 30, 24, 255))
     local orderNoStr = tk.orderNo or "#01"
@@ -552,88 +552,88 @@ function OrderReceiptWidget:Render(nvg)
     -- 复古双线手盖状态印章（微斜 -6°）
     local sc = tk.statusBg or { 226, 76, 62, 255 }
     local sr, sg, sb = sc[1] or 226, sc[2] or 76, sc[3] or 62
-    local stampCx = rightX - 27
-    local stampCy = yNo - 1
+    local stampCx = rightX - 25
+    local stampCy = yNo - 0.8
     nvgSave(nvg)
     nvgTranslate(nvg, stampCx, stampCy)
     nvgRotate(nvg, math.rad(-6.0))
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, -27, -10.5, 54, 21, 3.5)
+    nvgRoundedRect(nvg, -25, -9.5, 50, 19, 3.2)
     nvgFillColor(nvg, nvgRGBA(sr, sg, sb, 28))
     nvgFill(nvg)
     nvgStrokeColor(nvg, nvgRGBA(sr, sg, sb, 228))
-    nvgStrokeWidth(nvg, 1.9)
+    nvgStrokeWidth(nvg, 1.8)
     nvgStroke(nvg)
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, -24.5, -8.2, 49, 16.4, 2.2)
+    nvgRoundedRect(nvg, -22.5, -7.2, 45, 14.4, 2.0)
     nvgStrokeColor(nvg, nvgRGBA(sr, sg, sb, 130))
-    nvgStrokeWidth(nvg, 0.9)
+    nvgStrokeWidth(nvg, 0.85)
     nvgStroke(nvg)
-    nvgFontSize(nvg, 10.5)
+    nvgFontSize(nvg, 9.8)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     nvgFillColor(nvg, nvgRGBA(sr, sg, sb, 245))
     nvgText(nvg, 0, 0.3, tk.status or "新订单", nil)
     nvgRestore(nvg)
 
     -- 5. 带两侧穿孔缺口的虚线撕裂线
-    DrawReceiptDashedLine(nvg, px, py + 55, pw, true)
+    DrawReceiptDashedLine(nvg, px, py + 48.5, pw, true)
 
     -- 6. 桌位地址行 + 备注行
-    nvgFontSize(nvg, 11.5)
+    nvgFontSize(nvg, 10.8)
     nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
     nvgFillColor(nvg, nvgRGBA(58, 42, 34, 255))
-    nvgText(nvg, leftX, py + 68, tk.address or "", nil)
+    nvgText(nvg, leftX, py + 60, tk.address or "", nil)
 
-    nvgFontSize(nvg, 9.6)
+    nvgFontSize(nvg, 8.9)
     nvgFillColor(nvg, nvgRGBA(136, 114, 92, 225))
     local noteText = (tk.orderNo == "收盘") and "备注：顾客已离席，请收空餐盘" or "备注：现点现做，趁热放餐盘端出"
-    nvgText(nvg, leftX, py + 82, noteText, nil)
+    nvgText(nvg, leftX, py + 72.5, noteText, nil)
 
     -- 7. 明细区细虚线 + 表头 + 菜品/酒水条目（手绘方框与绿色对勾，零缺字！）
-    DrawReceiptDashedLine(nvg, px, py + 92, pw, false)
-    nvgFontSize(nvg, 9.4)
+    DrawReceiptDashedLine(nvg, px, py + 81.5, pw, false)
+    nvgFontSize(nvg, 8.8)
     nvgFillColor(nvg, nvgRGBA(146, 122, 98, 220))
     nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
-    nvgText(nvg, leftX, py + 102, "点单品项", nil)
+    nvgText(nvg, leftX, py + 90.5, "点单品项", nil)
     nvgTextAlign(nvg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
-    nvgText(nvg, rightX, py + 102, "数量/状态", nil)
+    nvgText(nvg, rightX, py + 90.5, "数量/状态", nil)
 
     local items = tk.items or {}
-    local rowBaseY = py + 118
+    local rowBaseY = py + 104.5
     for i = 1, 2 do
         local it = items[i]
         if it ~= nil then
-            local ry = rowBaseY + (i - 1) * 19.5
+            local ry = rowBaseY + (i - 1) * 17.5
             -- 手绘小勾选方框
-            local bx, by, bs = leftX, ry - 5.2, 10.4
+            local bx, by, bs = leftX, ry - 4.8, 9.6
             nvgBeginPath(nvg)
-            nvgRoundedRect(nvg, bx, by, bs, bs, 2.0)
+            nvgRoundedRect(nvg, bx, by, bs, bs, 1.8)
             if it.done then
                 nvgFillColor(nvg, nvgRGBA(58, 178, 104, 255))
                 nvgFill(nvg)
                 nvgBeginPath(nvg)
-                nvgMoveTo(nvg, bx + 2.4, by + 5.2)
-                nvgLineTo(nvg, bx + 4.4, by + 7.6)
-                nvgLineTo(nvg, bx + 8.2, by + 2.8)
+                nvgMoveTo(nvg, bx + 2.2, by + 4.8)
+                nvgLineTo(nvg, bx + 4.0, by + 7.0)
+                nvgLineTo(nvg, bx + 7.6, by + 2.5)
                 nvgStrokeColor(nvg, nvgRGBA(255, 255, 255, 255))
-                nvgStrokeWidth(nvg, 1.8)
+                nvgStrokeWidth(nvg, 1.65)
                 nvgStroke(nvg)
             else
                 nvgStrokeColor(nvg, nvgRGBA(92, 68, 52, 220))
-                nvgStrokeWidth(nvg, 1.4)
+                nvgStrokeWidth(nvg, 1.3)
                 nvgStroke(nvg)
             end
             -- 品名
-            nvgFontSize(nvg, 12.6)
+            nvgFontSize(nvg, 11.8)
             nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
             if it.done then
                 nvgFillColor(nvg, nvgRGBA(48, 146, 86, 255))
             else
                 nvgFillColor(nvg, nvgRGBA(42, 28, 22, 255))
             end
-            nvgText(nvg, leftX + 15, ry, it.name or "", nil)
+            nvgText(nvg, leftX + 14, ry, it.name or "", nil)
             -- 数量 / 已上
-            nvgFontSize(nvg, 11.5)
+            nvgFontSize(nvg, 10.8)
             nvgTextAlign(nvg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE)
             if it.done then
                 nvgFillColor(nvg, nvgRGBA(48, 146, 86, 255))
@@ -645,39 +645,39 @@ function OrderReceiptWidget:Render(nvg)
     end
 
     -- 8. 合计区细虚线 + 实收金额 + 复古纸面进度条
-    DrawReceiptDashedLine(nvg, px, py + 151, pw, false)
-    local ySum = py + 164
-    nvgFontSize(nvg, 11.8)
+    DrawReceiptDashedLine(nvg, px, py + 134, pw, false)
+    local ySum = py + 145.5
+    nvgFontSize(nvg, 11.2)
     nvgTextAlign(nvg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE)
     nvgFillColor(nvg, nvgRGBA(196, 98, 24, 255))
     nvgText(nvg, leftX, ySum, tk.priceText or "", nil)
 
-    local barW, barH = 58, 7.5
+    local barW, barH = 52, 7.0
     local barX, barY = rightX - barW, ySum - barH * 0.5
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, barX, barY, barW, barH, 3.5)
+    nvgRoundedRect(nvg, barX, barY, barW, barH, 3.2)
     nvgFillColor(nvg, nvgRGBA(88, 66, 48, 42))
     nvgFill(nvg)
     nvgStrokeColor(nvg, nvgRGBA(88, 66, 48, 170))
-    nvgStrokeWidth(nvg, 1.1)
+    nvgStrokeWidth(nvg, 1.0)
     nvgStroke(nvg)
     local prog = math.max(0.0, math.min(1.0, tk.progress or 0.0))
-    local fillW = math.max(5.0, (barW - 2.4) * prog)
+    local fillW = math.max(4.5, (barW - 2.2) * prog)
     local bc = tk.barColor or { 236, 134, 46, 255 }
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, barX + 1.2, barY + 1.2, fillW, barH - 2.4, 2.4)
+    nvgRoundedRect(nvg, barX + 1.1, barY + 1.1, fillW, barH - 2.2, 2.2)
     nvgFillColor(nvg, nvgRGBA(bc[1] or 236, bc[2] or 134, bc[3] or 46, 255))
     nvgFill(nvg)
 
     -- 9. 纸底热敏小票条形码装饰（超高辨识度外卖纸单灵魂！）
-    local codeY = py + 175
-    local codeH = 10.5
+    local codeY = py + 155.5
+    local codeH = 9.0
     local totalUnits = 0
     for _, wv in ipairs(BARCODE_WEIGHTS) do
         totalUnits = totalUnits + wv + 1
     end
-    local unitW = (innerW - 14) / totalUnits
-    local bxCur = leftX + 7
+    local unitW = (innerW - 12) / totalUnits
+    local bxCur = leftX + 6
     nvgFillColor(nvg, nvgRGBA(58, 42, 34, 155))
     for i, wv in ipairs(BARCODE_WEIGHTS) do
         local bw = math.max(1.0, wv * unitW)
@@ -690,17 +690,17 @@ function OrderReceiptWidget:Render(nvg)
     end
 
     -- 10. 底部纸签行动提示栏
-    local actY = py + 190
-    local actH = 20
+    local actY = py + 168.5
+    local actH = 18.5
     local hbg = tk.headerBg or { 255, 224, 122, 255 }
     nvgBeginPath(nvg)
-    nvgRoundedRect(nvg, leftX - 1, actY, innerW + 2, actH, 4.0)
+    nvgRoundedRect(nvg, leftX - 1, actY, innerW + 2, actH, 3.8)
     nvgFillColor(nvg, nvgRGBA(hbg[1] or 255, hbg[2] or 224, hbg[3] or 122, 165))
     nvgFill(nvg)
     nvgStrokeColor(nvg, nvgRGBA(88, 64, 44, 160))
-    nvgStrokeWidth(nvg, 1.2)
+    nvgStrokeWidth(nvg, 1.1)
     nvgStroke(nvg)
-    nvgFontSize(nvg, 10.4)
+    nvgFontSize(nvg, 9.8)
     nvgTextAlign(nvg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE)
     nvgFillColor(nvg, nvgRGBA(54, 34, 22, 255))
     nvgText(nvg, px + pw * 0.5, actY + actH * 0.5 + 0.4, tk.actionText or "", nil)
@@ -708,12 +708,18 @@ end
 
 ---@type OrderReceiptWidget|nil
 local ticketPanel_
+---@type Panel|nil
+local cardHost_
 ---@type string|nil
 local ticketDishId_
 local ticketHasData_ = false
 local ticketOverlayAllowed_ = true
 local lastTicketTop_ = -1.0
 local lastTicketRight_ = -1.0
+local lastSafeLeft_ = -1.0
+local lastSafeTop_ = -1.0
+local TICKET_WIDTH = 198
+local TICKET_HEIGHT = 202
 local groupVisible_ = true
 ---@type (fun(dishId: string))|nil
 local onOrderCardClick_
@@ -752,41 +758,41 @@ function CookingHUD.Init()
     end
 
     titleLabel_ = UI.Label {
-        text = "后厨备餐", fontSize = 18, fontWeight = "bold",
+        text = "后厨备餐", fontSize = 15, fontWeight = "bold",
         fontColor = { C.coralDeep[1], C.coralDeep[2], C.coralDeep[3], 255 }, pointerEvents = "none",
-        textStroke = { width = 1.5, color = { 255, 255, 255, 255 } },
-        textShadow = { offsetX = 1.5, offsetY = 2.5, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 90 } },
+        textStroke = { width = 1.4, color = { 255, 255, 255, 255 } },
+        textShadow = { offsetX = 1.2, offsetY = 2.0, blur = 0, color = { C.ink[1], C.ink[2], C.ink[3], 85 } },
     }
     stepLabel_ = UI.Label {
-        text = "", fontSize = 15, fontWeight = "bold", fontColor = TEXT_STEP,
+        text = "", fontSize = 13.2, fontWeight = "bold", fontColor = TEXT_STEP,
         pointerEvents = "none",
     }
     hintLabel_ = UI.Label {
-        text = "", fontSize = 12, fontColor = TEXT_HINT,
-        pointerEvents = "none", marginTop = 1,
+        text = "", fontSize = 10.8, fontColor = TEXT_HINT,
+        pointerEvents = "none", marginTop = 0,
     }
     gauge_ = CookingGauge {
-        width = 300, height = 32, marginTop = 6, visible = false,
+        width = 270, height = 28, marginTop = 5, visible = false,
         pointerEvents = "none",
     } --[[@as CookingGauge]]
     gaugeLabel_ = UI.Label {
-        text = "", fontSize = 12, fontWeight = "bold", fontColor = ACCENT,
+        text = "", fontSize = 11.2, fontWeight = "bold", fontColor = ACCENT,
         pointerEvents = "none", marginTop = 1, visible = false,
     }
     card_ = UI.Panel {
         flexDirection = "column", alignItems = "center",
-        paddingHorizontal = 18, paddingVertical = 9,
-        backgroundColor = PANEL_BG, borderRadius = 18, borderWidth = 3,
+        paddingHorizontal = 13, paddingVertical = 5,
+        backgroundColor = PANEL_BG, borderRadius = 15, borderWidth = 2.5,
         borderColor = PANEL_BORDER, pointerEvents = "none",
-        boxShadow = AnimeUI.stickerShadow(4, 5, 130),
+        boxShadow = AnimeUI.stickerShadow(3, 4, 120),
         children = {
             UI.Panel {
-                flexDirection = "row", alignItems = "center", gap = 8,
+                flexDirection = "row", alignItems = "center", gap = 6,
                 pointerEvents = "none",
                 children = {
                     titleLabel_,
                     UI.Panel {
-                        width = 2, height = 14, borderRadius = 1, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 },
+                        width = 2, height = 12, borderRadius = 1, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 },
                         pointerEvents = "none",
                     },
                     stepLabel_,
@@ -799,30 +805,30 @@ function CookingHUD.Init()
     }
 
     servedLabel_ = UI.Label {
-        text = "出餐 0/5", fontSize = 14, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
+        text = "出餐 0/5", fontSize = 12.8, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
     }
     platesLabel_ = UI.Label {
-        text = "净盘 4/6", fontSize = 14, fontWeight = "bold",
+        text = "净盘 4/6", fontSize = 12.8, fontWeight = "bold",
         fontColor = { C.greenDeep[1], C.greenDeep[2], C.greenDeep[3], 255 },
         pointerEvents = "none",
     }
     coinsLabel_ = UI.Label {
-        text = "¥0", fontSize = 14, fontWeight = "bold", fontColor = ACCENT,
+        text = "¥0", fontSize = 12.8, fontWeight = "bold", fontColor = ACCENT,
         pointerEvents = "none",
-        textStroke = { width = 1.5, color = { 255, 255, 255, 255 } },
+        textStroke = { width = 1.4, color = { 255, 255, 255, 255 } },
     }
     statsPanel_ = UI.Panel {
-        position = "absolute", top = 14, left = 14,
-        flexDirection = "row", alignItems = "center", gap = 10,
-        paddingHorizontal = 14, paddingVertical = 8,
-        backgroundColor = PANEL_BG, borderRadius = 16, borderWidth = 3,
+        position = "absolute", top = 12, left = 12,
+        flexDirection = "row", alignItems = "center", gap = 8,
+        paddingHorizontal = 11, paddingVertical = 6,
+        backgroundColor = PANEL_BG, borderRadius = 15, borderWidth = 2.5,
         borderColor = PANEL_BORDER, pointerEvents = "none",
-        boxShadow = AnimeUI.stickerShadow(4, 5, 130),
+        boxShadow = AnimeUI.stickerShadow(3, 4, 120),
         children = {
             servedLabel_,
-            UI.Panel { width = 2, height = 14, borderRadius = 1, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 } },
+            UI.Panel { width = 2, height = 12, borderRadius = 1, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 } },
             platesLabel_,
-            UI.Panel { width = 2, height = 14, borderRadius = 1, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 } },
+            UI.Panel { width = 2, height = 12, borderRadius = 1, backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 } },
             coinsLabel_,
         },
     }
@@ -842,9 +848,9 @@ function CookingHUD.Init()
     SyncPlatesLabel(PlateStock.GetCleanCount(), PlateStock.GetTotal())
     PlateStock.OnChange(SyncPlatesLabel)
 
-    -- 右上角「长方形复古热敏纸质外卖小票」（top=74 彻底避让真机 TapTap 右上角悬浮胶囊，一单一单来）
+    -- 右上角「长方形复古热敏纸质外卖小票」（紧贴安全区右缘、位于顶部胶囊正下方，清爽利落绝不与中上选菜条相撞）
     ticketPanel_ = OrderReceiptWidget {
-        position = "absolute", top = 74, right = 14, width = 216, height = 228,
+        position = "absolute", top = 58, right = 14, width = TICKET_WIDTH, height = TICKET_HEIGHT,
         visible = false,
         onClick = function()
             if ticketDishId_ ~= nil and onOrderCardClick_ ~= nil then
@@ -890,7 +896,7 @@ function CookingHUD.Init()
         textAlign = "center", pointerEvents = "none",
     }
     toastPanel_ = UI.Panel {
-        position = "absolute", top = 152, left = 0, right = 0,
+        position = "absolute", top = 104, left = 0, right = 0,
         alignItems = "center", justifyContent = "center",
         pointerEvents = "none", visible = false,
         children = {
@@ -941,14 +947,15 @@ function CookingHUD.Init()
         children = { leaveBtn },
     }
 
+    cardHost_ = UI.Panel {
+        position = "absolute", top = 12, left = 0, right = 0,
+        alignItems = "center", pointerEvents = "box-none",
+        children = { card_ },
+    }
     root_ = UI.Panel {
         width = "100%", height = "100%", pointerEvents = "box-none",
         children = {
-            UI.Panel {
-                position = "absolute", top = 12, left = 0, right = 0,
-                alignItems = "center", pointerEvents = "box-none",
-                children = { card_ },
-            },
+            cardHost_,
             statsPanel_,
             ticketPanel_,
             guidePanel_,
@@ -1018,6 +1025,34 @@ function CookingHUD.SetOrderTicketLayout(topPx, rightPx)
     lastTicketTop_ = t
     lastTicketRight_ = r
     ticketPanel_:SetStyle({ top = t, right = r })
+end
+
+--- 同步顶部安全区边距（让左上统计胶囊与顶部步骤卡避开手机刘海/圆角，与右上倒计时齐平）
+---@param safeLeftPx number
+---@param safeTopPx number
+function CookingHUD.ApplySafeInsets(safeLeftPx, safeTopPx)
+    local l = math.floor(math.max(12, safeLeftPx) + 0.5)
+    local t = math.floor(math.max(10, safeTopPx) + 0.5)
+    if l == lastSafeLeft_ and t == lastSafeTop_ then
+        return
+    end
+    lastSafeLeft_ = l
+    lastSafeTop_ = t
+    if statsPanel_ ~= nil then
+        statsPanel_:SetStyle({ left = l, top = t })
+    end
+    if cardHost_ ~= nil then
+        cardHost_:SetStyle({ top = t })
+    end
+    if toastPanel_ ~= nil then
+        toastPanel_:SetStyle({ top = t + 114 })
+    end
+end
+
+--- 返回右侧纸质外卖小票像素宽度（供选菜条精确预留右边界，绝不交叉重叠）
+---@return integer
+function CookingHUD.GetOrderTicketWidth()
+    return TICKET_WIDTH
 end
 
 ---@return boolean
@@ -1183,9 +1218,15 @@ function CookingHUD.Toast(text, duration)
     if toastLabel_ == nil or toastPanel_ == nil then
         return
     end
+    local dur = duration or 1.6
+    if text == nil or text == "" or dur <= 0.0 then
+        toastPanel_:SetVisible(false)
+        toastTimer_ = 0.0
+        return
+    end
     toastLabel_:SetText(text)
     toastPanel_:SetVisible(true)
-    toastTimer_ = duration or 1.6
+    toastTimer_ = dur
 end
 
 --- 屏幕指引箭头：显示/隐藏、归一化屏幕位置、旋转角、是否画面内锚定、目标名称、距离（米）

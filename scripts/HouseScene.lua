@@ -18,7 +18,9 @@ local Dishwash = require("Game.Dishwash")
 local CharcoalBed = require("Game.CharcoalBed")
 local FrontBBQ = require("Game.FrontBBQ")
 local FrontBBQHUD = require("Game.FrontBBQHUD")
+local UI = require("urhox-libs/UI")
 local CookingHUD = require("Game.CookingHUD")
+local KitchenMenu = require("Game.KitchenMenu")
 local RainWeather = require("Game.RainWeather")
 local ShopEconomy = require("Game.ShopEconomy")
 local PlateStock = require("Game.PlateStock")
@@ -1603,8 +1605,19 @@ local function HandleUpdate(eventType, eventData)
     end
 
     if not blocked then
-        local ticketTop, ticketRight = FrontBBQHUD.GetRightOrderSlot()
+        local ticketTop, ticketRight, safeLeft, safeTop = FrontBBQHUD.GetRightOrderSlot()
+        CookingHUD.ApplySafeInsets(safeLeft, safeTop)
         CookingHUD.SetOrderTicketLayout(ticketTop, ticketRight)
+        local menuTop = math.max(76, safeTop + 66)
+        local reserveRight = CookingHUD.IsOrderTicketVisible()
+            and (ticketRight + CookingHUD.GetOrderTicketWidth() + 14) or 12
+        -- 宽屏且居中有富余空间时保持自然全屏居中；手机横屏/窄屏时自动向左退让避开右侧纸质小票，零像素穿插！
+        local screenW = UI.GetWidth() or 960
+        if screenW * 0.5 + 195 <= screenW - reserveRight then
+            KitchenMenu.SetLayoutBounds(menuTop, 0, 0)
+        else
+            KitchenMenu.SetLayoutBounds(menuTop, safeLeft, reserveRight)
+        end
     end
     -- 顾客进出店经过自动门时也感应开门（楼上/首页待机不误触 1F 自动门；营业态开门清脆响起「叮当」风铃！）
     local doorX, doorZ = AutoDoor.GetDoorPos()

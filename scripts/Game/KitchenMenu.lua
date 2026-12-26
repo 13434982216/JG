@@ -280,7 +280,7 @@ function KitchenMenu.RatingOf(rec, perfect, need)
     return "普通", 0
 end
 
---- 返回该菜品所需食材库存摘要（如 "花甲8 · 辣椒10"）
+--- 返回该菜品所需食材库存摘要（紧凑写法如 "蛋8·米8 ¥20"）
 ---@param id string
 ---@return string
 function KitchenMenu.FormatStockBrief(id)
@@ -293,7 +293,7 @@ function KitchenMenu.FormatStockBrief(id)
         local stock = ShopEconomy.GetStock(ing.key)
         parts[#parts + 1] = string.format("%s%d", short, stock)
     end
-    return table.concat(parts, " · ") .. string.format(" · ¥%d", rec.baseReward)
+    return table.concat(parts, "·") .. string.format(" ¥%d", rec.baseReward)
 end
 
 -- ===== 顶部紧凑选菜条 UI（仅后厨空闲时显示） =====
@@ -323,6 +323,9 @@ local onSelectCb_
 ---@type fun()|nil
 local onOpenMarketCb_
 local stockBound_ = false
+local lastBarTop_ = -1
+local lastBarLeft_ = -1
+local lastBarRight_ = -1
 
 local function RefreshBar()
     if barHost_ == nil then
@@ -387,15 +390,15 @@ function KitchenMenu.BuildUI(parentRoot, onSelect, onOpenMarket)
         local rid = rec.id
         local btn = UI.Button {
             text = rec.shortName,
-            height = 28,
-            paddingHorizontal = 10,
-            fontSize = 12,
-            borderRadius = 11,
+            height = 24,
+            paddingHorizontal = 7,
+            fontSize = 11.2,
+            borderRadius = 9,
             backgroundColor = PAPER2,
             hoverBackgroundColor = SUNNY,
             pressedBackgroundColor = CORAL,
             textColor = INK,
-            borderWidth = 2,
+            borderWidth = 1.8,
             borderColor = INK,
             onClick = function()
                 KitchenMenu.Select(rid)
@@ -407,25 +410,25 @@ function KitchenMenu.BuildUI(parentRoot, onSelect, onOpenMarket)
 
     briefLabel_ = UI.Label {
         text = "",
-        fontSize = 11,
+        fontSize = 10.4,
         fontWeight = "bold",
         fontColor = { 92, 74, 122, 255 },
-        marginLeft = 4,
+        marginLeft = 3,
         pointerEvents = "none",
     }
     rowChildren[#rowChildren + 1] = briefLabel_
 
     shopBtn_ = UI.Button {
-        text = "去采购",
-        height = 26,
-        paddingHorizontal = 9,
-        fontSize = 11,
-        borderRadius = 10,
+        text = "采购",
+        height = 22,
+        paddingHorizontal = 7,
+        fontSize = 10.5,
+        borderRadius = 8,
         backgroundColor = MINT,
         hoverBackgroundColor = { 126, 232, 188, 255 },
         pressedBackgroundColor = SUNNY,
         textColor = INK,
-        borderWidth = 2,
+        borderWidth = 1.8,
         borderColor = INK,
         visible = false,
         onClick = function()
@@ -439,20 +442,20 @@ function KitchenMenu.BuildUI(parentRoot, onSelect, onOpenMarket)
     local pill = UI.Panel {
         flexDirection = "row",
         alignItems = "center",
-        gap = 6,
-        paddingHorizontal = 10,
-        paddingVertical = 4,
+        gap = 4,
+        paddingHorizontal = 7,
+        paddingVertical = 3,
         backgroundColor = PAPER,
-        borderRadius = 15,
-        borderWidth = 2.5,
+        borderRadius = 13,
+        borderWidth = 2.2,
         borderColor = INK,
-        boxShadow = AnimeUI.stickerShadow(3, 4, 120),
+        boxShadow = AnimeUI.stickerShadow(2, 3, 115),
         children = rowChildren,
     }
 
     barHost_ = UI.Panel {
         position = "absolute",
-        top = 102,
+        top = 62,
         left = 0,
         right = 0,
         alignItems = "center",
@@ -492,6 +495,26 @@ end
 ---@return string
 function KitchenMenu.GetSelectedId()
     return selectedId_
+end
+
+--- 动态约束选菜条的安全显示区，保证在任何手机横屏/窄屏下都 100% 避让右侧纸质小票与左侧灵动岛，零重叠！
+---@param topPx number
+---@param leftPx number
+---@param rightReservePx number
+function KitchenMenu.SetLayoutBounds(topPx, leftPx, rightReservePx)
+    if barHost_ == nil then
+        return
+    end
+    local t = math.floor(topPx + 0.5)
+    local l = math.floor(math.max(0, leftPx) + 0.5)
+    local r = math.floor(math.max(0, rightReservePx) + 0.5)
+    if t == lastBarTop_ and l == lastBarLeft_ and r == lastBarRight_ then
+        return
+    end
+    lastBarTop_ = t
+    lastBarLeft_ = l
+    lastBarRight_ = r
+    barHost_:SetStyle({ top = t, left = l, right = r })
 end
 
 ---@param visible boolean

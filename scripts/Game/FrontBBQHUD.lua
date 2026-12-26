@@ -540,8 +540,12 @@ local closeHandler_ = nil ---@type function|nil
 local built_ = false
 local last_ = {}
 local GUIDE_ROW_COUNT = 7
+local safeLeft_ = 12.0
+local safeTop_ = 12.0
 local safeRight_ = 12.0
+local safeEdgeRight_ = 12.0
 local safeRightTop_ = 12.0
+local safeCapsuleBottom_ = 0.0
 local visibleRailCount_ = 0
 local gaugeVisible_ = false
 
@@ -601,13 +605,18 @@ local function ApplySafeLayout(force)
             toastTop = math.max(toastTop, rightTop + 190)
         end
     end
-    local key = string.format("%.1f,%.1f,%.1f,%.1f,%.1f", left, top, right, rightTop, toastTop)
+    local key = string.format("%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f",
+        left, top, right, rightTop, toastTop, sa.right, capsuleBottom)
     if not force and key == lastLayoutKey_ then
         return
     end
     lastLayoutKey_ = key
+    safeLeft_ = left
+    safeTop_ = top
     safeRight_ = right
+    safeEdgeRight_ = math.max(12.0, sa.right + 4.0)
     safeRightTop_ = rightTop
+    safeCapsuleBottom_ = capsuleBottom
     leftColumn_:SetStyle({ left = left, top = top })
     rightColumn_:SetStyle({ right = right, top = rightTop })
     if toastPanel_ ~= nil then
@@ -615,30 +624,35 @@ local function ApplySafeLayout(force)
     end
 end
 
---- 返回右侧「长方形纸质外卖小票」不会与右上倒计时胶囊、手机原生胶囊、前台烧烤卡或右下角动作按钮重叠的推荐 (top, right)
+--- 返回右侧「长方形纸质外卖小票」不会与右上倒计时胶囊、手机原生胶囊、前台烧烤卡或右下角动作按钮重叠的推荐布局：
+--- 注意：小票本身位于顶行 TapTap 胶囊正下方（y >= capsuleBottom + 8），因此应紧贴物理右安全边 safeEdgeRight_，
+--- 不再随顶行倒计时被 capsuleW 推入屏幕中央，彻底消除与选菜条撞车并释放中央 3D 视野！
 ---@return number topPx
 ---@return number rightPx
+---@return number safeLeftPx
+---@return number safeTopPx
 function FrontBBQHUD.GetRightOrderSlot()
-    local timerBottom = safeRightTop_ + 44
-    local baseTop = math.max(60, timerBottom + 8)
-    local baseRight = math.max(14, safeRight_)
+    local timerBottom = safeRightTop_ + 40
+    local capClear = (safeCapsuleBottom_ > 0) and (safeCapsuleBottom_ + 8) or 0
+    local baseTop = math.max(54, timerBottom + 6, capClear)
+    local edgeRight = math.max(12, safeEdgeRight_)
     local railShown = (root_ ~= nil and root_:IsVisible()) and (railPanel_ ~= nil and railPanel_:IsVisible())
     if not railShown or visibleRailCount_ <= 0 then
-        return baseTop, baseRight
+        return baseTop, edgeRight, safeLeft_, safeTop_
     end
     -- 前台烧烤晚班正在右上角显示 A/B/C 烧烤单时，优先把堂食纸质小票放在烧烤卡下方；高度紧张时优雅错到烧烤卡左侧并排！
     local screenH = UI.GetHeight() or 540
     local screenW = UI.GetWidth() or 960
-    local stackBottom = baseTop + 112 + (gaugeVisible_ and 80 or 0) + 8
-    if stackBottom + 228 <= screenH - 165 then
-        return stackBottom, baseRight
+    local stackBottom = math.max(baseTop, timerBottom + 6) + 112 + (gaugeVisible_ and 80 or 0) + 8
+    if stackBottom + 204 <= screenH - 150 then
+        return stackBottom, edgeRight, safeLeft_, safeTop_
     end
     local railW = visibleRailCount_ * 240 + math.max(0, visibleRailCount_ - 1) * 8
-    local sideRight = baseRight + railW + 10
-    if screenW - sideRight - 216 >= 250 then
-        return baseTop, sideRight
+    local sideRight = math.max(safeRight_, edgeRight) + railW + 10
+    if screenW - sideRight - 198 >= 240 then
+        return baseTop, sideRight, safeLeft_, safeTop_
     end
-    return math.max(baseTop, math.min(stackBottom, screenH - 388)), baseRight
+    return math.max(baseTop, math.min(stackBottom, screenH - 355)), edgeRight, safeLeft_, safeTop_
 end
 
 -- =====================================================================
