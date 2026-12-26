@@ -656,19 +656,19 @@ local function ApplySafeLayout(force)
         return
     end
     local sa, capsuleW, capsuleBottom = ReadSafeInsets()
-    local left = 12 + sa.left
-    local top = 12 + sa.top
-    local right = 12 + sa.right
+    local left = 10 + sa.left
+    local top = 10 + sa.top
+    local right = 10 + sa.right
     local rightTop = top
-    local toastTop = 202 + sa.top
+    local toastTop = 148 + sa.top
     if capsuleW > 0 then
         local shiftedRight = math.max(right, capsuleW + 8)
-        -- 宽度够就把订单列移到胶囊左侧；窄屏放不下时整体下移到胶囊下方
-        if UI.GetWidth() - shiftedRight - 740 >= left + 226 + 12 then
+        -- 缩小后的三张订单卡总宽仅 564px，手机横屏也能紧贴 TapTap 原生胶囊左侧顶行排开！
+        if UI.GetWidth() - shiftedRight - 568 >= left + 190 + 8 then
             right = shiftedRight
         else
-            rightTop = math.max(top, capsuleBottom + 8)
-            toastTop = math.max(toastTop, rightTop + 190)
+            rightTop = math.max(top, capsuleBottom + 6)
+            toastTop = math.max(toastTop, rightTop + 146)
         end
     end
     local key = string.format("%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f",
@@ -699,23 +699,20 @@ end
 ---@return number safeTopPx
 ---@return boolean compactMode
 function FrontBBQHUD.GetRightOrderSlot()
-    local timerBottom = safeRightTop_ + 40
-    local capClear = (safeCapsuleBottom_ > 0) and (safeCapsuleBottom_ + 8) or 0
-    local baseTop = math.max(54, timerBottom + 6, capClear)
-    local edgeRight = math.max(12, safeEdgeRight_)
+    -- 倒计时已合并至左上角 UI，右上角不再占高；无原生胶囊时顶到 top=12，有胶囊时紧贴胶囊底边下方
+    local capClear = (safeCapsuleBottom_ > 0) and (safeCapsuleBottom_ + 6) or 0
+    local baseTop = math.max(12, safeTop_, capClear)
+    local edgeRight = math.max(10, safeEdgeRight_)
     local railShown = (root_ ~= nil and root_:IsVisible()) and (railPanel_ ~= nil and railPanel_:IsVisible())
     if not railShown or visibleRailCount_ <= 0 then
         return baseTop, edgeRight, safeLeft_, safeTop_, false
     end
-    -- 前台烧烤晚班正在右上角显示 A/B/C 烧烤单时：
-    -- 1) 屏高足够时全尺寸放烧烤卡下方；
-    -- 2) 手机横屏等较矮画面下自动切紧凑缩放并左让开右下角圆形【取串/烤串】按钮，四面零碰擦！
+    -- 前台烧烤晚班开启：缩小后的 A/B/C 卡高仅 86px 且顶在最上行，下方空间充裕，纸质小票稳挂其下零碰擦！
     local screenH = UI.GetHeight() or 540
-    local stackBottom = math.max(baseTop, timerBottom + 6) + 112 + (gaugeVisible_ and 80 or 0) + 6
-    if stackBottom + 204 <= screenH - 215 then
+    local stackBottom = math.max(baseTop, safeRightTop_ + 86 + (gaugeVisible_ and 64 or 0) + 6)
+    if stackBottom + 176 <= screenH - 185 then
         return stackBottom, edgeRight, safeLeft_, safeTop_, false
     end
-    -- 手机横屏等较矮画面开烧烤晚班时：保持在烧烤卡正下方并切紧凑缩放（高仅 158px），稳稳高悬于右下角【取串/烤串】大圆按钮上方，零重叠！
     return stackBottom - 2, edgeRight, safeLeft_, safeTop_, true
 end
 
@@ -724,32 +721,32 @@ end
 -- =====================================================================
 local function MakeTicketCard(index)
     local laneLabel = UI.Label {
-        text = "A", fontSize = 19, fontWeight = "bold",
+        text = "A", fontSize = 15, fontWeight = "bold",
         fontColor = { 255, 255, 255, 255 }, pointerEvents = "none",
-        textStroke = { width = 2, color = { C.ink[1], C.ink[2], C.ink[3], 255 } },
+        textStroke = { width = 1.6, color = { C.ink[1], C.ink[2], C.ink[3], 255 } },
     }
     local laneSub = UI.Label {
-        text = "口", fontSize = 10, fontWeight = "bold",
-        fontColor = { 255, 255, 255, 245 }, pointerEvents = "none", marginTop = -3,
-        textStroke = { width = 1.5, color = { C.ink[1], C.ink[2], C.ink[3], 255 } },
+        text = "口", fontSize = 8.5, fontWeight = "bold",
+        fontColor = { 255, 255, 255, 245 }, pointerEvents = "none", marginTop = -2,
+        textStroke = { width = 1.2, color = { C.ink[1], C.ink[2], C.ink[3], 255 } },
     }
     local strip = UI.Panel {
-        width = 34, alignSelf = "stretch", justifyContent = "center", alignItems = "center",
-        backgroundColor = LANE_COL[1], pointerEvents = "none", borderRadius = 12,
-        borderWidth = 2, borderColor = PANEL_BORDER,
+        width = 25, alignSelf = "stretch", justifyContent = "center", alignItems = "center",
+        backgroundColor = LANE_COL[1], pointerEvents = "none", borderRadius = 9,
+        borderWidth = 1.8, borderColor = PANEL_BORDER,
         children = { laneLabel, laneSub },
     }
     local numLabel = UI.Label {
-        text = "", fontSize = 13.5, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
+        text = "", fontSize = 10.8, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
     }
     local statusLabel = UI.Label {
-        text = "", fontSize = 9.5, fontWeight = "bold", fontColor = { 255, 255, 255, 255 },
+        text = "", fontSize = 8.2, fontWeight = "bold", fontColor = { 255, 255, 255, 255 },
         pointerEvents = "none",
-        textStroke = { width = 1.5, color = { C.ink[1], C.ink[2], C.ink[3], 255 } },
+        textStroke = { width = 1.2, color = { C.ink[1], C.ink[2], C.ink[3], 255 } },
     }
     local statusPill = UI.Panel {
-        paddingHorizontal = 6, paddingVertical = 2, borderRadius = 9,
-        backgroundColor = C.green, borderWidth = 2, borderColor = PANEL_BORDER,
+        paddingHorizontal = 5, paddingVertical = 1.5, borderRadius = 7,
+        backgroundColor = C.green, borderWidth = 1.6, borderColor = PANEL_BORDER,
         pointerEvents = "none", children = { statusLabel },
     }
     local headerRow = UI.Panel {
@@ -757,18 +754,18 @@ local function MakeTicketCard(index)
         pointerEvents = "none", children = { numLabel, statusPill },
     }
     local itemsLabel = UI.Label {
-        text = "", width = "100%", fontSize = 9.6, fontColor = LANE_TEXT[1], pointerEvents = "none",
-        whiteSpace = "normal", lineHeight = 1.2, marginTop = 2,
+        text = "", width = "100%", fontSize = 8.4, fontColor = LANE_TEXT[1], pointerEvents = "none",
+        whiteSpace = "normal", lineHeight = 1.15, marginTop = 2,
     }
     local footLabel = UI.Label {
-        text = "", fontSize = 10.2, fontWeight = "bold", fontColor = ACCENT, pointerEvents = "none",
+        text = "", fontSize = 8.6, fontWeight = "bold", fontColor = ACCENT, pointerEvents = "none",
     }
     local barFill = UI.Panel {
-        width = "50%", height = 5, borderRadius = 2.5, backgroundColor = ACCENT, pointerEvents = "none",
+        width = "50%", height = 4, borderRadius = 2, backgroundColor = ACCENT, pointerEvents = "none",
     }
     local barOuter = UI.Panel {
-        width = 60, height = 9, borderRadius = 4.5, backgroundColor = PANEL_BORDER,
-        padding = 2, pointerEvents = "none",
+        width = 48, height = 7, borderRadius = 3.5, backgroundColor = PANEL_BORDER,
+        padding = 1.5, pointerEvents = "none",
         children = { barFill },
     }
     local footerRow = UI.Panel {
@@ -776,15 +773,15 @@ local function MakeTicketCard(index)
         marginTop = "auto", pointerEvents = "none", children = { footLabel, barOuter },
     }
     local content = UI.Panel {
-        flexGrow = 1, flexShrink = 1, flexDirection = "column", paddingHorizontal = 7, paddingVertical = 5,
+        flexGrow = 1, flexShrink = 1, flexDirection = "column", paddingHorizontal = 5, paddingVertical = 4,
         pointerEvents = "none", children = { headerRow, itemsLabel, footerRow },
     }
     local root = UI.Panel {
-        width = 240, height = 112, flexDirection = "row",
-        backgroundColor = PANEL_BG, borderRadius = 16,
-        borderWidth = 3, borderColor = PANEL_BORDER,
+        width = 184, height = 86, flexDirection = "row",
+        backgroundColor = PANEL_BG, borderRadius = 12,
+        borderWidth = 2.2, borderColor = PANEL_BORDER,
         pointerEvents = "none", visible = false,
-        boxShadow = AnimeUI.stickerShadow(4, 5, 130),
+        boxShadow = AnimeUI.stickerShadow(3, 4, 115),
         children = { strip, content },
     }
     return {
@@ -805,54 +802,80 @@ function FrontBBQHUD.Init()
     end
     built_ = true
 
-    -- 左上营业面板：不显示店名标题，改为目标营业额 + 当前营业进度
+    -- 左上紧凑营业面板：已将每晚营业倒计时合并进第一行右侧，彻底释放右上角空间！
     subTitleLabel_ = UI.Label {
-        text = "前台自取 · 第 1 晚", fontSize = 10.5, fontColor = TEXT_HINT, pointerEvents = "none",
+        text = "第 1 晚", fontSize = 9.5, fontWeight = "bold", fontColor = TEXT_HINT, pointerEvents = "none",
+    }
+    nightTimerDot_ = UI.Panel {
+        width = 7, height = 7, borderRadius = 3.5,
+        backgroundColor = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 },
+        borderWidth = 1.2, borderColor = PANEL_BORDER,
+        pointerEvents = "none",
+    }
+    nightTimerTag_ = UI.Label {
+        text = "", fontSize = 8.8, fontWeight = "bold",
+        fontColor = TEXT_STEP, pointerEvents = "none", visible = false,
+    }
+    nightTimerClock_ = UI.Label {
+        text = "30:00", fontSize = 11.2, fontWeight = "bold",
+        fontColor = TEXT_MAIN, pointerEvents = "none",
+    }
+    nightTimerCard_ = UI.Panel {
+        flexDirection = "row", alignItems = "center", gap = 4,
+        paddingHorizontal = 6, paddingVertical = 1.5,
+        backgroundColor = { C.paper2[1], C.paper2[2], C.paper2[3], 255 }, borderRadius = 9,
+        borderWidth = 1.6, borderColor = PANEL_BORDER,
+        pointerEvents = "none", visible = true,
+        children = { nightTimerDot_, nightTimerTag_, nightTimerClock_ },
     }
     local targetNameLabel = UI.Label {
-        text = "目标营业额", fontSize = 11.8, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
+        text = "目标营业额", fontSize = 10.2, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
     }
     targetValueLabel_ = UI.Label {
-        text = "¥0", fontSize = 17, fontWeight = "bold",
+        text = "¥0", fontSize = 14.5, fontWeight = "bold",
         fontColor = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 },
         pointerEvents = "none",
-        textStroke = { width = 1.5, color = { 255, 255, 255, 255 } },
+        textStroke = { width = 1.3, color = { 255, 255, 255, 255 } },
     }
     progressPctLabel_ = UI.Label {
-        text = "当前营业进度 0%", fontSize = 10.5, fontColor = TEXT_HINT, pointerEvents = "none",
+        text = "进度 0%", fontSize = 9.2, fontColor = TEXT_HINT, pointerEvents = "none",
     }
     progressValueLabel_ = UI.Label {
-        text = "¥0 / ¥0", fontSize = 10.8, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
+        text = "¥0 / ¥0", fontSize = 9.5, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
     }
     progressFill_ = UI.Panel {
-        width = "0%", height = 8, borderRadius = 4, backgroundColor = ACCENT, pointerEvents = "none",
+        width = "0%", height = 6, borderRadius = 3, backgroundColor = ACCENT, pointerEvents = "none",
     }
     local progressTrack = UI.Panel {
-        width = "100%", height = 14, borderRadius = 7, backgroundColor = PANEL_BORDER,
-        padding = 3, marginTop = 3, pointerEvents = "none",
+        width = "100%", height = 10, borderRadius = 5, backgroundColor = PANEL_BORDER,
+        padding = 2, marginTop = 2, pointerEvents = "none",
         children = { progressFill_ },
     }
     servedLabel_ = UI.Label {
-        text = "已出餐 0/8", fontSize = 11.2, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
+        text = "顾客 0/8", fontSize = 9.6, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
     }
     repLabel_ = UI.Label {
-        text = "口碑 ♥♥♥", fontSize = 11.2, fontWeight = "bold", fontColor = RED, pointerEvents = "none",
+        text = "口碑 ♥♥♥", fontSize = 9.6, fontWeight = "bold", fontColor = RED, pointerEvents = "none",
     }
     local plateTitleLabel = UI.Label {
-        text = "干净餐盘", fontSize = 11.0, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
+        text = "干净餐盘", fontSize = 9.6, fontWeight = "bold", fontColor = TEXT_STEP, pointerEvents = "none",
     }
     plateValueLabel_ = UI.Label {
-        text = "4/6", fontSize = 11.5, fontWeight = "bold", fontColor = GREEN, pointerEvents = "none",
+        text = "4/6", fontSize = 9.8, fontWeight = "bold", fontColor = GREEN, pointerEvents = "none",
     }
     statsPanel_ = UI.Panel {
         width = "100%",
         flexDirection = "column", alignItems = "flex-start",
-        paddingHorizontal = 13, paddingVertical = 10,
-        backgroundColor = PANEL_BG, borderRadius = 18, borderWidth = 3,
+        paddingHorizontal = 9, paddingVertical = 7,
+        backgroundColor = PANEL_BG, borderRadius = 13, borderWidth = 2.2,
         borderColor = PANEL_BORDER, pointerEvents = "none", visible = false,
-        boxShadow = AnimeUI.stickerShadow(4, 5, 130),
+        boxShadow = AnimeUI.stickerShadow(3, 4, 115),
         children = {
-            subTitleLabel_,
+            UI.Panel {
+                width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
+                pointerEvents = "none",
+                children = { subTitleLabel_, nightTimerCard_ },
+            },
             UI.Panel {
                 width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
                 pointerEvents = "none", marginTop = 2,
@@ -860,18 +883,18 @@ function FrontBBQHUD.Init()
             },
             UI.Panel {
                 width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
-                pointerEvents = "none", marginTop = 6,
+                pointerEvents = "none", marginTop = 4,
                 children = { progressPctLabel_, progressValueLabel_ },
             },
             progressTrack,
             UI.Panel {
                 width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
-                pointerEvents = "none", marginTop = 7,
+                pointerEvents = "none", marginTop = 5,
                 children = { servedLabel_, repLabel_ },
             },
             UI.Panel {
                 width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
-                pointerEvents = "none", marginTop = 5,
+                pointerEvents = "none", marginTop = 3,
                 children = { plateTitleLabel, plateValueLabel_ },
             },
         },
@@ -899,32 +922,32 @@ function FrontBBQHUD.Init()
         cardChildren[i] = cards_[i].root
     end
     railPanel_ = UI.Panel {
-        flexDirection = "row", justifyContent = "flex-end", gap = 8,
+        flexDirection = "row", justifyContent = "flex-end", gap = 6,
         pointerEvents = "none", visible = false,
         children = cardChildren,
     }
 
-    -- 目标火候条
+    -- 目标火候条（同步紧凑化）
     gaugeTitle_ = UI.Label {
-        text = "", fontSize = 13.5, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
+        text = "", fontSize = 11.5, fontWeight = "bold", fontColor = TEXT_MAIN, pointerEvents = "none",
     }
     gaugeTag_ = UI.Label {
-        text = "", fontSize = 10.5, fontWeight = "bold", fontColor = GREEN, pointerEvents = "none",
-        textStroke = { width = 1.2, color = { 255, 255, 255, 255 } },
+        text = "", fontSize = 9.2, fontWeight = "bold", fontColor = GREEN, pointerEvents = "none",
+        textStroke = { width = 1.0, color = { 255, 255, 255, 255 } },
     }
     gaugeHint_ = UI.Label {
-        text = "", fontSize = 10.5, fontColor = TEXT_HINT, pointerEvents = "none", marginTop = 1,
+        text = "", fontSize = 9.2, fontColor = TEXT_HINT, pointerEvents = "none", marginTop = 1,
     }
     gauge_ = FrontGauge {
-        width = "100%", height = 24, marginTop = 3, pointerEvents = "none",
+        width = "100%", height = 19, marginTop = 2, pointerEvents = "none",
     } --[[@as FrontGauge]]
     gaugePanel_ = UI.Panel {
         pointerEvents = "none", visible = false,
         children = {
             UI.Panel {
-                width = 388, flexDirection = "column", paddingHorizontal = 12, paddingVertical = 9,
-                backgroundColor = PANEL_BG, borderRadius = 18, borderWidth = 3, borderColor = PANEL_BORDER,
-                pointerEvents = "none", boxShadow = AnimeUI.stickerShadow(4, 5, 130),
+                width = 296, flexDirection = "column", paddingHorizontal = 9, paddingVertical = 6,
+                backgroundColor = PANEL_BG, borderRadius = 13, borderWidth = 2.2, borderColor = PANEL_BORDER,
+                pointerEvents = "none", boxShadow = AnimeUI.stickerShadow(3, 4, 115),
                 children = {
                     UI.Panel {
                         width = "100%", flexDirection = "row", alignItems = "center", justifyContent = "space-between",
@@ -1068,51 +1091,18 @@ function FrontBBQHUD.Init()
     }
 
     leftColumn_ = UI.Panel {
-        position = "absolute", top = 12, left = 12, width = 226,
-        flexDirection = "column", alignItems = "stretch", gap = 8,
+        position = "absolute", top = 10, left = 10, width = 188,
+        flexDirection = "column", alignItems = "stretch", gap = 6,
         pointerEvents = "none",
-        -- 本单步骤指引面板已移除（太挡视线），左上只保留营业统计
         children = { statsPanel_ },
     }
-    -- 右上角每晚营业倒计时胶囊（30 分钟一晚；紧凑 32px 高，自动避让 TapTap 原生胶囊且绝不遮挡画面）
-    nightTimerDot_ = UI.Panel {
-        width = 9, height = 9, borderRadius = 5,
-        backgroundColor = { C.sunnyDeep[1], C.sunnyDeep[2], C.sunnyDeep[3], 255 },
-        borderWidth = 1.6, borderColor = PANEL_BORDER,
-        pointerEvents = "none",
-    }
-    nightTimerTag_ = UI.Label {
-        text = "第 1 晚 · 8客", fontSize = 11.5, fontWeight = "bold",
-        fontColor = TEXT_STEP, pointerEvents = "none",
-    }
-    nightTimerClock_ = UI.Label {
-        text = "30:00", fontSize = 15, fontWeight = "bold",
-        fontColor = TEXT_MAIN, pointerEvents = "none",
-    }
-    nightTimerCard_ = UI.Panel {
-        flexDirection = "row", alignItems = "center", gap = 7,
-        paddingHorizontal = 12, paddingVertical = 5,
-        backgroundColor = PANEL_BG, borderRadius = 15,
-        borderWidth = 2.6, borderColor = PANEL_BORDER,
-        pointerEvents = "none", visible = true,
-        boxShadow = AnimeUI.stickerShadow(3, 4, 120),
-        children = {
-            nightTimerDot_,
-            nightTimerTag_,
-            UI.Panel {
-                width = 2, height = 13,
-                backgroundColor = { C.ink[1], C.ink[2], C.ink[3], 50 },
-                pointerEvents = "none",
-            },
-            nightTimerClock_,
-        },
-    }
 
+    -- 倒计时已合并到左上角面板，右上角直接展示紧凑 A/B/C 烧烤订单卡与火候条，极大释放顶部视野！
     rightColumn_ = UI.Panel {
-        position = "absolute", top = 12, right = 12,
-        flexDirection = "column", alignItems = "flex-end", gap = 8,
+        position = "absolute", top = 10, right = 10,
+        flexDirection = "column", alignItems = "flex-end", gap = 6,
         pointerEvents = "none",
-        children = { nightTimerCard_, railPanel_, gaugePanel_ },
+        children = { railPanel_, gaugePanel_ },
     }
 
     root_ = UI.Panel {
@@ -1160,13 +1150,14 @@ function FrontBBQHUD.SetVisible(visible)
     end
 end
 
---- 刷新右上角每晚营业倒计时胶囊（30 分钟 = 1800 秒一晚）
+--- 刷新合并在左上角 UI 中的每晚营业倒计时（同时同步给后厨 CookingHUD 左上角，彻底释放右上角！）
 ---@param visible boolean
 ---@param nightNum integer
 ---@param remainSec number
 ---@param isPlaying boolean
 ---@param quota integer
 function FrontBBQHUD.SetNightTimer(visible, nightNum, remainSec, isPlaying, quota)
+    CookingHUD.SetNightTimer(nightNum, remainSec, isPlaying, quota)
     if nightTimerCard_ == nil then
         return
     end
@@ -1178,11 +1169,13 @@ function FrontBBQHUD.SetNightTimer(visible, nightNum, remainSec, isPlaying, quot
     local mm = math.floor(sec / 60)
     local ss = sec % 60
     local clockStr = string.format("%02d:%02d", mm, ss)
-    local tagStr = isPlaying
-        and string.format("第 %d 晚 · 营业中", nightNum)
-        or string.format("第 %d 晚 · 本晚 %d 客", nightNum, quota)
-    SetText(nightTimerTag_, tagStr)
     SetText(nightTimerClock_, clockStr)
+    if subTitleLabel_ ~= nil then
+        local titleStr = isPlaying
+            and string.format("第 %d 晚 · 营业中", nightNum)
+            or string.format("第 %d 晚 · %d客", nightNum, quota)
+        SetText(subTitleLabel_, titleStr)
+    end
 
     local urgent = isPlaying and sec <= 60
     local warn = isPlaying and (not urgent) and sec <= 180
@@ -1261,10 +1254,10 @@ function FrontBBQHUD.SetStats(served, target, revenue, reputation, targetRevenue
     local reached = goal > 0 and revenue >= goal
     local ratio = (goal > 0) and math.max(0.0, math.min(1.0, revenue / goal)) or 0.0
     local pct = math.floor(ratio * 100 + 0.5)
-    SetText(subTitleLabel_, string.format("前台自取 · 第 %d 晚", nightNum or 1))
-    SetText(servedLabel_, string.format("顾客 %d/%d 位", served, target))
+    local _ = nightNum
+    SetText(servedLabel_, string.format("顾客 %d/%d", served, target))
     SetText(targetValueLabel_, string.format("¥%d", goal))
-    SetText(progressPctLabel_, string.format("当前营业进度 %d%%", pct))
+    SetText(progressPctLabel_, string.format("进度 %d%%", pct))
     SetText(progressValueLabel_, string.format("¥%d / ¥%d", revenue, goal))
     if progressFill_ ~= nil then
         local barKey = string.format("%d:%s", pct, tostring(reached))

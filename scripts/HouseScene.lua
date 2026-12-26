@@ -1614,12 +1614,12 @@ local function HandleUpdate(eventType, eventData)
         local ticketTop, ticketRight, safeLeft, safeTop, ticketCompact = FrontBBQHUD.GetRightOrderSlot()
         CookingHUD.ApplySafeInsets(safeLeft, safeTop)
         CookingHUD.SetOrderTicketLayout(ticketTop, ticketRight, ticketCompact)
-        local menuTop = math.max(76, safeTop + 66)
+        local menuTop = math.max(58, safeTop + 50)
         local reserveRight = CookingHUD.IsOrderTicketVisible()
-            and (ticketRight + CookingHUD.GetOrderTicketWidth() + 14) or 12
+            and (ticketRight + CookingHUD.GetOrderTicketWidth() + 12) or 10
         -- 宽屏且居中有富余空间时保持自然全屏居中；手机横屏/窄屏时自动向左退让避开右侧纸质小票，零像素穿插！
         local screenW = UI.GetWidth() or 960
-        if screenW * 0.5 + 195 <= screenW - reserveRight then
+        if screenW * 0.5 + 170 <= screenW - reserveRight then
             KitchenMenu.SetLayoutBounds(menuTop, 0, 0)
         else
             KitchenMenu.SetLayoutBounds(menuTop, safeLeft, reserveRight)

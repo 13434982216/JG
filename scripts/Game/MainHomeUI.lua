@@ -1060,21 +1060,21 @@ function MainHomeUI.Build(parentRoot, opts)
     }
     parentRoot:AddChild(homeRoot_)
 
-    -- ===== 4. 进入店内后的底部居中 Q 版奶霜焦糖快捷条（与 Q 版首页 100% 统一视觉！） =====
+    -- ===== 4. 进入店内后的底部居中 Q 版奶霜焦糖快捷条（精巧紧凑版，最大化释放 3D 视野！） =====
     hudFloorLabel_ = UI.Label {
-        text = "1F 主厅", fontSize = 12, fontWeight = "bold", fontColor = WHITE_ARR,
+        text = "1F 主厅", fontSize = 10.5, fontWeight = "bold", fontColor = WHITE_ARR,
         pointerEvents = "none",
     }
     hudCoinsLabel_ = UI.Label {
-        text = "¥999999", fontSize = 13, fontWeight = "bold", fontColor = GOLD_TEXT,
+        text = "¥999999", fontSize = 11.2, fontWeight = "bold", fontColor = GOLD_TEXT,
         pointerEvents = "none",
     }
     hudMarketBtn_ = UI.Button {
-        text = "食材采购", height = 30, paddingHorizontal = 11,
-        fontSize = 12, borderRadius = 12,
+        text = "食材采购", height = 24, paddingHorizontal = 8,
+        fontSize = 10.5, borderRadius = 9,
         backgroundColor = SUNNY_ARR, hoverBackgroundColor = SUNNY_DK,
         pressedBackgroundColor = SUNNY_DK, textColor = CHOC_ARR,
-        borderWidth = 2.2, borderColor = CHOC_ARR,
+        borderWidth = 1.8, borderColor = CHOC_ARR,
         onClick = function()
             if onOpenMarket_ ~= nil then
                 onOpenMarket_()
@@ -1082,11 +1082,11 @@ function MainHomeUI.Build(parentRoot, opts)
         end,
     }
     local hudRenoBtn = UI.Button {
-        text = "装修叠楼", height = 30, paddingHorizontal = 11,
-        fontSize = 12, borderRadius = 12,
+        text = "装修叠楼", height = 24, paddingHorizontal = 8,
+        fontSize = 10.5, borderRadius = 9,
         backgroundColor = PINK_ARR, hoverBackgroundColor = PINK_DK,
         pressedBackgroundColor = PINK_DK, textColor = CHOC_ARR,
-        borderWidth = 2.2, borderColor = CHOC_ARR,
+        borderWidth = 1.8, borderColor = CHOC_ARR,
         onClick = function()
             if onOpenRenovation_ ~= nil then
                 onOpenRenovation_()
@@ -1094,47 +1094,47 @@ function MainHomeUI.Build(parentRoot, opts)
         end,
     }
     hudWeatherBtn_ = UI.Button {
-        text = "雨夜中", height = 30, paddingHorizontal = 11,
-        fontSize = 12, borderRadius = 12,
+        text = "雨夜中", height = 24, paddingHorizontal = 8,
+        fontSize = 10.5, borderRadius = 9,
         backgroundColor = RAIN_ARR, hoverBackgroundColor = RAIN_DK,
         pressedBackgroundColor = SNOW_DK, textColor = CHOC_ARR,
-        borderWidth = 2.2, borderColor = CHOC_ARR,
+        borderWidth = 1.8, borderColor = CHOC_ARR,
         onClick = function()
             RainWeather.CycleMode()
             RefreshStatus()
         end,
     }
     local hudHomeBtn = UI.Button {
-        text = "全景首页", height = 30, paddingHorizontal = 11,
-        fontSize = 12, borderRadius = 12,
+        text = "全景首页", height = 24, paddingHorizontal = 8,
+        fontSize = 10.5, borderRadius = 9,
         backgroundColor = CREAM2_ARR, hoverBackgroundColor = SUNNY_ARR,
         pressedBackgroundColor = SUNNY_DK, textColor = CHOC_ARR,
-        borderWidth = 2.2, borderColor = CHOC_ARR,
+        borderWidth = 1.8, borderColor = CHOC_ARR,
         onClick = function()
             MainHomeUI.ShowHome()
         end,
     }
 
     hudBar_ = UI.Panel {
-        position = "absolute", bottom = 14, left = 0, right = 0,
+        position = "absolute", bottom = 10, left = 0, right = 0,
         alignItems = "center", pointerEvents = "box-none", visible = false,
         children = {
             UI.Panel {
-                flexDirection = "row", alignItems = "center", gap = 7,
-                paddingHorizontal = 11, paddingVertical = 5,
-                backgroundColor = CREAM_ARR, borderRadius = 18,
-                borderWidth = 2.6, borderColor = CHOC_ARR,
-                boxShadow = AnimeUI.stickerShadow(3, 4, 125),
+                flexDirection = "row", alignItems = "center", gap = 5,
+                paddingHorizontal = 8, paddingVertical = 3.5,
+                backgroundColor = CREAM_ARR, borderRadius = 14,
+                borderWidth = 2.2, borderColor = CHOC_ARR,
+                boxShadow = AnimeUI.stickerShadow(2.5, 3.5, 115),
                 children = {
                     UI.Panel {
-                        paddingHorizontal = 9, paddingVertical = 3, borderRadius = 10,
+                        paddingHorizontal = 7, paddingVertical = 2, borderRadius = 8,
                         backgroundColor = CORAL_DK,
-                        borderWidth = 1.6, borderColor = CHOC_ARR,
+                        borderWidth = 1.4, borderColor = CHOC_ARR,
                         pointerEvents = "none",
                         children = { hudFloorLabel_ },
                     },
                     hudCoinsLabel_,
-                    UI.Panel { width = 2, height = 14, backgroundColor = { 74, 40, 22, 55 } },
+                    UI.Panel { width = 1.5, height = 12, backgroundColor = { 74, 40, 22, 55 } },
                     hudMarketBtn_,
                     hudRenoBtn,
                     hudWeatherBtn_,

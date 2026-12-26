@@ -390,15 +390,15 @@ function KitchenMenu.BuildUI(parentRoot, onSelect, onOpenMarket)
         local rid = rec.id
         local btn = UI.Button {
             text = rec.shortName,
-            height = 24,
-            paddingHorizontal = 7,
-            fontSize = 11.2,
-            borderRadius = 9,
+            height = 21,
+            paddingHorizontal = 6,
+            fontSize = 10.2,
+            borderRadius = 8,
             backgroundColor = PAPER2,
             hoverBackgroundColor = SUNNY,
             pressedBackgroundColor = CORAL,
             textColor = INK,
-            borderWidth = 1.8,
+            borderWidth = 1.6,
             borderColor = INK,
             onClick = function()
                 KitchenMenu.Select(rid)
@@ -410,7 +410,7 @@ function KitchenMenu.BuildUI(parentRoot, onSelect, onOpenMarket)
 
     briefLabel_ = UI.Label {
         text = "",
-        fontSize = 10.4,
+        fontSize = 9.5,
         fontWeight = "bold",
         fontColor = { 92, 74, 122, 255 },
         marginLeft = 3,
@@ -420,15 +420,15 @@ function KitchenMenu.BuildUI(parentRoot, onSelect, onOpenMarket)
 
     shopBtn_ = UI.Button {
         text = "采购",
-        height = 22,
-        paddingHorizontal = 7,
-        fontSize = 10.5,
-        borderRadius = 8,
+        height = 20,
+        paddingHorizontal = 6,
+        fontSize = 9.8,
+        borderRadius = 7,
         backgroundColor = MINT,
         hoverBackgroundColor = { 126, 232, 188, 255 },
         pressedBackgroundColor = SUNNY,
         textColor = INK,
-        borderWidth = 1.8,
+        borderWidth = 1.6,
         borderColor = INK,
         visible = false,
         onClick = function()
@@ -442,14 +442,14 @@ function KitchenMenu.BuildUI(parentRoot, onSelect, onOpenMarket)
     local pill = UI.Panel {
         flexDirection = "row",
         alignItems = "center",
-        gap = 4,
-        paddingHorizontal = 7,
-        paddingVertical = 3,
+        gap = 3.5,
+        paddingHorizontal = 6,
+        paddingVertical = 2.5,
         backgroundColor = PAPER,
-        borderRadius = 13,
-        borderWidth = 2.2,
+        borderRadius = 11,
+        borderWidth = 2.0,
         borderColor = INK,
-        boxShadow = AnimeUI.stickerShadow(2, 3, 115),
+        boxShadow = AnimeUI.stickerShadow(2, 3, 110),
         children = rowChildren,
     }
 
